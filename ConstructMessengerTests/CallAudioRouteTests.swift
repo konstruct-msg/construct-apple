@@ -79,4 +79,52 @@ final class CallAudioRouteTests: XCTestCase {
         }
         XCTAssertEqual(calls, [], "the observer connects engine nodes outside WebRTC's @try")
     }
+
+    // MARK: Released engines (todo 371)
+
+    /// A released engine is freed by the release scheduled after it, when nothing changed since.
+    func testARetiredEngineIsFreedAfterAQuietPeriod() {
+        var retired = RetiredEngines<Int>()
+        let scheduled = retired.retire(1)
+        XCTAssertEqual(retired.release(scheduledAt: scheduled), [1])
+        XCTAssertEqual(retired.engines, [])
+    }
+
+    /// The crash: freeing while the hardware is still changing. A change after the release was
+    /// scheduled keeps the engines until the release scheduled after that change.
+    func testAHardwareChangeKeepsTheEnginesUntilTheNextQuietPeriod() {
+        var retired = RetiredEngines<Int>()
+        let first = retired.retire(1)
+        let afterChange = retired.hardwareChanged()
+        XCTAssertEqual(retired.release(scheduledAt: first), [])
+        XCTAssertEqual(retired.engines, [1])
+        XCTAssertEqual(retired.release(scheduledAt: afterChange), [1])
+    }
+
+    /// AirPods connecting retire several engines in a row: all of them wait for the last one.
+    func testEnginesRetiredInARowAreFreedTogether() {
+        var retired = RetiredEngines<Int>()
+        let first = retired.retire(1)
+        let second = retired.retire(2)
+        XCTAssertEqual(retired.release(scheduledAt: first), [])
+        XCTAssertEqual(retired.release(scheduledAt: second), [1, 2])
+        XCTAssertEqual(retired.release(scheduledAt: second), [], "freed once")
+    }
+
+    /// The module drops its engine right after `willReleaseEngine`; only the router's copy keeps
+    /// it alive through the quiet period. Read from the file: the callback needs a real engine.
+    ///
+    /// Mutation: drop `retired.retire(engine)` from `willReleaseEngine` — this reddens.
+    func testTheRouterKeepsAReleasedEngine() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("ConstructMessenger/Services/Calls/CallAudioRouting.swift")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        guard let start = text.range(of: "willReleaseEngine engine: AVAudioEngine) -> Int {"),
+              let end = text.range(of: "\n    }\n", range: start.upperBound..<text.endIndex)
+        else { return XCTFail("willReleaseEngine moved; point this test at it") }
+        XCTAssertTrue(text[start.upperBound..<end.lowerBound].contains("retired.retire(engine)"),
+                      "a released engine is freed by WebRTC at once, mid hardware change")
+    }
 }
