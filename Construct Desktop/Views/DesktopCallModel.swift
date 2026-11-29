@@ -179,6 +179,7 @@ final class DesktopCallModel {
     var videoAvailable: Bool { CallsFeature.isVideoEnabled && CallManager.shared.video.canSend }
     /// This Mac's camera is sending.
     var cameraOn: Bool { CallManager.shared.video.announcedCameraOn }
+    var mirrorsSelfView: Bool { CallManager.shared.video.mirrorsSelfView }
     /// The other side's camera is on: the window shows their picture instead of the avatar.
     var remoteCameraOn: Bool { CallManager.shared.video.remoteCameraOn }
 

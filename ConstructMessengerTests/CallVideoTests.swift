@@ -29,6 +29,30 @@ final class CallVideoTests: XCTestCase {
         XCTAssertFalse(state.announcedCameraOn)
     }
 
+    // MARK: - Our own picture
+
+    /// Mutation: `facing == .back` — the self-view moves the wrong way, as Desktop's did.
+    func testTheSelfViewIsAMirrorOnlyFacingUs() {
+        XCTAssertTrue(CallVideoState(facing: .front).mirrorsSelfView)
+        XCTAssertFalse(CallVideoState(facing: .back).mirrorsSelfView)
+    }
+
+    /// Desktop's call window is not built into the tests, so the self-view is read from its file:
+    /// it mirrors by the same rule as iOS. Mutation: drop the `scaleEffect` — this reddens.
+    func testTheDesktopSelfViewMirrors() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Construct Desktop/Views/DesktopCallViews.swift")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        guard let start = text.range(of: "CallVideoView(side: .local)") else {
+            return XCTFail("the Desktop self-view moved; point this test at it")
+        }
+        let modifiers = text[start.upperBound...].prefix(300)
+        XCTAssertTrue(modifiers.contains(".scaleEffect(x: model.mirrorsSelfView ? -1 : 1)"),
+                      "Desktop draws our own picture unmirrored")
+    }
+
     /// The build 716 desync: the callee turns the camera on and the caller must hear of it.
     /// Mutation: read "before" after the change in `apply` — this returns nil and the caller keeps
     /// showing the callee's avatar.

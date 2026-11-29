@@ -89,9 +89,8 @@ struct VideoCallView: View {
         case .remoteVideo:
             videoView(.remote)
         case .localVideo:
-            // The front camera is a mirror, as in every camera app.
             videoView(.local)
-                .scaleEffect(x: video.facing == .front ? -1 : 1)
+                .scaleEffect(x: video.mirrorsSelfView ? -1 : 1)
         case .remoteAvatar:
             ZStack {
                 Color.CT.bg

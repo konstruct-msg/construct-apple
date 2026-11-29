@@ -439,6 +439,7 @@ struct DesktopCallWindowView: View {
             }
             if model.cameraOn {
                 CallVideoView(side: .local)
+                    .scaleEffect(x: model.mirrorsSelfView ? -1 : 1)
                     .frame(width: Self.selfViewWidth, height: Self.selfViewWidth * 3 / 4)
                     .clipShape(CTShape.card())
                     .overlay(CTShape.card().strokeBorder(Color.CT.noise, lineWidth: 1))
