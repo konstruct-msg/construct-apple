@@ -304,8 +304,9 @@ extension MessageRouter {
         case .profile:
             Log.info("SENDER_SYNC: profile-share carrier, not persisting as text", category: "MessageRouter")
             return
-        case .edit:
-            Log.info("SENDER_SYNC: edit in sync payload, ignoring", category: "MessageRouter")
+        case .edit(let targetMessageID, let newText, _):
+            // An edit made on our other device, of a message we sent. Not a chat row.
+            IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: original.from, carrier: "SENDER_SYNC")
             return
         case .reaction(let targetMessageID, let emoji, let action, let timestampMs):
             let decision = Reactions.applyIncoming(

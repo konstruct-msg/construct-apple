@@ -1027,6 +1027,18 @@ final class ChatSendCoordinator {
                     )
                 }
 
+                if let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty {
+                    // Our other devices show the edited text too (`IncomingEdit`).
+                    await MultiDeviceSendCoordinator.shared.mirrorOutgoing(
+                        wirePlaintext: editPayload,
+                        messageId: editActionId,
+                        recipientUserId: recipientId,
+                        senderUserId: currentUserId,
+                        senderDeviceId: myDeviceId,
+                        timestamp: UInt64(Date().timeIntervalSince1970)
+                    )
+                }
+
                 let editedDate = Date()
                 persistenceService.updateMessageContent(
                     messageId: message.id,

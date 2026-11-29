@@ -1191,23 +1191,8 @@ final class MessageRouter {
                 case .edit(let targetMessageID, let newText, _):
                     // Modern edit from MessageContent.edit (newText carries caption for media too).
                     // Scoped to the author: a peer may only edit messages it sent us.
-                    if let original = try? LocalRepositories.messages.message(targetMessageID),
-                       original.fromUserId == otherUserId {
-                        let captionOrText = newText.text
-                        var body = original.body
-                        if !captionOrText.isEmpty {
-                            if let edited = MediaWireCodec.editedCaptionPayload(storedPlaintext: original.body, newCaption: captionOrText) {
-                                body = edited.storagePayload
-                            } else {
-                                body = Data(captionOrText.utf8)
-                            }
-                        }
-                        // Future: if newMedia populated, convert via MediaWireCodec + album wrapper here.
-                        MessagePersistenceService.applyEdit(original.id, body: body, editedAt: Date())
-                        Log.info("Applied modern edit to \(targetMessageID.prefix(8))… from \(otherUserId.prefix(8))…", category: "MessageRouter")
-                    } else {
-                        Log.error("Modern edit target not found: \(targetMessageID.prefix(8))… from \(otherUserId.prefix(8))… — edit dropped", category: "MessageRouter")
-                    }
+                    // Future: if newMedia populated, convert via MediaWireCodec + album wrapper.
+                    IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: otherUserId, carrier: "peer")
                     PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
                     continue
                 case .incomplete:
