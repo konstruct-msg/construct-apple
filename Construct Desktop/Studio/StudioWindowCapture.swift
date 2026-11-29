@@ -2,11 +2,14 @@
 //  StudioWindowCapture.swift
 //  Construct Desktop
 //
-//  The host's DAW on screen, for Studio (`decisions/studio-mode-on-desktop.md`, step 5):
-//  ScreenCaptureKit filtered to the DAW's own windows — its plug-in windows included, nothing
-//  else. Another app's window over the DAW, a notification, the desktop picture: none of them is
-//  in the stream. The capture is of the display the DAW's largest window is on, at about 1440p,
-//  up to 30 frames a second, with the cursor.
+//  The host's screen for Studio (`decisions/studio-mode-on-desktop.md`, step 5 and 2026-11-29),
+//  through ScreenCaptureKit, as the host chose (`StudioScreenSource`):
+//  - the DAW's own windows, its plug-in windows included, nothing else: another app's window over
+//    the DAW, a notification, the desktop picture are not in the stream. The display is the one
+//    the DAW's largest window is on;
+//  - a whole display, everything on it but Konstruct's own windows — no chat, no call window;
+//  - one window, wherever it is.
+//  At about 1440p, up to 30 frames a second, with the cursor.
 //
 //  The first start asks for the system's screen-recording permission; refused, the start
 //  throws, and the studio goes on as sound (`CallManager.startStudioScreen`).
@@ -21,26 +24,28 @@ import WebRTC
 @MainActor
 final class StudioWindowCapture: StudioScreenCapture {
     private let bundleIdentifier: String
+    private let source: StudioScreenSource
     private(set) var sourceDescription: String
     private var stream: SCStream?
     private var output: Output?
     private let queue = DispatchQueue(label: "studio.screen.capture", qos: .userInteractive)
 
-    /// The DAW whose windows are shown — the one whose sound is the program.
+    /// What the host chose: the DAW (whose sound is the program) and what of the screen goes.
     static func make() -> any StudioScreenCapture {
-        StudioWindowCapture(bundleIdentifier: StudioSource.stored() ?? "")
+        StudioWindowCapture(bundleIdentifier: StudioSource.stored() ?? "", source: StudioScreenSource.stored())
     }
 
-    init(bundleIdentifier: String) {
+    init(bundleIdentifier: String, source: StudioScreenSource) {
         self.bundleIdentifier = bundleIdentifier
-        self.sourceDescription = bundleIdentifier
+        self.source = source
+        self.sourceDescription = source.storedValue
     }
 
-    /// What is captured: the DAW, its windows on screen, and the display its largest one is on.
+    /// What is captured, and a line for the log. Window titles are not in it: they can carry
+    /// anything a document or a page is called.
     struct Target {
-        let app: SCRunningApplication
-        let windows: [SCWindow]
-        let display: SCDisplay
+        let filter: SCContentFilter
+        let description: String
     }
 
     /// Why there is no target, for the check before a call.
@@ -49,6 +54,8 @@ final class StudioWindowCapture: StudioScreenCapture {
         case notRunning(String)
         case noWindow(String)
         case noDisplay
+        /// The chosen window was closed, or the chosen display unplugged.
+        case choiceGone
 
         var description: String {
             switch self {
@@ -56,11 +63,12 @@ final class StudioWindowCapture: StudioScreenCapture {
             case .notRunning(let id): "\(id) is not running"
             case .noWindow(let name): "\(name) has no window on screen"
             case .noDisplay: "no display to capture"
+            case .choiceGone: "the chosen window or display is gone"
             }
         }
     }
 
-    static func target(bundleIdentifier: String) async throws -> Target {
+    static func target(source: StudioScreenSource, bundleIdentifier: String) async throws -> Target {
         // Asked for, not checked first: the first call is what makes the system ask the person.
         let content: SCShareableContent
         do {
@@ -69,26 +77,43 @@ final class StudioWindowCapture: StudioScreenCapture {
             if !CGPreflightScreenCaptureAccess() { throw Unavailable.permissionMissing }
             throw error
         }
-        guard let app = content.applications.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
-            throw Unavailable.notRunning(bundleIdentifier)
+        switch source {
+        case .appWindows:
+            guard let app = content.applications.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+                throw Unavailable.notRunning(bundleIdentifier)
+            }
+            let windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleIdentifier && $0.isOnScreen }
+            guard let main = windows.max(by: { area($0.frame) < area($1.frame) }) else {
+                throw Unavailable.noWindow(app.applicationName)
+            }
+            guard let display = content.displays.max(by: {
+                area($0.frame.intersection(main.frame)) < area($1.frame.intersection(main.frame))
+            }) else {
+                throw Unavailable.noDisplay
+            }
+            return Target(
+                filter: SCContentFilter(display: display, including: [app], exceptingWindows: []),
+                description: "\(app.applicationName), \(windows.count) windows on display \(display.displayID)"
+            )
+        case .display(let id):
+            guard let display = content.displays.first(where: { $0.displayID == id }) else { throw Unavailable.choiceGone }
+            let own = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
+            return Target(
+                filter: SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []),
+                description: "display \(id), Konstruct's windows left out"
+            )
+        case .window(let id):
+            guard let window = content.windows.first(where: { $0.windowID == id }) else { throw Unavailable.choiceGone }
+            return Target(
+                filter: SCContentFilter(desktopIndependentWindow: window),
+                description: "one window of \(window.owningApplication?.applicationName ?? "an application")"
+            )
         }
-        let windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleIdentifier && $0.isOnScreen }
-        guard let main = windows.max(by: { area($0.frame) < area($1.frame) }) else {
-            throw Unavailable.noWindow(app.applicationName)
-        }
-        guard let display = content.displays.max(by: {
-            area($0.frame.intersection(main.frame)) < area($1.frame.intersection(main.frame))
-        }) else {
-            throw Unavailable.noDisplay
-        }
-        return Target(app: app, windows: windows, display: display)
     }
 
     func start(into feed: StudioScreenFeed) async throws {
-        let target = try await Self.target(bundleIdentifier: bundleIdentifier)
-        let (app, windows, display) = (target.app, target.windows, target.display)
-
-        let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
+        let target = try await Self.target(source: source, bundleIdentifier: bundleIdentifier)
+        let filter = target.filter
         let scale = CGFloat(filter.pointPixelScale)
         let size = StudioScreen.fit(width: Int(filter.contentRect.width * scale), height: Int(filter.contentRect.height * scale))
         let config = SCStreamConfiguration()
@@ -106,7 +131,7 @@ final class StudioWindowCapture: StudioScreenCapture {
         try await stream.startCapture()
         self.stream = stream
         self.output = output
-        sourceDescription = "\(app.applicationName), \(windows.count) windows on display \(display.displayID), \(size.width)×\(size.height)"
+        sourceDescription = "\(target.description), \(size.width)×\(size.height)"
     }
 
     func stop() {

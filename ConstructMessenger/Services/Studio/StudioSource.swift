@@ -63,6 +63,58 @@ enum StudioScreenChoice {
     }
 }
 
+/// What of the screen Studio sends when it sends one (`StudioScreenChoice`): the DAW's windows,
+/// a whole display without Konstruct's own windows, or one window. Kept per Mac; until
+/// 2026-11-29 the DAW's windows were the only choice, and they are what an old Mac reads.
+/// Owner's decision: `decisions/studio-mode-on-desktop.md`, 2026-11-29.
+enum StudioScreenSource: Equatable, Hashable, Sendable {
+    case appWindows
+    /// A `CGDirectDisplayID`, which is also ScreenCaptureKit's `SCDisplay.displayID`.
+    case display(UInt32)
+    /// A `CGWindowID`, which is also `SCWindow.windowID`. It lasts as long as the window.
+    case window(UInt32)
+
+    static let defaultsKey = "StudioScreenSource"
+
+    /// A person's choice, kept as text in the defaults like the DAW's id.
+    var storedValue: String {
+        switch self {
+        case .appWindows: "app"
+        case .display(let id): "display:\(id)"
+        case .window(let id): "window:\(id)"
+        }
+    }
+
+    init?(storedValue: String) {
+        if storedValue == "app" { self = .appWindows; return }
+        let parts = storedValue.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, let id = UInt32(parts[1]) else { return nil }
+        switch parts[0] {
+        case "display": self = .display(id)
+        case "window": self = .window(id)
+        default: return nil
+        }
+    }
+
+    static func stored(in defaults: UserDefaults = .standard) -> StudioScreenSource {
+        defaults.string(forKey: defaultsKey).flatMap(Self.init(storedValue:)) ?? .appWindows
+    }
+
+    func store(in defaults: UserDefaults = .standard) {
+        defaults.set(storedValue, forKey: Self.defaultsKey)
+    }
+
+    /// The choice as the call window shows it now: a display unplugged or a window closed since it
+    /// was chosen is no choice, and the DAW's windows stand in for it.
+    func available(displays: Set<UInt32>, windows: Set<UInt32>) -> StudioScreenSource {
+        switch self {
+        case .appWindows: .appWindows
+        case .display(let id): displays.contains(id) ? self : .appWindows
+        case .window(let id): windows.contains(id) ? self : .appWindows
+        }
+    }
+}
+
 /// What went wrong on the host after Studio started, for the call window. The technical detail is
 /// in the log.
 enum StudioProblem: Equatable, Sendable {

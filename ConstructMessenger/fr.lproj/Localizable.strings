@@ -1405,7 +1405,12 @@
 "studio_source" = "Son et écran depuis";
 "studio_source_none" = "Aucune DAW ouverte";
 "studio_source_hint" = "Ouvrez votre DAW : Studio envoie son son et sa fenêtre.";
-"studio_send_screen" = "Montrer la fenêtre de la DAW";
+"studio_screen" = "Écran";
+"studio_screen_off" = "Ne pas montrer";
+"studio_screen_app_windows" = "Fenêtres de %@";
+"studio_screen_displays" = "Écran entier";
+"studio_screen_windows" = "Une fenêtre";
+"studio_screen_display_hint" = "Tout ce qui est sur cet écran est montré, notifications comprises. Les fenêtres de Konstruct, non.";
 "studio_problem_program" = "Studio arrêté : aucun son n’a pu être pris de %@. Lancez une lecture une fois, puis recommencez.";
 "studio_problem_screen" = "La fenêtre de %@ n’est pas montrée : autorisez Konstruct à enregistrer l’écran et gardez la fenêtre ouverte. Le son continue.";
 "studio_open_screen_settings" = "Ouvrir les réglages d’enregistrement de l’écran";

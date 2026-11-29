@@ -74,11 +74,7 @@ struct DesktopStudioCheckView: View {
                 }
             }
             .pickerStyle(.menu)
-            Toggle(NSLocalizedString("studio_send_screen", comment: ""), isOn: Binding(
-                get: { call.studioSendsScreen },
-                set: { call.setStudioSendsScreen($0); restart() }
-            ))
-            .toggleStyle(.switch)
+            StudioScreenPicker(model: call, onChange: restart)
         }
     }
 
