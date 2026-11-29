@@ -58,6 +58,47 @@ enum CallAudioRoute: Equatable {
     }
 }
 
+/// Engines the audio module has let go of, kept alive until the audio hardware has been quiet.
+///
+/// Freeing an `AVAudioEngine` while the hardware is changing crashes inside AVFAudio: a property
+/// listener block of the engine's I/O unit is still being delivered on its own queue and messages
+/// the freed engine (`AVAudioIOUnit::IOUnitPropertyListener`, EXC_BAD_ACCESS). WebRTC's module
+/// frees its engine 500 ms after the default device changes, so AirPods connecting during a call
+/// crashed Desktop 0.3.33. On a stand that flips the defaults every 1.5 s it crashed 4 runs of 4
+/// within 12 s; with the engines kept it did not, in 23 runs, and freeing them after the hardware
+/// went quiet, or at the end of a call with nothing changing, did not crash either (vault todo
+/// 371). Twice in those runs another AVFAudio crash came (`AVAudioEngineGraph::InputAvailable`),
+/// with some 40–50 kept engines all rebinding to each new default: nonstop switching never lets
+/// them be freed. A headset connecting is a few switches and then quiet, so a few are kept.
+///
+/// A change of the hardware starts the quiet period again: only the release scheduled after the
+/// latest change happens.
+struct RetiredEngines<Engine> {
+    private(set) var engines: [Engine] = []
+    /// Counts hardware changes and retirements; a scheduled release names the one it waits after.
+    private(set) var generation = 0
+
+    /// An engine the module released. Returns the generation a release must wait after.
+    mutating func retire(_ engine: Engine) -> Int {
+        engines.append(engine)
+        generation += 1
+        return generation
+    }
+
+    /// A default device or the device list changed. Returns the generation to wait after.
+    mutating func hardwareChanged() -> Int {
+        generation += 1
+        return generation
+    }
+
+    /// The engines to free now, if nothing changed since `scheduled`; none otherwise.
+    mutating func release(scheduledAt scheduled: Int) -> [Engine] {
+        guard scheduled == generation else { return [] }
+        defer { engines = [] }
+        return engines
+    }
+}
+
 #if os(macOS)
 import AVFAudio
 import AudioToolbox
@@ -75,6 +116,14 @@ final class CallAudioRouter: NSObject, RTCAudioDeviceModuleDelegate, @unchecked 
     private let lock = NSLock()
     /// The aggregate built for the current pair, and which pair it is.
     private var aggregate: (key: String, id: AudioDeviceID)?
+
+    /// How long the hardware has to stay unchanged before released engines are freed. The stand
+    /// measured 10 s (todo 371); a headset settles within a few seconds of connecting.
+    static let retiredEngineQuietPeriod: TimeInterval = 10
+    /// Released engines and the hardware listeners run here, so neither needs the lock.
+    private let retiredQueue = DispatchQueue(label: "call.audio.retired-engines")
+    private var retired = RetiredEngines<AVAudioEngine>()
+    private var listening = false
 
     // MARK: Devices
 
@@ -233,11 +282,43 @@ final class CallAudioRouter: NSObject, RTCAudioDeviceModuleDelegate, @unchecked 
         isPlayoutEnabled: Bool, isRecordingEnabled: Bool
     ) -> Int { 0 }
 
+    /// The module drops its reference after this returns; the engine stays alive in `retired`
+    /// until the hardware is quiet (`RetiredEngines`).
     func audioDeviceModule(_ module: RTCAudioDeviceModule, willReleaseEngine engine: AVAudioEngine) -> Int {
         lock.lock()
         destroyAggregateLocked()
         lock.unlock()
+        retiredQueue.async { [self] in
+            listenToHardware()
+            scheduleRelease(after: retired.retire(engine))
+        }
         return 0
+    }
+
+    // MARK: Retired engines (on retiredQueue)
+
+    private func scheduleRelease(after generation: Int) {
+        retiredQueue.asyncAfter(deadline: .now() + Self.retiredEngineQuietPeriod) { [self] in
+            let engines = retired.release(scheduledAt: generation)
+            if !engines.isEmpty {
+                Log.info("AUDIO freed \(engines.count) released engine(s) after a quiet period", category: "Calls")
+            }
+        }
+    }
+
+    /// Once, on first use: every change of the default devices or the device list restarts the
+    /// quiet period. The listeners stay for the app's life, as the router does.
+    private func listenToHardware() {
+        guard !listening else { return }
+        listening = true
+        for selector in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDefaultOutputDevice,
+                         kAudioHardwarePropertyDevices] {
+            var address = Self.address(selector)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, retiredQueue) { [weak self] _, _ in
+                guard let self else { return }
+                scheduleRelease(after: retired.hardwareChanged())
+            }
+        }
     }
 
     // The graph is the module's to wire, not ours. It connects the output itself before asking,
