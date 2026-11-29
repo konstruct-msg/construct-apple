@@ -145,8 +145,8 @@ private struct CallStudioButton: View {
     }
 }
 
-/// Before Studio starts: the application whose sound and windows it takes, and whether the
-/// windows go too.
+/// Before Studio starts: the application whose sound it takes, and what of the screen goes with
+/// it — none, the DAW's windows, a whole display or one window.
 private struct StudioSetupControls: View {
     let model: DesktopCallModel
 
@@ -166,12 +166,8 @@ private struct StudioSetupControls: View {
             .pickerStyle(.menu)
             .frame(maxWidth: 320)
 
-            Toggle(NSLocalizedString("studio_send_screen", comment: ""), isOn: Binding(
-                get: { model.studioSendsScreen },
-                set: { model.setStudioSendsScreen($0) }
-            ))
-            .toggleStyle(.switch)
-            .frame(maxWidth: 320, alignment: .leading)
+            StudioScreenPicker(model: model)
+                .frame(maxWidth: 320)
 
             if model.studioSource == nil {
                 Text(NSLocalizedString("studio_source_hint", comment: ""))

@@ -1496,7 +1496,12 @@
 "studio_source" = "Звук и экран из";
 "studio_source_none" = "DAW не запущен";
 "studio_source_hint" = "Откройте DAW: Студия передаёт его звук и окно.";
-"studio_send_screen" = "Показывать окно DAW";
+"studio_screen" = "Экран";
+"studio_screen_off" = "Не показывать";
+"studio_screen_app_windows" = "Окна %@";
+"studio_screen_displays" = "Весь экран";
+"studio_screen_windows" = "Одно окно";
+"studio_screen_display_hint" = "Показывается всё на этом экране, уведомления тоже. Окна самого Konstruct — нет.";
 "studio_problem_program" = "Студия остановлена: из %@ не удалось взять звук. Воспроизведите в нём что-нибудь и начните снова.";
 "studio_problem_screen" = "Окно %@ не показывается: разрешите Konstruct запись экрана и держите окно открытым. Звук продолжает идти.";
 "studio_open_screen_settings" = "Открыть настройки записи экрана";

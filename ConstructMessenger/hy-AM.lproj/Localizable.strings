@@ -1485,7 +1485,12 @@
 "studio_source" = "Ձայնը և էկրանը՝";
 "studio_source_none" = "DAW-ը գործարկված չէ";
 "studio_source_hint" = "Բացեք DAW-ը. Studio-ն փոխանցում է դրա ձայնը և պատուհանը։";
-"studio_send_screen" = "Ցույց տալ DAW-ի պատուհանը";
+"studio_screen" = "Էկրան";
+"studio_screen_off" = "Չցուցադրել";
+"studio_screen_app_windows" = "%@-ի պատուհանները";
+"studio_screen_displays" = "Ամբողջ էկրանը";
+"studio_screen_windows" = "Մեկ պատուհան";
+"studio_screen_display_hint" = "Այս էկրանին ամեն ինչ ցուցադրվում է, ծանուցումները նույնպես։ Konstruct-ի պատուհանները՝ ոչ։";
 "studio_problem_program" = "Studio-ն կանգնեց. %@-ից ձայն վերցնել չհաջողվեց։ Մեկ անգամ որևէ բան նվագարկեք և նորից սկսեք։";
 "studio_problem_screen" = "%@-ի պատուհանը չի ցուցադրվում. թույլ տվեք Konstruct-ին ձայնագրել էկրանը և պատուհանը բաց պահեք։ Ձայնը շարունակվում է։";
 "studio_open_screen_settings" = "Բացել էկրանի ձայնագրման կարգավորումները";

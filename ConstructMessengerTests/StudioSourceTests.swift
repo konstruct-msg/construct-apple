@@ -42,4 +42,37 @@ final class StudioSourceTests: XCTestCase {
         StudioScreenChoice.store(false, in: defaults)
         XCTAssertFalse(StudioScreenChoice.stored(in: defaults))
     }
+
+    // MARK: - What of the screen (todo 372)
+
+    /// A Mac that chose before 2026-11-29 has no value: it keeps sending the DAW's windows.
+    func testScreenSource_NothingStored_IsTheDAWsWindows() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "StudioSourceTests-\(UUID().uuidString)"))
+        XCTAssertEqual(StudioScreenSource.stored(in: defaults), .appWindows)
+        defaults.set("garbage", forKey: StudioScreenSource.defaultsKey)
+        XCTAssertEqual(StudioScreenSource.stored(in: defaults), .appWindows)
+    }
+
+    func testScreenSource_RoundTrip() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "StudioSourceTests-\(UUID().uuidString)"))
+        for source in [StudioScreenSource.appWindows, .display(1), .window(4_294_967_295)] {
+            source.store(in: defaults)
+            XCTAssertEqual(StudioScreenSource.stored(in: defaults), source)
+        }
+    }
+
+    /// A display and a window are told apart by the stored text, not by their numbers.
+    func testScreenSource_DisplayAndWindowWithOneIdDiffer() {
+        XCTAssertNotEqual(StudioScreenSource(storedValue: "display:7"), StudioScreenSource(storedValue: "window:7"))
+        XCTAssertNil(StudioScreenSource(storedValue: "screen:7"))
+        XCTAssertNil(StudioScreenSource(storedValue: "window:"))
+    }
+
+    /// A window closed or a display unplugged since it was chosen falls back to the DAW's windows.
+    func testScreenSource_GoneChoiceFallsBackToTheDAW() {
+        XCTAssertEqual(StudioScreenSource.window(9).available(displays: [1], windows: [9]), .window(9))
+        XCTAssertEqual(StudioScreenSource.window(9).available(displays: [1], windows: [8]), .appWindows)
+        XCTAssertEqual(StudioScreenSource.display(2).available(displays: [1], windows: [9]), .appWindows)
+        XCTAssertEqual(StudioScreenSource.display(1).available(displays: [1], windows: []), .display(1))
+    }
 }

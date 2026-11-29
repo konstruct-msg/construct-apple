@@ -363,6 +363,7 @@ enum AccountWipeKeys {
         "stealth_mode_enabled",
         "StudioDebug",
         "StudioSendsScreen",
+        "StudioScreenSource",
         "StudioSourceBundleID",
         "StudioTalkbackMode",
 

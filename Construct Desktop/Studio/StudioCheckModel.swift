@@ -136,7 +136,7 @@ final class StudioCheckModel {
         screenPreview = preview
         Task { [weak self] in
             do {
-                try await preview.start(bundleIdentifier: source.bundleID)
+                try await preview.start(source: StudioScreenSource.stored(), bundleIdentifier: source.bundleID)
                 guard let self, self.screenPreview === preview else { return }
                 self.screen = .showing
             } catch let unavailable as StudioWindowCapture.Unavailable {
@@ -144,7 +144,7 @@ final class StudioCheckModel {
                 guard let self, self.screenPreview === preview else { return }
                 switch unavailable {
                 case .permissionMissing: self.screen = .permissionMissing
-                case .noWindow, .notRunning: self.screen = .noWindow
+                case .noWindow, .notRunning, .choiceGone: self.screen = .noWindow
                 case .noDisplay: self.screen = .failed
                 }
             } catch {
@@ -173,7 +173,7 @@ private final class MeterBox: Sendable {
     let value = Mutex(StudioMeter())
 }
 
-/// The DAW's windows, small and slow — enough to see what the other side will see.
+/// What of the screen goes, small and slow — enough to see what the other side will see.
 @MainActor
 private final class ScreenPreview {
     private var stream: SCStream?
@@ -183,9 +183,8 @@ private final class ScreenPreview {
 
     init(onImage: @escaping @MainActor (CGImage) -> Void) { self.onImage = onImage }
 
-    func start(bundleIdentifier: String) async throws {
-        let target = try await StudioWindowCapture.target(bundleIdentifier: bundleIdentifier)
-        let filter = SCContentFilter(display: target.display, including: [target.app], exceptingWindows: [])
+    func start(source: StudioScreenSource, bundleIdentifier: String) async throws {
+        let filter = try await StudioWindowCapture.target(source: source, bundleIdentifier: bundleIdentifier).filter
         let config = SCStreamConfiguration()
         let scale = min(1, 960 / max(1, filter.contentRect.width))
         config.width = Int(filter.contentRect.width * scale)

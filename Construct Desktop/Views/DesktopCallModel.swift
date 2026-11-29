@@ -30,8 +30,14 @@ final class DesktopCallModel {
     private(set) var studioSources: [StudioSource] = []
     /// The one it takes: chosen before, else a known DAW. Nil when neither runs.
     private(set) var studioSource: StudioSource?
-    /// Studio sends the DAW's windows besides its sound. Kept per Mac.
+    /// Studio sends a screen besides its sound. Kept per Mac.
     private(set) var studioSendsScreen = StudioScreenChoice.stored()
+    /// What of the screen: the DAW's windows, a display or a window. Kept per Mac; one gone since
+    /// is shown, and sent, as the DAW's windows.
+    private(set) var studioScreenSource = StudioScreenSource.stored()
+    /// The displays and other applications' windows it can be instead, as of the last refresh.
+    private(set) var studioDisplays: [StudioScreenOption] = []
+    private(set) var studioWindows: [StudioScreenOption] = []
     /// The Studio check window is open: the talk key is taken there too, to be tried.
     private(set) var studioCheckOpen = false
 
@@ -44,6 +50,9 @@ final class DesktopCallModel {
             }
         }
         refreshStudioSources()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshStudioScreens() }
+        }
     }
 
     /// Follow the call manager. Called on every change of its state or quality.
@@ -143,6 +152,27 @@ final class DesktopCallModel {
     func setStudioSendsScreen(_ sends: Bool) {
         StudioScreenChoice.store(sends)
         studioSendsScreen = sends
+    }
+
+    /// Nil: no screen. The capture reads the choice back from the defaults at the start.
+    func setStudioScreen(_ source: StudioScreenSource?) {
+        guard let source else { return setStudioSendsScreen(false) }
+        source.store()
+        studioScreenSource = source
+        setStudioSendsScreen(true)
+    }
+
+    /// The windows come and go while the call window is open: listed again when Studio's setup
+    /// shows and when Konstruct comes to the front.
+    func refreshStudioScreens() {
+        studioDisplays = StudioScreenOption.displays()
+        studioWindows = StudioScreenOption.windows()
+        let available = StudioScreenSource.stored().available(
+            displays: Set(studioDisplays.compactMap { if case .display(let id) = $0.source { id } else { nil } }),
+            windows: Set(studioWindows.compactMap { if case .window(let id) = $0.source { id } else { nil } })
+        )
+        if available != StudioScreenSource.stored() { available.store() }
+        studioScreenSource = available
     }
 
     func refreshStudioSources() {
