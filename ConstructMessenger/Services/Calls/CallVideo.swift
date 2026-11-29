@@ -48,6 +48,12 @@ struct CallVideoState: Equatable {
     /// off — otherwise the peer watches a frozen frame for as long as we are in the background.
     var announcedCameraOn: Bool { canSend && localCameraOn && !isInBackground }
 
+    /// Our own picture is drawn as a mirror when the camera faces us, as in every camera app;
+    /// the peer gets it unmirrored. A Mac's camera faces the person and stays `.front`, so the
+    /// Desktop self-view mirrors too (it did not until 0.3.33: a tester's own picture moved the
+    /// wrong way).
+    var mirrorsSelfView: Bool { facing == .front }
+
     /// Apply a change to our side, with `canSend` as the session now has it, and return what the
     /// peer must be told — the new announced state — or nil when that did not change.
     ///
