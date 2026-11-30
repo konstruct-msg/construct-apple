@@ -11,6 +11,8 @@ import SwiftUI
 
 struct CallTranscriptRowView: View {
     let message: TranscriptRow
+    /// Where the call is read from; the log, except in a test that watches the read happen.
+    var read: @MainActor (String) -> CallRecord? = { CallTranscriptRowView.readFromLog($0) }
 
     @State private var call: CallRecord?
 
@@ -21,9 +23,15 @@ struct CallTranscriptRowView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityHint(Text(LocalizedStringKey("call_call_back")))
+            } else {
+                // Something for the task below to run on. A `Group` with nothing in it is no view,
+                // and SwiftUI runs no `.task` or `.onAppear` of one: until 2026-11-30 the call was
+                // never read, and every call row stayed empty while the chat list said "Missed
+                // call" (owner, 2026-11-30; reproduced on the stand).
+                Color.clear.frame(height: 0)
             }
         }
-        .task(id: message.revision) { call = Self.read(message.id) }
+        .task(id: message.revision) { call = read(message.id) }
     }
 
     private func label(_ call: CallRecord) -> some View {
@@ -54,7 +62,7 @@ struct CallTranscriptRowView: View {
         Task { await manager.startOutgoingCall(to: call.peerUserId, displayName: call.peerName, hasVideo: false) }
     }
 
-    private static func read(_ messageId: String) -> CallRecord? {
+    static func readFromLog(_ messageId: String) -> CallRecord? {
         guard let callId = CallTranscript.callId(ofMessage: messageId) else { return nil }
         do {
             return try LocalRepositories.calls.call(callId)
