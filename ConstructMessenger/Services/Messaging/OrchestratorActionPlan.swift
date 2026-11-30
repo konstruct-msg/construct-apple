@@ -148,3 +148,46 @@ enum AckCheckOutcome: Equatable {
         return weAnsweredProcessed ? .duplicate : .droppedPendingRedelivery
     }
 }
+
+/// A drain's action list with the core's questions answered (todo 324).
+///
+/// When a session opens, the core drains the messages that waited for it and, for each, may first
+/// ask whether it was processed (`checkAckInDb`): it always does after a launch, when it remembers
+/// no processed id. The live route answers its one question itself; until 2026-11-30 the answer to
+/// an open (`MessageRouter.resolveCoreDrain`) answered none, and every message that had waited was
+/// read by nobody — 27 of 28 from a contact's new device on Desktop 0.3.29, saved only because the
+/// server delivered them again.
+///
+/// Each question is answered in place by the core's follow-up for it, read by the same rule as
+/// the live route (`AckCheckOutcome`).
+struct CoreDrainAnswers {
+    /// The drain's actions, each question replaced by what the core decided after the answer.
+    var actions: [CfeAction] = []
+    /// Messages the core confirmed as handled before: nothing to save.
+    var duplicates: [String] = []
+    /// Messages with no decision: no follow-up although we answered "not processed", or the core
+    /// could not be asked. They stay held for the server's redelivery.
+    var undecided: [String] = []
+
+    /// - Parameters:
+    ///   - isProcessed: whether this app handled the message before, durably.
+    ///   - ask: the core's follow-up to the answer (`ackDbResult`).
+    init(_ drained: [CfeAction], isProcessed: (String) -> Bool, ask: (String, Bool) throws -> [CfeAction]) {
+        for action in drained {
+            guard case .checkAckInDb(let messageId) = action else {
+                actions.append(action)
+                continue
+            }
+            let processed = isProcessed(messageId)
+            guard let followup = try? ask(messageId, processed) else {
+                undecided.append(messageId)
+                continue
+            }
+            switch AckCheckOutcome.resolve(followupIsEmpty: followup.isEmpty, weAnsweredProcessed: processed) {
+            case .routable: actions.append(contentsOf: followup)
+            case .duplicate: duplicates.append(messageId)
+            case .droppedPendingRedelivery: undecided.append(messageId)
+            }
+        }
+    }
+}
