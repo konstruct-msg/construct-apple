@@ -237,11 +237,11 @@ final class SessionActionExecutor {
             // async one won, the real routing decision was the thing thrown away, leaving a
             // message decrypted by nobody.
             //
-            // It never fired in practice (zero occurrences across four device logs, no
-            // ROUTING_ERROR either), but only because of which action lists happen to reach this
-            // executor — nothing enforced it. Now the invariant is stated instead of assumed: if
-            // this ever runs, the list came from a path that must be routed through the router,
-            // and the ERROR says so rather than the message quietly going missing.
+            // If this runs, the list came from a path that must be routed through the router, and
+            // the ERROR says so rather than the message quietly going missing. It fired 27 times
+            // on Desktop 0.3.29 (2026-11-21): the answer to a receiving open carried a question
+            // for each message drained behind it, and `resolveCoreDrain` answered none of them.
+            // Since 2026-11-30 it answers them (`CoreDrainAnswers`, todo 324).
             Log.error(
                 "checkAckInDb reached SessionActionExecutor for \(messageId.prefix(8))… — this round-trip belongs to MessageRouter; NOT answering here, the message will not route",
                 category: "SessionActionExecutor"

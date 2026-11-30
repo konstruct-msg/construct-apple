@@ -73,11 +73,42 @@ final class MessageRouter {
     /// no envelope for. A message that failed in the drain was not consumed — a failed decrypt
     /// restores the ratchet — so its cursor stays held and the server's redelivery takes it
     /// through the live path, heal and all.
-    func resolveCoreDrain(_ actions: [CfeAction], site: String) {
+    ///
+    /// The core asks about each drained message it does not remember (`checkAckInDb`, always after
+    /// a launch); those questions are answered first, as the live route answers its own, and the
+    /// core's decisions take their place (`CoreDrainAnswers`, todo 324).
+    func resolveCoreDrain(_ drained: [CfeAction], site: String) {
         guard let context = viewContext else {
-            SessionActionExecutor.shared.executeOffRouter(actions, site: site)
+            SessionActionExecutor.shared.executeOffRouter(drained, site: site)
             return
         }
+        let answered = CoreDrainAnswers(
+            drained,
+            isProcessed: { PersistentACKStore.shared.isProcessedDurably($0) },
+            ask: { messageId, processed in
+                try CryptoManager.shared.handleOrchestratorEvent(
+                    .ackDbResult(messageId: messageId, isProcessed: processed), tag: "ack_db_result"
+                )
+            }
+        )
+        // Handled before, by an empty verdict or by name: no row, the receipt again (as the live
+        // route does), the cursor released.
+        let duplicates = answered.duplicates + answered.actions.compactMap { action -> String? in
+            if case .duplicateDropped(let messageId) = action { return messageId }
+            return nil
+        }
+        for messageId in duplicates {
+            guard let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
+            resendReceiptForDuplicate(messageId, to: held.otherUserId, in: context)
+            StreamCursorTracker.shared.resolve(messageId: messageId)
+        }
+        for messageId in answered.undecided {
+            Log.error(
+                "Core drain (\(site)): no decision for \(messageId.prefix(8))… after the ACK question — held for redelivery",
+                category: "MessageRouter"
+            )
+        }
+        let actions = answered.actions
         SessionActionExecutor.shared.executeOffRouter(actions, site: site) { [coreQueuedEnvelopes] action in
             switch action {
             case .messageDecrypted(_, let messageId, _), .callSignalDecrypted(_, let messageId, _),
