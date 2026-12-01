@@ -26,13 +26,22 @@ struct VideoNoteRecordingView: View {
     var body: some View {
         VStack(spacing: CTLayout.edgePad) {
             Spacer(minLength: 0)
+            // The viewfinder is made once and stays; the review lies over it. Made again, it
+            // attaches the capture session to a new preview layer, which rebuilds the capture
+            // graph on the main thread — while the session queue is stopping or starting it, for
+            // seconds with no touch answered (iPhone 13 mini, iOS 27, 2026-12-01: `makeUIView` →
+            // `AVCaptureVideoPreviewLayer.setSession` → `_buildAndRunGraph` waiting, on a delete
+            // from the review). The review used to replace it, so every way out of the review made it again.
+            ZStack {
+                viewfinder
+                if let review {
+                    TrimmedLoopPlayer(url: review.url, range: trim)
+                        .modifier(NoteCard())
+                }
+            }
             if let review {
-                TrimmedLoopPlayer(url: review.url, range: trim)
-                    .modifier(NoteCard())
                 VideoTrimBar(url: review.url, duration: review.duration, range: $trim)
                     .frame(maxWidth: ChatUIConstants.VideoNote.viewfinderMaxWidth)
-            } else {
-                viewfinder
             }
             Spacer(minLength: 0)
             controls

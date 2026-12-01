@@ -72,12 +72,19 @@ final class VideoNoteRecorder: NSObject {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw RecorderError.cameraDenied }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw RecorderError.microphoneDenied }
         try configure()
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        // The audio session too, off the main thread: activating it there is what iOS warns "can
+        // lead to UI unresponsiveness".
+        let audioReady = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [session] in
-                session.startRunning()
-                done.resume()
+                let audio = AVAudioSession.sharedInstance()
+                let ready = (try? audio.setCategory(
+                    .playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP]
+                )) != nil && (try? audio.setActive(true)) != nil
+                if ready { session.startRunning() }
+                done.resume(returning: ready)
             }
         }
+        guard audioReady else { throw RecorderError.configurationFailed }
         startSegment()
     }
 
@@ -117,7 +124,7 @@ final class VideoNoteRecorder: NSObject {
     func finish() async throws -> URL {
         if phase == .recording { await endSegment() }
         phase = .finishing
-        stopSession()
+        await stopSession()
         defer {
             joined = nil
             discardSegments()
@@ -128,7 +135,7 @@ final class VideoNoteRecorder: NSObject {
 
     func cancel() async {
         if phase == .recording { await endSegment() }
-        stopSession()
+        await stopSession()
         if let joined { try? FileManager.default.removeItem(at: joined.url) }
         joined = nil
         discardSegments()
@@ -153,10 +160,8 @@ final class VideoNoteRecorder: NSObject {
 
         // The capture session would set the app's audio session itself, to play-and-record with
         // the earpiece as the output — and the review while paused would then play at a whisper.
+        // `start()` sets it, on the session queue.
         session.automaticallyConfiguresApplicationAudioSession = false
-        let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try audio.setActive(true)
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
         session.addOutput(output)
@@ -183,12 +188,18 @@ final class VideoNoteRecorder: NSObject {
         }
     }
 
-    private func stopSession() {
+    /// Returns once the session has stopped: the caller closes the recorder next, and the preview
+    /// layer let go of a session still stopping commits the session's configuration on the main
+    /// thread and waits for it.
+    private func stopSession() async {
         ticker?.invalidate()
         ticker = nil
-        queue.async { [session] in
-            session.stopRunning()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.async { [session] in
+                session.stopRunning()
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                done.resume()
+            }
         }
     }
 
