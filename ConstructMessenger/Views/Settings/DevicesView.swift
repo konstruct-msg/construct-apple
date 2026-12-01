@@ -2,8 +2,9 @@
 //  DevicesView.swift
 //  ConstructMessenger
 //
-//  Device management: list linked devices, approve new devices,
-//  revoke individual devices, and sign out from this or all devices.
+//  Device management: list linked devices, approve new devices, sign out of this device, and —
+//  on the primary device only — take other devices out (vault decisions/
+//  access-renews-by-device-signature п. 5; the server refuses it from a linked device).
 //
 
 import SwiftUI
@@ -23,14 +24,14 @@ struct DevicesView: View {
     @State private var showingQRSheet = false
     @State private var deviceToRevoke: AuthServiceClient.LinkedDevice? = nil
     @State private var showRevokeConfirm = false
-    @State private var showSignOutConfirm = false
+    @State private var showSignOut = false
     @State private var showSignOutOthersConfirm = false
-    @State private var showSignOutAllConfirm = false
     @State private var historyRetryKind: HistoryTransferSendView.Kind? = nil
     @State private var showHistoryReceive = false
 
     var body: some View {
         let otherDevices = devices.filter { !$0.isCurrent }
+        let removesOthers = AuthServiceClient.LinkedDevice.mayRemoveOthers(devices)
         VStack(spacing: 0) {
 
             ScrollView {
@@ -45,7 +46,7 @@ struct DevicesView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             CTSettingsSectionHeader(title: NSLocalizedString("this_device", comment: ""))
                             CTSectionGroup {
-                                DeviceRow(device: current, isCurrent: true, onRevoke: {})
+                                DeviceRow(device: current, isCurrent: true, onRevoke: nil)
                                     .deviceRowInsets()
                             }
                         }
@@ -59,15 +60,19 @@ struct DevicesView: View {
                                 CTSectionGroup {
                                     ForEach(Array(otherDevices.enumerated()), id: \.element.id) { index, device in
                                         if index > 0 { ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent) }
-                                        DeviceRow(device: device, isCurrent: false) {
-                                            deviceToRevoke = device
-                                            showRevokeConfirm = true
-                                        }
+                                        DeviceRow(
+                                            device: device,
+                                            isCurrent: false,
+                                            onRevoke: removesOthers ? {
+                                                deviceToRevoke = device
+                                                showRevokeConfirm = true
+                                            } : nil
+                                        )
                                         .deviceRowInsets()
                                     }
                                 }
                             }
-                            if otherDevices.count > 1 {
+                            if removesOthers && otherDevices.count > 1 {
                                 Text(LocalizedStringKey("other_devices_hint"))
                                     .font(CTFont.caption)
                                     .foregroundStyle(Color.CT.textDim)
@@ -126,24 +131,22 @@ struct DevicesView: View {
                             CTSettingsSectionHeader(title: NSLocalizedString("session_management", comment: ""))
                             CTSectionGroup {
                                 ConstructActionRow(systemImage: "rectangle.portrait.and.arrow.right", title: LocalizedStringKey("sign_out_this_device"), role: .destructive) {
-                                    showSignOutConfirm = true
+                                    showSignOut = true
                                 }
-                                if !otherDevices.isEmpty {
+                                if removesOthers && !otherDevices.isEmpty {
                                     ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
                                     ConstructActionRow(systemImage: "person.2.slash", title: LocalizedStringKey("sign_out_other_devices"), role: .destructive) {
                                         showSignOutOthersConfirm = true
                                     }
                                 }
-                                ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
-                                ConstructActionRow(systemImage: "xmark.circle", title: LocalizedStringKey("sign_out_all_devices"), role: .destructive) {
-                                    showSignOutAllConfirm = true
-                                }
                             }
                         }
-                        Text(LocalizedStringKey("sign_out_all_hint"))
-                            .font(CTFont.secondary)
-                            .foregroundStyle(Color.CT.textDim)
-                            .settingsSectionHintInsets()
+                        if !removesOthers && !otherDevices.isEmpty {
+                            Text(LocalizedStringKey("sign_out_others_primary_only"))
+                                .font(CTFont.secondary)
+                                .foregroundStyle(Color.CT.textDim)
+                                .settingsSectionHintInsets()
+                        }
                     }
                 }
             }
@@ -194,18 +197,10 @@ struct DevicesView: View {
             }
         }
 
-        // MARK: Confirmations — sign out this device
-        .confirmationDialog(
-            LocalizedStringKey("sign_out_this_device"),
-            isPresented: $showSignOutConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(LocalizedStringKey("sign_out"), role: .destructive) {
-                authViewModel.logout()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) {}
-        } message: {
-            Text(LocalizedStringKey("sign_out_this_device_message"))
+        // MARK: Sign out this device — everything here is erased: the undo window of deleting
+        .sheet(isPresented: $showSignOut) {
+            SignOutConfirmationView()
+                .environment(authViewModel)
         }
 
         // MARK: Confirmations — sign out other devices
@@ -220,20 +215,6 @@ struct DevicesView: View {
             Button(LocalizedStringKey("cancel"), role: .cancel) {}
         } message: {
             Text(LocalizedStringKey("sign_out_other_devices_message"))
-        }
-
-        // MARK: Confirmations — sign out all devices
-        .confirmationDialog(
-            LocalizedStringKey("sign_out_all_devices"),
-            isPresented: $showSignOutAllConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(LocalizedStringKey("sign_out_all_devices"), role: .destructive) {
-                authViewModel.logoutAllDevices()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) {}
-        } message: {
-            Text(LocalizedStringKey("sign_out_all_devices_message"))
         }
 
         // MARK: Error alert
@@ -261,16 +242,26 @@ struct DevicesView: View {
         }
     }
 
+    /// "Sign out of all other devices": the primary takes each one out in turn. One that stays is
+    /// named to the person — a silent partial sign-out reads as done.
     private func revokeAllOtherDevices() async {
         let others = devices.filter { !$0.isCurrent }
+        var stayed: [String] = []
         for device in others {
             do {
                 try await AuthServiceClient.shared.revokeDevice(deviceId: device.id)
             } catch {
-                Log.error("revokeDevice failed for \(device.name): \(error)", category: "DevicesView")
+                stayed.append(device.name)
+                Log.error("revokeDevice failed for \(device.id.prefix(8)): \(error)", category: "DevicesView")
             }
         }
         await loadDevices()
+        if !stayed.isEmpty {
+            errorMessage = String(
+                format: NSLocalizedString("sign_out_others_failed", comment: ""),
+                stayed.joined(separator: ", ")
+            )
+        }
     }
 
     private func revokeDevice(_ device: AuthServiceClient.LinkedDevice) async {
@@ -302,7 +293,9 @@ private struct DeviceRow: View {
 
     let device: AuthServiceClient.LinkedDevice
     let isCurrent: Bool
-    let onRevoke: () -> Void
+    /// `nil` where this device may not take that one out: it is this device, or this device is not
+    /// the primary.
+    let onRevoke: (() -> Void)?
 
     var body: some View {
         HStack(spacing: DevicesSettingsLayout.rowContentSpacing) {
@@ -347,7 +340,7 @@ private struct DeviceRow: View {
 
             Spacer()
 
-            if !isCurrent {
+            if !isCurrent, let onRevoke {
                 Button(role: .destructive, action: onRevoke) {
                     Image(systemName: "xmark.circle.fill")
                         .font(CTFont.headline)

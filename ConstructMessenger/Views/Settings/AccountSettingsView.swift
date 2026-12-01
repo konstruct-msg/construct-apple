@@ -34,12 +34,10 @@ struct AccountSettingsView: View {
     @State private var shouldDismissAfterDiscard = false
 
     // Logout flow
-    @State private var showingLogoutConfirm = false
-    @State private var showingLogoutAllConfirm = false
+    @State private var showingSignOut = false
     @State private var showingNoBackupWarning = false
     @State private var showingRecoverySetup = false
     @State private var showingSocialRecoverySetup = false
-    @State private var pendingLogoutAll = false  // which logout action was requested before backup check
     /// Short identity-key fingerprint (user-facing external identity, thread 5.3).
     private var ownFingerprint: String? { viewModel.ownFingerprint }
     @State private var fingerprintCopied = false
@@ -147,23 +145,11 @@ struct AccountSettingsView: View {
                 )
             }
         }
-        // Sign out this device
-        .alert(LocalizedStringKey("logout_confirm_title"), isPresented: $showingLogoutConfirm) {
-            Button(LocalizedStringKey("logout_confirm_action"), role: .destructive) {
-                authViewModel.logout()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { }
-        } message: {
-            Text(LocalizedStringKey("logout_confirm_message"))
-        }
-        // Sign out all devices
-        .alert(LocalizedStringKey("logout_all_confirm_title"), isPresented: $showingLogoutAllConfirm) {
-            Button(LocalizedStringKey("logout_all_confirm_action"), role: .destructive) {
-                authViewModel.logoutAllDevices()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { }
-        } message: {
-            Text(LocalizedStringKey("logout_all_confirm_message"))
+        // Sign out this device: it erases everything here, so the undo window of deleting.
+        // Other devices are signed out from the Devices screen, on the primary device only.
+        .sheet(isPresented: $showingSignOut) {
+            SignOutConfirmationView()
+                .environment(authViewModel)
         }
         // No backup warning
         // Since 2026-10-04 the common case is a key made silently and not yet copied: the phrase
@@ -175,8 +161,7 @@ struct AccountSettingsView: View {
                 showingRecoverySetup = true
             }
             Button(LocalizedStringKey("logout_no_backup_proceed_action"), role: .destructive) {
-                if pendingLogoutAll { authViewModel.logoutAllDevices() }
-                else { authViewModel.logout() }
+                showingSignOut = true
             }
             Button(LocalizedStringKey("cancel"), role: .cancel) { }
         } message: {
@@ -419,7 +404,7 @@ struct AccountSettingsView: View {
 
             // sign out this device
             actionRow(label: NSLocalizedString("logout_row", comment: "")) {
-                handleLogoutTap(allDevices: false)
+                handleLogoutTap()
             }
             }
         }
@@ -455,16 +440,6 @@ struct AccountSettingsView: View {
 
             CTSectionGroup {
 
-            // sign out ALL devices
-            actionRow(
-                label: NSLocalizedString("logout_all_row", comment: ""),
-                labelColor: Color.CT.danger.opacity(AccountSettingsLayout.dangerPrimaryOpacity),
-                accessoryColor: Color.CT.danger.opacity(AccountSettingsLayout.dangerSecondaryOpacity)
-            ) {
-                handleLogoutTap(allDevices: true)
-            }
-            ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
-
             // delete account
             actionRow(
                 label: NSLocalizedString("delete_account_row", comment: ""),
@@ -479,15 +454,12 @@ struct AccountSettingsView: View {
 
     // MARK: - Logout Logic
 
-    private func handleLogoutTap(allDevices: Bool) {
-        pendingLogoutAll = allDevices
+    private func handleLogoutTap() {
         // Guard: no recovery key, or a silent one not yet copied — warn before proceeding.
         if recoveryVM.needsBackup {
             showingNoBackupWarning = true
-        } else if allDevices {
-            showingLogoutAllConfirm = true
         } else {
-            showingLogoutConfirm = true
+            showingSignOut = true
         }
     }
 

@@ -692,11 +692,10 @@
 "session_management" = "セッション管理";
 "sign_out_this_device" = "このデバイスからサインアウト";
 "sign_out_this_device_message" = "チャット・メディア・連絡先など、このデバイス上のすべてが消去されます。他のリンク済みデバイスはそのまま使えます。";
-"sign_out_other_devices" = "他のデバイスからサインアウト";
+"sign_out_other_devices" = "このデバイス以外のすべてからサインアウト";
+"sign_out_others_primary_only" = "他のデバイスのサインアウトは、IDを作成したメインのデバイスからのみ行えます。";
+"sign_out_others_failed" = "次のデバイスはサインアウトされませんでした: %@。もう一度お試しください。";
 "sign_out_other_devices_message" = "他のすべての連携済みデバイスからサインアウトします。このデバイスはアクティブなままです。";
-"sign_out_all_devices" = "すべてのデバイスからサインアウト";
-"sign_out_all_devices_message" = "すべてのデバイスから同時にサインアウトします。デバイスを紛失したり盗まれたりした場合は、これを使用してください。";
-"sign_out_all_hint" = "すべてのデバイスからサインアウトすると、すべてのセッションが即座に無効化されます。すべてのデバイスで再認証が必要になります。";
 "sign_out" = "サインアウト";
 "device_scan_to_approve" = "スキャンして新しいデバイスを承認";
 "device_revoke_confirm_message" = "「%@」を削除しますか？次に接続したときにサインアウトし、保存しているすべてを消去します。";
@@ -848,13 +847,6 @@
 
 // MARK: - Logout
 "logout_row" = "サインアウト";
-"logout_all_row" = "すべてのデバイスからサインアウト";
-"logout_confirm_title" = "サインアウトしますか？";
-"logout_confirm_message" = "このデバイスからサインアウトし、チャット・メディア・連絡先など、このデバイス上のすべてを消去します。シードフレーズで再度サインインでき、履歴は他のデバイスから送れます。";
-"logout_confirm_action" = "サインアウト";
-"logout_all_confirm_title" = "すべてのデバイスからサインアウトしますか？";
-"logout_all_confirm_message" = "すべてのデバイス上のすべてのセッションが即座に無効化されます。シードフレーズを使用して、すべてのデバイスで再認証が必要になります。";
-"logout_all_confirm_action" = "すべてサインアウト";
 "logout_no_backup_title" = "復旧フレーズが保存されていません";
 "logout_no_backup_message" = "復旧フレーズがまだ保存されていません。これなしでサインアウトすると、アイデンティティとメッセージへのアクセスを永久に失います。";
 "logout_no_backup_setup_action" = "まず復旧を設定する";
@@ -1090,9 +1082,6 @@
 "send_on_enter_help" = "送信（Return）・改行（Shift-Return）";
 "send_action" = "送信";
 "show_timestamps" = "すべてのメッセージに時刻を表示";
-"sign_out_confirm_title" = "サインアウトしますか？";
-"sign_out_confirm_message" = "このMacのみサインアウトします。";
-"sign_out_confirm_action" = "サインアウト";
 "session_section" = "セッション";
 "encryption_section" = "暗号化";
 "e2e_protocol" = "プロトコル";
@@ -1148,7 +1137,7 @@
 
 // MARK: - Identity edit
 "edit_identity" = "アイデンティティを編集";
-"delete_account_abort_hint" = "タップで中止 · %d秒";
+"undo_abort_hint" = "タップで中止 · %d秒";
 
 // MARK: - Media quality / picker
 "send_original_quality" = "オリジナル画質";

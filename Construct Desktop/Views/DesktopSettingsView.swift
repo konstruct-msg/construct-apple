@@ -165,13 +165,10 @@ private struct DesktopAccountSettingsTab: View {
             }
         }
         .background(Color.CT.bg)
-        .alert(NSLocalizedString("sign_out_confirm_title", comment: ""), isPresented: $showSignOutConfirm) {
-            Button(NSLocalizedString("sign_out_confirm_action", comment: ""), role: .destructive) {
-                authViewModel.logout()
-            }
-            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
-        } message: {
-            Text(NSLocalizedString("sign_out_confirm_message", comment: ""))
+        // Signing out erases this Mac's copy of everything: the undo window of deleting, as on iOS.
+        .sheet(isPresented: $showSignOutConfirm) {
+            SignOutConfirmationView()
+                .environment(authViewModel)
         }
     }
 }

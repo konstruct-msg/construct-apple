@@ -62,24 +62,6 @@ extension AuthViewModel {
         Log.info("Local sign-out complete — routing to onboarding", category: "Auth")
     }
 
-    /// Signs out of ALL devices simultaneously (invalidates all refresh tokens server-side),
-    /// then performs local logout. Use when a device may have been compromised.
-    func logoutAllDevices() {
-        Task { [weak self] in
-            guard let self else { return }
-            if AuthSessionManager.shared.sessionToken != nil {
-                do {
-                    try await AuthServiceClient.shared.logout(allDevices: true)
-                    Log.info("Signed out of all devices", category: "Auth")
-                } catch {
-                    Log.error("logoutAllDevices API call failed: \(error.localizedDescription)", category: "Auth")
-                }
-            }
-            await MainActor.run {
-                self.performLocalSignOut()
-            }
-        }
-    }
     
     func deleteAccount() {
         self.isLoading = true

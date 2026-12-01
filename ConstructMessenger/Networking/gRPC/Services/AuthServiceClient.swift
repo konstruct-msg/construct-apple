@@ -140,12 +140,14 @@ final class AuthServiceClient: Sendable {
 
     // MARK: - Logout (replaces AuthAPI.logout)
 
-    func logout(allDevices: Bool = false) async throws {
+    /// Signs this device out. `all_devices` is left unset: other devices are taken out by the
+    /// primary device, one `RevokeDevice` each (vault decisions/access-renews-by-device-signature
+    /// п. 5); the flag never took them out.
+    func logout() async throws {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.logout) { grpcClient in
             let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_LogoutRequest()
-            request.allDevices = allDevices
             // Include the current access token so the server can add its JTI to the
             // Redis blocklist, preventing the token from being used for up to its 24h TTL.
             // Falls back to empty string if the token was already removed from Keychain
@@ -559,5 +561,14 @@ final class AuthServiceClient: Sendable {
             request.bundleCiphertext = ciphertext
             _ = try await authClient.storeRecoveryBundle(request: .init(message: request))
         }
+    }
+}
+
+extension AuthServiceClient.LinkedDevice {
+    /// Whether this device may take the others out of the account: only the primary may, as the
+    /// server holds it (`RevokeDevice` from a linked device is `PERMISSION_DENIED`; vault
+    /// decisions/access-renews-by-device-signature п. 5). A list without this device in it says no.
+    static func mayRemoveOthers(_ devices: [AuthServiceClient.LinkedDevice]) -> Bool {
+        devices.first(where: \.isCurrent)?.isPrimary == true
     }
 }
