@@ -286,15 +286,17 @@ enum AccountSettingsLayout {
     static let rowVerticalPadding: CGFloat = 14
 
     static let inlineStatusSpacing: CGFloat = 8
-    static let dangerPrimaryOpacity: Double = 0.85
     static let dangerSecondaryOpacity: Double = 0.7
     static let editableSavingIndicatorScale: CGFloat = 0.8
     static let fingerprintCopiedFlashDuration: TimeInterval = 1.5
 }
 
-enum DeleteAccountSheetLayout {
-    /// Undo-send abort window after the user commits. Shared iOS / Desktop.
-    static let abortWindowSeconds: Int = 10
+/// The confirmation sheet for what erases this device (`UndoWindowConfirmationView`): deleting
+/// the identity, signing out. Shared iOS / Desktop.
+enum UndoWindowSheetLayout {
+    /// Undo-send window after the person commits.
+    static let windowSeconds: Int = 10
+    static let stepSeconds: TimeInterval = 1
     static let rootSpacing: CGFloat = 0
     static let dragIndicatorWidth: CGFloat = 36
     static let dragIndicatorHeight: CGFloat = 4
@@ -303,21 +305,20 @@ enum DeleteAccountSheetLayout {
     static let titleBottomPadding: CGFloat = 8
     static let messageHorizontalPadding: CGFloat = 32
     static let messageBottomPadding: CGFloat = 32
-    static let countdownBottomPadding: CGFloat = 28
-    static let localDeleteActionBottomPadding: CGFloat = 16
     static let actionsSpacing: CGFloat = 12
     static let actionButtonHeight: CGFloat = 50
     static let actionsHorizontalPadding: CGFloat = 24
     static let actionsBottomPadding: CGFloat = 36
-    static let deleteButtonDisabledOpacity: Double = 0.4
-    static let deleteButtonIdleFillOpacity: Double = 0.08
-    static let deleteButtonActiveFillOpacity: Double = 0.15
-    static let deleteButtonIdleStrokeOpacity: Double = 0.2
-    static let deleteButtonActiveStrokeOpacity: Double = 0.5
-    static let deleteButtonStrokeWidth: CGFloat = 1
-    static let deleteButtonAnimationDuration: TimeInterval = 0.25
+    static let buttonIdleFillOpacity: Double = 0.08
+    static let buttonActiveFillOpacity: Double = 0.15
+    static let buttonActiveStrokeOpacity: Double = 0.5
+    static let buttonStrokeWidth: CGFloat = 1
+    static let progressSpacing: CGFloat = 6
+    static let progressTrackOpacity: Double = 0.2
+    static let progressHeight: CGFloat = 3
+    /// Deleting the identity: the "this device only" fallback after a server failure.
+    static let localDeleteActionBottomPadding: CGFloat = 16
     static let localDeleteWarningOpacity: Double = 0.75
-    static let countdownStepSeconds: TimeInterval = 1
     static let macOSSheetWidth: CGFloat = 420
     static let macOSSheetHeight: CGFloat = 400
 }

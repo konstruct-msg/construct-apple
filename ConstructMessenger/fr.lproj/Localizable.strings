@@ -792,11 +792,10 @@
 "session_management" = "Gestion des sessions";
 "sign_out_this_device" = "Se déconnecter de cet appareil";
 "sign_out_this_device_message" = "Tout ce que contient cet appareil — discussions, médias, contacts — sera effacé. Les autres appareils liés restent actifs.";
-"sign_out_other_devices" = "Déconnecter les autres appareils";
+"sign_out_other_devices" = "Déconnecter tous les autres appareils";
+"sign_out_others_primary_only" = "Les autres appareils ne peuvent être déconnectés que depuis l’appareil principal — celui sur lequel l’identité a été créée.";
+"sign_out_others_failed" = "Ces appareils n’ont pas été déconnectés : %@. Réessayez.";
 "sign_out_other_devices_message" = "Tous les autres appareils liés seront déconnectés. Cet appareil reste actif.";
-"sign_out_all_devices" = "Déconnecter tous les appareils";
-"sign_out_all_devices_message" = "Vous serez déconnecté sur TOUS les appareils en même temps. À utiliser si un appareil a été perdu ou compromis.";
-"sign_out_all_hint" = "Se déconnecter de tous les appareils invalide toutes les sessions immédiatement. Vous devrez vous réauthentifier sur chaque appareil.";
 "sign_out" = "Se déconnecter";
 "device_scan_to_approve" = "Scanner pour approuver un nouvel appareil";
 "device_revoke_confirm_message" = "Retirer « %@ » ? Il sera déconnecté et effacera tout ce qu'il contient à sa prochaine connexion.";
@@ -884,7 +883,7 @@
 "call_reconnecting" = "reconnexion…";
 "call_e2ee_badge" = "chiffré de bout en bout";
 "edit_identity" = "Modifier l’identité";
-"delete_account_abort_hint" = "touchez pour annuler · %ds";
+"undo_abort_hint" = "touchez pour annuler · %ds";
 "share" = "Partager";
 "recovery_not_configured_title" = "Récupération non configurée";
 "developer" = "Développeur";
@@ -924,13 +923,6 @@
 "keys_recovery_wipe_confirm_body" = "Cela supprimera définitivement votre identité actuelle et toutes les données locales. Action irréversible.";
 "keys_recovery_wipe_confirm_action" = "supprimer et continuer";
 "logout_row" = "Se déconnecter";
-"logout_all_row" = "Déconnecter tous les appareils";
-"logout_confirm_title" = "Se déconnecter ?";
-"logout_confirm_message" = "Vous serez déconnecté de cet appareil et tout ce qu'il contient — discussions, médias, contacts — sera effacé. Reconnectez-vous avec votre phrase de récupération ; vos autres appareils peuvent renvoyer l'historique.";
-"logout_confirm_action" = "Se déconnecter";
-"logout_all_confirm_title" = "Déconnecter tous les appareils ?";
-"logout_all_confirm_message" = "Toutes les sessions sur tous vos appareils seront invalidées immédiatement. Vous devrez vous réauthentifier sur chaque appareil avec votre phrase de récupération.";
-"logout_all_confirm_action" = "Tout déconnecter";
 "logout_no_backup_title" = "Aucune phrase de récupération enregistrée";
 "logout_no_backup_message" = "Vous n’avez pas encore noté votre phrase de récupération. Si vous vous déconnectez sans elle, vous risquez de perdre définitivement cette identité et ses messages.";
 "logout_no_backup_setup_action" = "Configurer la récupération d’abord";
@@ -1145,9 +1137,6 @@
 "send_on_enter_help" = "Envoyer (Retour) · nouvelle ligne (Maj-Retour)";
 "send_action" = "Envoyer";
 "show_timestamps" = "Afficher l’heure sur chaque message";
-"sign_out_confirm_title" = "Se déconnecter ?";
-"sign_out_confirm_message" = "Vous serez déconnecté sur ce Mac uniquement.";
-"sign_out_confirm_action" = "Se déconnecter";
 "session_section" = "Session";
 "encryption_section" = "Chiffrement";
 "e2e_protocol" = "Protocole";

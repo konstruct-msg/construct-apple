@@ -786,11 +786,10 @@
 "session_management" = "Session Management";
 "sign_out_this_device" = "Sign Out This Device";
 "sign_out_this_device_message" = "Everything on this device — chats, media, contacts — will be erased. Other linked devices remain active.";
-"sign_out_other_devices" = "Sign Out Other Devices";
+"sign_out_other_devices" = "Sign Out All Other Devices";
+"sign_out_others_primary_only" = "Other devices can be signed out only from the primary device — the one the identity was created on.";
+"sign_out_others_failed" = "These devices were not signed out: %@. Try again.";
 "sign_out_other_devices_message" = "All other linked devices will be signed out. This device stays active.";
-"sign_out_all_devices" = "Sign Out All Devices";
-"sign_out_all_devices_message" = "You will be signed out on ALL devices simultaneously. Use this if a device was lost or compromised.";
-"sign_out_all_hint" = "Signing out of all devices invalidates all sessions immediately. You will need to re-authenticate on every device.";
 "sign_out" = "Sign Out";
 "device_scan_to_approve" = "Scan to Approve New Device";
 "device_revoke_confirm_message" = "Remove \"%@\"? It will be signed out and erase everything it holds the next time it connects.";
@@ -893,7 +892,7 @@
 "call_reconnecting" = "reconnecting…";
 "call_e2ee_badge" = "end-to-end encrypted";
 "edit_identity" = "Edit identity";
-"delete_account_abort_hint" = "tap to abort · %ds";
+"undo_abort_hint" = "tap to abort · %ds";
 "share" = "Share";
 "recovery_not_configured_title" = "Recovery not configured";
 "developer" = "Developer";
@@ -952,13 +951,6 @@
 
 // MARK: - Logout
 "logout_row" = "Sign out";
-"logout_all_row" = "Sign out all devices";
-"logout_confirm_title" = "Sign Out?";
-"logout_confirm_message" = "You will be signed out on this device, and everything it holds — chats, media, contacts — will be erased. Sign back in with your seed phrase; your other devices can send the history back.";
-"logout_confirm_action" = "Sign Out";
-"logout_all_confirm_title" = "Sign Out All Devices?";
-"logout_all_confirm_message" = "All sessions on all your devices will be invalidated immediately. You will need to re-authenticate on every device using your seed phrase.";
-"logout_all_confirm_action" = "Sign Out All";
 "logout_no_backup_title" = "No Recovery Phrase Saved";
 "logout_no_backup_message" = "You haven't saved your recovery phrase yet. If you sign out without it, you may permanently lose this identity and its messages.";
 "logout_no_backup_setup_action" = "Set Up Recovery First";
@@ -1208,9 +1200,6 @@
 "send_on_enter_help" = "Send (Return) · New line (Shift-Return)";
 "send_action" = "Send";
 "show_timestamps" = "Show timestamps on every message";
-"sign_out_confirm_title" = "Sign Out?";
-"sign_out_confirm_message" = "You will be signed out on this Mac only.";
-"sign_out_confirm_action" = "Sign Out";
 "session_section" = "Session";
 "encryption_section" = "Encryption";
 "e2e_protocol" = "Protocol";
