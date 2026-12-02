@@ -126,8 +126,8 @@ struct QRScannerView: View {
 
             // Side by side while they fit, stacked on a narrow screen or a large type size.
             ViewThatFits {
-                HStack(spacing: 10) { pasteButton; photoButton }
-                VStack(spacing: 10) { pasteButton; photoButton }
+                HStack(spacing: CTSpace.s) { pasteButton; photoButton }
+                VStack(spacing: CTSpace.s) { pasteButton; photoButton }
             }
 
             if testMode {
