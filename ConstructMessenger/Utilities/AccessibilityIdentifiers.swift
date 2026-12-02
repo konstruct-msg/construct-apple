@@ -174,6 +174,8 @@ enum A11y {
         /// is accepted here exactly as if it had been scanned (`konstruct://link` is one of the
         /// prefixes `handleScannedCode` allows).
         static let paste = "qrScanner.paste"
+        /// "From photo": a QR read out of a picture (vault todo 376). Not on the device-link scanner.
+        static let photo = "qrScanner.photo"
     }
 
     enum Account {

@@ -42,7 +42,8 @@ struct DeviceLinkScanView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                QRScannerView { scannedURL in
+                // Camera only: linking from a picture waits on vault todo 248.
+                QRScannerView(acceptsImages: false) { scannedURL in
                     guard !vm.isLinking else { return }
                     Task { await vm.scanAndLink(scannedURL: scannedURL) }
                 }

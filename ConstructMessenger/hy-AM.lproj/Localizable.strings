@@ -409,6 +409,9 @@
 
 // QR Scanner
 "paste_invite_link" = "Տեղադրել հրավերի հղումը";
+"qr_from_photo" = "Լուսանկարից";
+"qr_from_image" = "Բացել պատկերը";
+"qr_no_code_in_image" = "Այս պատկերում QR կոդ չկա։";
 "clipboard_no_valid_invite" = "Սեղմատախտակում վավեր հրավերի հղում չի գտնվել։";
 
 // Invite / contact links
@@ -1404,7 +1407,7 @@
 "recovery_status_unavailable_body" = "Konstruct-ը չկարողացավ կապվել սերվերի հետ՝ պարզելու, թե արդյոք ձեր հաշիվն արդեն ունի վերականգնման արտահայտություն։ Ստուգեք կապը և նորից փորձեք։";
 "logout_backup_pending_message" = "Վերականգնման բանալին այս սարքում է և դեռ պահպանված չէ։ Դուրս գալը կջնջի այն, և առանց դրա հաշիվը հնարավոր չի լինի վերականգնել։";
 "qr_scanning_unavailable_mac" = "QR սկանավորումը Mac-ում հասանելի չէ";
-"qr_scanning_unavailable_mac_hint" = "Խնդրեք զրուցակցին ուղարկել հրավերի հղումը։";
+"qr_scanning_unavailable_mac_hint" = "Բացեք կոդի պատկերը կամ խնդրեք զրուցակցին ուղարկել հրավերի հղումը։";
 
 "delete_action" = "ջնջել";
 

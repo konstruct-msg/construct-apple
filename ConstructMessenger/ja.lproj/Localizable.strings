@@ -390,6 +390,9 @@
 
 // QR Scanner
 "paste_invite_link" = "招待リンクを貼り付け";
+"qr_from_photo" = "写真から";
+"qr_from_image" = "画像を開く";
+"qr_no_code_in_image" = "この画像にQRコードが見つかりません。";
 "clipboard_no_valid_invite" = "クリップボードに有効な招待リンクが見つかりませんでした。";
 
 // iPad Split View
@@ -1406,7 +1409,7 @@
 "recovery_status_unavailable_body" = "Konstructがサーバーに接続できず、このアカウントにリカバリーフレーズがあるか確認できませんでした。接続を確認して、もう一度お試しください。";
 "logout_backup_pending_message" = "リカバリーキーはこの端末にあり、まだ保存されていません。サインアウトするとキーは削除され、キーがないとアカウントは復元できません。";
 "qr_scanning_unavailable_mac" = "Mac では QR コードを読み取れません";
-"qr_scanning_unavailable_mac_hint" = "相手に招待リンクを送ってもらってください。";
+"qr_scanning_unavailable_mac_hint" = "コードの画像を開くか、相手に招待リンクを送ってもらってください。";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "サーバーに接続できません。インターネット接続を確認して、もう一度お試しください。";
