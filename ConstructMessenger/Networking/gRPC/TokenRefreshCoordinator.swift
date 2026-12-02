@@ -1,13 +1,19 @@
 import Foundation
 import GRPCCore
 
-/// Serializes refresh-token requests so multiple concurrent RPCs that hit
-/// `.unauthenticated` don't stampede the refresh endpoint.
+/// Serializes access-token renewals so multiple concurrent RPCs that hit `.unauthenticated`
+/// don't stampede the server.
+///
+/// A renewal is a sign-in with the device key (`AuthenticateDevice`): refresh tokens are gone
+/// (`decisions/access-renews-by-device-signature.md`). Until 2026-12-02 this presented the stored
+/// refresh token to `RefreshToken`, which the server now always refuses, so every renewal cost a
+/// refusal and then the sign-in; and the server dropping `RefreshToken` would have answered
+/// `UNIMPLEMENTED`, which nothing here reads as "sign in" — the outage of server #202 again.
 actor TokenRefreshCoordinator {
     static let shared = TokenRefreshCoordinator()
 
-    /// Returns `true` when the error indicates the refresh token itself is
-    /// permanently invalid (revoked, consumed, or explicitly rejected by the server).
+    /// Returns `true` when the server refused the renewal itself (the device's sign-in, or an
+    /// old refresh token): not a lost race and not the network.
     /// Callers should wipe stored tokens and trigger device re-auth on `true`.
     /// On `false` the error is a transient network/connectivity failure and the
     /// existing tokens should be kept for the next retry.
@@ -48,7 +54,7 @@ actor TokenRefreshCoordinator {
     private let endHeldSession: @Sendable () async -> Void
 
     init(
-        performRefresh: @escaping @Sendable () async throws -> Bool = { try await TokenRefreshCoordinator.refreshWithStoredToken() },
+        performRefresh: @escaping @Sendable () async throws -> Bool = { try await TokenRefreshCoordinator.renewWithDeviceKey() },
         isDirectPath: @escaping @Sendable () -> Bool = { GRPCChannelManager.shared.veilProxyPort() == nil },
         // Dropping the tokens wakes `AuthViewModel` (`isSessionInvalidated`), which authenticates
         // the device and wipes it on the server's answer — the one path that decides a wipe.
@@ -81,8 +87,9 @@ actor TokenRefreshCoordinator {
         return suspectRejectionCount
     }
 
-    /// Refreshes access token using the stored refresh token.
-    /// - Returns: `true` if refresh succeeded and tokens were updated.
+    /// Renews the access token by signing in with the device key.
+    /// - Returns: `true` if the renewal succeeded and tokens were updated; `false` when there is
+    ///   no device key to sign with (the caller's device auth then says which: absent or unreadable).
     @discardableResult
     func refreshIfPossible() async throws -> Bool {
         if permanentlyInvalid { return false }
@@ -131,33 +138,16 @@ actor TokenRefreshCoordinator {
         }
     }
 
-    /// The refresh RPC with the stored refresh token; persists the new pair. `false` when there is
-    /// no refresh token to present.
-    private static func refreshWithStoredToken() async throws -> Bool {
-        let storedRefreshToken = await MainActor.run { AuthSessionManager.shared.refreshToken }
-        guard let storedRefreshToken, !storedRefreshToken.isEmpty else {
+    /// The device's sign-in, which saves the new tokens. `false` when there is no key to sign with.
+    /// A refusal is the RPC's own error, so `refusalEndsHeldSession` still reads a removed device.
+    static func renewWithDeviceKey() async throws -> Bool {
+        do {
+            _ = try await DeviceAuthCoordinator.signInWithDeviceKey()
+        } catch is DeviceAuthCoordinator.SignInUnavailable {
             return false
         }
-
-        let response = try await AuthServiceClient.shared.refreshToken(
-            refreshToken: storedRefreshToken,
-            allowAuthRetry: false
-        )
-
-        let expiresIn: Int
-        if let expiresAt = response.expiresAt {
-            expiresIn = max(Int(expiresAt - Int64(Date().timeIntervalSince1970)), 0)
-        } else {
-            expiresIn = response.expiresIn ?? 3600
-        }
-
         return await MainActor.run {
-            AuthSessionManager.shared.saveTokens(
-                accessToken: response.accessToken,
-                refreshToken: response.refreshToken,
-                expiresIn: expiresIn
-            )
-            return AuthSessionManager.shared.sessionToken != nil && AuthSessionManager.shared.isSessionValid
+            AuthSessionManager.shared.sessionToken != nil && AuthSessionManager.shared.isSessionValid
         }
     }
 }

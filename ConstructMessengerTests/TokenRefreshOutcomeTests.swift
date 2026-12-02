@@ -14,10 +14,10 @@ final class TokenRefreshOutcomeTests: XCTestCase {
         XCTAssertEqual(TokenRefreshOutcome.refused.action, .reauthenticateDevice)
     }
 
-    /// Single flight: every refresh goes through `TokenRefreshCoordinator`. A second caller of
-    /// `AuthServiceClient.refreshToken` is what raced it.
-    /// Mutation: call `AuthServiceClient.shared.refreshToken(` from `AuthViewModel` — this reddens.
-    func testOnlyTheCoordinatorCallsTheRefreshRPC() throws {
+    /// Nothing calls the refresh RPC: a renewal is the device's sign-in, through
+    /// `TokenRefreshCoordinator` (2026-12-02). Until then exactly one caller was allowed — a second
+    /// one is what raced it. Mutation: call `AuthServiceClient.shared.refreshToken(` anywhere — reddens.
+    func testNothingCallsTheRefreshRPC() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var callers: [String] = []
         for dir in ["ConstructMessenger", "Construct Desktop"] {
@@ -30,7 +30,6 @@ final class TokenRefreshOutcomeTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(callers.count, 1, "refresh RPC callers: \(callers)")
-        XCTAssertTrue(callers.first?.hasPrefix("TokenRefreshCoordinator.swift:") == true, "\(callers)")
+        XCTAssertEqual(callers, [], "refresh RPC callers")
     }
 }

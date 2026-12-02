@@ -289,11 +289,10 @@ class AuthViewModel {
             return
         }
 
-        // Step 1.5: Token exists but is expired/near-expired — refresh using refresh token first.
-        // This is faster and less error-prone than full device auth, and keeps the gRPC stream stable.
+        // Step 1.5: Token exists but is expired/near-expired — renew it through the coordinator
+        // (a sign-in with the device key since 2026-12-02; no refresh token is needed or held).
         if AuthSessionManager.shared.sessionToken != nil,
-           let userId = resolvedUserId(),
-           AuthSessionManager.shared.refreshToken != nil {
+           let userId = resolvedUserId() {
             do {
                 Log.info("Session token expired — attempting refresh (via coordinator)", category: "Auth")
                 // Route through the single-flight coordinator instead of calling refreshToken
