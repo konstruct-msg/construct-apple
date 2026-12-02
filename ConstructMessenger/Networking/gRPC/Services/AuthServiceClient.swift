@@ -112,32 +112,6 @@ final class AuthServiceClient: Sendable {
         }
     }
 
-    // MARK: - Refresh Token (replaces AuthAPI.refreshToken)
-
-    func refreshToken(refreshToken: String, deviceId: String = "", allowAuthRetry: Bool = false) async throws -> AuthResponse {
-        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.refreshToken, allowAuthRetry: allowAuthRetry) { grpcClient in
-            let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
-
-            var request = Shared_Proto_Services_V1_RefreshTokenRequest()
-            request.refreshToken = refreshToken
-            if !deviceId.isEmpty {
-                request.deviceID = deviceId
-            }
-
-            let response = try await authClient.refreshToken(
-                request: .init(message: request)
-            )
-
-            return AuthResponse(
-                userId: "",
-                accessToken: response.accessToken,
-                refreshToken: response.hasRefreshToken ? response.refreshToken : refreshToken,
-                expiresAt: response.expiresAt,
-                expiresIn: nil
-            )
-        }
-    }
-
     // MARK: - Logout (replaces AuthAPI.logout)
 
     /// Signs this device out. `all_devices` is left unset: other devices are taken out by the
