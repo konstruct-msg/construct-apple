@@ -409,6 +409,9 @@
 
 // QR Scanner
 "paste_invite_link" = "Paste invite link";
+"qr_from_photo" = "From photo";
+"qr_from_image" = "Open image";
+"qr_no_code_in_image" = "No QR code found in this picture.";
 "clipboard_no_valid_invite" = "No valid invite link found in clipboard.";
 
 // Invite / contact links
@@ -1404,7 +1407,7 @@
 "recovery_status_unavailable_body" = "Konstruct could not reach the server to find out whether your account already has a recovery phrase. Check the connection and try again.";
 "logout_backup_pending_message" = "Your recovery key is on this device and has not been saved. Signing out deletes it, and the account cannot be recovered without it.";
 "qr_scanning_unavailable_mac" = "QR scanning is not available on Mac";
-"qr_scanning_unavailable_mac_hint" = "Ask your contact to share their invite link instead.";
+"qr_scanning_unavailable_mac_hint" = "Open a picture of the code, or ask your contact for their invite link.";
 
 "delete_action" = "delete";
 

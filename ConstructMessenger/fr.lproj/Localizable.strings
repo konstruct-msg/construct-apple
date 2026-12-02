@@ -395,6 +395,9 @@
 
 // QR Scanner
 "paste_invite_link" = "Coller le lien d'invitation";
+"qr_from_photo" = "Depuis une photo";
+"qr_from_image" = "Ouvrir une image";
+"qr_no_code_in_image" = "Aucun code QR trouvé dans cette image.";
 "clipboard_no_valid_invite" = "Aucun lien d'invitation valide trouvé dans le presse-papiers.";
 
 // iPad Split View
@@ -1324,7 +1327,7 @@
 "recovery_status_unavailable_body" = "Konstruct n’a pas pu joindre le serveur pour savoir si votre compte a déjà une phrase de récupération. Vérifiez la connexion et réessayez.";
 "logout_backup_pending_message" = "Votre clé de récupération se trouve sur cet appareil et n’a pas été enregistrée. La déconnexion la supprime, et sans elle le compte ne peut pas être récupéré.";
 "qr_scanning_unavailable_mac" = "Le scan de QR code n’est pas disponible sur Mac";
-"qr_scanning_unavailable_mac_hint" = "Demandez à votre contact de vous envoyer son lien d’invitation.";
+"qr_scanning_unavailable_mac_hint" = "Ouvrez une image du code, ou demandez à votre contact son lien d’invitation.";
 
 "delete_action" = "supprimer";
 

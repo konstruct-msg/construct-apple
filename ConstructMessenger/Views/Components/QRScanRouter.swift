@@ -34,6 +34,36 @@ enum QRScanRouter {
     /// in the view: the view is iOS-only and this decision is not.
     static let minBase64Length = 40
 
+    /// A decoded QR, as the camera, the clipboard or a picture gave it, to where it goes.
+    /// Every source calls this and nothing else (vault todo 376): a code read from a file is
+    /// not parsed a second way.
+    static func resolve(scanned code: String) -> QRScanRoute {
+        // Compact binary invite in QR byte mode (AVFoundation may surface as Latin-1 string).
+        if let binary = InviteBinaryCodec.dataFromLatin1QRString(code),
+           InviteObject.isCompactBinary(binary) {
+            return .deliver("konstruct://add?invite=\(InviteBinaryCodec.base64URLEncode(binary))")
+        }
+        return route(normalize(code))
+    }
+
+    /// Of the codes found in one picture, the one to act on: the first this router delivers,
+    /// else the first at all — so a picture whose only code is foreign says "not a Konstruct
+    /// code", and only a picture with no code says there is none. Nil for no code.
+    static func pick(_ codes: [String]) -> String? {
+        codes.first { if case .deliver = resolve(scanned: $0) { true } else { false } } ?? codes.first
+    }
+
+    static func normalize(_ code: String) -> String {
+        var value = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("https://https://") {
+            value = value.replacingOccurrences(of: "https://https://", with: "https://")
+        } else if value.hasPrefix("http://https://") {
+            value = value.replacingOccurrences(of: "http://https://", with: "https://")
+        }
+        if value.hasPrefix("konstruct.cc/") { value = "https://\(value)" }
+        return value
+    }
+
     static func route(_ normalized: String) -> QRScanRoute {
         // veil-front access config. Delivered verbatim: it is not an invite, and
         // wrapping it as one is what broke it before.

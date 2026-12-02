@@ -9,12 +9,22 @@
 import SwiftUI
 import AVFoundation
 import Observation
+import PhotosUI
 
 struct QRScannerView: View {
     @Environment(\.dismiss) private var dismiss
+    /// Offers "from photo" beside the camera. Off for the device-link scanner until vault
+    /// todo 248 decides whether linking may start from a picture.
+    let acceptsImages: Bool
     let onCodeScanned: (String) -> Void
 
+    init(acceptsImages: Bool = true, onCodeScanned: @escaping (String) -> Void) {
+        self.acceptsImages = acceptsImages
+        self.onCodeScanned = onCodeScanned
+    }
+
     @State private var scanner = QRCodeScanner()
+    @State private var pickedPhoto: PhotosPickerItem?
     @State private var showingPermissionAlert = false
     @State private var showDebugInfo = false
 
@@ -96,6 +106,9 @@ struct QRScannerView: View {
             .onChange(of: scanner.scannedCode) { _, newValue in
                 if let code = newValue { handleScannedCode(code) }
             }
+            .onChange(of: pickedPhoto) { _, item in
+                if let item { Task { await readPhoto(item) } }
+            }
         }
     }
 
@@ -111,16 +124,11 @@ struct QRScannerView: View {
                 .font(CTFont.ui(15))
                 .foregroundColor(Color.CT.onMediaDim)
 
-            Button { handleClipboardPaste() } label: {
-                Label("paste_invite_link", systemImage: "doc.on.clipboard")
-                    .font(CTFont.ui(15))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.CT.onMedia.opacity(0.15))
-                    .foregroundColor(Color.CT.onMedia)
-                    .clipShape(Capsule())
+            // Side by side while they fit, stacked on a narrow screen or a large type size.
+            ViewThatFits {
+                HStack(spacing: CTSpace.s) { pasteButton; photoButton }
+                VStack(spacing: CTSpace.s) { pasteButton; photoButton }
             }
-            .accessibilityIdentifier(A11y.QRScanner.paste)
 
             if testMode {
                 Button { simulateQRCodeScan() } label: {
@@ -136,6 +144,23 @@ struct QRScannerView: View {
         .background(Color.CT.mediaGround.opacity(0.7))
         .cornerRadius(12)
         .padding(.horizontal)
+    }
+
+    private var pasteButton: some View {
+        Button { handleClipboardPaste() } label: {
+            Label("paste_invite_link", systemImage: "doc.on.clipboard").scannerCapsule()
+        }
+        .accessibilityIdentifier(A11y.QRScanner.paste)
+    }
+
+    @ViewBuilder
+    private var photoButton: some View {
+        if acceptsImages {
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                Label("qr_from_photo", systemImage: "photo").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.photo)
+        }
     }
 
     // MARK: - Debug Panel
@@ -244,6 +269,21 @@ struct QRScannerView: View {
         handleScannedCode(text)
     }
 
+    /// A picture from Photos: its codes, through the same `handleScannedCode` as the camera.
+    private func readPhoto(_ item: PhotosPickerItem) async {
+        pickedPhoto = nil
+        let data = try? await item.loadTransferable(type: Data.self)
+        let codes = await Task.detached(priority: .userInitiated) {
+            data.map(QRImageDecoder.codes(inImageData:)) ?? []
+        }.value
+        guard let code = QRScanRouter.pick(codes) else {
+            dismiss()
+            ErrorRouter.shared.report(.said(UserText("qr_no_code_in_image")))
+            return
+        }
+        handleScannedCode(code)
+    }
+
     private func checkCameraPermission() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
@@ -264,18 +304,9 @@ struct QRScannerView: View {
 
     private func handleScannedCode(_ code: String) {
         scanner.stopScanning()
-        let normalized = normalizeScannedCode(code)
-        Log.debug("QRScannerView: scanned=\(Log.link(code)), normalized=\(normalized.count) chars", category: "QRScannerView")
+        Log.debug("QRScannerView: scanned=\(Log.link(code))", category: "QRScannerView")
 
-        // Compact binary invite in QR byte mode (AVFoundation may surface as Latin-1 string).
-        if let binary = InviteBinaryCodec.dataFromLatin1QRString(code),
-           InviteObject.isCompactBinary(binary) {
-            let encoded = InviteBinaryCodec.base64URLEncode(binary)
-            deliverScannedInvite("konstruct://add?invite=\(encoded)")
-            return
-        }
-
-        switch QRScanRouter.route(normalized) {
+        switch QRScanRouter.resolve(scanned: code) {
         case .deliver(let payload):
             deliverScannedInvite(payload)
         case .invalid:
@@ -294,17 +325,18 @@ struct QRScannerView: View {
         #endif
         onCodeScanned(payload)
     }
+}
 
-
-    private func normalizeScannedCode(_ code: String) -> String {
-        var value = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasPrefix("https://https://") {
-            value = value.replacingOccurrences(of: "https://https://", with: "https://")
-        } else if value.hasPrefix("http://https://") {
-            value = value.replacingOccurrences(of: "http://https://", with: "https://")
-        }
-        if value.hasPrefix("konstruct.cc/") { value = "https://\(value)" }
-        return value
+private extension View {
+    /// The scanner's secondary actions over the camera: paste, from photo.
+    nonisolated func scannerCapsule() -> some View {
+        font(CTFont.ui(15))
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.CT.onMedia.opacity(0.15))
+            .foregroundColor(Color.CT.onMedia)
+            .clipShape(Capsule())
     }
 }
 
@@ -525,11 +557,23 @@ struct QRCodeScannerViewRepresentable: UIViewRepresentable {
 
 #else
 import SwiftUI
+import UniformTypeIdentifiers
 
-// macOS stub: QR scanning via camera is not available on macOS.
-// Contacts can be added manually or via drag-and-drop of QR code images.
+// macOS: no camera to scan with, so a QR comes from an image file — a screenshot of an
+// invite, the PNG of a VEIL front — through the same `QRScanRouter` as the phone's camera
+// (vault todo 376).
 struct QRScannerView: View {
+    /// Kept for the iOS signature; a Mac has only the file path.
+    let acceptsImages: Bool
     let onCodeScanned: (String) -> Void
+
+    init(acceptsImages: Bool = true, onCodeScanned: @escaping (String) -> Void) {
+        self.acceptsImages = acceptsImages
+        self.onCodeScanned = onCodeScanned
+    }
+
+    @State private var importing = false
+    @State private var failure: LocalizedStringKey?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -543,8 +587,41 @@ struct QRScannerView: View {
                 .font(CTFont.ui(15))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
+            if acceptsImages {
+                CTButton(label: NSLocalizedString("qr_from_image", comment: ""), systemImage: "photo", role: .secondary) {
+                    importing = true
+                }
+                .accessibilityIdentifier(A11y.QRScanner.photo)
+            }
+            if let failure {
+                Text(failure)
+                    .font(CTFont.ui(13))
+                    .foregroundStyle(Color.CT.danger)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(40)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            read(url)
+        }
+    }
+
+    private func read(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let codes = (try? Data(contentsOf: url)).map(QRImageDecoder.codes(inImageData:)) ?? []
+        guard let code = QRScanRouter.pick(codes) else {
+            failure = "qr_no_code_in_image"
+            return
+        }
+        switch QRScanRouter.resolve(scanned: code) {
+        case .deliver(let payload):
+            failure = nil
+            onCodeScanned(payload)
+        case .invalid:
+            failure = "invalid_qr_code_construct"
+        }
     }
 }
 #endif
