@@ -333,6 +333,20 @@ final class GRPCCallExecutor: Sendable {
         case suspectRejection
     }
 
+    /// Whether a refresh this attempt did not perform still produced a usable session.
+    /// Only a token *different* from the one the server just rejected is evidence of that.
+    /// The same token — still inside its local expiry window — is the dead token again:
+    /// firing the race guard on it made every RPC retry with a token the server had already
+    /// refused, so device re-auth never ran (launch-time death loop, 2026-12-02).
+    static func concurrentRefreshProducedNewToken(
+        tokenBefore: String?,
+        tokenNow: String?,
+        isNowValid: Bool
+    ) -> Bool {
+        guard let tokenNow, isNowValid else { return false }
+        return tokenNow != tokenBefore
+    }
+
     /// Returns whether the RPC should be retried after a token refresh.
     /// - Parameter usingVEIL: whether the original RPC was routed through an VEIL relay.
     /// - Parameter capturedRelayAddr: the relay address active when the original RPC started.
@@ -342,6 +356,10 @@ final class GRPCCallExecutor: Sendable {
         capturedRelayAddr: String?
     ) async -> AuthRetryResult {
         let refreshMethod = await TransportRouter.shared.snapshot().state.veilMethod
+        // The token the failed RPC presented. The race guard below must only fire when the
+        // token we hold afterwards is a *different* one; otherwise the "still valid" token is
+        // the same dead one the server just refused.
+        let tokenBeforeRefresh = await MainActor.run { AuthSessionManager.shared.sessionToken }
         var refreshError: Error?
         do {
             let refreshed = try await TokenRefreshCoordinator.shared.refreshIfPossible()
@@ -369,15 +387,21 @@ final class GRPCCallExecutor: Sendable {
             // Concurrent-refresh race guard: another caller may have already rotated to a
             // fresh, valid token while this attempt was using the now-consumed one. A server
             // "already used / revoked" then means *this* attempt lost the race, NOT that the
-            // session is dead. If we now hold a valid session, retry with the new token instead
-            // of wiping it — wiping here was the launch-time death spiral (good tokens nuked by
-            // a stale racer). Applies to both transport paths. A refusal that names this device
-            // as removed is no race: the coordinator has already dropped the session for it, so
-            // this guard falls through to the device auth that wipes (todo 265).
-            let haveValidSession = await MainActor.run {
-                AuthSessionManager.shared.sessionToken != nil && AuthSessionManager.shared.isSessionValid
+            // session is dead. But "we hold a valid session" is only evidence of that when the
+            // token we hold now is a *different* one from the token the server just refused —
+            // the same token, still inside its local expiry window, is the dead token again, and
+            // retrying with it skipped device re-auth forever (2026-12-02 launch death loop).
+            // Applies to both transport paths. A refusal that names this device as removed is no
+            // race: the coordinator has already dropped the session for it, so this guard falls
+            // through to the device auth that wipes (todo 265).
+            let sessionNow = await MainActor.run {
+                (token: AuthSessionManager.shared.sessionToken, valid: AuthSessionManager.shared.isSessionValid)
             }
-            if haveValidSession {
+            if Self.concurrentRefreshProducedNewToken(
+                tokenBefore: tokenBeforeRefresh,
+                tokenNow: sessionNow.token,
+                isNowValid: sessionNow.valid
+            ) {
                 Log.info("Refresh rejected, but a concurrent refresh produced a valid session — retrying with the new token", category: "GRPCChannel")
                 await TokenRefreshCoordinator.shared.resetInvalidation()
                 return .retry
