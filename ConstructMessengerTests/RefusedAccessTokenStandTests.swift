@@ -35,6 +35,10 @@ final class RefusedAccessTokenStandTests: XCTestCase {
         // Start from a token the server accepts, whatever an earlier run left: a red run ends
         // holding the refused one. Not left to the app's launch, which renews it only on the way.
         _ = try await DeviceAuthCoordinator.signInWithDeviceKey()
+        // The app host may itself have renewed at launch — it does when an earlier red run left the
+        // refused token — and the rule holds a second sign-in within the minute on that route
+        // (`AccessRenewal`). A new route may sign in at once, so this one starts on its own.
+        GRPCChannelManager.shared.invalidatePersistentClient()
         let held = try XCTUnwrap(session.sessionToken, "the stand simulator has no account")
         let expires = try XCTUnwrap(session.sessionExpires)
         let before = try await Self.listDevicesWithoutRenewal()
