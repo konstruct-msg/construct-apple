@@ -75,6 +75,36 @@ if ! $ANY_TARGET_FLAG; then
   BUILD_IOS=true
 fi
 
+# ── Какое ядро собирать ──────────────────────────────────────────────────────
+# construct-core.lock names the core whose Swift bindings are committed here. A core of another
+# version has another exported API: the app it builds compiles, links, and dies at launch on
+# UniFFI's checksum check. So the clone's version must be the lock's, before ten minutes of cargo.
+# CONSTRUCT_CORE_UNPINNED=1 builds anyway — for work against an unreleased core, whose bindings
+# then come from ./generate_swift_bindings.sh and cannot merge until that core is published.
+hdr "Ядро по construct-core.lock"
+LOCKED=$(grep -m1 '^CONSTRUCT_CORE_VERSION=' "$PROJECT_ROOT/construct-core.lock" 2>/dev/null | cut -d= -f2)
+[ -n "$LOCKED" ] || fail "construct-core.lock не найден: scripts/check_core_pin.py fetch <stamp>"
+LOCKED_VERSION="${LOCKED%%+*}"
+LOCKED_SHA="${LOCKED##*+}"
+CORE_VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$CORE_PATH/Cargo.toml" | head -1)
+CORE_SHA=$(git -C "$CORE_PATH" rev-parse --short=12 HEAD 2>/dev/null || echo "?")
+if [ "$CORE_VERSION" != "$LOCKED_VERSION" ]; then
+  if [ "${CONSTRUCT_CORE_UNPINNED:-}" = "1" ]; then
+    warn "Ядро $CORE_VERSION+$CORE_SHA, lock — $LOCKED (CONSTRUCT_CORE_UNPINNED=1: собираю всё равно)"
+  else
+    echo -e "${RED}❌ $CORE_PATH — construct-core $CORE_VERSION+$CORE_SHA, а привязки здесь — $LOCKED.${NC}"
+    echo "   Приложение с таким xcframework упадёт при запуске (контрольная сумма UniFFI)."
+    echo "   Соберите ядро из lock:"
+    echo "     git -C $CORE_PATH fetch && git -C $CORE_PATH switch --detach $LOCKED_SHA"
+    echo "   или перейдите на новое ядро: scripts/check_core_pin.py latest"
+    exit 1
+  fi
+elif [ "$CORE_SHA" != "$LOCKED_SHA" ]; then
+  warn "Ядро $CORE_VERSION+$CORE_SHA, lock — $LOCKED: та же версия, тот же API; для выпуска соберите $LOCKED_SHA"
+else
+  ok "construct-core $LOCKED"
+fi
+
 # ── Проверка зависимостей ─────────────────────────────────────────────────────
 hdr "Проверка зависимостей"
 command -v cargo   &>/dev/null || fail "cargo не установлен (https://rustup.rs)"
@@ -295,7 +325,9 @@ if [ -d "$XCFW" ]; then
   if [ "$(printf "$stamps" | sort -u | wc -l | tr -d ' ')" != "1" ]; then
     warn "Срезы собраны из разных ядер. Пересоберите с --all."
   fi
+  python3 -I "$PROJECT_ROOT/scripts/check_core_pin.py" slices || true
 fi
+python3 -I "$PROJECT_ROOT/scripts/check_core_pin.py" latest || true
 
 # ── Готово ────────────────────────────────────────────────────────────────────
 echo ""
