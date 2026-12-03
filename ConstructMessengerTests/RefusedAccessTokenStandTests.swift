@@ -32,9 +32,9 @@ final class RefusedAccessTokenStandTests: XCTestCase {
             throw XCTSkip("stand test: set TEST_RUNNER_KONSTRUCT_STAND=1 on a simulator with an account")
         }
         let session = AuthSessionManager.shared
-        if !session.isSessionValid {
-            _ = try await DeviceAuthCoordinator.signInWithDeviceKey()
-        }
+        // Start from a token the server accepts, whatever an earlier run left: a red run ends
+        // holding the refused one. Not left to the app's launch, which renews it only on the way.
+        _ = try await DeviceAuthCoordinator.signInWithDeviceKey()
         let held = try XCTUnwrap(session.sessionToken, "the stand simulator has no account")
         let expires = try XCTUnwrap(session.sessionExpires)
         let before = try await Self.listDevicesWithoutRenewal()
