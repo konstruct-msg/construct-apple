@@ -2,7 +2,8 @@
 //  Reactions.swift
 //  Construct Messenger
 //
-//  What a reaction does to the stored table: ReactionReducer decides, `ReactionStore` keeps.
+//  What a reaction does to the stored table: the core's rule decides (construct-rules `reactions`,
+//  the same on Android and construct-client), `ReactionStore` keeps.
 //  A reaction is never a Message row. Orphans (target not yet stored) stay until the target
 //  arrives or the 7-day TTL.
 //
@@ -21,8 +22,9 @@ enum Reactions {
         return Int64(unix) &* 1000
     }
 
-    /// Stored row → reducer → upsert/delete, then the orphan sweep.
-    /// `nowMs` is injected so orphan TTL is testable.
+    /// A reaction as it came off the wire. What it means — which action, whether the emoji is one,
+    /// the clock of a peer from before `timestamp_ms` — is the core's (`reactionIncoming`,
+    /// `reactionNormalizeTimestamp`). `nowMs` is injected so orphan TTL is testable.
     @discardableResult
     static func applyIncoming(
         targetMessageId: String,
@@ -33,20 +35,38 @@ enum Reactions {
         fallbackTimestampMs: Int64,
         nowMs: Int64,
         store: any ReactionStore = LocalRepositories.reactions
-    ) -> ReactionReducer.Decision {
-        let target = targetMessageId.lowercased()
-        let reactor = reactorUserId.lowercased()
-        let incoming = ReactionReducer.incoming(actionRawValue: actionRawValue, emoji: emoji)
-        let existing = try? store.reaction(on: target, by: reactor)
-        let clock = ReactionReducer.normalizeTimestamp(
-            payloadMs: payloadTimestampMs,
-            fallbackMs: fallbackTimestampMs
+    ) -> ReactionDecision {
+        applyDecided(
+            targetMessageId: targetMessageId,
+            reactorUserId: reactorUserId,
+            incoming: reactionIncoming(action: Int32(clamping: actionRawValue), emoji: emoji),
+            timestampMs: reactionNormalizeTimestamp(payloadMs: payloadTimestampMs, fallbackMs: fallbackTimestampMs),
+            nowMs: nowMs,
+            store: store
         )
-        let decision = ReactionReducer.apply(
-            existing: existing.map { ReactionReducer.Row(emoji: $0.emoji, timestampMs: $0.timestampMs) },
+    }
+
+    /// Stored row → the core's `reactionApply` → upsert/delete, then the orphan sweep: the later
+    /// clock wins, a tie keeps what is there.
+    @discardableResult
+    static func applyDecided(
+        targetMessageId: String,
+        reactorUserId: String,
+        incoming: ReactionIncoming?,
+        timestampMs: Int64,
+        nowMs: Int64,
+        store: any ReactionStore = LocalRepositories.reactions
+    ) -> ReactionDecision {
+        // An id the rule refuses is dropped by `reactionApply` below; the lookup only needs a key.
+        let target = reactionTargetId(id: targetMessageId)
+            ?? targetMessageId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let reactor = reactorUserId.lowercased()
+        let existing = try? store.reaction(on: target, by: reactor)
+        let decision = reactionApply(
+            existing: existing.map { ReactionRow(emoji: $0.emoji, timestampMs: $0.timestampMs) },
             incoming: incoming,
-            timestampMs: clock,
-            targetMessageId: target
+            timestampMs: timestampMs,
+            target: target
         )
 
         switch decision {
@@ -70,12 +90,41 @@ enum Reactions {
         return decision
     }
 
+    /// Our tap on a message: what it means — on, off, or nothing for a non-emoji — is the core's
+    /// (`reactionSendPlan`), and it is shown at once. `previous` is what `restoreLocal` puts back if
+    /// no device takes it. `nil` for a tap the rule refuses: nothing shown, nothing to send.
+    static func tap(
+        targetMessageId: String,
+        reactorUserId: String,
+        emoji: String,
+        nowMs: Int64,
+        store: any ReactionStore = LocalRepositories.reactions
+    ) -> (plan: ReactionSendPlan, previous: ReactionRow?)? {
+        let key = reactionTargetId(id: targetMessageId) ?? targetMessageId
+        let existing = try? store.reaction(on: key, by: reactorUserId)
+        guard let plan = reactionSendPlan(
+            target: targetMessageId,
+            current: existing?.emoji,
+            tapped: emoji,
+            nowMs: nowMs
+        ) else { return nil }
+        applyDecided(
+            targetMessageId: plan.targetMessageId,
+            reactorUserId: reactorUserId,
+            incoming: plan.incoming,
+            timestampMs: plan.timestampMs,
+            nowMs: plan.timestampMs,
+            store: store
+        )
+        return (plan, existing.map { ReactionRow(emoji: $0.emoji, timestampMs: $0.timestampMs) })
+    }
+
     /// Undo an optimistic local write the wire refused. Not LWW — a stale
     /// timestamp would lose to the tap we are rolling back.
     static func restoreLocal(
         targetMessageId: String,
         reactorUserId: String,
-        previous: ReactionReducer.Row?,
+        previous: ReactionRow?,
         nowMs: Int64,
         store: any ReactionStore = LocalRepositories.reactions
     ) {
@@ -94,10 +143,15 @@ enum Reactions {
         notify(target)
     }
 
-    /// Orphans that waited out `ReactionReducer.orphanTTLSeconds`. Which reaction is an orphan is
-    /// the store's to decide (`expire_reactions` in the crate): one on a held message stays.
+    /// The core's `ORPHAN_TTL_MS`, a week. Still a copy: the core answers per reaction
+    /// (`reactionEvictsOrphan`) while the store sweeps by a cutoff, so the cutoff is computed here
+    /// until the core gives it.
+    static let orphanTTLMs: Int64 = 7 * 24 * 60 * 60 * 1000
+
+    /// Orphans that waited out `orphanTTLMs`. Which reaction is an orphan is the store's to decide
+    /// (`expire_reactions` in the crate): one on a held message stays.
     static func sweepOrphans(nowMs: Int64, store: any ReactionStore = LocalRepositories.reactions) {
-        let cutoffMs = nowMs - Int64(ReactionReducer.orphanTTLSeconds * 1000)
+        let cutoffMs = nowMs - orphanTTLMs
         guard cutoffMs > 0 else { return }
         write(store, "sweep") { try store.expireOrphans(receivedAtOrBefore: date(cutoffMs)) }
     }

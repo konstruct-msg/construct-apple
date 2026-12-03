@@ -184,7 +184,7 @@ class ChatViewModel {
         }
     }
 
-    func sendReaction(_ message: TranscriptRow, emoji: String = ReactionReducer.likeEmoji) {
+    func sendReaction(_ message: TranscriptRow, emoji: String = reactionLike()) {
         sendCoordinator.sendReaction(message, emoji: emoji)
     }
 
