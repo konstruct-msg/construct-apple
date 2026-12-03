@@ -183,16 +183,19 @@ the same change, or is removed; a handler no producer reaches is wired up or del
 ## Build
 
 ```bash
-./build_crypto_lib.sh --all      # ConstructCore.xcframework (iOS + sim + mac)
+scripts/check_core_pin.py libs   # ConstructCore.xcframework: the locked release's (no Rust needed)
 ./build_transport_lib.sh --all   # ConstructTransport.xcframework (iOS + sim + mac)
 ```
 
-- **`--all`, always.** Without it the macOS slice is missing and `Construct Desktop/` fails to
-  link against an xcframework that looks fine. The binaries are not in git; `Info.plist` is.
-- **`construct-core.lock` pins the core.** The bindings in `ConstructMessenger/` are that published
-  build's, byte for byte; the xcframework is built from a core of its version, or the app dies at
-  launch on UniFFI's checksum. A newer core moves the lock in its own PR:
-  `scripts/check_core_pin.py fetch <stamp>` (`latest` says whether one is due; builds print it).
+- **`--all`, always** (`build_transport_lib.sh`, and `build_crypto_lib.sh` for an unreleased core).
+  Without it the macOS slice is missing and `Construct Desktop/` fails to link against an
+  xcframework that looks fine. The binaries are not in git; `Info.plist` is.
+- **`construct-core.lock` pins the core.** The bindings in `ConstructMessenger/` and the
+  ConstructCore slices are that published build's, pinned by SHA-256; slices of another core make
+  the app die at launch on UniFFI's checksum. The schemes' pre-action installs the locked slices
+  before every build and the "Check construct-core" phase stops a build without them. A newer core
+  moves the lock in its own PR: `scripts/check_core_pin.py fetch <stamp>` (`latest` says whether
+  one is due; builds print it).
 - **CI cannot build the app.** It runs `scripts/check_all.sh` (localization, tokens, metadata,
   versions, forks, this file, unguarded platform imports, Beta build conditions, privacy
   manifest) — the same script as the pre-push hook (`scripts/install_hooks.sh`, once per clone);

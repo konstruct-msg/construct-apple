@@ -349,6 +349,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = BF103A7C2EED889800324CEA /* Build configuration list for PBXNativeTarget "Construct Messenger" */;
 			buildPhases = (
+				C0DE00A1C0DE00A1C0DE00A1 /* Check construct-core */,
 				BF103A6B2EED889800324CEA /* Sources */,
 				BF103A6C2EED889800324CEA /* Frameworks */,
 				BF103A6D2EED889800324CEA /* Resources */,
@@ -379,6 +380,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = BF3DE84E2F62C1C40058C1AA /* Build configuration list for PBXNativeTarget "Construct Desktop" */;
 			buildPhases = (
+				C0DE00A2C0DE00A2C0DE00A2 /* Check construct-core */,
 				BF3DE82C2F62C1C30058C1AA /* Sources */,
 				BF3DE82D2F62C1C30058C1AA /* Frameworks */,
 				BF3DE82E2F62C1C30058C1AA /* Resources */,
@@ -601,6 +603,49 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0DE00A1C0DE00A1C0DE00A1 /* Check construct-core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check construct-core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The libraries must be the build construct-core.lock names, or the app dies at launch on\n# UniFFI's checksum. The scheme's pre-action installs them; this stops the build if it could not.\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_core_pin.py\" slices\n";
+			showEnvVarsInLog = 0;
+		};
+		C0DE00A2C0DE00A2C0DE00A2 /* Check construct-core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check construct-core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The libraries must be the build construct-core.lock names, or the app dies at launch on\n# UniFFI's checksum. The scheme's pre-action installs them; this stops the build if it could not.\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_core_pin.py\" slices\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		36E36DE4B561ACFB44D6BCEE /* Sources */ = {

@@ -6,6 +6,24 @@
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES"
       buildArchitectures = "Automatic">
+      <PreActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Install the locked construct-core"
+               scriptText = "# The build construct-core.lock names, from its release, unless the slices already are it.&#10;# Output: $TMPDIR/construct-core-libs.log. The target&apos;s &quot;Check construct-core&quot; phase stops the build if this failed.&#10;cd &quot;$PROJECT_DIR&quot; &amp;&amp; /usr/bin/python3 -I scripts/check_core_pin.py libs --if-needed &gt; &quot;$TMPDIR/construct-core-libs.log&quot; 2&gt;&amp;1 || true&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "BF3DE82F2F62C1C30058C1AA"
+                     BuildableName = "Construct Desktop.app"
+                     BlueprintName = "Construct Desktop"
+                     ReferencedContainer = "container:ConstructMessenger.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"

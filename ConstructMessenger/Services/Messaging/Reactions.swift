@@ -166,15 +166,11 @@ enum Reactions {
         notify(target)
     }
 
-    /// The core's `ORPHAN_TTL_MS`, a week. Still a copy: the core answers per reaction
-    /// (`reactionEvictsOrphan`) while the store sweeps by a cutoff, so the cutoff is computed here
-    /// until the core gives it.
-    static let orphanTTLMs: Int64 = 7 * 24 * 60 * 60 * 1000
-
-    /// Orphans that waited out `orphanTTLMs`. Which reaction is an orphan is the store's to decide
-    /// (`expire_reactions` in the crate): one on a held message stays.
+    /// Orphans received at or before the core's cutoff (`reactionOrphanCutoff`, a week back). Which
+    /// reaction is an orphan is the store's to decide (`expire_reactions` in the crate): one on a
+    /// held message stays.
     static func sweepOrphans(nowMs: Int64, store: any ReactionStore = LocalRepositories.reactions) {
-        let cutoffMs = nowMs - orphanTTLMs
+        let cutoffMs = reactionOrphanCutoff(nowMs: nowMs)
         guard cutoffMs > 0 else { return }
         write(store, "sweep") { try store.expireOrphans(receivedAtOrBefore: date(cutoffMs)) }
     }
