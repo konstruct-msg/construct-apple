@@ -28,7 +28,7 @@ struct MessageBubble: View {
     let onReplyWithQuote: ((TranscriptRow, String) -> Void)?
     /// Tap on the in-bubble reply strip — jump to the parent message and soft-focus the pair.
     let onJumpToReply: ((TranscriptRow) -> Void)?
-    /// Double-tap like / badge tap. Second argument is the emoji (`ReactionReducer.likeEmoji` on double-tap).
+    /// Double-tap like / badge tap. Second argument is the emoji (the core's `reactionLike()` on double-tap).
     let onReact: ((TranscriptRow, String) -> Void)?
     /// "Forward" — the host asks where to (`ForwardPickerView`).
     let onForward: ((TranscriptRow) -> Void)?

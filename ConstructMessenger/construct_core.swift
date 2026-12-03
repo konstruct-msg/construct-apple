@@ -11258,6 +11258,132 @@ public func FfiConverterTypePowSolution_lower(_ value: PowSolution) -> RustBuffe
 
 
 /**
+ * The reaction a reactor holds on a message.
+ */
+public struct ReactionRow: Equatable, Hashable {
+    public var emoji: String
+    public var timestampMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(emoji: String, timestampMs: Int64) {
+        self.emoji = emoji
+        self.timestampMs = timestampMs
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ReactionRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReactionRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReactionRow {
+        return
+            try ReactionRow(
+                emoji: FfiConverterString.read(from: &buf), 
+                timestampMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReactionRow, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.emoji, into: &buf)
+        FfiConverterInt64.write(value.timestampMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionRow_lift(_ buf: RustBuffer) throws -> ReactionRow {
+    return try FfiConverterTypeReactionRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionRow_lower(_ value: ReactionRow) -> RustBuffer {
+    return FfiConverterTypeReactionRow.lower(value)
+}
+
+
+/**
+ * What a tap sends.
+ */
+public struct ReactionSendPlan: Equatable, Hashable {
+    /**
+     * Lower case (`reaction_target_id`).
+     */
+    public var targetMessageId: String
+    public var incoming: ReactionIncoming
+    /**
+     * Stamped into `ReactionMessage.timestamp_ms` and the reaction held here.
+     */
+    public var timestampMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Lower case (`reaction_target_id`).
+         */targetMessageId: String, incoming: ReactionIncoming, 
+        /**
+         * Stamped into `ReactionMessage.timestamp_ms` and the reaction held here.
+         */timestampMs: Int64) {
+        self.targetMessageId = targetMessageId
+        self.incoming = incoming
+        self.timestampMs = timestampMs
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ReactionSendPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReactionSendPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReactionSendPlan {
+        return
+            try ReactionSendPlan(
+                targetMessageId: FfiConverterString.read(from: &buf), 
+                incoming: FfiConverterTypeReactionIncoming.read(from: &buf), 
+                timestampMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReactionSendPlan, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.targetMessageId, into: &buf)
+        FfiConverterTypeReactionIncoming.write(value.incoming, into: &buf)
+        FfiConverterInt64.write(value.timestampMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionSendPlan_lift(_ buf: RustBuffer) throws -> ReactionSendPlan {
+    return try FfiConverterTypeReactionSendPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionSendPlan_lower(_ value: ReactionSendPlan) -> RustBuffer {
+    return FfiConverterTypeReactionSendPlan.lower(value)
+}
+
+
+/**
  * A point in a chat (construct-rules `read_sync`): the sender's time, then the message id.
  */
 public struct ReadBoundary: Equatable, Hashable {
@@ -18932,6 +19058,175 @@ public func FfiConverterTypePqxdhRefusal_lower(_ value: PqxdhRefusal) -> RustBuf
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What a reaction does to the one held.
+ */
+
+public enum ReactionDecision: Equatable, Hashable {
+    
+    /**
+     * Set the reactor's reaction on the target.
+     */
+    case set(emoji: String, timestampMs: Int64
+    )
+    /**
+     * Delete the reactor's reaction on the target.
+     */
+    case clear
+    /**
+     * Older, a tie, or a remove of nothing.
+     */
+    case keepExisting
+    /**
+     * Malformed: still acknowledge the envelope.
+     */
+    case dropInvalid
+
+
+
+}
+
+#if compiler(>=6)
+extension ReactionDecision: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReactionDecision: FfiConverterRustBuffer {
+    typealias SwiftType = ReactionDecision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReactionDecision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .set(emoji: try FfiConverterString.read(from: &buf), timestampMs: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 2: return .clear
+        
+        case 3: return .keepExisting
+        
+        case 4: return .dropInvalid
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReactionDecision, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .set(emoji,timestampMs):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(emoji, into: &buf)
+            FfiConverterInt64.write(timestampMs, into: &buf)
+            
+        
+        case .clear:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .keepExisting:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .dropInvalid:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionDecision_lift(_ buf: RustBuffer) throws -> ReactionDecision {
+    return try FfiConverterTypeReactionDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionDecision_lower(_ value: ReactionDecision) -> RustBuffer {
+    return FfiConverterTypeReactionDecision.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * A reaction, as it arrives or is sent.
+ */
+
+public enum ReactionIncoming: Equatable, Hashable {
+    
+    case add(emoji: String
+    )
+    case remove
+
+
+
+}
+
+#if compiler(>=6)
+extension ReactionIncoming: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReactionIncoming: FfiConverterRustBuffer {
+    typealias SwiftType = ReactionIncoming
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReactionIncoming {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .add(emoji: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .remove
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReactionIncoming, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .add(emoji):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(emoji, into: &buf)
+            
+        
+        case .remove:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionIncoming_lift(_ buf: RustBuffer) throws -> ReactionIncoming {
+    return try FfiConverterTypeReactionIncoming.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReactionIncoming_lower(_ value: ReactionIncoming) -> RustBuffer {
+    return FfiConverterTypeReactionIncoming.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * What a received read marker did.
  */
 
@@ -21393,6 +21688,54 @@ fileprivate struct FfiConverterOptionTypeOwedCopy: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeReactionRow: FfiConverterRustBuffer {
+    typealias SwiftType = ReactionRow?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReactionRow.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReactionRow.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeReactionSendPlan: FfiConverterRustBuffer {
+    typealias SwiftType = ReactionSendPlan?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReactionSendPlan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReactionSendPlan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeReadBoundary: FfiConverterRustBuffer {
     typealias SwiftType = ReadBoundary?
 
@@ -21697,6 +22040,30 @@ fileprivate struct FfiConverterOptionTypeLocalArchiveOutcome: FfiConverterRustBu
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeLocalArchiveOutcome.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeReactionIncoming: FfiConverterRustBuffer {
+    typealias SwiftType = ReactionIncoming?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReactionIncoming.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReactionIncoming.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -23902,6 +24269,110 @@ public func ppVerifyDleq(blinded: [Data], evaluated: [Data], proof: Data, issuer
 })
 }
 /**
+ * What a reaction with clock `timestamp_ms` (normalized) does to the one held: the later
+ * clock wins, a tie keeps what is there.
+ */
+public func reactionApply(existing: ReactionRow?, incoming: ReactionIncoming?, timestampMs: Int64, target: String) -> ReactionDecision  {
+    return try!  FfiConverterTypeReactionDecision_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_apply(
+        FfiConverterOptionTypeReactionRow.lower(existing),
+        FfiConverterOptionTypeReactionIncoming.lower(incoming),
+        FfiConverterInt64.lower(timestampMs),
+        FfiConverterString.lower(target),$0
+    )
+})
+}
+/**
+ * Whether a reaction on a message not held, received at `received_at_ms`, is dropped now.
+ */
+public func reactionEvictsOrphan(targetExists: Bool, receivedAtMs: Int64, nowMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_evicts_orphan(
+        FfiConverterBool.lower(targetExists),
+        FfiConverterInt64.lower(receivedAtMs),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+/**
+ * `ReactionMessage.action` and `emoji`, read: 1 adds, 2 removes, 0 with a valid emoji adds;
+ * null when malformed.
+ */
+public func reactionIncoming(action: Int32, emoji: String) -> ReactionIncoming?  {
+    return try!  FfiConverterOptionTypeReactionIncoming.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_incoming(
+        FfiConverterInt32.lower(action),
+        FfiConverterString.lower(emoji),$0
+    )
+})
+}
+/**
+ * Reactions (construct-rules `reactions`; decisions/reactions-instagram-model.md): one
+ * grapheme that Unicode calls emoji, at most 32 bytes. A bare digit, a letter, two emoji fail.
+ */
+public func reactionIsValidEmoji(emoji: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_is_valid_emoji(
+        FfiConverterString.lower(emoji),$0
+    )
+})
+}
+/**
+ * The double-tap reaction.
+ */
+public func reactionLike() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_like($0
+    )
+})
+}
+/**
+ * A tap: the emoji held takes it off, another replaces it; null when not an emoji.
+ */
+public func reactionLocalToggle(current: String?, tapped: String) -> ReactionIncoming?  {
+    return try!  FfiConverterOptionTypeReactionIncoming.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_local_toggle(
+        FfiConverterOptionString.lower(current),
+        FfiConverterString.lower(tapped),$0
+    )
+})
+}
+/**
+ * A reaction's clock: its `timestamp_ms`, or the time received when that is 0.
+ */
+public func reactionNormalizeTimestamp(payloadMs: Int64, fallbackMs: Int64) -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_normalize_timestamp(
+        FfiConverterInt64.lower(payloadMs),
+        FfiConverterInt64.lower(fallbackMs),$0
+    )
+})
+}
+/**
+ * What a tap sends, with the target lower case; null when target, clock or emoji is not one.
+ */
+public func reactionSendPlan(target: String, current: String?, tapped: String, nowMs: Int64) -> ReactionSendPlan?  {
+    return try!  FfiConverterOptionTypeReactionSendPlan.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_send_plan(
+        FfiConverterString.lower(target),
+        FfiConverterOptionString.lower(current),
+        FfiConverterString.lower(tapped),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+/**
+ * The message id a reaction points at, as ids are compared: trimmed, lower case; null when
+ * empty or longer than 64 characters.
+ */
+public func reactionTargetId(id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_target_id(
+        FfiConverterString.lower(id),$0
+    )
+})
+}
+/**
  * An incoming message is read when it is at or before the boundary.
  */
 public func readBoundaryCovers(boundary: ReadBoundary, message: ReadBoundary) -> Bool  {
@@ -24614,6 +25085,33 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_pp_verify_dleq() != 53114) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_apply() != 2177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_evicts_orphan() != 11827) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_incoming() != 40172) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_is_valid_emoji() != 24631) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_like() != 26697) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_local_toggle() != 39745) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_normalize_timestamp() != 16961) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_send_plan() != 12142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_target_id() != 13885) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_read_boundary_covers() != 17113) {

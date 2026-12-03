@@ -45,7 +45,7 @@ final class ReactionQuickSetTests: XCTestCase {
     /// Mutation: seed every default equally — the first tie, ❤️, is evicted first.
     func testTheLeastPopularDefaultGivesWayFirst() {
         XCTAssertEqual(recording(["👍", "👍", "👍"]).slots.last, "👍")
-        XCTAssertEqual(recording(["👍", "👍", "👍"]).slots.first, ReactionReducer.likeEmoji)
+        XCTAssertEqual(recording(["👍", "👍", "👍"]).slots.first, reactionLike())
     }
 
     /// What the user keeps using stays, whatever else comes and goes.
