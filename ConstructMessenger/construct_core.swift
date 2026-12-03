@@ -643,6 +643,166 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * One device-key sign-in at a time, at most one a minute on a route. In memory only.
+ */
+public protocol AccessRenewalProtocol: AnyObject, Sendable {
+    
+    /**
+     * A renewal is wanted. `held_is_the_refused`: the token held now is the one refused (or the
+     * one the timer was set for). `route`: the platform's route generation.
+     */
+    func ask(heldIsTheRefused: Bool, nowMs: Int64, route: UInt64)  -> AccessRenewalAsk
+    
+    func isRunning()  -> Bool
+    
+    /**
+     * The sign-in `Start` began has landed, whatever its outcome.
+     */
+    func landed() 
+    
+}
+/**
+ * One device-key sign-in at a time, at most one a minute on a route. In memory only.
+ */
+open class AccessRenewal: AccessRenewalProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_accessrenewal(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_accessrenewal_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_accessrenewal(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A renewal is wanted. `held_is_the_refused`: the token held now is the one refused (or the
+     * one the timer was set for). `route`: the platform's route generation.
+     */
+open func ask(heldIsTheRefused: Bool, nowMs: Int64, route: UInt64) -> AccessRenewalAsk  {
+    return try!  FfiConverterTypeAccessRenewalAsk_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_accessrenewal_ask(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(heldIsTheRefused),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterUInt64.lower(route),$0
+    )
+})
+}
+    
+open func isRunning() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_accessrenewal_is_running(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The sign-in `Start` began has landed, whatever its outcome.
+     */
+open func landed()  {try! rustCall() {
+    uniffi_construct_core_fn_method_accessrenewal_landed(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccessRenewal: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AccessRenewal
+
+    public static func lift(_ handle: UInt64) throws -> AccessRenewal {
+        return AccessRenewal(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AccessRenewal) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccessRenewal {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AccessRenewal, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessRenewal_lift(_ handle: UInt64) throws -> AccessRenewal {
+    return try FfiConverterTypeAccessRenewal.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessRenewal_lower(_ value: AccessRenewal) -> UInt64 {
+    return FfiConverterTypeAccessRenewal.lower(value)
+}
+
+
+
+
+
+
+/**
  * The call this device is in (construct-rules `call_machine`): its phase, devices, held or
  * awaited offer, media, stream and ICE-restart budgets, ended ids and deadlines. Each method
  * takes an event and the time (Unix ms) and returns what it decided; the app sends, runs WebRTC
@@ -6823,6 +6983,93 @@ public func FfiConverterTypeStreamCursorState_lower(_ value: StreamCursorState) 
 
 
 /**
+ * A failed call, as a platform reports it to `access_after_call_failure`.
+ */
+public struct AccessCallFailure: Equatable, Hashable {
+    /**
+     * The gRPC status answered; null when no answer came.
+     */
+    public var status: UInt32?
+    /**
+     * The call carried an access token.
+     */
+    public var carriedToken: Bool
+    /**
+     * The call is `AuthenticateDevice`, the sign-in itself.
+     */
+    public var isSignIn: Bool
+    /**
+     * The call already went once more after a sign-in.
+     */
+    public var retried: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The gRPC status answered; null when no answer came.
+         */status: UInt32?, 
+        /**
+         * The call carried an access token.
+         */carriedToken: Bool, 
+        /**
+         * The call is `AuthenticateDevice`, the sign-in itself.
+         */isSignIn: Bool, 
+        /**
+         * The call already went once more after a sign-in.
+         */retried: Bool) {
+        self.status = status
+        self.carriedToken = carriedToken
+        self.isSignIn = isSignIn
+        self.retried = retried
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccessCallFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccessCallFailure: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccessCallFailure {
+        return
+            try AccessCallFailure(
+                status: FfiConverterOptionUInt32.read(from: &buf), 
+                carriedToken: FfiConverterBool.read(from: &buf), 
+                isSignIn: FfiConverterBool.read(from: &buf), 
+                retried: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccessCallFailure, into buf: inout [UInt8]) {
+        FfiConverterOptionUInt32.write(value.status, into: &buf)
+        FfiConverterBool.write(value.carriedToken, into: &buf)
+        FfiConverterBool.write(value.isSignIn, into: &buf)
+        FfiConverterBool.write(value.retried, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessCallFailure_lift(_ buf: RustBuffer) throws -> AccessCallFailure {
+    return try FfiConverterTypeAccessCallFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessCallFailure_lower(_ value: AccessCallFailure) -> RustBuffer {
+    return FfiConverterTypeAccessCallFailure.lower(value)
+}
+
+
+/**
  * Binary key bundle passed across the FFI boundary — no JSON encoding.
  * Replaces the former bytes JSON payload for init_session / init_receiving_session.
  */
@@ -12477,6 +12724,261 @@ public func FfiConverterTypeWireSummary_lift(_ buf: RustBuffer) throws -> WireSu
 public func FfiConverterTypeWireSummary_lower(_ value: WireSummary) -> RustBuffer {
     return FfiConverterTypeWireSummary.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a failed call does about its token.
+ */
+
+public enum AccessAfterCallFailure: Equatable, Hashable {
+    
+    /**
+     * The failure is the caller's, as it came.
+     */
+    case `return`
+    /**
+     * Renew the token (`AccessRenewal.ask`), then call once more.
+     */
+    case renewThenRetry
+
+
+
+}
+
+#if compiler(>=6)
+extension AccessAfterCallFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccessAfterCallFailure: FfiConverterRustBuffer {
+    typealias SwiftType = AccessAfterCallFailure
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccessAfterCallFailure {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`return`
+        
+        case 2: return .renewThenRetry
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccessAfterCallFailure, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .`return`:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .renewThenRetry:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessAfterCallFailure_lift(_ buf: RustBuffer) throws -> AccessAfterCallFailure {
+    return try FfiConverterTypeAccessAfterCallFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessAfterCallFailure_lower(_ value: AccessAfterCallFailure) -> RustBuffer {
+    return FfiConverterTypeAccessAfterCallFailure.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What asking for a renewal comes to.
+ */
+
+public enum AccessRenewalAsk: Equatable, Hashable {
+    
+    /**
+     * A sign-in replaced the refused token meanwhile: call again with the one held now.
+     */
+    case alreadyReplaced
+    /**
+     * Start the sign-in; report it with `landed`.
+     */
+    case start
+    /**
+     * A sign-in is running: wait for it.
+     */
+    case join
+    /**
+     * One was made on this route less than `access_retry_secs` ago: the failure stands.
+     */
+    case hold
+
+
+
+}
+
+#if compiler(>=6)
+extension AccessRenewalAsk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccessRenewalAsk: FfiConverterRustBuffer {
+    typealias SwiftType = AccessRenewalAsk
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccessRenewalAsk {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .alreadyReplaced
+        
+        case 2: return .start
+        
+        case 3: return .join
+        
+        case 4: return .hold
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccessRenewalAsk, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .alreadyReplaced:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .start:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .join:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .hold:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessRenewalAsk_lift(_ buf: RustBuffer) throws -> AccessRenewalAsk {
+    return try FfiConverterTypeAccessRenewalAsk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessRenewalAsk_lower(_ value: AccessRenewalAsk) -> RustBuffer {
+    return FfiConverterTypeAccessRenewalAsk.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How a device-key sign-in ended.
+ */
+
+public enum AccessSignInOutcome: Equatable, Hashable {
+    
+    /**
+     * A new token, expiring at this Unix second.
+     */
+    case renewed(expiresAt: Int64
+    )
+    /**
+     * The server removed this device (`refusal_erases_device`).
+     */
+    case erased
+    /**
+     * No answer, or a refusal that does not erase: the tokens held stay.
+     */
+    case failed
+
+
+
+}
+
+#if compiler(>=6)
+extension AccessSignInOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccessSignInOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = AccessSignInOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccessSignInOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .renewed(expiresAt: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 2: return .erased
+        
+        case 3: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccessSignInOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .renewed(expiresAt):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt64.write(expiresAt, into: &buf)
+            
+        
+        case .erased:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessSignInOutcome_lift(_ buf: RustBuffer) throws -> AccessSignInOutcome {
+    return try FfiConverterTypeAccessSignInOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccessSignInOutcome_lower(_ value: AccessSignInOutcome) -> RustBuffer {
+    return FfiConverterTypeAccessSignInOutcome.lower(value)
+}
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -22271,6 +22773,60 @@ fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
     }
 }
 /**
+ * What a failed call does about its token: renew and call once more only when the server
+ * refused the token it carried, once, and never for the sign-in itself.
+ */
+public func accessAfterCallFailure(failure: AccessCallFailure) -> AccessAfterCallFailure  {
+    return try!  FfiConverterTypeAccessAfterCallFailure_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_access_after_call_failure(
+        FfiConverterTypeAccessCallFailure_lower(failure),$0
+    )
+})
+}
+/**
+ * Seconds until the next renewal after a sign-in; null when the device was erased.
+ */
+public func accessNextRenewalInSecs(outcome: AccessSignInOutcome, now: Int64) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_access_next_renewal_in_secs(
+        FfiConverterTypeAccessSignInOutcome_lower(outcome),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+/**
+ * Access renewal (construct-rules `access_renewal`): seconds until the held token is renewed,
+ * five minutes before it expires, now when that is past or the expiry is unknown.
+ */
+public func accessRenewInSecs(expiresAt: Int64?, now: Int64) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_access_renew_in_secs(
+        FfiConverterOptionInt64.lower(expiresAt),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+/**
+ * The least time between two sign-ins on one route, and the wait after a failed one.
+ */
+public func accessRetrySecs() -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_access_retry_secs($0
+    )
+})
+}
+/**
+ * Whether a renewal timer set for `timer_expires_at` is for the token held now.
+ */
+public func accessTimerIsForHeldToken(timerExpiresAt: Int64, heldExpiresAt: Int64?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_access_timer_is_for_held_token(
+        FfiConverterInt64.lower(timerExpiresAt),
+        FfiConverterOptionInt64.lower(heldExpiresAt),$0
+    )
+})
+}
+/**
  * What an outgoing message is after its send failed: queued when no answer came or the
  * status says the path failed (CANCELLED, DEADLINE_EXCEEDED, UNAVAILABLE), failed otherwise.
  */
@@ -23733,6 +24289,21 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_construct_core_checksum_func_access_after_call_failure() != 37337) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_access_next_renewal_in_secs() != 25693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_access_renew_in_secs() != 62944) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_access_retry_secs() != 46188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_access_timer_is_for_held_token() != 18475) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_after_send_failure() != 17777) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -24142,6 +24713,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_wire_summary() != 13986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accessrenewal_ask() != 5808) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accessrenewal_is_running() != 60613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accessrenewal_landed() != 58794) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_callmachine_accept() != 60439) {
@@ -25027,6 +25607,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_streamcursorstate_track_resolved() != 7693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_accessrenewal_new() != 36094) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_callmachine_new() != 57398) {

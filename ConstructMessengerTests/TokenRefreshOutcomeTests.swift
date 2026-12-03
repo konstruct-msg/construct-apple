@@ -1,18 +1,11 @@
 import XCTest
 @testable import Construct_Messenger
 
-/// A refresh that fails never signs out (2026-10-16). On 2026-10-15 the timer's own refresh raced
-/// the foreground restore's coordinator refresh on one refresh token; the loser's rejection ran
-/// `handleSessionExpired`, which wiped the session and the stream cursor, and the stream replayed
-/// the whole backlog for an identity that was back a second later.
+/// Every renewal goes through `TokenRefreshCoordinator` (2026-10-16): on 2026-10-15 a second caller
+/// raced it, and the loser's rejection wiped the session and the stream cursor. When a failed
+/// renewal is tried again is the core's `accessNextRenewalInSecs` since 0.85.0 (a failure retries,
+/// it never signs out); its test is in the core.
 final class TokenRefreshOutcomeTests: XCTestCase {
-
-    /// Mutation: map `.transient` or `.refused` to a sign-out / session wipe — this reddens.
-    func testNoRefreshResultSignsOut() {
-        XCTAssertEqual(TokenRefreshOutcome.refreshed.action, .reschedule)
-        XCTAssertEqual(TokenRefreshOutcome.transient.action, .retry(after: TokenRefreshOutcome.transientRetryDelay))
-        XCTAssertEqual(TokenRefreshOutcome.refused.action, .reauthenticateDevice)
-    }
 
     /// Nothing calls the refresh RPC: a renewal is the device's sign-in, through
     /// `TokenRefreshCoordinator` (2026-12-02). Until then exactly one caller was allowed — a second

@@ -160,7 +160,6 @@ class AuthSessionManager {
         
         Log.info("Tokens saved - expires in: \(expiresIn / 60) minutes", category: "SessionManager")
         isSessionInvalidated = false
-        Task { await TokenRefreshCoordinator.shared.resetInvalidation() }
         syncAuthCache()
     }
 

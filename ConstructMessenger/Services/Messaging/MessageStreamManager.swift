@@ -774,6 +774,8 @@ final class MessageStreamManager {
             // TransportRouter maintains VEIL state continuously; no explicit prepare needed.
             // We just read whatever the router has set as current routing.
             let routerSnapshot = await TransportRouter.shared.snapshot()
+            // The token the stream opens with: the one a refusal of it names.
+            let streamToken = GRPCAuthCache.shared.snapshot.token
             do {
                 try await openStream()
                 // Stream ended cleanly — brief pause before reconnecting to avoid tight loop
@@ -810,38 +812,36 @@ final class MessageStreamManager {
                 // If the stream was rejected due to expired token, refresh and retry immediately
                 // (skip exponential backoff to reduce perceived downtime).
                 if let rpcError = error as? RPCError, rpcError.code == .unauthenticated {
-                    Log.info("MessageStream unauthenticated — attempting token refresh", category: "MessageStream")
-                    var refreshError: Error?
+                    // Whether this starts a sign-in is the core's rule (`TokenRefreshCoordinator`):
+                    // a stream refused again within a minute on the same route is held, and the
+                    // tokens held stay — only a refusal that removes the device ends the session.
+                    Log.info("MessageStream unauthenticated — renewing the token", category: "MessageStream")
                     do {
-                        let refreshed = try await TokenRefreshCoordinator.shared.refreshIfPossible()
-                        if refreshed {
+                        switch try await TokenRefreshCoordinator.shared.renew(refused: streamToken) {
+                        case .renewed:
                             retryCount = 0
                             continue
+                        case .notRenewed:
+                            break
+                        case .noDeviceKey:
+                            // No key to sign with: the device auth says which — absent or unreadable.
+                            AuthSessionManager.shared.invalidateTokensForReauth()
+                            if case .success = await DeviceAuthCoordinator.shared.authenticateIfPossible() {
+                                retryCount = 0
+                                continue
+                            }
                         }
                     } catch {
-                        refreshError = error
-                        Log.error("Token refresh failed for MessageStream: \(error)", category: "MessageStream")
-                    }
-                    // Only wipe tokens if the server explicitly rejected the refresh token.
-                    // Network errors mean the refresh was unreachable, not that the token is invalid.
-                    let serverRejected: Bool
-                    if let rpcErr = refreshError {
-                        serverRejected = TokenRefreshCoordinator.isRefreshTokenPermanentlyInvalid(rpcErr)
-                    } else {
-                        serverRejected = refreshError == nil  // returned false = no refresh token
-                    }
-                    if serverRejected {
-                        // Untrusted-relay gate: a hostile or broken VEIL relay can synthesise
-                        // an UNAUTHENTICATED response indistinguishable from a real one. Only
-                        // honor the rejection when the stream was opened over the direct path.
-                        // On VEIL: rotate the relay and retry; if the rejection is real it will
-                        // surface again on a clean relay (or on direct) and be honored there.
+                        Log.error("Token renewal failed for MessageStream: \(error)", category: "MessageStream")
+                        // Untrusted-relay gate: a hostile or broken VEIL relay can synthesise an
+                        // UNAUTHENTICATED answer to the sign-in. Rotate it; a new route may sign
+                        // in at once, and a real refusal surfaces again there.
                         let streamWentThroughVEIL = GRPCChannelManager.shared.veilProxyPort() != nil
                             || TransportRoutingKey.isVeil(routingKeyAtLoopStart)
-                        if streamWentThroughVEIL {
+                        if TokenRefreshCoordinator.isRefusal(error), streamWentThroughVEIL {
                             let snap = await TransportRouter.shared.snapshot()
                             let relayAddr = snap.state.currentRelay
-                            Log.info("MessageStream refresh rejected over VEIL relay \(relayAddr ?? "?") — not wiping tokens, will rotate", category: "MessageStream")
+                            Log.info("MessageStream sign-in refused over VEIL relay \(relayAddr ?? "?") — tokens kept, will rotate", category: "MessageStream")
                             if let port = GRPCChannelManager.shared.veilProxyPort(), let addr = relayAddr {
                                 await TransportRouter.shared.send(
                                     .rpcFailed(kind: .tlsFingerprintBlocked,
@@ -849,19 +849,7 @@ final class MessageStreamManager {
                                                foreground: true)
                                 )
                             }
-                        } else {
-                            Log.info("MessageStream refresh rejected by server — device re-auth", category: "MessageStream")
-                            AuthSessionManager.shared.invalidateTokensForReauth()
-                            let outcome = await DeviceAuthCoordinator.shared.authenticateIfPossible()
-                            if case .success = outcome {
-                                Log.info("MessageStream: device re-auth recovered session — reconnecting", category: "MessageStream")
-                                retryCount = 0
-                                continue
-                            }
-                            Log.error("MessageStream: device re-auth failed after dead refresh — \(String(describing: outcome))", category: "MessageStream")
                         }
-                    } else {
-                        Log.info("MessageStream refresh failed (network error) — keeping tokens, will retry later", category: "MessageStream")
                     }
                 }
                 // Open-timeout sentinel from openStream(). Immediate retry is only for the
