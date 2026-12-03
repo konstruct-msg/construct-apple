@@ -302,7 +302,7 @@ class AuthViewModel {
                 // tokens. Sharing the coordinator's in-flight task makes every caller observe the
                 // same outcome and use the same rotated token. The coordinator persists the new
                 // access+refresh+expiry on success.
-                let refreshed = try await TokenRefreshCoordinator.shared.refreshIfPossible()
+                let refreshed = try await TokenRefreshCoordinator.shared.renewHeld() == .renewed
                 guard refreshed else {
                     Log.info("Coordinator refresh did not yield a valid session — falling back to device auth", category: "Auth")
                     throw NetworkError.connectionFailed

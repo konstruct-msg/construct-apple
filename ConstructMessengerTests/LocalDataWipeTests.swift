@@ -119,10 +119,11 @@ final class LocalDataWipeTests: XCTestCase {
         let coordinator = TokenRefreshCoordinator(
             performRefresh: { throw error },
             isDirectPath: { calls.next() },
-            endHeldSession: { await ends.record() }
+            endHeldSession: { await ends.record() },
+            heldToken: { "held" }
         )
         do {
-            _ = try await coordinator.refreshIfPossible()
+            _ = try await coordinator.renewHeld()
             XCTFail("a refused refresh must still throw to its caller")
         } catch {}
         return await ends.count
@@ -143,14 +144,14 @@ final class LocalDataWipeTests: XCTestCase {
         XCTAssertEqual(ends, 1)
     }
 
-    /// The table of refusals that are not "removed". "Already used" (no number) is the lost race
-    /// the guard exists for; `.notFound` is a join request still waiting. Mutation: decide by
-    /// `isRefreshTokenPermanentlyInvalid` instead of the number — the race drops a good session.
+    /// The table of refusals that are not "removed": one with no number, a join request still
+    /// waiting (`.notFound`), a PERMISSION_DENIED. Mutation: decide by `isRefusal` instead of the
+    /// number — any refused sign-in drops a good session.
     func testOnlyRemovedDropsTheHeldSession() async {
         let none = await sessionEnds(refusedWith: refused(nil))
         let notFound = await sessionEnds(refusedWith: refused("2"))
         let denied = await sessionEnds(refusedWith: refused("1", .permissionDenied))
-        XCTAssertEqual(none, 0, "a lost refresh race")
+        XCTAssertEqual(none, 0, "a refusal with no number")
         XCTAssertEqual(notFound, 0, "a join request")
         XCTAssertEqual(denied, 0, "a refusal is UNAUTHENTICATED only")
     }

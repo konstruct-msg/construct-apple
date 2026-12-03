@@ -18,53 +18,62 @@ extension AuthViewModel {
         scheduleTokenRefresh()
     }
 
+    /// Wake when the core says the held token is due (`accessRenewInSecs`: five minutes before
+    /// its expiry, at once when that is past).
     func scheduleTokenRefresh() {
         tokenRefreshTimer?.invalidate()
 
         guard isAuthenticated else { return }
         guard let expiresAt = AuthSessionManager.shared.sessionExpires else { return }
+        let timerExpiresAt = Int64(expiresAt.timeIntervalSince1970)
+        let inSecs = accessRenewInSecs(expiresAt: timerExpiresAt, now: Int64(Date().timeIntervalSince1970))
 
-        let now = Date()
-        let refreshTime = expiresAt.addingTimeInterval(-300) // refresh 5 minutes early
-        let interval = max(refreshTime.timeIntervalSince(now), 5)
-
-        tokenRefreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+        tokenRefreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(inSecs), repeats: false) { [weak self] _ in
             Task { @MainActor in
+                // A sign-in since (a refused call's) replaced the token this timer was for: wake
+                // for the one held now instead.
+                let held = AuthSessionManager.shared.sessionExpires.map { Int64($0.timeIntervalSince1970) }
+                guard accessTimerIsForHeldToken(timerExpiresAt: timerExpiresAt, heldExpiresAt: held) else {
+                    self?.scheduleTokenRefresh()
+                    return
+                }
                 Log.info("Token refresh timer fired", category: "Auth")
                 await self?.refreshAccessToken()
             }
         }
     }
-    
-    /// The timer's refresh. Through the single-flight coordinator, like every other refresh: until
-    /// 2026-10-16 this called `refreshToken` itself, and on 2026-10-15 it fired in the same second
-    /// as the foreground restore's coordinator refresh. Both presented the one stored refresh
-    /// token, the second was rejected as already used, and the rejection ran
-    /// `handleSessionExpired` — which wiped the session *and the stream cursor* for an identity
-    /// that was back a second later, so the stream replayed the whole backlog.
+
+    /// The timer's renewal, through the coordinator like every other one: until 2026-10-16 this
+    /// called `refreshToken` itself, and on 2026-10-15 it fired in the same second as the
+    /// foreground restore's refresh; the loser's rejection ran `handleSessionExpired`, which wiped
+    /// the session *and the stream cursor*, and the stream replayed the whole backlog.
     ///
-    /// A failure here never signs out. Transient: keep the tokens and try again shortly. A refresh
-    /// token the server refuses: authenticate the device again — the same identity, no wipe.
+    /// A failure here never signs out: the tokens stay, and the next try is when the core's
+    /// `accessNextRenewalInSecs` says. A device the server removed is ended inside the
+    /// coordinator; one with no key to sign with goes to the device auth.
     func refreshAccessToken() async {
-        let outcome: TokenRefreshOutcome
+        let answer: TokenRefreshCoordinator.Answer
         do {
-            outcome = try await TokenRefreshCoordinator.shared.refreshIfPossible() ? .refreshed : .refused
+            answer = try await TokenRefreshCoordinator.shared.renewHeld()
         } catch {
-            outcome = TokenRefreshCoordinator.isRefreshTokenPermanentlyInvalid(error) ? .refused : .transient
-            Log.error("Token refresh failed: \(error.localizedDescription)", category: "Auth")
+            Log.error("Token renewal failed: \(error.localizedDescription)", category: "Auth")
+            answer = .notRenewed
         }
-        switch outcome.action {
-        case .reschedule:
-            Log.info("Access token refreshed (timer)", category: "Auth")
+        switch answer {
+        case .renewed:
+            Log.info("Access token renewed (timer)", category: "Auth")
             scheduleTokenRefresh()
-        case .retry(let after):
-            Log.info("Token refresh will retry in \(Int(after))s; tokens kept", category: "Auth")
+        case .notRenewed:
+            // Signed out meanwhile (a removed device ends the session): nothing to renew.
+            guard isAuthenticated, AuthSessionManager.shared.sessionToken != nil else { return }
+            guard let after = accessNextRenewalInSecs(outcome: .failed, now: Int64(Date().timeIntervalSince1970)) else { return }
+            Log.info("Token renewal will retry in \(after)s; tokens kept", category: "Auth")
             tokenRefreshTimer?.invalidate()
-            tokenRefreshTimer = Timer.scheduledTimer(withTimeInterval: after, repeats: false) { [weak self] _ in
+            tokenRefreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(after), repeats: false) { [weak self] _ in
                 Task { @MainActor in await self?.refreshAccessToken() }
             }
-        case .reauthenticateDevice:
-            Log.info("Refresh token refused — authenticating the device again (no sign-out)", category: "Auth")
+        case .noDeviceKey:
+            Log.info("No device key to renew with — authenticating the device (no sign-out)", category: "Auth")
             await restoreOrAuthenticateDevice()
         }
     }
