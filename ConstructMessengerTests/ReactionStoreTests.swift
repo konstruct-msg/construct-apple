@@ -188,11 +188,12 @@ class ReactionStoreTests: XCTestCase {
         XCTAssertEqual(Reactions.envelopeTimestampMs(0), 0)
     }
 
-    /// Our tap: on, then the same emoji off, on an upper-case row id (iOS ids are upper-case UUIDs,
-    /// the rule's are lower-case). Mutations: look up our current emoji under the id as given, or
-    /// plan without it — the second tap adds again; return no `previous` — this reddens.
+    /// Our tap: on, then the same emoji off, on a row id as a caller may hand it — upper-case (iOS
+    /// ids are upper-case UUIDs) and padded; the rule's are trimmed and lower-case. Mutations: look
+    /// up our current emoji under the id as given, or plan without it — the second tap adds again;
+    /// return no `previous` — this reddens.
     func testATapPutsItOnAndTheSameTapTakesItOff() throws {
-        let row = target.uppercased()
+        let row = " \(target.uppercased()) "
         let on = try XCTUnwrap(Reactions.tap(targetMessageId: row, reactorUserId: reactor, emoji: "🔥", nowMs: t0, store: store))
         XCTAssertEqual(on.plan.incoming, .add(emoji: "🔥"))
         XCTAssertEqual(on.plan.targetMessageId, target)
@@ -203,6 +204,13 @@ class ReactionStoreTests: XCTestCase {
         XCTAssertEqual(off.plan.incoming, .remove)
         XCTAssertEqual(off.previous, ReactionRow(emoji: "🔥", timestampMs: t0))
         XCTAssertNil(stored())
+    }
+
+    /// A received reaction is kept under the rule's form of its target — trimmed, lower-case — so
+    /// it is found by the message it is on. Mutation: key it by the id as received — reddens.
+    func testAReceivedReactionIsKeptUnderTheRulesFormOfItsTarget() {
+        apply(emoji: "🔥", action: 1, ts: t0, target: " \(target.uppercased()) ")
+        XCTAssertEqual(stored()?.emoji, "🔥")
     }
 
     /// A letter is not a reaction: nothing shown, nothing to send. Mutation: plan any tap — reddens.
