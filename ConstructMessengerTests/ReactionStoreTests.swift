@@ -71,7 +71,7 @@ class ReactionStoreTests: XCTestCase {
         now: Int64? = nil,
         target: String? = nil,
         reactor: String? = nil
-    ) -> ReactionReducer.Decision {
+    ) -> ReactionDecision {
         Reactions.applyIncoming(
             targetMessageId: target ?? self.target,
             reactorUserId: reactor ?? self.reactor,
@@ -188,6 +188,29 @@ class ReactionStoreTests: XCTestCase {
         XCTAssertEqual(Reactions.envelopeTimestampMs(0), 0)
     }
 
+    /// Our tap: on, then the same emoji off, on an upper-case row id (iOS ids are upper-case UUIDs,
+    /// the rule's are lower-case). Mutations: look up our current emoji under the id as given, or
+    /// plan without it — the second tap adds again; return no `previous` — this reddens.
+    func testATapPutsItOnAndTheSameTapTakesItOff() throws {
+        let row = target.uppercased()
+        let on = try XCTUnwrap(Reactions.tap(targetMessageId: row, reactorUserId: reactor, emoji: "🔥", nowMs: t0, store: store))
+        XCTAssertEqual(on.plan.incoming, .add(emoji: "🔥"))
+        XCTAssertEqual(on.plan.targetMessageId, target)
+        XCTAssertNil(on.previous)
+        XCTAssertEqual(stored()?.emoji, "🔥")
+
+        let off = try XCTUnwrap(Reactions.tap(targetMessageId: row, reactorUserId: reactor, emoji: "🔥", nowMs: t1, store: store))
+        XCTAssertEqual(off.plan.incoming, .remove)
+        XCTAssertEqual(off.previous, ReactionRow(emoji: "🔥", timestampMs: t0))
+        XCTAssertNil(stored())
+    }
+
+    /// A letter is not a reaction: nothing shown, nothing to send. Mutation: plan any tap — reddens.
+    func testALetterIsNeitherShownNorSent() {
+        XCTAssertNil(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "H", nowMs: t0, store: store))
+        XCTAssertNil(stored())
+    }
+
     func testRestoreLocal_IgnoresLWWAndPutsThePreviousRowBack() {
         apply(emoji: "😂", action: 1, ts: t0)
         apply(emoji: "❤️", action: 1, ts: t1)
@@ -195,7 +218,7 @@ class ReactionStoreTests: XCTestCase {
         Reactions.restoreLocal(
             targetMessageId: target,
             reactorUserId: reactor,
-            previous: ReactionReducer.Row(emoji: "😂", timestampMs: t0),
+            previous: ReactionRow(emoji: "😂", timestampMs: t0),
             nowMs: t1,
             store: store
         )

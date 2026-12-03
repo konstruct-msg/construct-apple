@@ -23,12 +23,12 @@ final class EmojiCatalogueTests: XCTestCase {
     /// a dead key — you tap it, nothing happens, and nothing says why. This is the same predicate
     /// the receiving peer applies.
     ///
-    /// Mutation: drop the `isValidEmoji` filter in the builder.
+    /// Mutation: drop the `reactionIsValidEmoji` filter in the builder.
     func testEveryOfferedEmojiIsOneTheWireAccepts() {
         for group in EmojiCatalogue.groups {
             for emoji in group.emoji {
                 XCTAssertTrue(
-                    ReactionReducer.isValidEmoji(emoji),
+                    reactionIsValidEmoji(emoji: emoji),
                     "\(emoji) is offered in \(group.id) but would be refused as a reaction"
                 )
             }
@@ -39,12 +39,14 @@ final class EmojiCatalogueTests: XCTestCase {
     /// with U+FE0F after it. It is also the first entry of the quick set and the double-tap target,
     /// so a picker without it would be missing the one emoji the app uses most.
     ///
-    /// Mutation: drop the `isEmojiPresentation` branch and offer the bare scalar. The filter above
-    /// then removes it and this fails.
+    /// Mutations: always offer the bare scalar — the filter above removes the heart; always add
+    /// U+FE0F — 😀 is offered in a form nobody sends. Either reddens.
     func testTheHeartIsOfferedInItsPresentationForm() {
         let all = EmojiCatalogue.groups.flatMap(\.emoji)
         XCTAssertTrue(all.contains("❤️"), "the quick set's own heart must be in the full picker")
         XCTAssertFalse(all.contains("❤"), "the bare text-presentation scalar is not what gets sent")
+        XCTAssertTrue(all.contains("😀"), "an emoji that draws as one by default is offered bare")
+        XCTAssertFalse(all.contains("😀\u{FE0F}"))
     }
 
     /// A picker with three emoji in it would pass every test above. This is the one that says it is

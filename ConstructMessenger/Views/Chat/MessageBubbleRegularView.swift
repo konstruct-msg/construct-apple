@@ -523,7 +523,7 @@ struct MessageBubbleRegularView: View {
 
     private func likeIfPossible() {
         guard !isEditMode, let onReact else { return }
-        onReact(message, ReactionReducer.likeEmoji)
+        onReact(message, reactionLike())
         #if canImport(UIKit)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         #endif

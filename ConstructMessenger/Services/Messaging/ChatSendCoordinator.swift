@@ -889,16 +889,15 @@ final class ChatSendCoordinator {
     // MARK: - Reaction
 
     /// Optimistic apply, then the same pipeline as `editMessage`. Never a chat row.
-    /// Double-tap likes pass `ReactionReducer.likeEmoji`.
+    /// Double-tap likes pass the core's `reactionLike()`.
     func sendReaction(_ message: TranscriptRow, emoji: String) {
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let existing = try? LocalRepositories.reactions.reaction(on: message.id, by: currentUserId)
-        guard let plan = ReactionReducer.sendPlan(
+        guard let (plan, previous) = Reactions.tap(
             targetMessageId: message.id,
-            currentEmoji: existing?.emoji,
-            tapped: emoji,
+            reactorUserId: currentUserId,
+            emoji: emoji,
             nowMs: nowMs
         ) else { return }
         // What the menu row learns from. Taking a reaction off is not a use of it.
@@ -906,20 +905,15 @@ final class ChatSendCoordinator {
             ReactionQuickSetStore.shared.record(added)
         }
         guard let payload = ReactionWire.encode(plan) else {
+            Reactions.restoreLocal(
+                targetMessageId: plan.targetMessageId,
+                reactorUserId: currentUserId,
+                previous: previous,
+                nowMs: plan.timestampMs
+            )
             ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             return
         }
-
-        let previous = existing.map { ReactionReducer.Row(emoji: $0.emoji, timestampMs: $0.timestampMs) }
-        _ = Reactions.applyIncoming(
-            targetMessageId: plan.targetMessageId,
-            reactorUserId: currentUserId,
-            actionRawValue: ReactionWire.actionRawValue(plan.incoming),
-            emoji: ReactionWire.emoji(plan.incoming),
-            payloadTimestampMs: plan.timestampMs,
-            fallbackTimestampMs: plan.timestampMs,
-            nowMs: plan.timestampMs
-        )
 
         Task { [weak self] in
             guard self != nil else { return }
