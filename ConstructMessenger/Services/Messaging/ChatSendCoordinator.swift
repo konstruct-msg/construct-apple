@@ -924,7 +924,7 @@ final class ChatSendCoordinator {
                     messageId: UUID(uuidString: actionId) ?? UUID()
                 )
                 // Waits for the route and tries once more after a transport failure (todo 320).
-                _ = try await ActionSend.whenRouted(
+                let report = try await ActionSend.whenRouted(
                     waitForRoute: { await VeilTunnelWait.untilRouted() },
                     isRetryable: SendFailure.isRetryableTransport
                 ) {
@@ -935,6 +935,13 @@ final class ChatSendCoordinator {
                         recipientId: recipientId,
                         timestamp: UInt64(Date().timeIntervalSince1970)
                     )
+                }
+
+                guard Reactions.settle(
+                    plan, previous: previous, reactorUserId: currentUserId, acceptedBy: report.accepted
+                ) else {
+                    ErrorRouter.shared.report(.said(UserText("reaction_failed")))
+                    return
                 }
 
                 if let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty {
@@ -955,14 +962,10 @@ final class ChatSendCoordinator {
                     "Stealth: reaction send blocked (cannot seal) — rolling back \(message.id.prefix(8))…",
                     category: "ChatSendCoordinator"
                 )
-                Reactions.restoreLocal(
-                    targetMessageId: plan.targetMessageId,
-                    reactorUserId: currentUserId,
-                    previous: previous,
-                    nowMs: plan.timestampMs
-                )
+                Reactions.settle(plan, previous: previous, reactorUserId: currentUserId, acceptedBy: nil)
                 ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             } catch {
+                Reactions.settle(plan, previous: previous, reactorUserId: currentUserId, acceptedBy: nil)
                 ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             }
         }

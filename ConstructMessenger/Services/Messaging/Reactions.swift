@@ -119,6 +119,29 @@ enum Reactions {
         return (plan, existing.map { ReactionRow(emoji: $0.emoji, timestampMs: $0.timestampMs) })
     }
 
+    /// What a send did to our tap: kept when a recipient device took it; otherwise the row goes back
+    /// to `previous`, whatever stopped it — no route, a refused seal, every device refusing.
+    /// `acceptedBy` is nil when the send threw. Android's rule (`MessagesRepositoryImpl.react`):
+    /// until 2026-12-03 iOS undid only a refused seal, and kept the badge of a reaction nobody got.
+    @discardableResult
+    static func settle(
+        _ plan: ReactionSendPlan,
+        previous: ReactionRow?,
+        reactorUserId: String,
+        acceptedBy devices: [String]?,
+        store: any ReactionStore = LocalRepositories.reactions
+    ) -> Bool {
+        if let devices, !devices.isEmpty { return true }
+        restoreLocal(
+            targetMessageId: plan.targetMessageId,
+            reactorUserId: reactorUserId,
+            previous: previous,
+            nowMs: plan.timestampMs,
+            store: store
+        )
+        return false
+    }
+
     /// Undo an optimistic local write the wire refused. Not LWW — a stale
     /// timestamp would lose to the tap we are rolling back.
     static func restoreLocal(
