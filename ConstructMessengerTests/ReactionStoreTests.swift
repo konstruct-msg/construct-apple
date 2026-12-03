@@ -219,6 +219,25 @@ class ReactionStoreTests: XCTestCase {
         XCTAssertNil(stored())
     }
 
+    /// A send no recipient device took — every device refused, or the send threw — puts the badge
+    /// back to what it was; one device taking it keeps the tap. Android's rule. Mutations: keep on
+    /// an empty list; keep on a throw (nil); undo when a device took it — each reddens.
+    func testASendNoDeviceTookPutsThePreviousReactionBack() throws {
+        _ = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "❤️", nowMs: t0, store: store))
+
+        for nobody in [[String](), nil] {
+            let replaced = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "😂", nowMs: t1, store: store))
+            XCTAssertEqual(stored()?.emoji, "😂")
+            XCTAssertFalse(Reactions.settle(replaced.plan, previous: replaced.previous, reactorUserId: reactor, acceptedBy: nobody, store: store))
+            XCTAssertEqual(stored()?.emoji, "❤️", "a reaction nobody received is not shown as sent")
+            XCTAssertEqual(stored()?.timestampMs, t0)
+        }
+
+        let taken = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "🔥", nowMs: t1 + 1, store: store))
+        XCTAssertTrue(Reactions.settle(taken.plan, previous: taken.previous, reactorUserId: reactor, acceptedBy: ["device-1"], store: store))
+        XCTAssertEqual(stored()?.emoji, "🔥")
+    }
+
     func testRestoreLocal_IgnoresLWWAndPutsThePreviousRowBack() {
         apply(emoji: "😂", action: 1, ts: t0)
         apply(emoji: "❤️", action: 1, ts: t1)
