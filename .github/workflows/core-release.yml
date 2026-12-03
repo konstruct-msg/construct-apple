@@ -1,0 +1,27 @@
+# Daily: has construct-core published an API this app is not on yet? One issue, kept current.
+#
+# Every merge to construct-core's main publishes a build with its Swift bindings. A newer build whose
+# bindings equal ours asks nothing of this repo; one whose bindings differ is work: the app moves to
+# it in one PR (`scripts/check_core_pin.py fetch <stamp>`). The issue says so once, to everyone, and
+# closes when construct-core.lock catches up. Builds also print it (`check_core_pin.py latest`).
+
+name: core-release
+
+on:
+  schedule:
+    - cron: "41 5 * * *"   # daily, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare construct-core.lock with construct-core's newest build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I scripts/check_core_pin.py issue

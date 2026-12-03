@@ -71,6 +71,11 @@ if [ ${#missing[@]} -gt 0 ]; then
   exit 3
 fi
 
+# ── core: the slices are the core the committed bindings come from ────────────────────────────────
+# Otherwise both targets build, link, and die at launch on UniFFI's checksum check.
+python3 -I scripts/check_core_pin.py slices || exit 3
+python3 -I scripts/check_core_pin.py latest
+
 # ── build ─────────────────────────────────────────────────────────────────────────────────────
 STATUS=0
 build() {  # name scheme destination

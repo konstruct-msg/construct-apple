@@ -490,6 +490,10 @@ main() {
     # Final message
     echo ""
     print_success "✨ All done! Swift bindings are ready to use."
+    # Bindings generated here are a local core's; what merges is a published core's, the one
+    # construct-core.lock names (scripts/check_core_pin.py, `check` in scripts/check_all.sh).
+    print_warning "These bindings are from the core in $CORE_PATH, not construct-core.lock's."
+    print_warning "Once that core is published: scripts/check_core_pin.py fetch <stamp> — check_all fails until then."
     echo ""
 }
 
