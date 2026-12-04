@@ -23,7 +23,7 @@
 //  a token anyway, and storing it would only invite a reuse that quietly fails.
 //
 //  The window is deliberately shorter than the server's 2 h (see
-//  `TokenSpendUnitRetention.coverageWindow`). A client that reuses an id the server has just
+//  `TokenSpendUnitRetention.isUsable`). A client that reuses an id the server has just
 //  expired gets `NeedToken` under warn — harmless — but a rejected send under enforce, recovered
 //  only by the extra round trip in `StealthSendRecovery`. Reusing slightly less than we could is
 //  the cheap side of that trade.
@@ -38,23 +38,12 @@ enum TokenSpendUnitRetention {
     /// Key prefix for every stored unit. Also the sweep's only handle on the keyspace.
     static let keyPrefix = "construct.tokenSpendUnit.v1."
 
-    /// How long a paid unit may be reused.
-    ///
-    /// The server holds `pp:unit:` for 2 h (`token_redeem.rs` `SPEND_UNIT_TTL`). 90 minutes leaves
-    /// half an hour of margin for a client clock that runs fast, a send that took a while to reach
-    /// Redis, and the gap between `paidAt` (when we attached the token) and the server's `EX`
-    /// (when it wrote the key). Raising this to 2 h would not save more tokens in practice —
-    /// retries happen in minutes — and would trade that margin away for nothing.
-    static let coverageWindow: TimeInterval = 90 * 60
-
-    /// May a unit paid at `paidAt` still cover an envelope sent at `now`?
-    ///
-    /// A `paidAt` in the future is not usable: it means the clock moved backwards between the send
-    /// and the retry, and the elapsed time we would be reasoning about is unknown rather than
-    /// small. Falling back to paying is correct whenever we cannot tell.
+    /// May a unit paid at `paidAt` still cover an envelope sent at `now`? The core's rule
+    /// (`privacyPassUnitCovers`): 90 minutes against the server's 2 h, so a client clock that
+    /// runs fast or a slow send does not reuse a unit the server has just expired; a `paidAt` in
+    /// the future (the clock moved back) does not cover.
     static func isUsable(paidAt: TimeInterval, now: TimeInterval) -> Bool {
-        let age = now - paidAt
-        return age >= 0 && age < coverageWindow
+        privacyPassUnitCovers(paidAtMs: Int64(paidAt * 1000), nowMs: Int64(now * 1000))
     }
 
     /// Keys whose record can no longer cover anything, for the launch sweep.

@@ -74,6 +74,7 @@ enum AccountWipeKeys {
         "crypto_private_keys",
         "private_key",
         "cr_request_mappings",
+        "stealth_token_wallet_cfe",
         "stealth_token_wallet_v2",
         // This account's intake key, and the note of which epoch we last published tags for.
         // Wiped together: a new account minting a fresh key while the old publish marker says

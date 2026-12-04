@@ -520,7 +520,7 @@ struct DiagnosticsView: View {
         tokenBalance = TokenWalletService.shared.balance
         tokenlessSends = PerformanceMetrics.shared.count(event: .stealthTokenlessSend)
         if let outcome = BlindTokenService.shared.lastOutcome {
-            if case .ok = outcome { tokenOutcomeOk = true } else { tokenOutcomeOk = false }
+            if case .issued = outcome { tokenOutcomeOk = true } else { tokenOutcomeOk = false }
             var label = outcome.diagnosticLabel
             if let at = BlindTokenService.shared.lastOutcomeDate {
                 let mins = Int(Date().timeIntervalSince(at) / 60)

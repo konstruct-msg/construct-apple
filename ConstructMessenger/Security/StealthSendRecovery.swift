@@ -41,11 +41,10 @@ enum StealthSendRecovery {
 
     /// The server-side rejection reason ("missing_token", "double_spent", …),
     /// or nil when the error is not a Privacy Pass rejection.
+    /// How it is read is the core's (`privacyPassRefusalLabel`).
     static func rejectionLabel(_ error: Error) -> String? {
-        guard let rpc = error as? RPCError,
-              rpc.code == .failedPrecondition,
-              rpc.message.hasPrefix("privacy_pass:") else { return nil }
-        return String(rpc.message.dropFirst("privacy_pass:".count))
+        guard let rpc = error as? RPCError else { return nil }
+        return privacyPassRefusalLabel(status: UInt32(rpc.code.rawValue), message: rpc.message)
     }
 
     /// Run `send` with the given SealedInner; on enforce rejection replenish the wallet

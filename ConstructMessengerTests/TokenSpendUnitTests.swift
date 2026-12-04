@@ -30,14 +30,12 @@ final class TokenSpendUnitTests: XCTestCase {
     private func tokensSpent(
         envelopes: Int,
         unit: TokenSpendUnit?,
-        policyWantsToken: Bool = true,
         attachSucceeds: (Int) -> Bool = { _ in true }
     ) -> Int {
         var spent = 0
         for index in 0..<envelopes {
-            let unitPaid = unit.map { !$0.shouldAttemptPayment } ?? false
-            guard TokenSpendUnit.shouldAttemptPayment(policyWantsToken: policyWantsToken, unitPaid: unitPaid)
-            else { continue }
+            let payment = privacyPassPayment(hasCredential: false, unitPaid: unit?.isPaid ?? false, afterRefusal: false)
+            guard payment == .token else { continue }
             if attachSucceeds(index) {
                 spent += 1
                 unit?.markPaid()
@@ -103,12 +101,6 @@ final class TokenSpendUnitTests: XCTestCase {
         XCTAssertEqual(tokensSpent(envelopes: 1, unit: nil), 1, "an un-chunked send still pays for itself")
     }
 
-    func testStealthDisabledStillSpendsNothing() {
-        // The unit must not become a reason to spend a token where policy said not to.
-        let unit = TokenSpendUnit.forEnvelopeCount(30)
-        XCTAssertEqual(tokensSpent(envelopes: 30, unit: unit, policyWantsToken: false), 0)
-    }
-
     func testAPrivacyPassRejectionMakesTheRebuildPayAgain() {
         // StealthSendRecovery's one-shot: the server rejected the envelope we thought had paid,
         // so its redemption record does not exist. Re-attaching the same unpaid spend id would be
@@ -131,15 +123,6 @@ final class TokenSpendUnitTests: XCTestCase {
         unit.markPaid()
         unit.invalidatePayment()
         XCTAssertEqual(unit.spendId, idBefore)
-    }
-
-    // MARK: - The pure decision
-
-    func testShouldAttemptPaymentTruthTable() {
-        XCTAssertTrue(TokenSpendUnit.shouldAttemptPayment(policyWantsToken: true, unitPaid: false))
-        XCTAssertFalse(TokenSpendUnit.shouldAttemptPayment(policyWantsToken: true, unitPaid: true))
-        XCTAssertFalse(TokenSpendUnit.shouldAttemptPayment(policyWantsToken: false, unitPaid: false))
-        XCTAssertFalse(TokenSpendUnit.shouldAttemptPayment(policyWantsToken: false, unitPaid: true))
     }
 
     // MARK: - Sizing the unit: one logical message at one recipient account

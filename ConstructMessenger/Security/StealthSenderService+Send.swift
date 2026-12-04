@@ -81,107 +81,82 @@ extension StealthSenderService {
             inner.tokenSpendID = spendUnit.spendId
         }
 
-        // A token accompanies every sealed send (per-message — the only model compatible
-        // with server-side enforce; per-stream removed 2026-07-15). `wantedToken` is
-        // captured before consuming so "stealth disabled" is distinguishable from
-        // "wallet empty" in the else-branch logging below.
+        // What the envelope pays with is the core's rule (`privacyPassPayment`, construct-docs
+        // todo 378, B2): the recipient's intake credential when we hold one, else a token —
+        // unless an earlier envelope of this message already paid and the unit still covers it.
         //
-        // Within a spend unit only one envelope pays; the rest ride on its redemption. The
-        // payer is whoever *succeeds*, not whoever is first — see TokenSpendUnit for why an
-        // empty wallet on chunk 0 must not condemn chunks 1…29.
-        // An envelope the recipient has vouched for owes nothing, so the token machinery below is
-        // skipped entirely. Attached per envelope rather than per spend unit: the tag is bound to
-        // the recipient and the epoch, not to this message, so every envelope of a vouched send
-        // carries the same one and none of them needs a unit to ride on.
+        // The credential is attached per envelope rather than per spend unit: the tag is bound to
+        // the recipient and the epoch, not to this message. Nil is the ordinary case during
+        // rollout — we hold no key for this peer yet — and then the envelope pays a token.
         //
-        // Nil is the ordinary case during rollout — we hold no key for this peer yet — and it is
-        // not a failure: the envelope pays with a token exactly as it did before this existed.
-        // Grandfathering is lazy by decision, so the peer's key arrives the first time they write
-        // to us rather than in a sweep.
-        //
-        // A rebuild after a Privacy Pass refusal declines the credential outright. The refusal is
-        // the server saying it did not accept it, and presenting it again buys the identical
-        // refusal — which is what turned a 17-to-8 `unrecognised`-to-`vouched` ratio into failed
-        // sends on 2026-09-14 rather than into envelopes that simply paid.
-        let intakeTagSealed: Data?
-        if afterCredentialRejection {
+        // A rebuild after a Privacy Pass refusal pays a token outright. Presenting the same
+        // credential again buys the identical refusal — which is what turned a 17-to-8
+        // `unrecognised`-to-`vouched` ratio into failed sends on 2026-09-14. The credential is
+        // suspended only if the refused envelope carried it: the tag is the same for the recipient
+        // all epoch, and a refused token says nothing about their key.
+        let credential = await IntakeCredentialService.shared.sealedTag(forRecipient: recipientUserId)
+        if afterCredentialRejection, credential != nil {
             IntakeCredentialService.shared.noteCredentialRejected(forRecipient: recipientUserId)
-            intakeTagSealed = nil
-        } else {
-            intakeTagSealed = await IntakeCredentialService.shared.sealedTag(forRecipient: recipientUserId)
         }
-        if let intakeTagSealed {
-            inner.intakeTagSealed = intakeTagSealed
+        let payment = privacyPassPayment(
+            hasCredential: credential != nil,
+            unitPaid: spendUnit?.isPaid ?? false,
+            afterRefusal: afterCredentialRejection
+        )
+        switch payment {
+        case .credential:
+            inner.intakeTagSealed = credential ?? Data()
             // So the server's verdict on this envelope finds the recipient (`noteVerdict`).
             IntakeCredentialService.shared.notePresented(deliveryTag: inner.deliveryTag, forRecipient: recipientUserId)
-        }
-
-        let unitAlreadyPaid = spendUnit.map { !$0.shouldAttemptPayment } ?? false
-        let wantedToken = intakeTagSealed == nil && TokenSpendUnit.shouldAttemptPayment(
-            policyWantsToken: StealthPolicy.shared.shouldConsumeToken(),
-            unitPaid: unitAlreadyPaid
-        )
-        // Peek the server token-encryption key BEFORE consuming a wallet token. An
-        // unsealable token is rejected server-side (`decrypt_failed`, fatal under enforce),
-        // so if we cannot seal we must NOT spend the token — leave it in the wallet for a
-        // later send once the key is cached (it arrives via GetSenderCertificateResponse).
-        let canSeal = await ServerKeyManager.shared.hasTokenEncryptionKey()
-        // An empty wallet is not a verdict — it is a race with issuance. Reading it once and
-        // stepping over it is how 93 of 271 sealed sends in one busy hour went out token-less
-        // *past a batch that was already in flight* (the 99 "replenishment already in progress"
-        // lines are the same event from the issuer's end). Under enforce those are rejected
-        // sends, so the wait is cheaper than the failure. Bounded, and skipped entirely while
-        // the issuer is backing us off — see BlindTokenService.ensureTokenAvailable.
-        if wantedToken, canSeal, TokenWalletService.shared.balance == 0 {
-            await BlindTokenService.shared.ensureTokenAvailable()
-        }
-        if intakeTagSealed != nil {
-            // The one line that distinguishes "vouched" from "wallet empty" in a device log. Both
-            // send without a token; only one of them is the mechanism working.
+            // The one line that distinguishes "vouched" from "wallet empty" in a device log.
             Log.info("Stealth: sealed send VOUCHED by intake tag — no token owed", category: "Stealth")
-        } else if unitAlreadyPaid {
-            // Covered by an earlier envelope of the same logical message. Deliberately silent
-            // about the wallet — nothing was spent. Logged so an album's cost is legible in a
-            // device log as one WITH-token line followed by N covered ones.
+        case .covered:
+            // Covered by an earlier envelope of the same logical message: nothing is spent.
             Log.debug(
                 "Stealth: sealed send covered by unit \(spendUnit?.spendId.prefix(4).map { String(format: "%02x", $0) }.joined() ?? "") — no token spent",
                 category: "Stealth"
             )
-        } else if wantedToken, canSeal,
-           let token = StealthPolicy.shared.consumeTokenIfNeeded(),
-           let sealedToken = await ServerKeyManager.shared.sealTokenBytes(token.token) {
-            inner.tokenNonce = token.nonce
-            // token_bytes sealed to the server's X25519 key so relay operators cannot read
-            // the spent token (VEIL ghost-mode) and the server can redeem it.
-            inner.tokenBytes = sealedToken
-            // Only now is the unit paid for. Marking it before the seal succeeded would leave
-            // the remaining envelopes riding on a redemption that never happened.
-            spendUnit?.markPaid()
-            // Positive-path visibility: confirms a token was actually attached (successful
-            // consume was previously silent — the wallet could only be inferred, not seen).
-            Log.info("Stealth: sealed send WITH token (wallet=\(TokenWalletService.shared.balance) left)", category: "Stealth")
-        } else if wantedToken {
-            // Policy wanted a token but we sent without one — seal + send anyway (the
-            // certificate seal hides the sender regardless). Anti-abuse degraded, anonymity
-            // intact — the invariant we deliberately preserve. Distinguish the two causes so
-            // an on-device diagnosis is unambiguous:
-            //   • server key not yet cached → cannot seal (kick a fetch so the next send seals)
-            //   • wallet empty → issuance not keeping up
-            PerformanceMetrics.shared.record(.stealthTokenlessSend, label: String(recipientUserId.prefix(8)))
-            if !canSeal {
-                Log.info("Stealth: sealed send WITHOUT token — server key not yet cached, cannot seal (would-be decrypt_failed avoided)", category: "Stealth")
-                Task { await ServerKeyManager.shared.prefetch() }
-            } else {
-                Log.info("Stealth: sealed send WITHOUT token — wallet empty (anti-abuse degraded, anonymity intact)", category: "Stealth")
-            }
+        case .token:
+            await payWithToken(&inner, spendUnit: spendUnit, recipientUserId: recipientUserId)
         }
 
-        // Reactive top-up: per-message scope drains the wallet steadily, so refill toward
-        // the server hourly cap as we spend rather than waiting for foreground/background
-        // triggers. No-op when the wallet is above the low-water mark or within cooldown.
+        // Reactive top-up: per-message payment drains the wallet steadily, so refill toward the
+        // bank as we spend. The core's gate answers "banked", "paced" or "backing off" cheaply.
         Task { await BlindTokenService.shared.topUpIfLow() }
 
         return try inner.serializedData()
+    }
+
+    /// A token for `inner`, sealed to the server key by the core — or none, and then the envelope
+    /// goes without: delivered under warn, refused under enforce and paid on the one retry.
+    /// Never in the clear: an unsealed token is `decrypt_failed` at the server and anyone's to
+    /// spend who reads the relay's traffic.
+    private func payWithToken(
+        _ inner: inout Shared_Proto_Core_V1_SealedInner,
+        spendUnit: TokenSpendUnit?,
+        recipientUserId: String
+    ) async {
+        guard let serverKey = await ServerKeyManager.shared.tokenEncryptionKeyBytes() else {
+            PerformanceMetrics.shared.record(.stealthTokenlessSend, label: String(recipientUserId.prefix(8)))
+            Log.info("Stealth: sealed send WITHOUT token — server key not yet cached, cannot seal", category: "Stealth")
+            Task { await ServerKeyManager.shared.prefetch() }
+            return
+        }
+        // An empty wallet is a race with issuance, not a verdict: wait for a batch in flight,
+        // bounded, and not at all while the issuer is backing us off.
+        if !TokenWalletService.shared.hasToken {
+            await BlindTokenService.shared.ensureTokenAvailable()
+        }
+        guard let spent = TokenWalletService.shared.spend(serverTokenKey: serverKey) else {
+            PerformanceMetrics.shared.record(.stealthTokenlessSend, label: String(recipientUserId.prefix(8)))
+            Log.info("Stealth: sealed send WITHOUT token — wallet empty (anti-abuse degraded, anonymity intact)", category: "Stealth")
+            return
+        }
+        inner.tokenNonce = spent.nonce
+        inner.tokenBytes = spent.sealedToken
+        // Only now is the unit paid for: the remaining envelopes ride on this redemption.
+        spendUnit?.markPaid()
+        Log.info("Stealth: sealed send WITH token (wallet=\(TokenWalletService.shared.balance) left)", category: "Stealth")
     }
 
     /// Static bridge for calling from non-MainActor contexts (e.g. ChunkedMessageSender).
