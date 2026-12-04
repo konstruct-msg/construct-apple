@@ -17,8 +17,12 @@ which construct-core's CI publishes with every build of main):
                    build_crypto_lib.sh). A core that changes its exported API changes its version
                    (construct-core AGENTS.md §5), so the version is what must agree; another commit
                    of the same version is only a warning.
-  fetch [STAMP]    install the bindings of STAMP (default: the lock's; `latest`: the newest release)
-                   and rewrite the lock. Then the xcframework is built from that core.
+  fetch [STAMP]    install the bindings and the libraries of STAMP (default: the lock's; `latest`: the
+                   newest release) and rewrite the lock.
+  libs [--if-needed]  install the locked release's libraries into ConstructCore.xcframework: the
+                   core's CI builds them (`construct-core-apple.tar.gz`), so nobody needs Rust to build
+                   the app. `--if-needed` does nothing when every slice already is the locked build
+                   (build_all.sh, and the scheme's pre-action before every Xcode build).
   latest           is a newer core out, and does this repo have to move to it? Prints, never fails:
                    build_all.sh and build_crypto_lib.sh call it so whoever builds hears about it.
   issue [--dry-run]  scheduled (core-release.yml): one issue while the newest core's bindings differ
@@ -28,6 +32,10 @@ which construct-core's CI publishes with every build of main):
 "Move" means the newest release's bindings differ from ours. A newer commit of the core with the
 same bindings (a refactor inside the core) asks nothing of this repo: an xcframework from either
 links against these bindings.
+
+`./build_crypto_lib.sh --all` still builds the slices from a core clone — for an unreleased core
+(`CONSTRUCT_CORE_UNPINNED=1`). A release's slices are pinned by the SHA-256 of their archive in the
+lock, as the bindings are by theirs.
 """
 
 import hashlib
@@ -49,6 +57,8 @@ BINDINGS_DIR = ROOT / "ConstructMessenger"
 FILES = ("construct_core.swift", "construct_coreFFI.h", "construct_coreFFI.modulemap")
 REPO = "konstruct-msg/construct-core"
 ASSET = "construct-core-ios-bindings.tar.gz"
+APPLE_ASSET = "construct-core-apple.tar.gz"
+APPLE_KEY = f"SHA256_{APPLE_ASSET}"
 XCFW = ROOT / "ConstructCore.xcframework"
 SLICES = (
     "ios-arm64/libconstruct_core.a",
@@ -60,9 +70,10 @@ LABEL = "construct-core"
 ISSUE_PREFIX = "construct-core release: "
 LOCK_HEADER = """\
 # The construct-core build this app is built against: its published Swift bindings are the ones in
-# ConstructMessenger/, and ConstructCore.xcframework must be built from a core of the same version.
-# Written by `scripts/check_core_pin.py fetch`; checked by `scripts/check_core_pin.py check` and
-# `slices`. Moving it is a reviewed change, like construct-android's construct-core.lock.
+# ConstructMessenger/, and its published libraries are ConstructCore.xcframework's slices
+# (`scripts/check_core_pin.py libs`). Written by `scripts/check_core_pin.py fetch`; checked by
+# `scripts/check_core_pin.py check` and `slices`. Moving it is a reviewed change, like
+# construct-android's construct-core.lock.
 """
 
 
@@ -107,10 +118,25 @@ def parse_lock(text):
     return stamp, shas
 
 
-def format_lock(stamp, shas):
+def format_lock(stamp, shas, apple_sha=None):
     lines = [LOCK_HEADER, f"CONSTRUCT_CORE_VERSION={stamp}"]
     lines += [f"SHA256_{name}={shas[name]}" for name in FILES]
+    if apple_sha:
+        lines.append(f"{APPLE_KEY}={apple_sha}")
     return "\n".join(lines) + "\n"
+
+
+def lock_apple_sha(text):
+    """The SHA-256 of the locked release's library archive; None in a lock from before releases
+    published libraries (construct-core 0.87)."""
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key.strip() == APPLE_KEY:
+            value = value.strip()
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise Failure(f"construct-core.lock: {APPLE_KEY} malformed")
+            return value
+    return None
 
 
 def newest(releases):
@@ -159,6 +185,43 @@ def bindings_from_archive(data):
                 raise Failure(f"{ASSET}: ios/{name} is not a file")
             out[name] = tar.extractfile(member).read()
     return out
+
+
+def stamp_in(data):
+    """The `CONSTRUCT_CORE_VERSION=` stamp a core build carries, or None."""
+    at = data.find(STAMP_MARK)
+    if at < 0:
+        return None
+    end = at + len(STAMP_MARK)
+    stop = end
+    while stop < len(data) and stop - end < 64 and data[stop:stop + 1] not in (b"\0", b"\n", b" "):
+        stop += 1
+    return data[end:stop].decode("ascii", "replace")
+
+
+def slices_from_archive(data, stamp):
+    """The three slices from a release's library archive (`apple/<slice>`), each checked to be a
+    build of `stamp`: the archive is that release's, so anything else is a wrong asset."""
+    out = {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for name in SLICES:
+            try:
+                member = tar.getmember(f"apple/{name}")
+            except KeyError:
+                raise Failure(f"{APPLE_ASSET}: apple/{name} is missing")
+            if not member.isfile():
+                raise Failure(f"{APPLE_ASSET}: apple/{name} is not a file")
+            out[name] = tar.extractfile(member).read()
+            found = stamp_in(out[name])
+            if found != stamp:
+                raise Failure(f"{APPLE_ASSET}: apple/{name} is construct-core {found}, not {stamp}")
+    return out
+
+
+def libs_due(locked_stamp, found):
+    """Whether the slices on disk (`found`: slice → its stamp, None when absent or unstamped) must be
+    replaced by the locked release's."""
+    return any(found.get(name) != locked_stamp for name in SLICES)
 
 
 def sha256(data):
@@ -210,15 +273,33 @@ def read_lock():
 
 
 def slice_stamp(path):
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
     with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
-        at = m.find(STAMP_MARK)
-        if at < 0:
-            return None
-        end = at + len(STAMP_MARK)
-        stop = end
-        while stop < len(m) and stop - end < 64 and m[stop:stop + 1] not in (b"\0", b"\n", b" "):
-            stop += 1
-        return m[end:stop].decode("ascii", "replace")
+        return stamp_in(m)
+
+
+def download_libs(stamp, want_sha=None, timeout=120):
+    """The locked release's slices, after checking the archive against the lock's SHA-256."""
+    url = f"https://github.com/{REPO}/releases/download/v{stamp}/{APPLE_ASSET}"
+    try:
+        data = http_get(url, timeout)
+    except urllib.error.HTTPError as e:
+        raise Failure(f"construct-core {stamp} published no libraries ({e.code} at {url}); "
+                      f"releases carry them from 0.87")
+    if want_sha and sha256(data) != want_sha:
+        raise Failure(f"{APPLE_ASSET} of construct-core {stamp} is not the archive construct-core.lock pins "
+                      f"(SHA-256 {sha256(data)[:12]}…, lock {want_sha[:12]}…)")
+    return sha256(data), slices_from_archive(data, stamp)
+
+
+def install_slices(slices):
+    for name, data in slices.items():
+        dest = XCFW / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        tmp.write_bytes(data)
+        os.replace(tmp, dest)
 
 
 def core_clone():
@@ -231,11 +312,11 @@ def core_clone():
 
 def next_steps(stamp):
     sha = parse_stamp(stamp)[1]
-    clone = core_clone()
-    where = clone or Path("~/Code/construct-core")
-    lines = [f"  then build the xcframework from that core:",
-             f"    git -C {where} fetch && git -C {where} switch --detach {sha}",
-             f"    ./build_crypto_lib.sh --all"]
+    where = core_clone() or Path("~/Code/construct-core")
+    lines = ["  then install that release's libraries:",
+             "    scripts/check_core_pin.py libs",
+             f"  (or build them from a core clone at {sha}: git -C {where} switch --detach {sha} && "
+             f"./build_crypto_lib.sh --all)"]
     return "\n".join(lines)
 
 
@@ -258,8 +339,9 @@ def cmd_slices():
     stamp, _ = read_lock()
     present = [s for s in SLICES if (XCFW / s).is_file() and (XCFW / s).stat().st_size > 0]
     if not present:
-        print("core-pin: no ConstructCore slices on disk — nothing to compare")
-        return 0
+        print(f"error: ConstructCore.xcframework has no libraries: scripts/check_core_pin.py libs installs "
+              f"construct-core {stamp}'s")
+        return 1
     errors = 0
     for s in present:
         found = slice_stamp(XCFW / s)
@@ -289,11 +371,31 @@ def cmd_fetch(arg):
             raise Failure(f"{arg!r} is not a core stamp (0.86.0+<12 hex>)")
         stamp = arg.lstrip("v")
     files = download_bindings(stamp)
+    apple_sha, slices = download_libs(stamp)
+    install_slices(slices)
     for name, data in files.items():
         (BINDINGS_DIR / name).write_bytes(data)
-    LOCK.write_text(format_lock(stamp, {n: sha256(d) for n, d in files.items()}))
-    print(f"installed the bindings of construct-core {stamp} and wrote construct-core.lock")
-    print(next_steps(stamp))
+    LOCK.write_text(format_lock(stamp, {n: sha256(d) for n, d in files.items()}, apple_sha))
+    print(f"installed the bindings and the libraries of construct-core {stamp} and wrote construct-core.lock")
+    return 0
+
+
+def cmd_libs(if_needed):
+    stamp, _ = read_lock()
+    want = lock_apple_sha(LOCK.read_text())
+    if want is None and if_needed:
+        print(f"core-pin: construct-core.lock ({stamp}) pins no libraries (releases publish them from 0.87): "
+              f"the slices on disk are checked, not replaced")
+        return 0
+    if want is None:
+        raise Failure(f"construct-core.lock ({stamp}) pins no libraries: releases publish them from 0.87 — "
+                      f"move the lock (scripts/check_core_pin.py fetch <stamp>) or ./build_crypto_lib.sh --all")
+    if if_needed and not libs_due(stamp, {s: slice_stamp(XCFW / s) for s in SLICES}):
+        print(f"core-pin: ConstructCore.xcframework is construct-core {stamp}")
+        return 0
+    _, slices = download_libs(stamp, want)
+    install_slices(slices)
+    print(f"core-pin: installed construct-core {stamp}'s libraries into ConstructCore.xcframework")
     return 0
 
 
@@ -354,9 +456,8 @@ def cmd_issue(dry_run):
         f"does not is unaffected until then.\n\n"
         f"- Release: https://github.com/{REPO}/releases/tag/v{top}\n"
         f"- Changes: https://github.com/{REPO}/compare/{parse_stamp(stamp)[1]}...{parse_stamp(top)[1]}\n"
-        f"- To move, in one PR: `scripts/check_core_pin.py fetch {top}`, build the xcframework from "
-        f"`{parse_stamp(top)[1]}` (`./build_crypto_lib.sh --all`), fix what the new API breaks, "
-        f"`scripts/build_all.sh` and the full test run.\n\n"
+        f"- To move, in one PR: `scripts/check_core_pin.py fetch {top}` (bindings and libraries), "
+        f"fix what the new API breaks, `scripts/build_all.sh` and the full test run.\n\n"
         f"This issue is kept current by `.github/workflows/core-release.yml` and closes itself when "
         f"the lock catches up."
     )
@@ -414,6 +515,44 @@ def self_test():
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     assert bindings_from_archive(buf.getvalue()) == {n: n.encode() for n in FILES}
+
+    apple = "c" * 64
+    with_libs = format_lock(a, shas, apple)
+    assert parse_lock(with_libs) == (a, shas) and lock_apple_sha(with_libs) == apple
+    assert lock_apple_sha(text) is None
+    try:
+        lock_apple_sha(with_libs.replace(apple, "c" * 63))
+        raise AssertionError("a malformed library pin parsed")
+    except Failure:
+        pass
+
+    assert stamp_in(b"..\0" + STAMP_MARK + a.encode() + b"\0rest") == a
+    assert stamp_in(b"no stamp here") is None
+
+    def archive(stamps, skip=None):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for name, st in zip(SLICES, stamps):
+                if name == skip:
+                    continue
+                data = b"lib\0" + STAMP_MARK + st.encode() + b"\0"
+                info = tarfile.TarInfo(f"apple/{name}")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        return buf.getvalue()
+    got = slices_from_archive(archive([a] * 3), a)
+    assert set(got) == set(SLICES) and all(stamp_in(d) == a for d in got.values())
+    for broken in (archive([a, b, a]), archive([a] * 3, skip=SLICES[2])):
+        try:
+            slices_from_archive(broken, a)
+            raise AssertionError("an archive with a wrong or missing slice was taken")
+        except Failure:
+            pass
+
+    assert not libs_due(a, {s: a for s in SLICES})
+    assert libs_due(a, {s: a for s in SLICES[:2]})
+    assert libs_due(a, dict({s: a for s in SLICES}, **{SLICES[1]: b}))
+    assert libs_due(a, {s: None for s in SLICES})
     print("check_core_pin self-test: ok")
     return 0
 
@@ -427,6 +566,8 @@ def main(argv):
             return cmd_slices()
         if cmd == "fetch":
             return cmd_fetch(argv[2] if len(argv) > 2 else None)
+        if cmd == "libs":
+            return cmd_libs(if_needed="--if-needed" in argv)
         if cmd == "latest":
             return cmd_latest()
         if cmd == "issue":
@@ -436,7 +577,8 @@ def main(argv):
     except Failure as e:
         print(f"error: {e}")
         return 1
-    print(f"usage: {argv[0]} check | slices | fetch [STAMP|latest] | latest | issue [--dry-run] | self-test")
+    print(f"usage: {argv[0]} check | slices | fetch [STAMP|latest] | libs [--if-needed] | latest | "
+          f"issue [--dry-run] | self-test")
     return 2
 
 

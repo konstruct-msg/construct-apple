@@ -24283,18 +24283,6 @@ public func reactionApply(existing: ReactionRow?, incoming: ReactionIncoming?, t
 })
 }
 /**
- * Whether a reaction on a message not held, received at `received_at_ms`, is dropped now.
- */
-public func reactionEvictsOrphan(targetExists: Bool, receivedAtMs: Int64, nowMs: Int64) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_reaction_evicts_orphan(
-        FfiConverterBool.lower(targetExists),
-        FfiConverterInt64.lower(receivedAtMs),
-        FfiConverterInt64.lower(nowMs),$0
-    )
-})
-}
-/**
  * `ReactionMessage.action` and `emoji`, read: 1 adds, 2 removes, 0 with a valid emoji adds;
  * null when malformed.
  */
@@ -24345,6 +24333,17 @@ public func reactionNormalizeTimestamp(payloadMs: Int64, fallbackMs: Int64) -> I
     uniffi_construct_core_fn_func_reaction_normalize_timestamp(
         FfiConverterInt64.lower(payloadMs),
         FfiConverterInt64.lower(fallbackMs),$0
+    )
+})
+}
+/**
+ * The orphan sweep's cutoff: a reaction on a message not held, received at or before it, is
+ * dropped (`LocalStore.expire_reactions`).
+ */
+public func reactionOrphanCutoff(nowMs: Int64) -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_reaction_orphan_cutoff(
+        FfiConverterInt64.lower(nowMs),$0
     )
 })
 }
@@ -25090,9 +25089,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_reaction_apply() != 2177) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_reaction_evicts_orphan() != 11827) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_reaction_incoming() != 40172) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -25106,6 +25102,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_reaction_normalize_timestamp() != 16961) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_reaction_orphan_cutoff() != 32813) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_reaction_send_plan() != 12142) {

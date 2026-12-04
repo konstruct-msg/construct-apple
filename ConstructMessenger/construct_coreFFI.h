@@ -2593,11 +2593,6 @@ int8_t uniffi_construct_core_fn_func_pp_verify_dleq(RustBuffer blinded, RustBuff
 RustBuffer uniffi_construct_core_fn_func_reaction_apply(RustBuffer existing, RustBuffer incoming, int64_t timestamp_ms, RustBuffer target, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_EVICTS_ORPHAN
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_EVICTS_ORPHAN
-int8_t uniffi_construct_core_fn_func_reaction_evicts_orphan(int8_t target_exists, int64_t received_at_ms, int64_t now_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_INCOMING
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_INCOMING
 RustBuffer uniffi_construct_core_fn_func_reaction_incoming(int32_t action, RustBuffer emoji, RustCallStatus *_Nonnull out_status
@@ -2622,6 +2617,11 @@ RustBuffer uniffi_construct_core_fn_func_reaction_local_toggle(RustBuffer curren
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_NORMALIZE_TIMESTAMP
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_NORMALIZE_TIMESTAMP
 int64_t uniffi_construct_core_fn_func_reaction_normalize_timestamp(int64_t payload_ms, int64_t fallback_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_ORPHAN_CUTOFF
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_ORPHAN_CUTOFF
+int64_t uniffi_construct_core_fn_func_reaction_orphan_cutoff(int64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_REACTION_SEND_PLAN
@@ -3721,12 +3721,6 @@ uint16_t uniffi_construct_core_checksum_func_reaction_apply(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_EVICTS_ORPHAN
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_EVICTS_ORPHAN
-uint16_t uniffi_construct_core_checksum_func_reaction_evicts_orphan(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_INCOMING
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_INCOMING
 uint16_t uniffi_construct_core_checksum_func_reaction_incoming(void
@@ -3754,6 +3748,12 @@ uint16_t uniffi_construct_core_checksum_func_reaction_local_toggle(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_NORMALIZE_TIMESTAMP
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_NORMALIZE_TIMESTAMP
 uint16_t uniffi_construct_core_checksum_func_reaction_normalize_timestamp(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_ORPHAN_CUTOFF
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_REACTION_ORPHAN_CUTOFF
+uint16_t uniffi_construct_core_checksum_func_reaction_orphan_cutoff(void
     
 );
 #endif

@@ -46,6 +46,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# ── core: the locked release's libraries, unless the slices already are that build ─────────────
+python3 -I scripts/check_core_pin.py libs --if-needed || exit 3
+
 # ── frameworks: every slice Info.plist names must exist ───────────────────────────────────────
 missing=()
 for fw in ConstructCore.xcframework ConstructTransport.xcframework; do
@@ -66,7 +69,7 @@ done
 if [ ${#missing[@]} -gt 0 ]; then
   echo "✗ xcframework slices missing (Info.plist names them, the disk does not have them):"
   printf '    %s\n' "${missing[@]}"
-  echo "  Build them: ./build_crypto_lib.sh --all && ./build_transport_lib.sh --all"
+  echo "  Install the core's: scripts/check_core_pin.py libs; build the transport's: ./build_transport_lib.sh --all"
   echo "  or, in a worktree: $0 --frameworks-from <main clone>"
   exit 3
 fi
