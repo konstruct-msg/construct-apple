@@ -157,11 +157,6 @@ final class ChunkedMessageReassembler: Sendable {
                 storagePayload: storage
             )
         }
-        // Binary profile share before the UTF-8 fallback — it's a more specific, structured format,
-        // and must surface as a profile (not a "__PROFILE_BINARY__" placeholder string).
-        if ProfileShareData.fromBinaryData(data) != nil {
-            return .profile(data)
-        }
         if let text = String(data: data, encoding: .utf8) {
             return text.isEmpty
                 ? .invalid("empty plaintext")
@@ -192,11 +187,6 @@ final class ChunkedMessageReassembler: Sendable {
                 mediaAlbum: mediaAlbum,
                 storagePayload: LocalMessagePayload.storagePayload(forWireContent: content)
             )
-        }
-        // Binary profile share (new format, no JSON) — check before the UTF-8 fallback so it
-        // surfaces as a profile, not a "__PROFILE_BINARY__" placeholder text message.
-        if ProfileShareData.fromBinaryData(data) != nil {
-            return .profile(data)
         }
         // Legacy plain-text chat messages
         if let text = String(data: data, encoding: .utf8) {
@@ -294,9 +284,6 @@ enum ChunkedMessageResult {
     )
     /// Non-KNST data decoded as plain UTF-8 (session control strings, legacy messages).
     case legacy(String)
-    /// Assembled binary profile-share payload (raw bytes; decode with `ProfileShareData.fromBinaryData`).
-    /// Must NOT be rendered as text — the caller turns it into a profile bubble.
-    case profile(Data)
     case incomplete
     case invalid(String)
     /// Modern edit inside MessageContent.

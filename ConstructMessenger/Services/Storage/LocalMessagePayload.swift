@@ -17,7 +17,7 @@ enum LocalMessagePayloadKind: UInt8 {
     case mediaAlbum = 0x02
     /// Serialized `Shared_Proto_Messaging_V1_MessageContent` (text/media/voice/…).
     case messageContent = 0x03
-    /// `ProfileShareData.toBinaryData()` if a profile row is ever persisted.
+    /// Reserved: no build writes it (the untyped profile layout it was for is gone, 2026-12-04).
     case profileBinary = 0x04
 }
 

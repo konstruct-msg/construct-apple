@@ -9,26 +9,6 @@ import Foundation
 import Combine
 
 enum MessageBubbleContentParsing {
-    static func parseProfileMessage(_ content: String) -> ProfileShareData? {
-        guard let data = content.data(using: .utf8) else { return nil }
-        // Binary first (new), legacy JSON fallback
-        if let p = ProfileShareData.fromBinaryData(data) { return p }
-        if let jsonDict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let type = jsonDict["type"] as? String, type == "profile" {
-            return try? JSONDecoder().decode(ProfileShareData.self, from: data)
-        }
-        return nil
-    }
-
-    static func parseProfileMessage(from data: Data) -> ProfileShareData? {
-        if let p = ProfileShareData.fromBinaryData(data) { return p }
-        if let jsonDict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let type = jsonDict["type"] as? String, type == "profile" {
-            return try? JSONDecoder().decode(ProfileShareData.self, from: data)
-        }
-        return nil
-    }
-
     static func parseMediaMessage(_ content: String?) -> MediaMessageContent? {
         parseMediaContent(from: content)
     }
@@ -62,13 +42,12 @@ enum MessageBubbleContentParsing {
     /// per body pass and in a deliberate order, and re-running them here would be both a cost on
     /// every row and a second cascade to keep in step with the first.
     static func carriesActionableText(
-        isProfile: Bool,
         isMedia: Bool,
         isFile: Bool,
         isVoice: Bool,
         text: String
     ) -> Bool {
-        !isProfile && !isMedia && !isFile && !isVoice && !text.isEmpty
+        !isMedia && !isFile && !isVoice && !text.isEmpty
     }
 }
 

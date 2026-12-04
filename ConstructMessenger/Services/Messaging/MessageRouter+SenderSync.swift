@@ -301,9 +301,6 @@ extension MessageRouter {
             e2eRowId = nil
             mediaAlbum = nil
             storagePayload = LocalMessagePayload.encodeText(text)
-        case .profile:
-            Log.info("SENDER_SYNC: profile-share carrier, not persisting as text", category: "MessageRouter")
-            return
         case .edit(let targetMessageID, let newText, _):
             // An edit made on our other device, of a message we sent. Not a chat row.
             IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: original.from, carrier: "SENDER_SYNC")

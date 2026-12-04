@@ -228,23 +228,6 @@ final class ProfileShareTests: XCTestCase {
         XCTAssertNil(contact.pendingAvatarRef)
     }
 
-    /// Once a typed profile is held, the old untyped layout — whose timestamp is the send time — is
-    /// ignored: it cannot be ordered against a version.
-    func testAnUntypedProfileIsIgnoredOnceATypedOneIsHeld() {
-        _ = apply(ProfileShare(displayName: "Alice Two", editedAtMs: 200, avatar: .unchanged))
-        let legacy = ProfileShareData(displayName: "Alice Old", avatarMediaId: nil, avatarMediaUrl: nil,
-                                      avatarMediaKey: nil, avatarMediaType: nil, timestamp: Int64(Date().timeIntervalSince1970))
-        ProfileSharingManager.shared.handleProfileMessage(legacy, from: contact.id)
-        XCTAssertEqual(contact.displayName, "Alice Two")
-    }
-
-    func testAnUntypedProfileStillAppliesToAContactWithoutATypedOne() {
-        let legacy = ProfileShareData(displayName: "Alice Old", avatarMediaId: nil, avatarMediaUrl: nil,
-                                      avatarMediaKey: nil, avatarMediaType: nil, timestamp: 1)
-        ProfileSharingManager.shared.handleProfileMessage(legacy, from: contact.id)
-        XCTAssertEqual(contact.displayName, "Alice Old")
-    }
-
     // MARK: - No chosen name
 
     /// The defect of 2026-10-02: Android sends its generated name when its user set none, and it
@@ -261,14 +244,6 @@ final class ProfileShareTests: XCTestCase {
         _ = apply(ProfileShare(displayName: "Alice One", editedAtMs: 100, avatar: .unchanged))
         _ = apply(ProfileShare(displayName: "", editedAtMs: 101, avatar: .unchanged))
         XCTAssertEqual(contact.resolvedDisplayName, "alice", "a newer profile with no name drops the old one")
-    }
-
-    func testAnUntypedGeneratedNameDoesNotReplaceTheUsername() throws {
-        try LocalRepositories.contacts.setNames(row.id, username: "alice", displayName: "alice")
-        let legacy = ProfileShareData(displayName: DisplayNameGenerator.generate(from: contact.id), avatarMediaId: nil,
-                                      avatarMediaUrl: nil, avatarMediaKey: nil, avatarMediaType: nil, timestamp: 1)
-        ProfileSharingManager.shared.handleProfileMessage(legacy, from: contact.id)
-        XCTAssertEqual(contact.resolvedDisplayName, "alice")
     }
 
     /// Rows already overwritten before the fix: the generated name held is skipped for the username.

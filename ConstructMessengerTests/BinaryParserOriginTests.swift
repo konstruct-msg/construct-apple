@@ -21,74 +21,12 @@ final class BinaryParserOriginTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func sampleProfile() -> ProfileShareData {
-        ProfileShareData(
-            displayName: "Alice Example",
-            avatarMediaId: "media-123",
-            avatarMediaUrl: "https://example.invalid/a.jpg",
-            avatarMediaKey: Data(repeating: 0x5A, count: 32),
-            avatarMediaType: "image/jpeg",
-            timestamp: 1_753_700_000
-        )
-    }
-
     /// Wraps `data` so it comes back as a slice with a non-zero `startIndex`.
     private func asSlice(_ data: Data, pad: Int) -> Data {
         let padded = Data(repeating: 0xFF, count: pad) + data
         let slice = padded[pad...]
         XCTAssertEqual(slice.startIndex, pad, "precondition: slice must carry a non-zero origin")
         return slice
-    }
-
-    // MARK: - ProfileShareData
-
-    func testProfileShareRoundTripsFromZeroOriginData() throws {
-        let original = sampleProfile()
-        let decoded = try XCTUnwrap(ProfileShareData.fromBinaryData(original.toBinaryData()))
-
-        XCTAssertEqual(decoded.displayName, original.displayName)
-        XCTAssertEqual(decoded.avatarMediaId, original.avatarMediaId)
-        XCTAssertEqual(decoded.avatarMediaUrl, original.avatarMediaUrl)
-        XCTAssertEqual(decoded.avatarMediaKey, original.avatarMediaKey)
-        XCTAssertEqual(decoded.avatarMediaType, original.avatarMediaType)
-        XCTAssertEqual(decoded.timestamp, original.timestamp)
-    }
-
-    /// THE regression: the same bytes delivered as a non-zero-origin slice must decode
-    /// identically instead of trapping.
-    func testProfileShareRoundTripsFromNonZeroOriginSlice() throws {
-        let original = sampleProfile()
-        let sliced = asSlice(original.toBinaryData(), pad: 137)
-
-        let decoded = try XCTUnwrap(ProfileShareData.fromBinaryData(sliced))
-        XCTAssertEqual(decoded.displayName, original.displayName)
-        XCTAssertEqual(decoded.avatarMediaKey, original.avatarMediaKey)
-        XCTAssertEqual(decoded.timestamp, original.timestamp)
-    }
-
-    func testProfileShareRejectsTruncatedInput() {
-        let full = sampleProfile().toBinaryData()
-        // Every proper prefix is either rejected or decodes without trapping; the point is that
-        // none of them crash the parser.
-        for cut in stride(from: 1, to: full.count, by: 3) {
-            _ = ProfileShareData.fromBinaryData(full.prefix(cut))
-        }
-        XCTAssertNil(ProfileShareData.fromBinaryData(Data()))
-        XCTAssertNil(ProfileShareData.fromBinaryData(Data([0x01])), "version byte only")
-    }
-
-    func testProfileShareRejectsWrongVersionByte() {
-        var wrong = sampleProfile().toBinaryData()
-        wrong[0] = 0x02
-        XCTAssertNil(ProfileShareData.fromBinaryData(wrong))
-    }
-
-    /// An oversized length prefix must be rejected by the bounds check, not read past the end.
-    func testProfileShareRejectsOversizedLengthPrefix() {
-        var hostile = Data([0x01])                       // version
-        hostile.append(contentsOf: [0xFF, 0xFF])         // displayName length = 65535
-        hostile.append(contentsOf: [0x41, 0x42, 0x43])   // …but only 3 bytes follow
-        XCTAssertNil(ProfileShareData.fromBinaryData(hostile))
     }
 
     // MARK: - InviteObject binary reader
