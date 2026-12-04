@@ -504,7 +504,11 @@ struct DesktopCallWindowView: View {
                 }
                 labelled("call_sound") { CallDevicesButton(size: CTLayout.callControlSize) }
                 if model.studioAvailable {
-                    labelled("call_studio") { CallStudioButton(model: model, size: CTLayout.callControlSize) }
+                    // Says what a press does: while Studio is on, that it leaves (testers did not
+                    // see that it had, 2026-12-04).
+                    labelled(model.studioOn ? "call_studio_stop" : "call_studio") {
+                        CallStudioButton(model: model, size: CTLayout.callControlSize)
+                    }
                 }
                 labelled("call_end") { CallEndButton(model: model, size: CTLayout.callControlSize) }
             }
@@ -512,6 +516,12 @@ struct DesktopCallWindowView: View {
                 StudioTalkbackControls(model: model)
                     .padding(.top, CTSpace.l)
                     .padding(.horizontal, CTSpace.xl)
+                // The host changes the sound and the screen without leaving (2026-12-04).
+                if model.studioIsHost {
+                    StudioSetupControls(model: model)
+                        .padding(.top, CTSpace.m)
+                        .padding(.horizontal, CTSpace.xl)
+                }
             } else if model.studioAvailable {
                 StudioSetupControls(model: model)
                     .padding(.top, CTSpace.l)

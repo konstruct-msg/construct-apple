@@ -139,9 +139,22 @@ final class DesktopCallModel {
     }
 
     func setStudioSource(_ source: StudioSource) {
+        guard source != studioSource else { return }
         source.store()
         studioSource = source
+        // While this side hosts, the change takes effect at once; the captures read it back.
+        if studioIsHost {
+            CallManager.shared.switchStudioSound()
+            if studioSendsScreen, studioScreenSource == .appWindows { CallManager.shared.switchStudioScreen(sends: true) }
+        }
     }
+
+    /// This side started the studio on: the sound and the screen can change while it runs.
+    var studioIsHost: Bool { CallManager.shared.studioIsHost }
+
+    /// The studio on now carries a screen section: the screen can change, or go and come back.
+    /// One started with the sound alone cannot add a screen without leaving.
+    var studioScreenChangeable: Bool { !studioOn || CallManager.shared.studioScreenSection }
 
     func setStudioCheckOpen(_ open: Bool) {
         studioCheckOpen = open
@@ -152,6 +165,7 @@ final class DesktopCallModel {
     func setStudioSendsScreen(_ sends: Bool) {
         StudioScreenChoice.store(sends)
         studioSendsScreen = sends
+        if studioIsHost, !sends { CallManager.shared.switchStudioScreen(sends: false) }
     }
 
     /// Nil: no screen. The capture reads the choice back from the defaults at the start.
@@ -160,6 +174,7 @@ final class DesktopCallModel {
         source.store()
         studioScreenSource = source
         setStudioSendsScreen(true)
+        if studioIsHost { CallManager.shared.switchStudioScreen(sends: true) }
     }
 
     /// The windows come and go while the call window is open: listed again when Studio's setup

@@ -209,6 +209,23 @@ final class StudioControlMachineTests: XCTestCase {
         XCTAssertEqual(e, [.end(.channelClosed)])
     }
 
+    /// Leave pressed while the channels open, before the invite (host) or before it arrives
+    /// (guest): the studio ends here, with nothing sent. Mutation: ignore `.leave` in `.idle` —
+    /// the studio stays on and this reddens.
+    func testLeavingBeforeTheInviteEndsWithoutSending() {
+        for role in [M.Role.host, .guest] {
+            let (s, e) = M.reduce(M.State(role: role), .leave)
+            XCTAssertEqual(s.phase, .ended(.left), "\(role)")
+            XCTAssertEqual(e, [.end(.left)], "\(role)")
+        }
+    }
+
+    func testLeavingTwiceDoesNothingTheSecondTime() throws {
+        let r = try open(hostPath: .relay, guestPath: .relay)
+        let (left, _) = M.reduce(r.host, .leave)
+        XCTAssertTrue(M.reduce(left, .leave).effects.isEmpty)
+    }
+
     func testMessagesBeforeAStudioOpensAreIgnored() {
         let idle = M.State(role: .guest)
         XCTAssertTrue(M.reduce(idle, .received(M.message(.ping(.init())))).effects.isEmpty)

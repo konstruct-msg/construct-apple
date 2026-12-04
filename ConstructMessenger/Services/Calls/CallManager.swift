@@ -62,6 +62,12 @@ final class CallManager: CallUIManaging {
         return studioCallId == active?.session.id
     }
 
+    /// This side started the studio on (`studioIsOn`): it may change the sound and the screen
+    /// while it runs. Observed copies of the run's role and screen section — `ActiveCall` is not.
+    var studioHosting = false
+    var studioScreenSection = false
+    var studioIsHost: Bool { studioIsOn && studioHosting }
+
     /// What went wrong with Studio on this side of the current call, for the call window; kept
     /// after the studio ends, so the reason stays on screen. Read through `studioProblem`.
     var studioProblemInCall: (callId: String, problem: StudioProblem)?

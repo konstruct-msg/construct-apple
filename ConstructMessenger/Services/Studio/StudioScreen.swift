@@ -10,6 +10,30 @@
 import Foundation
 
 enum StudioScreen {
+    /// One of the DAW's windows, as the capture weighs it.
+    struct Window: Equatable {
+        let id: UInt32
+        let area: Double
+        /// On the desktop (Space) shown now.
+        let onScreen: Bool
+    }
+
+    /// What of the DAW's windows goes: all of them on the display of the largest one shown, while
+    /// any is on the desktop shown — its plug-in windows with it; otherwise its largest window alone,
+    /// captured apart from any desktop. Nil: it has no window. Testers saw nothing with the DAW on
+    /// another desktop until 2026-12-04: only the desktop shown was ever looked at.
+    enum AppWindowsTarget: Equatable {
+        case shownOnDisplayOf(UInt32)
+        case aloneFromAnyDesktop(UInt32)
+    }
+
+    static func appWindowsTarget(_ windows: [Window]) -> AppWindowsTarget? {
+        if let main = windows.filter(\.onScreen).max(by: { $0.area < $1.area }) {
+            return .shownOnDisplayOf(main.id)
+        }
+        return windows.max(by: { $0.area < $1.area }).map { .aloneFromAnyDesktop($0.id) }
+    }
+
     /// The media stream id of the screen track — what tells it apart from the camera's ("video")
     /// in an offer.
     static let streamId = "studio-screen"

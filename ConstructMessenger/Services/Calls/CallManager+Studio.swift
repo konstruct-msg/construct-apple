@@ -72,6 +72,9 @@ protocol StudioScreenCapture: AnyObject {
     /// A line for the log: what is being captured, at what size.
     var sourceDescription: String { get }
     func start(into feed: StudioScreenFeed) async throws
+    /// Capture what is chosen now (`StudioScreenSource.stored()`, the stored DAW) into the same
+    /// feed, without a new offer: the host changed it while Studio is on.
+    func retarget() async throws
     func stop()
 }
 #endif
@@ -94,6 +97,9 @@ final class StudioRun {
     /// Host: made with the invite, whose magic cookie is its encoder's.
     var sender: StudioProgramSender?
     var capture: (any StudioProgramCapture)?
+    /// Host: what the capture feeds the sender through. Kept so another application's capture
+    /// can take over without a new invite: its frames count on from the same position.
+    var packetizer: StudioCapturePacketizer?
     /// Guest.
     var receiver: StudioProgramReceiver?
     var output: (any StudioProgramOutput)?
@@ -202,6 +208,8 @@ extension CallManager {
         if screen, Self.makeStudioScreen != nil {
             run.screenFeed = webrtc.addStudioScreen()
         }
+        studioHosting = true
+        studioScreenSection = run.screenFeed != nil
         do {
             // The call is named by its id: `ActiveCall` is the main actor's and does not cross
             // to WebRTC's thread, where this is called.
@@ -241,6 +249,61 @@ extension CallManager {
         } catch {
             Log.error("Studio offered, channels not made: \(error)", category: "Calls")
             endStudio(run, for: active)
+        }
+    }
+
+    /// Host: the program's sound now comes from the application chosen (`StudioSource.stored()`),
+    /// and the studio stays on — until 2026-12-04 the host had to leave and start again to change
+    /// it. The old capture stops, the new one feeds the same packetizer and sender, so the guest
+    /// hears a short pause in one stream, not a new invite.
+    func switchStudioSound() {
+        guard let active, let run = active.studio, run.link.state.role == .host,
+              let old = run.capture, let packetizer = run.packetizer, let make = Self.makeStudioCapture else { return }
+        // Stopped first: the packetizer and the sender are fed by one capture thread at a time.
+        old.stop()
+        run.capture = nil
+        do {
+            let capture = try make()
+            try capture.start(into: packetizer)
+            run.capture = capture
+            Log.info("Studio program: now capturing \(capture.sourceDescription)", category: "Calls")
+        } catch {
+            Log.error("Studio program not switched: \(error)", category: "Calls")
+            studioProblemInCall = (active.session.id, .programNotCaptured)
+            run.link.handle(.leave)
+        }
+    }
+
+    /// Host: the screen now shows what is chosen, or nothing, and the studio stays on. Possible only
+    /// when it started with a screen section: a screen added later needs a new offer.
+    func switchStudioScreen(sends: Bool) {
+        guard let active, let run = active.studio, run.link.state.role == .host, run.screenFeed != nil else { return }
+        let callId = active.session.id
+        guard sends else {
+            run.screenCapture?.stop()
+            run.screenCapture = nil
+            run.link.handle(.setScreen(false))
+            return
+        }
+        guard let capture = run.screenCapture else {
+            // Hidden before (none chosen, or the capture failed): shown again from a new capture.
+            run.link.handle(.setScreen(true))
+            startStudioScreen(run, callId: callId)
+            return
+        }
+        Task { [weak self, weak run] in
+            do {
+                try await capture.retarget()
+                Log.info("Studio screen: now capturing \(capture.sourceDescription)", category: "Calls")
+                if self?.studioProblemInCall?.callId == callId { self?.studioProblemInCall = nil }
+            } catch {
+                Log.error("Studio screen not switched: \(error)", category: "Calls")
+                guard let run, run.screenCapture === capture else { return }
+                self?.studioProblemInCall = (callId, .screenNotCaptured)
+                capture.stop()
+                run.screenCapture = nil
+                run.link.handle(.setScreen(false))
+            }
         }
     }
 
@@ -352,6 +415,7 @@ extension CallManager {
             }
             try capture.start(into: packetizer)
             run.capture = capture
+            run.packetizer = packetizer
             Log.info("Studio program: capturing \(capture.sourceDescription) → FLAC 48/24", category: "Calls")
             startStudioScreen(run, callId: active.session.id)
         } catch {
@@ -430,6 +494,8 @@ extension CallManager {
         if active.studio === run {
             active.studio = nil
             if studioCallId == active.session.id { studioCallId = nil }
+            studioHosting = false
+            studioScreenSection = false
         }
         guard let webrtc = active.webrtc as? WebRTCSession else { return }
         webrtc.setStudioReceiver(nil)

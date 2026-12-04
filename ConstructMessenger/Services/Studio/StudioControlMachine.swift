@@ -156,8 +156,17 @@ enum StudioControlMachine {
             return (s, [.send(message(.decline(.init()))), .end(.declined)])
 
         case .leave:
-            guard s.isActive else { return (state, []) }
-            return end(s, .left, notify: true)
+            switch s.phase {
+            case .ended:
+                return (state, [])
+            case .idle:
+                // Pressed while the channels were still opening, before any invite: nothing was
+                // said to the peer, so nothing is sent — the channels closing tell it. Ignored until
+                // 2026-12-04, which left Studio on with the button still lit ("Leave does nothing").
+                return end(s, .left, notify: false)
+            default:
+                return end(s, .left, notify: true)
+            }
 
         case .inviteTimedOut:
             guard s.role == .host, s.phase == .inviting else { return (state, []) }

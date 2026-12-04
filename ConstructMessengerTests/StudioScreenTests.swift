@@ -114,4 +114,30 @@ final class StudioScreenTests: XCTestCase {
         XCTAssertEqual(hold.count, 3)
         XCTAssertEqual(hold.due(at: 3.5), 3, "1 and 2 were let go")
     }
+
+    // MARK: - The DAW's windows across desktops (2026-12-04)
+
+    private func w(_ id: UInt32, _ area: Double, shown: Bool) -> StudioScreen.Window {
+        StudioScreen.Window(id: id, area: area, onScreen: shown)
+    }
+
+    /// On the desktop shown: all of its windows, on the display of the largest shown one — a
+    /// larger window on another desktop does not pull the capture off the one in view.
+    /// Mutation: pick the largest of all windows — reddens.
+    func testWithAWindowShownTheDisplayOfTheLargestShownOneIsCaptured() {
+        let windows = [w(1, 100, shown: true), w(2, 900, shown: false), w(3, 400, shown: true)]
+        XCTAssertEqual(StudioScreen.appWindowsTarget(windows), .shownOnDisplayOf(3))
+    }
+
+    /// None on the desktop shown — the DAW on another desktop, or the host gone to another one:
+    /// its largest window, apart from any desktop. Mutation: return nil without a shown window
+    /// (the old behaviour: nothing captured) — reddens.
+    func testWithNoneShownTheLargestWindowIsCapturedAlone() {
+        let windows = [w(1, 100, shown: false), w(2, 900, shown: false)]
+        XCTAssertEqual(StudioScreen.appWindowsTarget(windows), .aloneFromAnyDesktop(2))
+    }
+
+    func testNoWindowIsNoTarget() {
+        XCTAssertNil(StudioScreen.appWindowsTarget([]))
+    }
 }

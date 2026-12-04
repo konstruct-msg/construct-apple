@@ -37,6 +37,7 @@ struct StudioScreenPicker: View {
                 }
             }
             .pickerStyle(.menu)
+            .disabled(!model.studioScreenChangeable)
             .onAppear(perform: model.refreshStudioScreens)
 
             if model.studioSendsScreen, case .display = model.studioScreenSource {
