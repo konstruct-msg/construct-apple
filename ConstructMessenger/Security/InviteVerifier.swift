@@ -10,20 +10,16 @@ import Foundation
 
 /// Result of a successful local invite verification.
 struct VerifiedInvite: Equatable {
-    let invite: InviteObject
+    let invite: Invite
     /// Inviter identity public key from the key bundle (TOFU pin material).
     let identityPublic: Data
     let verifyingKey: Data
 }
 
-/// Verifier for cryptographically secure one-time invite links
-///
-/// Usage:
-/// ```swift
-/// let verifier = InviteVerifier()
-/// let invite = try verifier.decode(encodedString)
-/// let verified = try await verifier.verify(invite)
-/// ```
+/// Reads and verifies a contact invite. The format and every check — its life, that the device
+/// the server names for the inviter is the one that signed, the signature over the address — are
+/// the core's (`inviteParse`, `inviteVerify`, construct-core 0.88); this fetches the inviter's keys
+/// and keeps a per-process replay guard.
 class InviteVerifier: @unchecked Sendable {  // `usedJtis` behind `jtiLock`
 
     // MARK: - JTI deduplication
@@ -32,111 +28,51 @@ class InviteVerifier: @unchecked Sendable {  // `usedJtis` behind `jtiLock`
 
     // MARK: - Decoding
 
-    /// Decode invite from a text transport payload (base64url / base64 of compact binary).
-    func decode(_ encoded: String) throws -> InviteObject {
-        let invite: InviteObject
+    /// An invite as text: a link (`konstruct://add?invite=…`, `https://<host>/add?invite=…`,
+    /// `…/add/<code>`) or the code alone.
+    func decode(_ text: String) throws -> Invite {
         do {
-            invite = try InviteObject.fromBase64(encoded)
+            let invite = try inviteParse(text: text)
+            Log.debug("Decoded invite: jti=\(invite.jti.prefix(8))..., from=\(invite.uuid.prefix(8))...", category: "InviteVerifier")
+            return invite
         } catch {
             Log.error("Failed to decode invite payload: \(error)", category: "InviteVerifier")
             throw InviteVerificationError.invalidEncoding
         }
-
-        try invite.validate()
-
-        Log.debug(
-            "Decoded invite: jti=\(invite.jti.prefix(8))..., from=\(invite.uuid.prefix(8))...",
-            category: "InviteVerifier"
-        )
-        return invite
     }
 
-    /// Decode invite from raw QR byte-mode payload (compact binary, magic `CIv1`).
-    func decodeBinary(_ data: Data) throws -> InviteObject {
-        let invite: InviteObject
+    /// An invite from raw QR byte-mode payload (compact binary).
+    func decodeBinary(_ data: Data) throws -> Invite {
         do {
-            invite = try InviteObject.decodePayload(data)
+            return try inviteDecode(data: data)
         } catch {
             Log.error("Failed to decode invite binary: \(error)", category: "InviteVerifier")
             throw InviteVerificationError.invalidEncoding
         }
-        try invite.validate()
-        Log.debug(
-            "Decoded binary invite: jti=\(invite.jti.prefix(8))..., from=\(invite.uuid.prefix(8))...",
-            category: "InviteVerifier"
-        )
-        return invite
     }
 
-    /// Decode from deep link URL
-    ///
-    /// Supported formats:
-    /// - `konstruct://add?invite=<base64url>`
-    /// - `https://konstruct.cc/add?invite=<base64url>`
-    func decodeFromURL(_ url: URL) throws -> InviteObject {
-        guard let encoded = extractInviteString(from: url), !encoded.isEmpty else {
-            Log.error("Missing invite parameter in URL: \(Log.link(url))", category: "InviteVerifier")
-            throw InviteVerificationError.invalidEncoding
-        }
-        return try decode(encoded)
-    }
-
-    private func extractInviteString(from url: URL) -> String? {
-        if let components = URLComponents(url: url, resolvingAgainstBaseURL: true) {
-            if let inviteParam = components.queryItems?.first(where: { $0.name == "invite" }),
-               let value = inviteParam.value {
-                return value
-            }
-        }
-
-        // Fallback: /add/<invite>
-        let pathComponents = url.path.split(separator: "/").map(String.init)
-        if let addIndex = pathComponents.firstIndex(of: "add"),
-           pathComponents.count > addIndex + 1 {
-            return pathComponents[addIndex + 1]
-        }
-
-        // Fallback: fragment contains invite
-        if let fragment = url.fragment, !fragment.isEmpty {
-            if fragment.hasPrefix("invite=") {
-                return String(fragment.dropFirst("invite=".count))
-            }
-            return fragment
-        }
-
-        return nil
+    func decodeFromURL(_ url: URL) throws -> Invite {
+        try decode(url.absoluteString)
     }
 
     // MARK: - Verification
 
-    /// Verify invite signature, expiry, and deviceId↔identity pin **locally**.
-    ///
-    /// This is the redeem-path trust root. Server `AcceptInvite` must not be treated as
-    /// signature authority — only as jti burn / rate-limit.
-    ///
-    /// Checks:
-    /// 1. Structure + TTL
-    /// 2. Local JTI de-dupe (best-effort, in-memory)
-    /// 3. Fetch inviter verifying key + identity key
-    /// 4. `deviceId == deriveDeviceId(identityPublic)`
-    /// 5. Ed25519 signature over canonical string — which covers `addr`
+    /// The redeem-path trust root. Server `AcceptInvite` is not the signature authority — only
+    /// the jti burn and the rate limit.
     @discardableResult
-    func verify(
-        _ invite: InviteObject,
-        ttl: TimeInterval = InviteConfig.ttlSeconds
-    ) async throws -> VerifiedInvite {
-        try invite.validate()
-
+    func verify(_ invite: Invite, now: Date = Date()) async throws -> VerifiedInvite {
         if invite.server != ServerConfig.inviteHost {
             Log.info(
                 "Invite server differs from configured host: invite=\(invite.server), expected=\(ServerConfig.inviteHost)",
                 category: "InviteVerifier"
             )
         }
-
-        guard !invite.isExpired(ttl: ttl) else {
-            Log.info("Invite expired: jti=\(invite.jti.prefix(8))...", category: "InviteVerifier")
-            throw InviteVerificationError.expired
+        let nowS = Int64(now.timeIntervalSince1970)
+        // Before the bundle fetch: an expired invite costs no network round-trip.
+        do {
+            try inviteCheckTime(invite: invite, nowS: nowS)
+        } catch {
+            throw Self.verificationError(error, jti: invite.jti)
         }
 
         guard !jtiLock.withLock({ usedJtis.contains(invite.jti) }) else {
@@ -144,73 +80,38 @@ class InviteVerifier: @unchecked Sendable {  // `usedJtis` behind `jtiLock`
             throw InviteVerificationError.alreadyUsed
         }
 
-        let publicKeyBundle = try await fetchPublicKey(
-            userId: invite.uuid,
-            deviceId: invite.deviceId,
-            server: invite.server
-        )
-
-        let verifyingKeyData = publicKeyBundle.verifyingKey
-        guard !verifyingKeyData.isEmpty else {
-            Log.error("Empty verifyingKey in bundle", category: "InviteVerifier")
+        let bundle = try await fetchPublicKey(userId: invite.uuid, deviceId: invite.deviceId)
+        guard !bundle.verifyingKey.isEmpty, !bundle.identityPublic.isEmpty else {
+            Log.error("Empty key in the inviter's bundle", category: "InviteVerifier")
             throw InviteVerificationError.invalidVerifyingKey
         }
-
-        let identityPublic = publicKeyBundle.identityPublic
-        guard !identityPublic.isEmpty else {
-            Log.error("Empty identityPublic in bundle", category: "InviteVerifier")
-            throw InviteVerificationError.invalidVerifyingKey
-        }
-
-        // TOFU pin: signed deviceId must match SHA256(identity_public)[0..16].
-        // Server key substitution for a different device/identity fails this check.
-        let expectedDeviceId = deriveDeviceId(identityPublicKey: identityPublic)
-        guard invite.deviceId.lowercased() == expectedDeviceId.lowercased() else {
-            Log.info(
-                "Invite deviceId mismatch: invite=\(invite.deviceId.prefix(8))… expected=\(expectedDeviceId.prefix(8))…",
-                category: "InviteVerifier"
-            )
-            throw InviteVerificationError.deviceIdMismatch
-        }
-
-        guard let signatureData = Data(base64Encoded: invite.sig) else {
-            throw InviteVerificationError.invalidSignature
-        }
-
-        let dataToVerify = try invite.canonicalString()
-        let isValid = try verifyInviteSignature(
-            data: dataToVerify,
-            signature: signatureData,
-            verifyingKey: verifyingKeyData
-        )
-
-        guard isValid else {
-            Log.info("Invalid invite signature: jti=\(invite.jti.prefix(8))...", category: "InviteVerifier")
-            throw InviteVerificationError.invalidSignature
+        do {
+            try inviteVerify(invite: invite, verifyingKey: bundle.verifyingKey,
+                             identityPublic: bundle.identityPublic, nowS: nowS)
+        } catch {
+            throw Self.verificationError(error, jti: invite.jti)
         }
 
         _ = jtiLock.withLock { self.usedJtis.insert(invite.jti) }
         Log.info("Invite signature valid: jti=\(invite.jti.prefix(8))...", category: "InviteVerifier")
-
-        return VerifiedInvite(
-            invite: invite,
-            identityPublic: identityPublic,
-            verifyingKey: verifyingKeyData
-        )
+        return VerifiedInvite(invite: invite, identityPublic: bundle.identityPublic, verifyingKey: bundle.verifyingKey)
     }
 
-    /// Check if invite has expired (local check only)
-    func checkExpiry(_ invite: InviteObject, ttl: TimeInterval = InviteConfig.ttlSeconds) -> Bool {
-        invite.isExpired(ttl: ttl)
+    /// The core's refusal as this file's error, which the link parser turns into words.
+    static func verificationError(_ error: Error, jti: String) -> InviteVerificationError {
+        let refused = error as? InviteError
+        Log.info("Invite refused (\(refused.map { "\($0)" } ?? "\(error)")): jti=\(jti.prefix(8))...", category: "InviteVerifier")
+        switch refused {
+        case .Expired?: return .expired
+        case .DeviceMismatch?: return .deviceIdMismatch
+        case .BadSignature?: return .invalidSignature
+        case .NewerVersion?, .Malformed?, nil: return .invalidEncoding
+        }
     }
 
     // MARK: - Helper Methods
 
-    private func fetchPublicKey(
-        userId: String,
-        deviceId: String,
-        server: String
-    ) async throws -> PublicKeyBundleData {
+    private func fetchPublicKey(userId: String, deviceId: String) async throws -> PublicKeyBundleData {
         do {
             // Prefer the invite's device so verifying key matches the signer.
             // Verifying key only — invite verification must never burn the inviter's OTPKs

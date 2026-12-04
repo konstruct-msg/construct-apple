@@ -21,124 +21,16 @@ class ProfileSharingManager {
     
     private init() {}
     
-    // MARK: - Profile Message Parsing
-    
-    /// Parse profile message from decrypted content (supports binary wire format + legacy JSON)
-    /// - Parameter content: Decrypted message content (JSON string or binary)
-    /// - Returns: ProfileShareData if valid profile message, nil otherwise
-    func parseProfileMessage(_ content: String) -> ProfileShareData? {
-        guard let data = content.data(using: .utf8) else {
-            Log.debug("parseProfileMessage: Failed to convert content to data", category: "ProfileSharingManager")
-            return nil
-        }
-        return parseProfileMessage(from: data)
-    }
-
-    /// Parse from binary Data (preferred for new sends) with legacy JSON fallback.
-    func parseProfileMessage(from data: Data) -> ProfileShareData? {
-        // Try binary first (new format, no JSON)
-        if let profile = ProfileShareData.fromBinaryData(data) {
-            Log.info("Successfully parsed profile message (binary): displayName=\(Log.presence(profile.displayName)), avatarMediaId=\(profile.avatarMediaId ?? "nil")", category: "ProfileSharingManager")
-            return profile
-        }
-
-        // Legacy JSON fallback
-        guard let _ = String(data: data, encoding: .utf8) else { return nil }
-        guard let jsonDict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = jsonDict["type"] as? String,
-              type == "profile" else {
-            Log.debug("parseProfileMessage: Content is not a profile message", category: "ProfileSharingManager")
-            return nil
-        }
-
-        do {
-            let json = try JSONDecoder().decode(ProfileShareData.self, from: data)
-            Log.info("Successfully parsed profile message (legacy JSON): displayName=\(Log.presence(json.displayName)), avatarMediaId=\(json.avatarMediaId ?? "nil")", category: "ProfileSharingManager")
-            return json
-        } catch {
-            Log.error("parseProfileMessage: Failed to decode ProfileShareData: \(error)", category: "ProfileSharingManager")
-            return nil
-        }
-    }
-    
-    // MARK: - Profile Handling
-    
-    /// Handle incoming profile message (the untyped layout). Onto an existing row only.
-    func handleProfileMessage(_ profileData: ProfileShareData, from userId: String) {
-        let contacts = LocalRepositories.contacts
-        guard let held = try? contacts.contact(userId) else {
-            Log.error("User not found for profile update: \(userId)", category: "ProfileSharingManager")
-            return
-        }
-        // An untyped profile carries the send time, not a version, so it cannot be ordered against
-        // a typed one: once a typed profile is held, the old layout is a resend from a build that
-        // predates the type, and applying it could put an older name back.
-        guard held.profileEditedAtMs == 0 else {
-            Log.info("Untyped profile from \(userId.prefix(8))… ignored — a typed profile is held", category: "ProfileSharingManager")
-            return
-        }
-
-        // The name goes in at once, so the chat list shows it while the avatar downloads. The
-        // generated name is no name (`ProfileShare.chosenName`): the username stays.
-        let shared = profileData.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedName = DisplayNameGenerator.isGenerated(shared, for: userId) ? "" : shared
-        do {
-            try contacts.applySharedProfile(
-                userId, displayName: trimmedName.isEmpty ? held.displayName : trimmedName,
-                sharedWithMeAt: Date(), profileEditedAtMs: held.profileEditedAtMs
-            )
-            Log.info("Profile data updated for user \(userId): displayName=\(Log.presence(profileData.displayName))", category: "ProfileSharingManager")
-        } catch {
-            Log.error("Failed to save profile data: \(error)", category: "ProfileSharingManager")
-            return
-        }
-
-        // The avatar. Priority: new format (Media Upload API) > old format (base64).
-        if let avatarMediaId = profileData.avatarMediaId,
-           let avatarMediaUrl = profileData.avatarMediaUrl,
-           let avatarMediaKey = profileData.avatarMediaKey {
-            let nameSnapshot = trimmedName
-            Task {
-                do {
-                    Log.info("Downloading avatar from Media Upload API: \(avatarMediaId)", category: "ProfileSharingManager")
-                    let decryptedData = try await MediaManager.shared.downloadAndDecryptAvatar(
-                        mediaId: avatarMediaId,
-                        mediaUrl: avatarMediaUrl,
-                        mediaKey: avatarMediaKey
-                    )
-                    guard let live = try contacts.contact(userId) else { return }
-                    // Re-apply the name in case a server username refresh raced the download.
-                    try contacts.applySharedProfile(
-                        userId, displayName: nameSnapshot.isEmpty ? live.displayName : nameSnapshot,
-                        sharedWithMeAt: live.sharedWithMeAt ?? Date(), profileEditedAtMs: live.profileEditedAtMs
-                    )
-                    try contacts.setAvatarKeepingPending(userId, decryptedData)
-                    Log.info("Avatar downloaded and saved for user \(userId)", category: "ProfileSharingManager")
-                } catch {
-                    Log.error("Failed to download avatar: \(error.localizedDescription)", category: "ProfileSharingManager")
-                }
-            }
-        } else if let avatarBase64 = profileData.avatarData,
-                  let avatarData = Data(base64Encoded: avatarBase64) {
-            // Old format: base64 data (backward compatibility)
-            do {
-                try contacts.setAvatarKeepingPending(userId, avatarData)
-            } catch {
-                Log.error("Failed to save avatar: \(error)", category: "ProfileSharingManager")
-            }
-        }
-    }
-
     // MARK: - Typed profile (content type 29)
 
-    /// A typed profile from `userId`, applied only if newer than the one held
-    /// (`ProfileShare.decision`). Onto an existing row only: a sender must not be able to put a
+    /// A typed profile from `userId`, applied only if newer than the one held (the core's
+    /// `sharedProfileDecision`). Onto an existing row only: a sender must not be able to put a
     /// contact in our store by sending to us.
     ///
     /// `startDownload` is what happens to a newly pending avatar; a test passes a recorder so the
     /// rule can be checked without the media store.
     func apply(
-        _ profile: ProfileShare,
+        _ profile: SharedProfile,
         from userId: String,
         startDownload: (String) -> Void = { id in Task { await ProfileSharingManager.fetchPendingAvatar(of: id) } }
     ) {
@@ -147,7 +39,7 @@ class ProfileSharingManager {
             Log.error("Profile from \(userId.prefix(8))… for a contact we do not hold", category: "ProfileSharingManager")
             return
         }
-        guard let action = profile.decision(heldEditedAtMs: held.profileEditedAtMs) else {
+        guard let action = sharedProfileDecision(profile: profile, heldEditedAtMs: held.profileEditedAtMs) else {
             Log.info("Profile from \(userId.prefix(8))… not newer than the one held — ignored", category: "ProfileSharingManager")
             return
         }
@@ -157,13 +49,13 @@ class ProfileSharingManager {
             // a name shared earlier is dropped and the username shows again — never the generated
             // name.
             try contacts.applySharedProfile(
-                userId, displayName: profile.chosenName(of: userId) ?? "",
+                userId, displayName: sharedProfileChosenName(profile: profile, senderId: userId) ?? "",
                 sharedWithMeAt: Date(), profileEditedAtMs: Int64(clamping: profile.editedAtMs)
             )
             let avatarLog: String
             switch action {
             case .download(let ref):
-                try contacts.setPendingAvatar(userId, ref: try ref.stored(), since: Date())
+                try contacts.setPendingAvatar(userId, ref: avatarRefEncode(avatar: ref), since: Date())
                 avatarLog = "download"
             case .clear:
                 try contacts.setAvatar(userId, nil, pendingRef: nil, pendingSince: nil)
@@ -183,7 +75,7 @@ class ProfileSharingManager {
 
     /// A profile opened from one of our own devices, onto our own row. Newer only, same rule as a
     /// contact. The username stays: the profile does not carry one, and the account server does.
-    func applyOwnProfile(_ profile: ProfileShare, accountId: String) {
+    func applyOwnProfile(_ profile: SharedProfile, accountId: String) {
         applyOwnProfile(profile, accountId: accountId) { ref, version in
             Task {
                 do {
@@ -202,21 +94,21 @@ class ProfileSharingManager {
     /// bytes land later through `completeOwnAvatar`, and only while `version` is still the one
     /// held — our row has no place to keep a pending reference, so the check is the version.
     func applyOwnProfile(
-        _ profile: ProfileShare,
+        _ profile: SharedProfile,
         accountId: String,
-        startDownload: (ProfileShare.AvatarRef, Int64) -> Void
+        startDownload: (AvatarRef, Int64) -> Void
     ) {
         let store = LocalRepositories.ownProfile
         guard var me = try? store.profile(accountId: accountId) else {
             Log.error("Own profile from another device, and this device has no row for \(accountId.prefix(8))…", category: "ProfileSharingManager")
             return
         }
-        guard let action = profile.decision(heldEditedAtMs: me.profileEditedAtMs) else {
+        guard let action = sharedProfileDecision(profile: profile, heldEditedAtMs: me.profileEditedAtMs) else {
             Log.info("Own profile not newer than the one held — ignored", category: "ProfileSharingManager")
             return
         }
         let version = Int64(clamping: profile.editedAtMs)
-        me.displayName = profile.chosenName(of: accountId) ?? ""
+        me.displayName = sharedProfileChosenName(profile: profile, senderId: accountId) ?? ""
         me.profileEditedAtMs = version
         switch action {
         case .clear:
@@ -282,7 +174,7 @@ class ProfileSharingManager {
             clearPending(contactId, ifStill: stored)
             return
         }
-        guard let ref = ProfileShare.AvatarRef(stored: stored) else {
+        guard let ref = avatarRefRead(stored: stored) else {
             clearPending(contactId, ifStill: stored)
             return
         }

@@ -75,11 +75,6 @@ struct ReplyPreviewPayload: Codable, Equatable {
         }
 
         if let data = content.data(using: .utf8) {
-            if let profile = ProfileShareData.fromBinaryData(data)
-                ?? (try? JSONDecoder().decode(ProfileShareData.self, from: data)) {
-                return Self(kind: .profile, text: profile.displayName.nilIfEmpty)
-            }
-
             // A typed JSON body is application data, even when this client does not yet know
             // the type. Keeping it out of `text_preview` prevents the next attachment kind from
             // leaking its descriptor before the reply renderer learns it.

@@ -1164,19 +1164,6 @@ final class MessageRouter {
                     Log.info("Unknown framed content type \(control.contentType) from \(otherUserId.prefix(8))… — treating as a message body", category: "MessageRouter")
                 }
 
-                // Profile from a build before content type 29: recognised by its layout, as it
-                // always was. Read for one release; ignored once a typed profile is held.
-                if let profile = ProfileShareData.fromBinaryData(plaintext) {
-                    ProfileSharingManager.shared.handleProfileMessage(profile, from: otherUserId)
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
-                } else if let str = String(data: plaintext, encoding: .utf8),
-                          let profile = ProfileSharingManager.shared.parseProfileMessage(str) {
-                    ProfileSharingManager.shared.handleProfileMessage(profile, from: otherUserId)
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
-                }
-
                 switch chunkReassembler.process(data: plaintext, senderId: otherUserId) {
                 case .assembled(let text, let quoted, let e2eMessageId, let mediaAlbum, let storagePayload):
                     handleResolvedMessage(
@@ -1199,14 +1186,6 @@ final class MessageRouter {
                         from: otherUserId,
                         in: context
                     )
-                case .profile(let profileData):
-                    // Chunked binary profile share (large profiles with avatars arrive here, not via
-                    // the pre-reassembler check above). Render as a profile, never as text.
-                    if let profile = ProfileShareData.fromBinaryData(profileData) {
-                        ProfileSharingManager.shared.handleProfileMessage(profile, from: otherUserId)
-                    }
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
                 case .reaction(let targetMessageID, let emoji, let action, let timestampMs):
                     handleIncomingReaction(
                         targetMessageID: targetMessageID,
@@ -1323,20 +1302,6 @@ final class MessageRouter {
         // signal is identified by KNST byte 5 in executeRustActions and never reaches this
         // function, so matching on decrypted text was a second, silent way to answer the same
         // question. Anything that arrives here is user content.
-
-        // 4. Check for special message types (profile sharing, etc.)
-        if let specialMessageHandled = handleSpecialMessage(
-            decryptedContent,
-            from: otherUserId,
-            in: context
-        ), specialMessageHandled {
-            do {
-                try PersistentACKStore.shared.markProcessedOrThrow(message.id, senderId: otherUserId)
-            } catch {
-                Log.error("Failed to persist ACK for special message \(message.id.prefix(8))…: \(error)", category: "MessageRouter")
-            }
-            return  // Special message handled, don't save as regular message
-        }
 
         // Legacy envelope-level edits (envelope.edits_message_id) are gone: the field is
         // reserved server-side and edits now travel inside the encrypted payload as
@@ -1461,21 +1426,6 @@ final class MessageRouter {
         }
     }
     
-    // MARK: - Special Message Types
-
-    func parseJSONObject(
-        _ data: Data,
-        category: String,
-        context: String
-    ) throws -> [String: Any]? {
-        do {
-            return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        } catch {
-            Log.error("\(context): JSON parse failed: \(error)", category: category)
-            throw error
-        }
-    }
-
     // MARK: - Decryption errors (decisions/sessions-renew-by-sending.md, variant B)
 
     /// Hand a message we will not otherwise route to the core for the one answer it gives a

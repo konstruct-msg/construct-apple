@@ -485,7 +485,7 @@ final class AccountRecoveryViewModel {
                 confirmStep = .failed(NSLocalizedString("recovery_error_not_configured", comment: ""))
                 return
             }
-            guard AccountAddress.matchesServerFingerprint(key, fingerprint: fingerprint) else {
+            guard accountAddressOwnVerdict(stored: key, serverFingerprint: fingerprint) == .confirmed else {
                 confirmStep = .failed(NSLocalizedString("recovery_confirm_other_account", comment: ""))
                 return
             }

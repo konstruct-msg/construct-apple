@@ -112,7 +112,7 @@ class SettingsViewModel {
     }
 
     /// Removes our avatar and tells every contact we share with, so theirs clears too: the profile
-    /// goes out with the avatar "removed" (`ProfileShare.Avatar.removed`). Until 2026-10-02 there
+    /// goes out with the avatar "removed" (`ProfileAvatar.removed`). Until 2026-10-02 there
     /// was no way to remove a photo once set — and had there been, no contact would have noticed.
     func removeAvatar() {
         guard let context = viewContext, !userId.isEmpty,

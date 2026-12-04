@@ -72,43 +72,4 @@ extension MessageRouter {
             return nil
         }
     }
-
-    /// Handle special message types (profile, etc.)
-    /// - Returns: true if special message was handled
-    func handleSpecialMessage(
-        _ decryptedContent: String,
-        from userId: String,
-        in context: NSManagedObjectContext
-    ) -> Bool? {
-        // Check for profile message
-        if decryptedContent.trimmingCharacters(in: .whitespaces).hasPrefix("{"),
-           let jsonData = decryptedContent.data(using: .utf8) {
-            let jsonDict: [String: Any]
-            do {
-                guard let parsed = try parseJSONObject(jsonData, category: "MessageRouter", context: "special message") else {
-                    return false
-                }
-                jsonDict = parsed
-            } catch {
-                return false
-            }
-            guard let type = jsonDict["type"] as? String else {
-                return false
-            }
-
-            if type == "profile" {
-                if let profileData = ProfileSharingManager.shared.parseProfileMessage(decryptedContent) ??
-                                     (decryptedContent.data(using: .utf8).flatMap { ProfileSharingManager.shared.parseProfileMessage(from: $0) }) {
-                    Log.info("Received profile message from \(userId)", category: "MessageRouter")
-                    ProfileSharingManager.shared.handleProfileMessage(profileData, from: userId)
-                    return true
-                } else {
-                    Log.info("Failed to parse profile message from \(userId), skipping", category: "MessageRouter")
-                    return true
-                }
-            }
-        }
-
-        return false
-    }
 }

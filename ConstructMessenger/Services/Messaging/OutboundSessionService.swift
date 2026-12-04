@@ -404,17 +404,11 @@ final class OutboundSessionService {
         // does not hold yet: no card now, the devices stay owed and the next exchange retries.
         guard let ownKey = IntakeCredentialService.shared.publishedOwnKey() else { return }
         let ownAddress = await AccountAddress.confirmedOwn()
-        let card: Data
-        do {
-            card = try ContactCardPayload(
-                intakeKey: ownKey.key,
-                accountAddress: ownAddress,
-                intakeGeneration: ownKey.generation
-            ).encoded()
-        } catch {
-            Log.error("Contact card did not encode: \(error)", category: "Intake")
-            return
-        }
+        let card = contactCardEncode(card: ContactCard(
+            intakeKey: ownKey.key,
+            accountAddress: ownAddress,
+            intakeGeneration: ownKey.generation
+        ))
         let frameId = UUID().uuidString.lowercased()
 
         do {

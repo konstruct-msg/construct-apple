@@ -90,7 +90,7 @@ final class ProfileRebroadcastTests: XCTestCase {
         contact.amISharingWith = true
         try? context.save()
 
-        var sent: [ProfileShare] = []
+        var sent: [SharedProfile] = []
         let vm = ProfileShareViewModel(context: context, deliver: { profile, _ in
             sent.append(profile.data)
             return (true, nil)

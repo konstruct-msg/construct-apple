@@ -87,12 +87,10 @@ struct MessageBubbleRegularView: View {
         // The sticker is asked first and typed: it has no text form, so no parser below would
         // find it, and `legacyBody` is empty for it on purpose.
         let sticker = message.stickerReference
-        let profileData = sticker == nil ? MessageBubbleContentParsing.parseProfileMessage(message.legacyBody) : nil
-        let mediaContent = (sticker == nil && profileData == nil) ? MessageBubbleContentParsing.parseMediaMessage(message.legacyBody) : nil
-        let fileContent = (profileData == nil && mediaContent == nil) ? MessageBubbleContentParsing.parseFileMessage(message.legacyBody) : nil
-        let voiceContent = (profileData == nil && mediaContent == nil && fileContent == nil) ? MessageBubbleContentParsing.parseVoiceMessage(message.legacyBody) : nil
+        let mediaContent = sticker == nil ? MessageBubbleContentParsing.parseMediaMessage(message.legacyBody) : nil
+        let fileContent = mediaContent == nil ? MessageBubbleContentParsing.parseFileMessage(message.legacyBody) : nil
+        let voiceContent = (mediaContent == nil && fileContent == nil) ? MessageBubbleContentParsing.parseVoiceMessage(message.legacyBody) : nil
         let hasActionableText = MessageBubbleContentParsing.carriesActionableText(
-            isProfile: profileData != nil,
             isMedia: mediaContent != nil,
             isFile: fileContent != nil,
             isVoice: voiceContent != nil,
@@ -118,15 +116,6 @@ struct MessageBubbleRegularView: View {
                         replyIndicatorView
                         StickerBubbleView(reference: sticker, isSelected: isSelected)
                     }
-                } else if let profileData {
-                    ProfileShareBubbleView(profileData: profileData)
-                        .overlay(
-                            CTShape.control()
-                                .stroke(
-                                    isSelected ? Color.CT.accent : Color.clear,
-                                    lineWidth: ChatUIConstants.Bubble.selectionStrokeWidth
-                                )
-                        )
                 } else if let mediaContent {
                     VStack(alignment: .leading, spacing: 0) {
                         replyIndicatorView
@@ -300,7 +289,6 @@ struct MessageBubbleRegularView: View {
                            message.hasDecryptedContent,
                            fileContent == nil,
                            voiceContent == nil,
-                           profileData == nil,
                            let onEdit
                         {
                             Button { onEdit(message) } label: {
@@ -314,16 +302,15 @@ struct MessageBubbleRegularView: View {
                             }
                         }
 
-                        // Any message a person wrote, except a shared profile: its meaning is who shared
-                        // it. What goes is the content alone (`ForwardItem`).
-                        if let onForward, profileData == nil, ForwardItem.isForwardable(message) {
+                        // Any message a person wrote. What goes is the content alone (`ForwardItem`).
+                        if let onForward, ForwardItem.isForwardable(message) {
                             Button { onForward(message) } label: {
                                 Label("forward", systemImage: "arrowshape.turn.up.right")
                             }
                         }
 
                         // The same content, kept on this device (todo 279).
-                        if let onSaveToNotes, profileData == nil, ForwardItem.isForwardable(message) {
+                        if let onSaveToNotes, ForwardItem.isForwardable(message) {
                             Button { onSaveToNotes(message) } label: {
                                 Label("notes_save_message", systemImage: "note.text.badge.plus")
                             }
