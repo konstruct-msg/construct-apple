@@ -51,6 +51,11 @@ actor ServerKeyManager {
         return try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: data)
     }
 
+    /// The cached token-encryption key's 32 bytes, as the core takes it (`TokenWallet.spend`).
+    func tokenEncryptionKeyBytes() -> Data? {
+        tokenEncryptionKey()?.rawRepresentation
+    }
+
     /// Whether a usable token-encryption key is cached. Callers peek this BEFORE consuming
     /// a wallet token so they never spend one on a send that could not seal it (an
     /// unsealable token is `decrypt_failed` server-side — fatal under enforce).

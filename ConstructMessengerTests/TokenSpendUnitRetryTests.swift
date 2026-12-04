@@ -24,7 +24,12 @@ import XCTest
 
 final class TokenSpendUnitRetentionTests: XCTestCase {
 
-    private let window = TokenSpendUnitRetention.coverageWindow
+    /// The core's `UNIT_COVERS_MS`, read back from its rule rather than restated.
+    private var window: TimeInterval {
+        var minutes = 0
+        while privacyPassUnitCovers(paidAtMs: 0, nowMs: Int64(minutes + 1) * 60_000) { minutes += 1 }
+        return TimeInterval(minutes + 1) * 60
+    }
 
     func testTheWindowStaysUnderTheServersTwoHours() {
         // The server sets EX 7200 when it opens the unit; we must stop reusing before that, not
@@ -90,9 +95,7 @@ final class TokenSpendUnitRestoreTests: XCTestCase {
         // attempt built its own SealedInner and attached its own token.
         let unit = TokenSpendUnit.restoredPaid(spendId: Data(repeating: 7, count: 32))
         var spent = 0
-        for _ in 0..<3 where TokenSpendUnit.shouldAttemptPayment(
-            policyWantsToken: true, unitPaid: !unit.shouldAttemptPayment
-        ) {
+        for _ in 0..<3 where privacyPassPayment(hasCredential: false, unitPaid: unit.isPaid, afterRefusal: false) == .token {
             spent += 1
             unit.markPaid()
         }

@@ -6982,6 +6982,576 @@ public func FfiConverterTypeStreamCursorState_lower(_ value: StreamCursorState) 
 
 
 
+
+
+/**
+ * The blinded half of one `IssueTokens` call. Single use: `deposit_batch` takes it.
+ */
+public protocol TokenBatchProtocol: AnyObject, Sendable {
+    
+    /**
+     * The points `IssueTokensRequest.blinded_points` carries.
+     */
+    func blindedPoints()  -> [Data]
+    
+}
+/**
+ * The blinded half of one `IssueTokens` call. Single use: `deposit_batch` takes it.
+ */
+open class TokenBatch: TokenBatchProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_tokenbatch(self.handle, $0) }
+    }
+    /**
+     * `count` fresh nonces, blinded; at least 1, at most 20.
+     */
+public convenience init(count: UInt32) {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_tokenbatch_new(
+        FfiConverterUInt32.lower(count),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_tokenbatch(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The points `IssueTokensRequest.blinded_points` carries.
+     */
+open func blindedPoints() -> [Data]  {
+    return try!  FfiConverterSequenceData.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenbatch_blinded_points(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTokenBatch: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TokenBatch
+
+    public static func lift(_ handle: UInt64) throws -> TokenBatch {
+        return TokenBatch(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TokenBatch) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TokenBatch {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TokenBatch, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenBatch_lift(_ handle: UInt64) throws -> TokenBatch {
+    return try FfiConverterTypeTokenBatch.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenBatch_lower(_ value: TokenBatch) -> UInt64 {
+    return FfiConverterTypeTokenBatch.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The issuer as this device last heard from it (construct-rules `privacy_pass::Issuance`). In
+ * memory only.
+ */
+public protocol TokenIssuanceProtocol: AnyObject, Sendable {
+    
+    func bootstrap(balance: UInt32, nowMs: Int64)  -> PrivacyPassBootstrap
+    
+    /**
+     * `gate`, and on `Start` the batch is marked started in the same step.
+     */
+    func claim(balance: UInt32, nowMs: Int64)  -> PrivacyPassGate
+    
+    /**
+     * A batch of a cold fill starts: our pacing is skipped, the batch is on its way.
+     */
+    func coldBatch() 
+    
+    /**
+     * The batch that `claim` or `cold_batch` started ended so.
+     */
+    func ended(outcome: PrivacyPassOutcome, nowMs: Int64) 
+    
+    /**
+     * The server refused an envelope's payment: pacing and back-off are stale.
+     */
+    func force() 
+    
+    func gate(balance: UInt32, nowMs: Int64)  -> PrivacyPassGate
+    
+    func isInFlight()  -> Bool
+    
+}
+/**
+ * The issuer as this device last heard from it (construct-rules `privacy_pass::Issuance`). In
+ * memory only.
+ */
+open class TokenIssuance: TokenIssuanceProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_tokenissuance(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_tokenissuance_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_tokenissuance(handle, $0) }
+    }
+
+    
+
+    
+open func bootstrap(balance: UInt32, nowMs: Int64) -> PrivacyPassBootstrap  {
+    return try!  FfiConverterTypePrivacyPassBootstrap_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_bootstrap(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(balance),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+    /**
+     * `gate`, and on `Start` the batch is marked started in the same step.
+     */
+open func claim(balance: UInt32, nowMs: Int64) -> PrivacyPassGate  {
+    return try!  FfiConverterTypePrivacyPassGate_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_claim(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(balance),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+    /**
+     * A batch of a cold fill starts: our pacing is skipped, the batch is on its way.
+     */
+open func coldBatch()  {try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_cold_batch(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * The batch that `claim` or `cold_batch` started ended so.
+     */
+open func ended(outcome: PrivacyPassOutcome, nowMs: Int64)  {try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_ended(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePrivacyPassOutcome_lower(outcome),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+}
+}
+    
+    /**
+     * The server refused an envelope's payment: pacing and back-off are stale.
+     */
+open func force()  {try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_force(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+open func gate(balance: UInt32, nowMs: Int64) -> PrivacyPassGate  {
+    return try!  FfiConverterTypePrivacyPassGate_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_gate(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(balance),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+open func isInFlight() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenissuance_is_in_flight(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTokenIssuance: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TokenIssuance
+
+    public static func lift(_ handle: UInt64) throws -> TokenIssuance {
+        return TokenIssuance(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TokenIssuance) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TokenIssuance {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TokenIssuance, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenIssuance_lift(_ handle: UInt64) throws -> TokenIssuance {
+    return try FfiConverterTypeTokenIssuance.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenIssuance_lower(_ value: TokenIssuance) -> UInt64 {
+    return FfiConverterTypeTokenIssuance.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The Privacy Pass tokens held. The token never leaves the core: a client sends the blinded
+ * points, and a spend hands out the nonce and the token sealed to the server.
+ */
+public protocol TokenWalletProtocol: AnyObject, Sendable {
+    
+    func balance()  -> UInt32
+    
+    /**
+     * Finalize `batch` from `IssueTokensResponse` — checked against the issuer key pinned in the
+     * core — and keep the tokens. Returns how many were finalized.
+     */
+    func depositBatch(batch: TokenBatch, evaluated: [Data], serverPubkey: Data, dleqProof: Data, keyVersion: UInt32) throws  -> UInt32
+    
+    /**
+     * Drop every token: the account is gone from this device.
+     */
+    func forget() 
+    
+    /**
+     * An earlier build's tokens, 64 bytes each, nonce then token. Read until 2027-03-01.
+     */
+    func importEarlier(packed: Data)  -> UInt32
+    
+    /**
+     * The oldest token sealed to `server_token_key`; null when empty. A failed seal keeps the
+     * token and throws: an unsealed token is never handed out.
+     */
+    func spend(serverTokenKey: Data) throws  -> SpentToken?
+    
+    func toBytes() throws  -> Data
+    
+}
+/**
+ * The Privacy Pass tokens held. The token never leaves the core: a client sends the blinded
+ * points, and a spend hands out the nonce and the token sealed to the server.
+ */
+open class TokenWallet: TokenWalletProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_tokenwallet(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_tokenwallet_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_tokenwallet(handle, $0) }
+    }
+
+    
+    /**
+     * The wallet kept as `to_bytes` (CFE `PrivacyPassWallet`); empty when the bytes are not one.
+     */
+public static func fromBytes(kept: Data) -> TokenWallet  {
+    return try!  FfiConverterTypeTokenWallet_lift(try! rustCall() {
+    uniffi_construct_core_fn_constructor_tokenwallet_from_bytes(
+        FfiConverterData.lower(kept),$0
+    )
+})
+}
+    
+
+    
+open func balance() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenwallet_balance(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Finalize `batch` from `IssueTokensResponse` — checked against the issuer key pinned in the
+     * core — and keep the tokens. Returns how many were finalized.
+     */
+open func depositBatch(batch: TokenBatch, evaluated: [Data], serverPubkey: Data, dleqProof: Data, keyVersion: UInt32)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeTokenBatchError_lift) {
+    uniffi_construct_core_fn_method_tokenwallet_deposit_batch(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeTokenBatch_lower(batch),
+        FfiConverterSequenceData.lower(evaluated),
+        FfiConverterData.lower(serverPubkey),
+        FfiConverterData.lower(dleqProof),
+        FfiConverterUInt32.lower(keyVersion),$0
+    )
+})
+}
+    
+    /**
+     * Drop every token: the account is gone from this device.
+     */
+open func forget()  {try! rustCall() {
+    uniffi_construct_core_fn_method_tokenwallet_forget(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * An earlier build's tokens, 64 bytes each, nonce then token. Read until 2027-03-01.
+     */
+open func importEarlier(packed: Data) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_tokenwallet_import_earlier(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(packed),$0
+    )
+})
+}
+    
+    /**
+     * The oldest token sealed to `server_token_key`; null when empty. A failed seal keeps the
+     * token and throws: an unsealed token is never handed out.
+     */
+open func spend(serverTokenKey: Data)throws  -> SpentToken?  {
+    return try  FfiConverterOptionTypeSpentToken.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_tokenwallet_spend(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(serverTokenKey),$0
+    )
+})
+}
+    
+open func toBytes()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_tokenwallet_to_bytes(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTokenWallet: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TokenWallet
+
+    public static func lift(_ handle: UInt64) throws -> TokenWallet {
+        return TokenWallet(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TokenWallet) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TokenWallet {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TokenWallet, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenWallet_lift(_ handle: UInt64) throws -> TokenWallet {
+    return try FfiConverterTypeTokenWallet.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenWallet_lower(_ value: TokenWallet) -> UInt64 {
+    return FfiConverterTypeTokenWallet.lower(value)
+}
+
+
+
+
 /**
  * A failed call, as a platform reports it to `access_after_call_failure`.
  */
@@ -12879,6 +13449,61 @@ public func FfiConverterTypeSharedProfile_lift(_ buf: RustBuffer) throws -> Shar
 #endif
 public func FfiConverterTypeSharedProfile_lower(_ value: SharedProfile) -> RustBuffer {
     return FfiConverterTypeSharedProfile.lower(value)
+}
+
+
+/**
+ * A token spent: the nonce as it is, the token sealed to the server's key.
+ */
+public struct SpentToken: Equatable, Hashable {
+    public var nonce: Data
+    public var sealedToken: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nonce: Data, sealedToken: Data) {
+        self.nonce = nonce
+        self.sealedToken = sealedToken
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SpentToken: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpentToken: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpentToken {
+        return
+            try SpentToken(
+                nonce: FfiConverterData.read(from: &buf), 
+                sealedToken: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SpentToken, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.nonce, into: &buf)
+        FfiConverterData.write(value.sealedToken, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpentToken_lift(_ buf: RustBuffer) throws -> SpentToken {
+    return try FfiConverterTypeSpentToken.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpentToken_lower(_ value: SpentToken) -> RustBuffer {
+    return FfiConverterTypeSpentToken.lower(value)
 }
 
 
@@ -19802,6 +20427,387 @@ public func FfiConverterTypePqxdhRefusal_lower(_ value: PqxdhRefusal) -> RustBuf
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What an app trigger does about the wallet.
+ */
+
+public enum PrivacyPassBootstrap: Equatable, Hashable {
+    
+    case skip
+    /**
+     * Fill now, up to `batches`, each after `TokenIssuance.cold_batch`; stop when
+     * `privacy_pass_cold_fill_continues` says so.
+     */
+    case coldStart(batches: UInt32
+    )
+    /**
+     * One batch at the usual pace (`TokenIssuance.claim`).
+     */
+    case bank
+
+
+
+}
+
+#if compiler(>=6)
+extension PrivacyPassBootstrap: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivacyPassBootstrap: FfiConverterRustBuffer {
+    typealias SwiftType = PrivacyPassBootstrap
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivacyPassBootstrap {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .skip
+        
+        case 2: return .coldStart(batches: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 3: return .bank
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PrivacyPassBootstrap, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .skip:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .coldStart(batches):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt32.write(batches, into: &buf)
+            
+        
+        case .bank:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassBootstrap_lift(_ buf: RustBuffer) throws -> PrivacyPassBootstrap {
+    return try FfiConverterTypePrivacyPassBootstrap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassBootstrap_lower(_ value: PrivacyPassBootstrap) -> RustBuffer {
+    return FfiConverterTypePrivacyPassBootstrap.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a client may do about the wallet right now.
+ */
+
+public enum PrivacyPassGate: Equatable, Hashable {
+    
+    /**
+     * Start a batch of `privacy_pass_batch_size`.
+     */
+    case start
+    /**
+     * One is on its way: a send that needs a token waits for it, up to `privacy_pass_token_wait_ms`.
+     */
+    case waitForInFlight
+    /**
+     * The issuer refused: asking cannot succeed, waiting only adds delay.
+     */
+    case blockedByBackoff
+    /**
+     * Low, not empty, and pacing successful batches.
+     */
+    case blockedByPacing
+    /**
+     * The wallet holds the bank or more.
+     */
+    case banked
+
+
+
+}
+
+#if compiler(>=6)
+extension PrivacyPassGate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivacyPassGate: FfiConverterRustBuffer {
+    typealias SwiftType = PrivacyPassGate
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivacyPassGate {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .start
+        
+        case 2: return .waitForInFlight
+        
+        case 3: return .blockedByBackoff
+        
+        case 4: return .blockedByPacing
+        
+        case 5: return .banked
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PrivacyPassGate, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .start:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .waitForInFlight:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .blockedByBackoff:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .blockedByPacing:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .banked:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassGate_lift(_ buf: RustBuffer) throws -> PrivacyPassGate {
+    return try FfiConverterTypePrivacyPassGate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassGate_lower(_ value: PrivacyPassGate) -> RustBuffer {
+    return FfiConverterTypePrivacyPassGate.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How an issuance ended.
+ */
+
+public enum PrivacyPassOutcome: Equatable, Hashable {
+    
+    case issued(count: UInt32
+    )
+    /**
+     * The hourly cap: the next UTC hour.
+     */
+    case rateLimited
+    /**
+     * Issuance not configured on the server.
+     */
+    case disabled
+    case unauthenticated
+    /**
+     * The batch did not verify, or cannot be finalized (`TokenBatchError`).
+     */
+    case rejected
+    case transport
+
+
+
+}
+
+#if compiler(>=6)
+extension PrivacyPassOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivacyPassOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = PrivacyPassOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivacyPassOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .issued(count: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .rateLimited
+        
+        case 3: return .disabled
+        
+        case 4: return .unauthenticated
+        
+        case 5: return .rejected
+        
+        case 6: return .transport
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PrivacyPassOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .issued(count):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt32.write(count, into: &buf)
+            
+        
+        case .rateLimited:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .disabled:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unauthenticated:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .rejected:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .transport:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassOutcome_lift(_ buf: RustBuffer) throws -> PrivacyPassOutcome {
+    return try FfiConverterTypePrivacyPassOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassOutcome_lower(_ value: PrivacyPassOutcome) -> RustBuffer {
+    return FfiConverterTypePrivacyPassOutcome.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a sealed envelope pays with.
+ */
+
+public enum PrivacyPassPayment: Equatable, Hashable {
+    
+    /**
+     * The recipient's intake credential: no token.
+     */
+    case credential
+    /**
+     * A token, with the message's spend id; without one it goes without.
+     */
+    case token
+    /**
+     * Another envelope of the message to that account paid: the spend id alone.
+     */
+    case covered
+
+
+
+}
+
+#if compiler(>=6)
+extension PrivacyPassPayment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivacyPassPayment: FfiConverterRustBuffer {
+    typealias SwiftType = PrivacyPassPayment
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivacyPassPayment {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .credential
+        
+        case 2: return .token
+        
+        case 3: return .covered
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PrivacyPassPayment, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .credential:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .token:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .covered:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassPayment_lift(_ buf: RustBuffer) throws -> PrivacyPassPayment {
+    return try FfiConverterTypePrivacyPassPayment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivacyPassPayment_lower(_ value: PrivacyPassPayment) -> RustBuffer {
+    return FfiConverterTypePrivacyPassPayment.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum ProfileAvatar: Equatable, Hashable {
     
@@ -21437,6 +22443,81 @@ public func FfiConverterTypeStreamCursorOutcome_lower(_ value: StreamCursorOutco
 
 
 
+/**
+ * A batch `TokenWallet.deposit_batch` does not finalize; the rule reads it as `Rejected`.
+ */
+public enum TokenBatchError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Refused(reason: String
+    )
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension TokenBatchError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTokenBatchError: FfiConverterRustBuffer {
+    typealias SwiftType = TokenBatchError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TokenBatchError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Refused(
+            reason: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TokenBatchError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Refused(reason):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenBatchError_lift(_ buf: RustBuffer) throws -> TokenBatchError {
+    return try FfiConverterTypeTokenBatchError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTokenBatchError_lower(_ value: TokenBatchError) -> RustBuffer {
+    return FfiConverterTypeTokenBatchError.lower(value)
+}
+
+
 
 
 /**
@@ -22725,6 +23806,30 @@ fileprivate struct FfiConverterOptionTypeSharedProfile: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeSharedProfile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSpentToken: FfiConverterRustBuffer {
+    typealias SwiftType = SpentToken?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSpentToken.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSpentToken.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -25422,6 +26527,93 @@ public func ppVerifyDleq(blinded: [Data], evaluated: [Data], proof: Data, issuer
 })
 }
 /**
+ * The depth the wallet is filled toward.
+ */
+public func privacyPassBank() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_bank($0
+    )
+})
+}
+/**
+ * Points to ask for, holding `balance`: a batch, or the room below the bank; never zero.
+ */
+public func privacyPassBatchSize(balance: UInt32) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_batch_size(
+        FfiConverterUInt32.lower(balance),$0
+    )
+})
+}
+/**
+ * Whether a cold fill goes on after a batch took the wallet from `before` to `after`.
+ */
+public func privacyPassColdFillContinues(before: UInt32, after: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_cold_fill_continues(
+        FfiConverterUInt32.lower(before),
+        FfiConverterUInt32.lower(after),$0
+    )
+})
+}
+/**
+ * Privacy Pass issuance and payment (construct-rules `privacy_pass`; todo 378 B2). What a
+ * failed `IssueTokens` was, from its gRPC status (null: no answer) and message.
+ */
+public func privacyPassOutcomeOfStatus(status: UInt32?, message: String) -> PrivacyPassOutcome  {
+    return try!  FfiConverterTypePrivacyPassOutcome_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_outcome_of_status(
+        FfiConverterOptionUInt32.lower(status),
+        FfiConverterString.lower(message),$0
+    )
+})
+}
+/**
+ * What a sealed envelope pays with: a refusal always pays; then the recipient's credential;
+ * then a unit another envelope of the message already paid; else a token.
+ */
+public func privacyPassPayment(hasCredential: Bool, unitPaid: Bool, afterRefusal: Bool) -> PrivacyPassPayment  {
+    return try!  FfiConverterTypePrivacyPassPayment_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_payment(
+        FfiConverterBool.lower(hasCredential),
+        FfiConverterBool.lower(unitPaid),
+        FfiConverterBool.lower(afterRefusal),$0
+    )
+})
+}
+/**
+ * The label of the server's refusal of an envelope's payment (`privacy_pass:<label>` under
+ * FAILED_PRECONDITION), or null for any other failure. Answered by paying, once.
+ */
+public func privacyPassRefusalLabel(status: UInt32?, message: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_refusal_label(
+        FfiConverterOptionUInt32.lower(status),
+        FfiConverterString.lower(message),$0
+    )
+})
+}
+/**
+ * How long a send with an empty wallet waits for a batch on its way.
+ */
+public func privacyPassTokenWaitMs() -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_token_wait_ms($0
+    )
+})
+}
+/**
+ * Whether a unit paid at `paid_at_ms` still covers an envelope sent at `now_ms` (90 minutes).
+ */
+public func privacyPassUnitCovers(paidAtMs: Int64, nowMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_privacy_pass_unit_covers(
+        FfiConverterInt64.lower(paidAtMs),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+/**
  * What a reaction with clock `timestamp_ms` (normalized) does to the one held: the later
  * clock wins, a tie keeps what is there.
  */
@@ -26344,6 +27536,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_pp_verify_dleq() != 53114) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_bank() != 12910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_batch_size() != 14594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_cold_fill_continues() != 28958) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_outcome_of_status() != 28067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_payment() != 49129) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_refusal_label() != 27193) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_token_wait_ms() != 1228) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_privacy_pass_unit_covers() != 48970) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_reaction_apply() != 2177) {
@@ -27378,6 +28594,48 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_streamcursorstate_track_resolved() != 7693) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_tokenbatch_blinded_points() != 18221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_bootstrap() != 31041) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_claim() != 24585) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_cold_batch() != 30985) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_ended() != 63922) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_force() != 51542) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_gate() != 42765) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenissuance_is_in_flight() != 53335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_balance() != 17241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_deposit_batch() != 59076) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_forget() != 3859) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_import_earlier() != 57674) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_spend() != 14546) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_tokenwallet_to_bytes() != 27602) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_constructor_accessrenewal_new() != 36094) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27421,6 +28679,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_streamcursorstate_new() != 13541) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_tokenbatch_new() != 14155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_tokenissuance_new() != 13990) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_tokenwallet_from_bytes() != 52699) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_tokenwallet_new() != 47746) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstoreobserver_on_change() != 28445) {

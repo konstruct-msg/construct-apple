@@ -435,9 +435,9 @@ final class BackgroundFetchManager: NSObject, @unchecked Sendable {
         // finishes, so the BGProcessingTask isn't marked complete (and the app suspended) before
         // the async work actually runs.
         Task { @MainActor in
-            // Replenish blind tokens during maintenance window (up to 15 per cycle).
-            // BlindTokenService enforces 1-hour cooldown to respect server rate limit.
-            await BlindTokenService.shared.replenish(count: 15)
+            // Top the token wallet up during the maintenance window; the core's gate paces it
+            // and holds it back while the issuer refuses.
+            await BlindTokenService.shared.replenish()
 
             // stealth-sealed-sender-v2 Phase 4: proactively renew the sender certificate
             // ahead of its 24h expiry, now that sealed sending is always on and every

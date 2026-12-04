@@ -173,14 +173,18 @@ final class AccountWipeKeysTests: XCTestCase {
     /// reddens.
     @MainActor
     func testTheTokenWalletIsForgotten() {
-        let key = "stealth_token_wallet_v2"
-        let before = KeychainManager.shared.loadRawData(forKey: key)
-        defer { if let before { _ = KeychainManager.shared.saveRawData(before, forKey: key) } }
-        _ = KeychainManager.shared.saveRawData(Data("[]".utf8), forKey: key)
+        let keys = [TokenWalletService.keychainKey, TokenWalletService.earlierKeychainKey]
+        let before = keys.map { KeychainManager.shared.loadRawData(forKey: $0) }
+        defer {
+            for (key, data) in zip(keys, before) {
+                if let data { _ = KeychainManager.shared.saveRawData(data, forKey: key) }
+            }
+        }
+        keys.forEach { _ = KeychainManager.shared.saveRawData(Data([1]), forKey: $0) }
 
         TokenWalletService.shared.forget()
 
-        XCTAssertNil(KeychainManager.shared.loadRawData(forKey: key))
+        XCTAssertEqual(keys.filter { KeychainManager.shared.loadRawData(forKey: $0) != nil }, [])
         XCTAssertFalse(TokenWalletService.shared.hasToken)
     }
 
