@@ -46,7 +46,7 @@ extension StealthSenderService {
         // The recipient by their address when this device knows it, by the server's id otherwise.
         // Only this field: the intake credential and the token below stay keyed by the account
         // id, because the server resolves the address to that id before it checks either.
-        inner.recipientUserID = AccountAddress.recipientField(
+        inner.recipientUserID = accountAddressRecipient(
             accountId: recipientUserId,
             address: accountAddressLookup(recipientUserId)
         )

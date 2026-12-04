@@ -60,7 +60,7 @@ extension MessageRouter {
             // Filed by ACCOUNT: `sealedTag(forRecipient:)` looks the key up by account, and the
             // tag is derived over the recipient's account id — a key filed under a device id
             // would never be found, and a missing credential is a token spent, not an error.
-            if let card = ContactCardPayload.read(body) {
+            if let card = contactCardRead(payload: body) {
                 // Our own account's card comes only inside SENDER_SYNC, opened by a session with
                 // one of our devices (`routeOpenedSenderSync`). One that reaches this path under
                 // our own id is filed nowhere: as a contact's key it would be a key for writing
@@ -79,7 +79,7 @@ extension MessageRouter {
         case .profile:
             // Applied only if newer than the one held — the version makes a resend or a
             // reordered queue harmless.
-            if let profile = ProfileShare.read(body) {
+            if let profile = sharedProfileRead(payload: body) {
                 ProfileSharingManager.shared.apply(profile, from: otherUserId)
             } else {
                 Log.error("Profile from \(otherUserId.prefix(8))… did not decode", category: "MessageRouter")
@@ -110,7 +110,7 @@ extension MessageRouter {
         }
     }
 
-    /// A contact's address from their card, pinned by `AccountAddressPin`. Only onto a row that
+    /// A contact's address from their card, pinned by the core's `accountAddressPin`. Only onto a row that
     /// exists: a sender must not be able to put a contact in our store by sending to us.
     @MainActor
     private static func pinCardAddress(_ address: Data, of accountId: String) {

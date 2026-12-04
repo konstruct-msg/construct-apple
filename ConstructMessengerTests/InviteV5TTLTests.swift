@@ -10,12 +10,11 @@ import XCTest
 
 /// v5, the only invite version: a signed per-invite TTL and a signed account address.
 ///
-/// Two failures are guarded against, and they fail in opposite directions.
+/// The format and its checks are the core's since 0.88 (`invite.rs`, tested against
+/// `knst_invite.json` there); these check what crosses the bridge, and what stays here: the
+/// mapping into `AcceptInvite`, the QR sitting and the journal.
 ///
-/// The loud one: the canonical string. A field missing from it on one side reads as
-/// `InvalidSignature` on the server and points at keys.
-///
-/// The quiet one: a field dropped between decode and the server, or between decode and the
+/// The quiet failure: a field dropped between decode and the server, or between decode and the
 /// contact. `addr` is the worst case — dropped, nothing fails at all: the contact is simply
 /// written to by the server-assigned id forever.
 final class InviteV5TTLTests: XCTestCase {
@@ -23,18 +22,18 @@ final class InviteV5TTLTests: XCTestCase {
     private let jti  = "550e8400-e29b-41d4-a716-446655440000"
     private let user = "14f28d31-1234-4abc-8def-0123456789ab"
     private let dev  = "4e1f9dbe209c1bedb33ee32dda5a28f0"
-    private let ts   = 1_738_156_800
+    private let ts: Int64 = 1_738_156_800
     private let addr = Data(repeating: 0xAB, count: 32)
 
-    private func invite(v: Int = 5, ttl: UInt32 = 300, un: String? = "alice", addr: Data? = nil) -> InviteObject {
-        InviteObject(
+    private func invite(v: UInt8 = 5, ttl: UInt32 = 300, un: String? = "alice", addr: Data? = nil) -> Invite {
+        Invite(
             v: v,
             jti: jti,
             uuid: user,
             deviceId: dev,
             server: "konstruct.cc",
             ts: ts,
-            sig: Data(repeating: 0xCD, count: 64).base64EncodedString(),
+            sig: Data(repeating: 0xCD, count: 64),
             un: un,
             ttl: ttl,
             addr: addr ?? self.addr
@@ -44,77 +43,70 @@ final class InviteV5TTLTests: XCTestCase {
     // MARK: - The canonical string
 
     /// Must match `InviteToken::canonical_string` in crypto-agility. Spelled out literally
-    /// rather than derived, because a test that builds the string the same way the code does
-    /// cannot catch the code building it wrong.
+    /// rather than derived.
     func testCanonicalEndsWithTTLThenAddress() throws {
-        let c = try invite().canonicalString()
         XCTAssertEqual(
-            c,
+            try inviteCanonical(invite: invite()),
             "5|\(jti)|\(user)|\(dev)|konstruct.cc|\(ts)|alice|300|" + String(repeating: "ab", count: 32)
         )
     }
 
     func testCanonicalKeepsTheEmptyUsernameSlot() throws {
-        let c = try invite(un: nil).canonicalString()
+        let c = try inviteCanonical(invite: invite(un: nil))
         XCTAssertTrue(c.hasPrefix("5|\(jti)|\(user)|\(dev)|konstruct.cc|\(ts)||300|"))
     }
 
     /// The address is signed: two invites that differ only in it sign different bytes.
-    ///
-    /// Mutation: drop `addr` from `canonicalString` — this reddens, and so does the vector.
     func testTheAddressIsSigned() throws {
         XCTAssertNotEqual(
-            try invite().canonicalString(),
-            try invite(addr: Data(repeating: 0xCD, count: 32)).canonicalString()
+            try inviteCanonical(invite: invite()),
+            try inviteCanonical(invite: invite(addr: Data(repeating: 0xCD, count: 32)))
         )
     }
 
-    /// Every other version is refused, older and newer alike.
+    /// Every other version is refused, older and newer alike; a newer one says so.
     func testOnlyV5ProducesACanonicalString() {
-        for v in [1, 2, 3, 4, 6] {
-            XCTAssertThrowsError(try invite(v: v).canonicalString()) { error in
-                guard case InviteValidationError.unsupportedVersion(let got) = error else {
-                    return XCTFail("expected unsupportedVersion, got \(error)")
+        for v: UInt8 in [1, 2, 3, 4, 6] {
+            XCTAssertThrowsError(try inviteCanonical(invite: invite(v: v))) { error in
+                if v > 5 {
+                    guard case InviteError.NewerVersion = error else { return XCTFail("v\(v): \(error)") }
+                } else {
+                    guard case InviteError.Malformed = error else { return XCTFail("v\(v): \(error)") }
                 }
-                XCTAssertEqual(got, v)
             }
-            XCTAssertThrowsError(try invite(v: v).validate())
         }
     }
 
-    // MARK: - Validation, mirroring the server
+    // MARK: - Life
 
-    /// Rule 6: below one minute is refused before it is signed, rather than after the
-    /// server refuses it.
+    /// The core's floor is the server's: below one minute is refused before it is signed.
     func testTTLBelowTheFloorIsRefused() {
-        XCTAssertThrowsError(try invite(ttl: InviteConfig.minTTLSeconds - 1).validate())
-        XCTAssertNoThrow(try invite(ttl: InviteConfig.minTTLSeconds).validate())
+        XCTAssertThrowsError(try inviteEncode(invite: invite(ttl: 59)))
+        XCTAssertNoThrow(try inviteEncode(invite: invite(ttl: 60)))
     }
 
-    /// Rule 7: an overshoot is clamped, not rejected. Refusing it here while the server
+    /// An overshoot is clamped, not rejected: refusing it here while the server
     /// accepts-and-clamps would make the two disagree about the same token.
     func testATTLAboveTheServerMaximumIsAcceptedAndClamped() throws {
         let overshoot = UInt32(InviteConfig.ttlSeconds) + 10_000
-        XCTAssertNoThrow(try invite(ttl: overshoot).validate())
-        XCTAssertEqual(
-            invite(ttl: overshoot).effectiveTTLSeconds,
-            InviteConfig.ttlSeconds,
-            "the server takes min(max, ttl); showing anything longer would outlive the truth"
-        )
+        XCTAssertNoThrow(try inviteEncode(invite: invite(ttl: overshoot)))
+        XCTAssertEqual(inviteExpiresAt(invite: invite(ttl: overshoot)) - ts, Int64(InviteConfig.ttlSeconds))
     }
 
-    func testAnInviteLivesForItsStatedTTL() {
-        XCTAssertEqual(invite(ttl: 300).effectiveTTLSeconds, 300)
+    /// iOS judged every invite by the twelve-hour link life until construct-core 0.88: a QR
+    /// expired five minutes ago still verified here and failed at the server instead.
+    func testAnInviteLivesForItsStatedTTL() throws {
+        let qr = invite(ttl: 300)
+        XCTAssertEqual(inviteExpiresAt(invite: qr) - ts, 300)
+        XCTAssertNoThrow(try inviteCheckTime(invite: qr, nowS: ts + 300))
+        XCTAssertThrowsError(try inviteCheckTime(invite: qr, nowS: ts + 301)) { error in
+            guard case InviteError.Expired = error else { return XCTFail("\(error)") }
+        }
     }
 
-    /// Mutation: drop the length check in `validate` — this reddens.
     func testAnAddressThatIsNotAKeyIsRefused() {
         for count in [0, 31, 33] {
-            XCTAssertThrowsError(try invite(addr: Data(repeating: 1, count: count)).validate()) { error in
-                guard case InviteValidationError.invalidAddress = error else {
-                    return XCTFail("expected invalidAddress, got \(error)")
-                }
-            }
+            XCTAssertThrowsError(try inviteEncode(invite: invite(addr: Data(repeating: 1, count: count))))
         }
     }
 
@@ -122,13 +114,13 @@ final class InviteV5TTLTests: XCTestCase {
 
     func testBinaryRoundTripCarriesTTLAndAddress() throws {
         let original = invite()
-        let decoded = try InviteObject.decodeBinary(try original.encodeBinary())
-        XCTAssertEqual(decoded, original)
+        XCTAssertEqual(try inviteDecode(data: try inviteEncode(invite: original)), original)
     }
 
     func testBinarySurvivesTheTextBoundary() throws {
         let original = invite()
-        XCTAssertEqual(try InviteObject.fromBase64(try original.toBase64URL()), original)
+        XCTAssertEqual(try inviteParse(text: try inviteText(invite: original)), original)
+        XCTAssertEqual(try inviteParse(text: "konstruct://add?invite=\(try inviteText(invite: original))"), original)
     }
 
     // MARK: - QR sitting
@@ -147,7 +139,6 @@ final class InviteV5TTLTests: XCTestCase {
 
     func testQRTTLIsShorterThanTheLinkTTL() {
         XCTAssertLessThan(TimeInterval(InviteConfig.qrTTLSeconds), InviteConfig.ttlSeconds)
-        XCTAssertGreaterThanOrEqual(InviteConfig.qrTTLSeconds, InviteConfig.minTTLSeconds)
     }
 
     // MARK: - The redeem boundary
@@ -167,9 +158,9 @@ final class InviteV5TTLTests: XCTestCase {
         XCTAssertEqual(token.uuid, source.uuid)
         XCTAssertEqual(token.deviceID, source.deviceId)
         XCTAssertEqual(token.server, source.server)
-        XCTAssertEqual(token.ts, Int64(source.ts))
+        XCTAssertEqual(token.ts, source.ts)
         XCTAssertEqual(token.un, source.un)
-        XCTAssertEqual(token.sig, source.sig)
+        XCTAssertEqual(token.sig, source.sig.base64EncodedString(), "the proto carries the signature in base64")
         XCTAssertEqual(token.ttl, 300)
         XCTAssertEqual(token.addr, source.addr)
         XCTAssertTrue(token.ephPub.isEmpty, "the server refuses a v5 that carries one")

@@ -93,7 +93,7 @@ struct LinkParser {
         Log.info("Parsing Dynamic Invite URL", category: "LinkParser")
 
         // 1. Decode invite from URL
-        let invite: InviteObject
+        let invite: Invite
         do {
             invite = try verifier.decodeFromURL(url)
         } catch {
@@ -179,15 +179,15 @@ struct LinkParser {
     /// as a bad signature, on the server, for an invite that verified perfectly on this
     /// device a moment earlier. That was not hypothetical: `ttl` could be dropped from this
     /// mapping and the whole suite still passed, because nothing could reach the mapping.
-    static func protoToken(from invite: InviteObject) -> Shared_Proto_Services_V1_InviteToken {
+    static func protoToken(from invite: Invite) -> Shared_Proto_Services_V1_InviteToken {
         var token = Shared_Proto_Services_V1_InviteToken()
         token.v = Int32(invite.v)
         token.jti = invite.jti
         token.uuid = invite.uuid
         token.server = invite.server
-        token.ts = Int64(invite.ts)
+        token.ts = invite.ts
         // `ephPub` (v1–v3) stays empty: the server refuses a v5 that carries one.
-        token.sig = invite.sig
+        token.sig = invite.sig.base64EncodedString()
         token.deviceID = invite.deviceId
         if let un = invite.un, !un.isEmpty {
             token.un = un

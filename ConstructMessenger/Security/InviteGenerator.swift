@@ -38,95 +38,53 @@ class InviteGenerator {
     
     // MARK: - Generation
     
-    /// Generate a new invite object (v5).
-    ///
-    /// Process:
-    /// 1. Create JTI (UUIDv4)
-    /// 2. Build the invite, naming this account's address
-    /// 3. Sign with this device's Ed25519 key
+    /// A new signed invite (v5). The core drafts it (`inviteDraft`: a fresh jti, the normalised
+    /// server, the trimmed username, every field checked), this device's key signs the core's
+    /// canonical string, and the core checks that signature before it is handed out
+    /// (`inviteSigned`).
     ///
     /// Refuses without an address (`noAccountAddress`): an invite that named none would leave the
     /// redeemer writing to a server-assigned id, and one that named a wrong one would lose every
     /// message sent to it. The UI gates on `RecoveryGate` before it gets here.
     ///
     /// - Parameters:
-    ///   - userId: Sender's user UUID (for chat creation)
-    ///   - deviceId: Sender's device ID (for fetching keys)
     ///   - username: Optional plaintext @alias in the signed payload, so the new contact sees who
-    ///     it added (as Android shows it). Carried by the QR and the `konstruct://` link; an
-    ///     HTTPS link drops it (`generateDeepLink`).
-    ///   - serverFQDN: Server FQDN (optional, uses default if nil)
+    ///     it added. Carried by the QR and the `konstruct://` link; an HTTPS link drops it
+    ///     (`generateDeepLink`).
     ///   - ttlSeconds: how long this invite should stay redeemable. Pass the artifact's own
     ///     life — a QR is scanned in seconds, a link waits in an inbox for hours.
-    /// - Returns: Signed InviteObject
-    /// - Throws: InviteGenerationError
     func generate(
         userId: String,
         deviceId: String,
         username: String? = nil,
         serverFQDN: String? = nil,
         ttlSeconds: UInt32
-    ) throws -> InviteObject {
-        guard UUID(uuidString: userId) != nil else {
-            throw InviteGenerationError.invalidUserId
-        }
-        guard deviceId.count == InviteConfig.deviceIdLength,
-              deviceId.range(of: InviteConfig.deviceIdRegex, options: .regularExpression) != nil else {
-            throw InviteGenerationError.invalidDeviceId
-        }
-
+    ) throws -> Invite {
         guard let addr = accountAddress() else {
             throw InviteGenerationError.noAccountAddress
         }
-
-        let server = normalizeServer(serverFQDN ?? defaultServer)
-        let jti = UUID().uuidString.lowercased()
-        let timestamp = Int(Date().timeIntervalSince1970)
-        let version = InviteConfig.version
-
-        let normalizedUsername = username
-            .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .flatMap { $0.isEmpty ? nil : $0 }
-
-        let unsignedInvite = InviteObject(
-            v: version,
-            jti: jti,
-            uuid: userId.lowercased(),
-            deviceId: deviceId,
-            server: server,
-            ts: timestamp,
-            sig: "",
-            un: normalizedUsername,
-            ttl: ttlSeconds,
-            addr: addr
-        )
-
-        let dataToSign = try unsignedInvite.canonicalString()
-        Log.debug("Canonical string for signing: \(dataToSign)", category: "InviteGenerator")
-
-        let (signature, verifyingKey) = try signWithDeviceKey(Data(dataToSign.utf8))
-
-        // Against the verifying key we publish, which is what a recipient checks it with.
-        let isSelfValid = try verifyInviteSignature(
-            data: dataToSign,
-            signature: signature,
-            verifyingKey: verifyingKey
-        )
-        if !isSelfValid {
+        let draft: Invite
+        do {
+            draft = try inviteDraft(
+                userId: userId, deviceId: deviceId, server: serverFQDN ?? defaultServer,
+                username: username, ttl: ttlSeconds, addr: addr,
+                nowS: Int64(Date().timeIntervalSince1970)
+            )
+        } catch {
+            throw InviteGenerationError.refused(error)
+        }
+        let (signature, verifyingKey) = try signWithDeviceKey(Data(try inviteCanonical(invite: draft).utf8))
+        let signed: Invite
+        do {
+            // Against the verifying key we publish, which is what a recipient checks it with.
+            signed = try inviteSigned(draft: draft, signature: signature, verifyingKey: verifyingKey)
+        } catch {
             Log.error("Invite self-verify failed (signing key mismatch)", category: "InviteGenerator")
             throw InviteGenerationError.signingFailed
         }
-
-        let signedInvite = unsignedInvite.signed(signature.base64EncodedString())
-
-        try signedInvite.validate()
-
-        let liveFor = Int(signedInvite.effectiveTTLSeconds / 60)
-        Log.info(
-            "Generated invite v\(version): jti=\(jti.prefix(8))..., expires in \(liveFor) min",
-            category: "InviteGenerator"
-        )
-        return signedInvite
+        let liveFor = (inviteExpiresAt(invite: signed) - signed.ts) / 60
+        Log.info("Generated invite: jti=\(signed.jti.prefix(8))..., expires in \(liveFor) min", category: "InviteGenerator")
+        return signed
     }
     
     // MARK: - QR Code & Link Generation
@@ -158,20 +116,20 @@ class InviteGenerator {
         deviceId: String,
         username: String? = nil,
         server: String? = nil,
-        ttlSeconds: UInt32 = InviteConfig.qrTTLSeconds
+        ttlSeconds: UInt32 = inviteQrTtlSeconds()
     ) throws -> MintedInvite<Data> {
         let invite = try generate(
             userId: userId,
             deviceId: deviceId,
             username: username,
-            serverFQDN: normalizeServer(server ?? defaultServer),
+            serverFQDN: server,
             ttlSeconds: ttlSeconds
         )
         return MintedInvite(
             jti: invite.jti,
             issuedAt: Date(timeIntervalSince1970: TimeInterval(invite.ts)),
             ttl: invite.ttl,
-            artifact: try invite.encodeBinary()
+            artifact: try inviteEncode(invite: invite)
         )
     }
 
@@ -182,7 +140,7 @@ class InviteGenerator {
         deviceId: String,
         username: String? = nil,
         server: String? = nil,
-        ttlSeconds: UInt32 = InviteConfig.qrTTLSeconds
+        ttlSeconds: UInt32 = inviteQrTtlSeconds()
     ) throws -> MintedInvite<String> {
         let binary = try generateQRBinary(
             userId: userId,
@@ -225,21 +183,25 @@ class InviteGenerator {
         username: String? = nil,
         server: String? = nil,
         useHTTPS: Bool = false,
-        ttlSeconds: UInt32 = UInt32(InviteConfig.ttlSeconds)
+        ttlSeconds: UInt32 = inviteLinkTtlSeconds()
     ) throws -> MintedInvite<String> {
-        let normalizedServer = normalizeServer(server ?? defaultServer)
-        let payload = try generateQRPayload(
+        let invite = try generate(
             userId: userId,
             deviceId: deviceId,
             username: Self.linkUsername(username, useHTTPS: useHTTPS),
-            server: normalizedServer,
+            serverFQDN: server,
             ttlSeconds: ttlSeconds
         )
-
+        // `inviteLink` names the invite's own (normalised) server.
         let url = useHTTPS
-            ? "https://\(normalizedServer)/add?invite=\(payload.artifact)"
-            : "konstruct://add?invite=\(payload.artifact)"
-        return MintedInvite(jti: payload.jti, issuedAt: payload.issuedAt, ttl: payload.ttl, artifact: url)
+            ? try inviteLink(invite: invite)
+            : "konstruct://add?invite=\(try inviteText(invite: invite))"
+        return MintedInvite(
+            jti: invite.jti,
+            issuedAt: Date(timeIntervalSince1970: TimeInterval(invite.ts)),
+            ttl: invite.ttl,
+            artifact: url
+        )
     }
     
     // MARK: - Helper Methods
@@ -256,22 +218,6 @@ class InviteGenerator {
         return (try core.signWithDeviceKey(message: data), try core.getRegistrationBundleFields().verifyingKey)
     }
 
-    // MARK: - Server Normalization
-
-    /// Normalize server input to host-only (no scheme, no trailing slash)
-    private func normalizeServer(_ server: String) -> String {
-        var value = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasPrefix("http://") {
-            value = String(value.dropFirst("http://".count))
-        } else if value.hasPrefix("https://") {
-            value = String(value.dropFirst("https://".count))
-        }
-        if value.hasSuffix("/") {
-            value = String(value.dropLast())
-        }
-        return value
-    }
-    
     // MARK: - Private Keys JSON Structure
     
 }
@@ -279,18 +225,17 @@ class InviteGenerator {
 // MARK: - Errors
 
 enum InviteGenerationError: LocalizedError {
-    case invalidUserId
-    case invalidDeviceId
+    /// The core refused a field (an account id that is not a UUID, a device id that is not 32
+    /// hex, a server without a dot…).
+    case refused(Error)
     case missingIdentityKey
     case signingFailed
     case noAccountAddress
 
     var errorDescription: String? {
         switch self {
-        case .invalidUserId:
-            return "Invalid user ID (must be UUIDv4)"
-        case .invalidDeviceId:
-            return "Invalid device ID (must be 32-char hex)"
+        case .refused(let error):
+            return "Invite not made: \(error)"
         case .missingIdentityKey:
             return "Identity key not available. User may not be logged in."
         case .signingFailed:

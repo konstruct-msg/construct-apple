@@ -40,7 +40,7 @@ enum QRScanRouter {
     static func resolve(scanned code: String) -> QRScanRoute {
         // Compact binary invite in QR byte mode (AVFoundation may surface as Latin-1 string).
         if let binary = InviteBinaryCodec.dataFromLatin1QRString(code),
-           InviteObject.isCompactBinary(binary) {
+           (try? inviteDecode(data: binary)) != nil {
             return .deliver("konstruct://add?invite=\(InviteBinaryCodec.base64URLEncode(binary))")
         }
         return route(normalize(code))

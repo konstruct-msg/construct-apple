@@ -103,7 +103,7 @@ extension MessageRouter {
         // The account's intake key from one of our devices — same envelope, same one check.
         if let frame = ChunkedMessageCodec.controlFrame(plaintext),
            ContentTypeRouting.framedSideChannel(for: frame.contentType) == .contactCard {
-            if let card = ContactCardPayload.read(frame.payload), let key = card.intakeKey {
+            if let card = contactCardRead(payload: frame.payload), let key = card.intakeKey {
                 IntakeCredentialService.shared.receiveOwnKeyFromSibling(
                     IntakeKeyState(generation: card.intakeGeneration, key: key)
                 )
@@ -117,7 +117,7 @@ extension MessageRouter {
         // ours, so it is our profile and belongs on our row. It is not a chat message.
         if let frame = ChunkedMessageCodec.controlFrame(plaintext),
            ContentTypeRouting.framedSideChannel(for: frame.contentType) == .profile {
-            if let profile = ProfileShare.read(frame.payload) {
+            if let profile = sharedProfileRead(payload: frame.payload) {
                 ProfileSharingManager.shared.applyOwnProfile(profile, accountId: myUserId)
             } else {
                 Log.error("SENDER_SYNC: own profile did not decode", category: "MessageRouter")

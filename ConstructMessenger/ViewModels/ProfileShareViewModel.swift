@@ -73,7 +73,7 @@ class ProfileShareViewModel {
     /// uploaded, so the profile only names it.
     struct OutgoingProfile {
         let senderId: String
-        let data: ProfileShare
+        let data: SharedProfile
     }
 
     /// Set when a profile went out without the avatar because the upload failed: the avatar was
@@ -178,7 +178,7 @@ class ProfileShareViewModel {
 
     /// Snapshot our name and avatar, and upload the avatar. Nil when there is no signed-in user.
     ///
-    /// The avatar goes as one of three states (`ProfileShare.Avatar`): uploaded → `set`; this
+    /// The avatar goes as one of three states (`ProfileAvatar`): uploaded → `set`; this
     /// device's user removed it (`isAvatarRemoved`) → `removed`, so a contact holding one clears
     /// it; anything else → `unchanged`, so contacts keep what they have. "Anything else" is an
     /// upload that failed (the rebroadcast is then owed) and a device that simply has no bytes —
@@ -198,7 +198,7 @@ class ProfileShareViewModel {
               var me = try? LocalRepositories.ownProfile.profile(accountId: currentUserId) else { return nil }
 
         // Only a name we chose, or our username: never the generated one, which a contact
-        // computes for itself and would take for a name we picked (`ProfileShare.chosenName`).
+        // computes for itself and would take for a name we picked (`sharedProfileChosenName`).
         let displayName = DisplayNameGenerator.isGenerated(me.displayName, for: currentUserId)
             ? me.username
             : (me.displayName.isEmpty ? me.username : me.displayName)
@@ -213,12 +213,12 @@ class ProfileShareViewModel {
         }
         let editedAtMs = UInt64(me.profileEditedAtMs)
 
-        let avatar: ProfileShare.Avatar
+        let avatar: ProfileAvatar
         if let avatarImage {
             Self.setAvatarRemoved(false, accountId: currentUserId)
             do {
                 let upload = try await uploadAvatar(avatarImage)
-                avatar = .set(ProfileShare.AvatarRef(
+                avatar = .set(avatar: AvatarRef(
                     mediaId: upload.mediaId,
                     mediaUrl: upload.mediaUrl,
                     mediaKey: upload.encryptionKey,
@@ -239,7 +239,7 @@ class ProfileShareViewModel {
 
         return OutgoingProfile(
             senderId: currentUserId,
-            data: ProfileShare(displayName: displayName, editedAtMs: editedAtMs, avatar: avatar)
+            data: SharedProfile(displayName: displayName, editedAtMs: editedAtMs, avatar: avatar)
         )
     }
 
@@ -268,13 +268,7 @@ class ProfileShareViewModel {
 
         // Content type 29 in KNST byte 5, inside the ciphertext: the receiver no longer has to
         // guess a profile from its bytes, and the server sees a generic envelope as before.
-        let payload: Data
-        do {
-            payload = try profile.data.encoded()
-        } catch {
-            Log.error("Profile did not encode: \(error)", category: "ProfileShare")
-            return (false, error.userFacingMessage)
-        }
+        let payload = sharedProfileEncode(profile: profile.data)
         let messageId = UUID().uuidString.lowercased()
         let plan: ChunkedMessagePlan = .whole(payload, contentType: Shared_Proto_Core_V1_ContentType.profile.byte, messageId: UUID(uuidString: messageId) ?? UUID())
 
@@ -474,13 +468,7 @@ class ProfileShareViewModel {
         ) else { return }
         let owedBefore = Self.rebroadcastOwed
         guard let profile = await prepareProfile() else { return }
-        let payload: Data
-        do {
-            payload = try profile.data.encoded()
-        } catch {
-            Log.error("Profile for our other devices did not encode: \(error)", category: "ProfileShare")
-            return
-        }
+        let payload = sharedProfileEncode(profile: profile.data)
         let sent = await MultiDeviceSendCoordinator.shared.sendOwnProfile(
             payload, senderUserId: accountId, senderDeviceId: deviceId
         )

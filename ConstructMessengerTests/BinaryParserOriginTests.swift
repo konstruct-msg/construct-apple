@@ -29,30 +29,28 @@ final class BinaryParserOriginTests: XCTestCase {
         return slice
     }
 
-    // MARK: - InviteObject binary reader
+    // MARK: - Invite bytes from a slice (the core reads them since 0.88)
 
     func testInviteDecodesFromNonZeroOriginSlice() throws {
         let original = sampleInvite()
-        let sliced = asSlice(try original.encodeBinary(), pad: 64)
-
-        let decoded = try InviteObject.decodeBinary(sliced)
-        XCTAssertEqual(try decoded.canonicalString(), try original.canonicalString())
+        let sliced = asSlice(try inviteEncode(invite: original), pad: 64)
+        XCTAssertEqual(try inviteDecode(data: sliced), original)
     }
 
     func testInviteRejectsTruncatedSliceWithoutTrapping() throws {
-        let sliced = asSlice(try sampleInvite().encodeBinary(), pad: 11)
-        XCTAssertThrowsError(try InviteObject.decodeBinary(sliced.dropLast(4)))
+        let sliced = asSlice(try inviteEncode(invite: sampleInvite()), pad: 11)
+        XCTAssertThrowsError(try inviteDecode(data: sliced.dropLast(4)))
     }
 
-    private func sampleInvite() -> InviteObject {
-        InviteObject(
+    private func sampleInvite() -> Invite {
+        Invite(
             v: 5,
             jti: "550e8400-e29b-41d4-a716-446655440000",
             uuid: "14f28d31-1234-4abc-8def-0123456789ab",
             deviceId: "4e1f9dbe209c1bedb33ee32dda5a28f0",
             server: "konstruct.cc",
             ts: 1_738_156_800,
-            sig: Data(repeating: 0xCD, count: 64).base64EncodedString(),
+            sig: Data(repeating: 0xCD, count: 64),
             un: "alice",
             ttl: 300,
             addr: Data(repeating: 0x5A, count: 32)

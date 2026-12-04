@@ -7070,6 +7070,69 @@ public func FfiConverterTypeAccessCallFailure_lower(_ value: AccessCallFailure) 
 
 
 /**
+ * An avatar in the media store and the 32-byte key that opens it.
+ */
+public struct AvatarRef: Equatable, Hashable {
+    public var mediaId: String
+    public var mediaUrl: String
+    public var mediaKey: Data
+    public var mimeType: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mediaId: String, mediaUrl: String, mediaKey: Data, mimeType: String) {
+        self.mediaId = mediaId
+        self.mediaUrl = mediaUrl
+        self.mediaKey = mediaKey
+        self.mimeType = mimeType
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AvatarRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAvatarRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AvatarRef {
+        return
+            try AvatarRef(
+                mediaId: FfiConverterString.read(from: &buf), 
+                mediaUrl: FfiConverterString.read(from: &buf), 
+                mediaKey: FfiConverterData.read(from: &buf), 
+                mimeType: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AvatarRef, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.mediaId, into: &buf)
+        FfiConverterString.write(value.mediaUrl, into: &buf)
+        FfiConverterData.write(value.mediaKey, into: &buf)
+        FfiConverterString.write(value.mimeType, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvatarRef_lift(_ buf: RustBuffer) throws -> AvatarRef {
+    return try FfiConverterTypeAvatarRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvatarRef_lower(_ value: AvatarRef) -> RustBuffer {
+    return FfiConverterTypeAvatarRef.lower(value)
+}
+
+
+/**
  * Binary key bundle passed across the FFI boundary — no JSON encoding.
  * Replaces the former bytes JSON payload for init_session / init_receiving_session.
  */
@@ -7779,6 +7842,71 @@ public func FfiConverterTypeCallTimings_lift(_ buf: RustBuffer) throws -> CallTi
 #endif
 public func FfiConverterTypeCallTimings_lower(_ value: CallTimings) -> RustBuffer {
     return FfiConverterTypeCallTimings.lower(value)
+}
+
+
+/**
+ * Content type 27. A field of the wrong length reads as null.
+ */
+public struct ContactCard: Equatable, Hashable {
+    public var intakeKey: Data?
+    public var accountAddress: Data?
+    /**
+     * 0 for a card from before generations, or a bare key.
+     */
+    public var intakeGeneration: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(intakeKey: Data?, accountAddress: Data?, 
+        /**
+         * 0 for a card from before generations, or a bare key.
+         */intakeGeneration: UInt32) {
+        self.intakeKey = intakeKey
+        self.accountAddress = accountAddress
+        self.intakeGeneration = intakeGeneration
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ContactCard: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactCard: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactCard {
+        return
+            try ContactCard(
+                intakeKey: FfiConverterOptionData.read(from: &buf), 
+                accountAddress: FfiConverterOptionData.read(from: &buf), 
+                intakeGeneration: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ContactCard, into buf: inout [UInt8]) {
+        FfiConverterOptionData.write(value.intakeKey, into: &buf)
+        FfiConverterOptionData.write(value.accountAddress, into: &buf)
+        FfiConverterUInt32.write(value.intakeGeneration, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactCard_lift(_ buf: RustBuffer) throws -> ContactCard {
+    return try FfiConverterTypeContactCard.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactCard_lower(_ value: ContactCard) -> RustBuffer {
+    return FfiConverterTypeContactCard.lower(value)
 }
 
 
@@ -8841,6 +8969,117 @@ public func FfiConverterTypeIntakePublished_lift(_ buf: RustBuffer) throws -> In
 #endif
 public func FfiConverterTypeIntakePublished_lower(_ value: IntakePublished) -> RustBuffer {
     return FfiConverterTypeIntakePublished.lower(value)
+}
+
+
+/**
+ * A contact invite, v5 (`invite_decode`). `sig` is empty in a draft.
+ */
+public struct Invite: Equatable, Hashable {
+    public var v: UInt8
+    public var jti: String
+    /**
+     * The issuing account (`ServerUserId`).
+     */
+    public var uuid: String
+    /**
+     * The issuing device (`CryptoDeviceId`, 32 lower-case hex).
+     */
+    public var deviceId: String
+    public var server: String
+    /**
+     * Unix seconds when it was minted.
+     */
+    public var ts: Int64
+    public var sig: Data
+    public var un: String?
+    public var ttl: UInt32
+    /**
+     * The issuing account's address, 32 bytes.
+     */
+    public var addr: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(v: UInt8, jti: String, 
+        /**
+         * The issuing account (`ServerUserId`).
+         */uuid: String, 
+        /**
+         * The issuing device (`CryptoDeviceId`, 32 lower-case hex).
+         */deviceId: String, server: String, 
+        /**
+         * Unix seconds when it was minted.
+         */ts: Int64, sig: Data, un: String?, ttl: UInt32, 
+        /**
+         * The issuing account's address, 32 bytes.
+         */addr: Data) {
+        self.v = v
+        self.jti = jti
+        self.uuid = uuid
+        self.deviceId = deviceId
+        self.server = server
+        self.ts = ts
+        self.sig = sig
+        self.un = un
+        self.ttl = ttl
+        self.addr = addr
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension Invite: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInvite: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Invite {
+        return
+            try Invite(
+                v: FfiConverterUInt8.read(from: &buf), 
+                jti: FfiConverterString.read(from: &buf), 
+                uuid: FfiConverterString.read(from: &buf), 
+                deviceId: FfiConverterString.read(from: &buf), 
+                server: FfiConverterString.read(from: &buf), 
+                ts: FfiConverterInt64.read(from: &buf), 
+                sig: FfiConverterData.read(from: &buf), 
+                un: FfiConverterOptionString.read(from: &buf), 
+                ttl: FfiConverterUInt32.read(from: &buf), 
+                addr: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Invite, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.v, into: &buf)
+        FfiConverterString.write(value.jti, into: &buf)
+        FfiConverterString.write(value.uuid, into: &buf)
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.server, into: &buf)
+        FfiConverterInt64.write(value.ts, into: &buf)
+        FfiConverterData.write(value.sig, into: &buf)
+        FfiConverterOptionString.write(value.un, into: &buf)
+        FfiConverterUInt32.write(value.ttl, into: &buf)
+        FfiConverterData.write(value.addr, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInvite_lift(_ buf: RustBuffer) throws -> Invite {
+    return try FfiConverterTypeInvite.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInvite_lower(_ value: Invite) -> RustBuffer {
+    return FfiConverterTypeInvite.lower(value)
 }
 
 
@@ -12579,6 +12818,71 @@ public func FfiConverterTypeShareDraftItem_lower(_ value: ShareDraftItem) -> Rus
 
 
 /**
+ * Content type 29: a person's name and avatar for one contact, at a version.
+ */
+public struct SharedProfile: Equatable, Hashable {
+    public var displayName: String
+    /**
+     * When the sender last changed its name or avatar, Unix ms. Not the send time.
+     */
+    public var editedAtMs: UInt64
+    public var avatar: ProfileAvatar
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(displayName: String, 
+        /**
+         * When the sender last changed its name or avatar, Unix ms. Not the send time.
+         */editedAtMs: UInt64, avatar: ProfileAvatar) {
+        self.displayName = displayName
+        self.editedAtMs = editedAtMs
+        self.avatar = avatar
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SharedProfile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSharedProfile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SharedProfile {
+        return
+            try SharedProfile(
+                displayName: FfiConverterString.read(from: &buf), 
+                editedAtMs: FfiConverterUInt64.read(from: &buf), 
+                avatar: FfiConverterTypeProfileAvatar.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SharedProfile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterUInt64.write(value.editedAtMs, into: &buf)
+        FfiConverterTypeProfileAvatar.write(value.avatar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedProfile_lift(_ buf: RustBuffer) throws -> SharedProfile {
+    return try FfiConverterTypeSharedProfile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedProfile_lower(_ value: SharedProfile) -> RustBuffer {
+    return FfiConverterTypeSharedProfile.lower(value)
+}
+
+
+/**
  * The entry holding the cursor back, for the log line that names a stall.
  */
 public struct StreamCursorBlocker: Equatable, Hashable {
@@ -13184,6 +13488,240 @@ public func FfiConverterTypeAckCheckResult_lift(_ buf: RustBuffer) throws -> Ack
 #endif
 public func FfiConverterTypeAckCheckResult_lower(_ value: AckCheckResult) -> RustBuffer {
     return FfiConverterTypeAckCheckResult.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AddressPin: Equatable, Hashable {
+    
+    case pinned
+    case unchanged
+    /**
+     * A different one from a card: the held one stays.
+     */
+    case conflictKept
+    /**
+     * A different one from an invite: it replaces the held one.
+     */
+    case conflictReplaced
+
+
+
+}
+
+#if compiler(>=6)
+extension AddressPin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAddressPin: FfiConverterRustBuffer {
+    typealias SwiftType = AddressPin
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AddressPin {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pinned
+        
+        case 2: return .unchanged
+        
+        case 3: return .conflictKept
+        
+        case 4: return .conflictReplaced
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AddressPin, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pinned:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unchanged:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .conflictKept:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .conflictReplaced:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddressPin_lift(_ buf: RustBuffer) throws -> AddressPin {
+    return try FfiConverterTypeAddressPin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddressPin_lower(_ value: AddressPin) -> RustBuffer {
+    return FfiConverterTypeAddressPin.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AddressSource: Equatable, Hashable {
+    
+    /**
+     * A signed invite, checked by the server against the recovery key.
+     */
+    case invite
+    /**
+     * A contact card over the session.
+     */
+    case card
+
+
+
+}
+
+#if compiler(>=6)
+extension AddressSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAddressSource: FfiConverterRustBuffer {
+    typealias SwiftType = AddressSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AddressSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .invite
+        
+        case 2: return .card
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AddressSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .invite:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .card:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddressSource_lift(_ buf: RustBuffer) throws -> AddressSource {
+    return try FfiConverterTypeAddressSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAddressSource_lower(_ value: AddressSource) -> RustBuffer {
+    return FfiConverterTypeAddressSource.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a receiver does with the avatar it holds once a profile applies.
+ */
+
+public enum AvatarAction: Equatable, Hashable {
+    
+    case download(avatar: AvatarRef
+    )
+    case clear
+    case keep
+
+
+
+}
+
+#if compiler(>=6)
+extension AvatarAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAvatarAction: FfiConverterRustBuffer {
+    typealias SwiftType = AvatarAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AvatarAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .download(avatar: try FfiConverterTypeAvatarRef.read(from: &buf)
+        )
+        
+        case 2: return .clear
+        
+        case 3: return .keep
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AvatarAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .download(avatar):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeAvatarRef.write(avatar, into: &buf)
+            
+        
+        case .clear:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .keep:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvatarAction_lift(_ buf: RustBuffer) throws -> AvatarAction {
+    return try FfiConverterTypeAvatarAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvatarAction_lower(_ value: AvatarAction) -> RustBuffer {
+    return FfiConverterTypeAvatarAction.lower(value)
 }
 
 
@@ -17694,6 +18232,122 @@ public func FfiConverterTypeIntakeOwnKeyNext_lower(_ value: IntakeOwnKeyNext) ->
 }
 
 
+
+/**
+ * Why an invite was refused, by what a person can do about it.
+ */
+public enum InviteError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * Made by a newer app: updating this one is the fix.
+     */
+    case NewerVersion(message: String)
+    
+    /**
+     * Not an invite, cut short, a field that cannot be, or minted in the future.
+     */
+    case Malformed(message: String)
+    
+    case Expired(message: String)
+    
+    /**
+     * The device the server names for the inviter is not the one in the invite.
+     */
+    case DeviceMismatch(message: String)
+    
+    case BadSignature(message: String)
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension InviteError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInviteError: FfiConverterRustBuffer {
+    typealias SwiftType = InviteError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InviteError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NewerVersion(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .Malformed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .Expired(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .DeviceMismatch(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .BadSignature(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: InviteError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        case .NewerVersion(_ /* message is ignored*/):
+            writeInt(&buf, Int32(1))
+        case .Malformed(_ /* message is ignored*/):
+            writeInt(&buf, Int32(2))
+        case .Expired(_ /* message is ignored*/):
+            writeInt(&buf, Int32(3))
+        case .DeviceMismatch(_ /* message is ignored*/):
+            writeInt(&buf, Int32(4))
+        case .BadSignature(_ /* message is ignored*/):
+            writeInt(&buf, Int32(5))
+
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteError_lift(_ buf: RustBuffer) throws -> InviteError {
+    return try FfiConverterTypeInviteError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteError_lower(_ value: InviteError) -> RustBuffer {
+    return FfiConverterTypeInviteError.lower(value)
+}
+
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
@@ -18546,6 +19200,97 @@ public func FfiConverterTypeOpenedSealed_lower(_ value: OpenedSealed) -> RustBuf
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum OwnAddressVerdict: Equatable, Hashable {
+    
+    /**
+     * Nothing stored.
+     */
+    case absent
+    /**
+     * The server's key begins with it: hand it out.
+     */
+    case confirmed
+    /**
+     * Another account's: delete it.
+     */
+    case foreign
+    /**
+     * No key to compare with: keep it, do not hand it out.
+     */
+    case unconfirmed
+
+
+
+}
+
+#if compiler(>=6)
+extension OwnAddressVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnAddressVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = OwnAddressVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnAddressVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .absent
+        
+        case 2: return .confirmed
+        
+        case 3: return .foreign
+        
+        case 4: return .unconfirmed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OwnAddressVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .absent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .confirmed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .foreign:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unconfirmed:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnAddressVerdict_lift(_ buf: RustBuffer) throws -> OwnAddressVerdict {
+    return try FfiConverterTypeOwnAddressVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnAddressVerdict_lower(_ value: OwnAddressVerdict) -> RustBuffer {
+    return FfiConverterTypeOwnAddressVerdict.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What a sealed delivery is, decided without acting on it.
  */
@@ -19052,6 +19797,90 @@ public func FfiConverterTypePqxdhRefusal_lift(_ buf: RustBuffer) throws -> Pqxdh
 #endif
 public func FfiConverterTypePqxdhRefusal_lower(_ value: PqxdhRefusal) -> RustBuffer {
     return FfiConverterTypePqxdhRefusal.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum ProfileAvatar: Equatable, Hashable {
+    
+    /**
+     * Download this and replace the avatar.
+     */
+    case set(avatar: AvatarRef
+    )
+    /**
+     * The sender has no avatar now: clear it.
+     */
+    case removed
+    /**
+     * Not changed, or the sender could not upload it: keep what is held.
+     */
+    case unchanged
+
+
+
+}
+
+#if compiler(>=6)
+extension ProfileAvatar: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProfileAvatar: FfiConverterRustBuffer {
+    typealias SwiftType = ProfileAvatar
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProfileAvatar {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .set(avatar: try FfiConverterTypeAvatarRef.read(from: &buf)
+        )
+        
+        case 2: return .removed
+        
+        case 3: return .unchanged
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ProfileAvatar, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .set(avatar):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeAvatarRef.write(avatar, into: &buf)
+            
+        
+        case .removed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .unchanged:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProfileAvatar_lift(_ buf: RustBuffer) throws -> ProfileAvatar {
+    return try FfiConverterTypeProfileAvatar.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProfileAvatar_lower(_ value: ProfileAvatar) -> RustBuffer {
+    return FfiConverterTypeProfileAvatar.lower(value)
 }
 
 
@@ -21160,6 +21989,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAvatarRef: FfiConverterRustBuffer {
+    typealias SwiftType = AvatarRef?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAvatarRef.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAvatarRef.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCallEnded: FfiConverterRustBuffer {
     typealias SwiftType = CallEnded?
 
@@ -21296,6 +22149,30 @@ fileprivate struct FfiConverterOptionTypeCallSnapshot: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCallSnapshot.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeContactCard: FfiConverterRustBuffer {
+    typealias SwiftType = ContactCard?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeContactCard.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeContactCard.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -21832,6 +22709,30 @@ fileprivate struct FfiConverterOptionTypeSessionTokenClaims: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSharedProfile: FfiConverterRustBuffer {
+    typealias SwiftType = SharedProfile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSharedProfile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSharedProfile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeStreamCursorBlocker: FfiConverterRustBuffer {
     typealias SwiftType = StreamCursorBlocker?
 
@@ -21872,6 +22773,30 @@ fileprivate struct FfiConverterOptionTypeStreamCursorSkip: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeStreamCursorSkip.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAvatarAction: FfiConverterRustBuffer {
+    typealias SwiftType = AvatarAction?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAvatarAction.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAvatarAction.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -23194,6 +24119,58 @@ public func accessTimerIsForHeldToken(timerExpiresAt: Int64, heldExpiresAt: Int6
 })
 }
 /**
+ * The address held as our own, judged by the fingerprint `GetRecoveryStatus` reports.
+ */
+public func accountAddressOwnVerdict(stored: Data?, serverFingerprint: String?) -> OwnAddressVerdict  {
+    return try!  FfiConverterTypeOwnAddressVerdict_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_account_address_own_verdict(
+        FfiConverterOptionData.lower(stored),
+        FfiConverterOptionString.lower(serverFingerprint),$0
+    )
+})
+}
+/**
+ * A contact's address arriving over the one held: an address never changes.
+ */
+public func accountAddressPin(held: Data?, incoming: Data, source: AddressSource) -> AddressPin  {
+    return try!  FfiConverterTypeAddressPin_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_account_address_pin(
+        FfiConverterOptionData.lower(held),
+        FfiConverterData.lower(incoming),
+        FfiConverterTypeAddressSource_lower(source),$0
+    )
+})
+}
+/**
+ * What names `account_id` as a recipient: its address when known, the id otherwise.
+ */
+public func accountAddressRecipient(accountId: String, address: Data?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_account_address_recipient(
+        FfiConverterString.lower(accountId),
+        FfiConverterOptionData.lower(address),$0
+    )
+})
+}
+/**
+ * Account addresses (construct-rules `account_address`;
+ * decisions/invite-carries-the-account-address.md). `ed25519:<hex>`; null unless 32 bytes.
+ */
+public func accountAddressWire(key: Data) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_account_address_wire(
+        FfiConverterData.lower(key),$0
+    )
+})
+}
+public func addressPinIsSecurityEvent(pin: AddressPin) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_address_pin_is_security_event(
+        FfiConverterTypeAddressPin_lower(pin),$0
+    )
+})
+}
+/**
  * What an outgoing message is after its send failed: queued when no answer came or the
  * status says the path failed (CANCELLED, DEADLINE_EXCEEDED, UNAVAILABLE), failed otherwise.
  */
@@ -23201,6 +24178,24 @@ public func afterSendFailure(failure: SendFailureKind) -> MessageAfterSendFailur
     return try!  FfiConverterTypeMessageAfterSendFailure_lift(try! rustCall() {
     uniffi_construct_core_fn_func_after_send_failure(
         FfiConverterTypeSendFailureKind_lower(failure),$0
+    )
+})
+}
+public func avatarRefEncode(avatar: AvatarRef) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_avatar_ref_encode(
+        FfiConverterTypeAvatarRef_lower(avatar),$0
+    )
+})
+}
+/**
+ * An avatar reference as a contact row keeps it; null when it is not one or its key is not
+ * 32 bytes.
+ */
+public func avatarRefRead(stored: Data) -> AvatarRef?  {
+    return try!  FfiConverterOptionTypeAvatarRef.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_avatar_ref_read(
+        FfiConverterData.lower(stored),$0
     )
 })
 }
@@ -23435,6 +24430,24 @@ public func computeSafetyNumber(myDeviceId: String, theirDeviceId: String) -> St
     uniffi_construct_core_fn_func_compute_safety_number(
         FfiConverterString.lower(myDeviceId),
         FfiConverterString.lower(theirDeviceId),$0
+    )
+})
+}
+public func contactCardEncode(card: ContactCard) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_contact_card_encode(
+        FfiConverterTypeContactCard_lower(card),$0
+    )
+})
+}
+/**
+ * Content type 27 (core `contact_card`; knst_contact_card.json). Null when the payload is
+ * neither a bare 32-byte intake key nor a card.
+ */
+public func contactCardRead(payload: Data) -> ContactCard?  {
+    return try!  FfiConverterOptionTypeContactCard.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_contact_card_read(
+        FfiConverterData.lower(payload),$0
     )
 })
 }
@@ -24012,6 +25025,146 @@ public func intakeWindow(current: UInt64) -> [UInt64]  {
         FfiConverterUInt64.lower(current),$0
     )
 })
+}
+/**
+ * The string the issuing device signs.
+ */
+public func inviteCanonical(invite: Invite)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_canonical(
+        FfiConverterTypeInvite_lower(invite),$0
+    )
+})
+}
+/**
+ * Not minted ahead of the skew, not expired.
+ */
+public func inviteCheckTime(invite: Invite, nowS: Int64)throws   {try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_check_time(
+        FfiConverterTypeInvite_lower(invite),
+        FfiConverterInt64.lower(nowS),$0
+    )
+}
+}
+/**
+ * Contact invites, v5 in `CIv1` (core `invite`; knst_invite.json). A client fetches the
+ * inviter's keys; the format, its checks and the verdict are here.
+ * `CIv1` bytes, as a QR in byte mode carries them: every check but the clock and the signature.
+ */
+public func inviteDecode(data: Data)throws  -> Invite  {
+    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_decode(
+        FfiConverterData.lower(data),$0
+    )
+})
+}
+/**
+ * An unsigned invite from this device with a fresh `jti`. Sign `invite_canonical` with
+ * `OrchestratorCore.sign_with_device_key`, then `invite_signed`.
+ */
+public func inviteDraft(userId: String, deviceId: String, server: String, username: String?, ttl: UInt32, addr: Data, nowS: Int64)throws  -> Invite  {
+    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_draft(
+        FfiConverterString.lower(userId),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(server),
+        FfiConverterOptionString.lower(username),
+        FfiConverterUInt32.lower(ttl),
+        FfiConverterData.lower(addr),
+        FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+public func inviteEncode(invite: Invite)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_encode(
+        FfiConverterTypeInvite_lower(invite),$0
+    )
+})
+}
+/**
+ * Unix seconds after which it is worth nothing: `ts + min(ttl, invite_link_ttl_seconds())`.
+ */
+public func inviteExpiresAt(invite: Invite) -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_invite_expires_at(
+        FfiConverterTypeInvite_lower(invite),$0
+    )
+})
+}
+/**
+ * `https://<server>/add?invite=<text>`: the link a person shares.
+ */
+public func inviteLink(invite: Invite)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_link(
+        FfiConverterTypeInvite_lower(invite),$0
+    )
+})
+}
+/**
+ * The life a link is minted with, and the most any invite is worth (the server's maximum).
+ */
+public func inviteLinkTtlSeconds() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_invite_link_ttl_seconds($0
+    )
+})
+}
+/**
+ * A link (`https://…/add?invite=…`, `konstruct://add?invite=…`, `…/add/<code>`) or the code
+ * alone, base64url or base64.
+ */
+public func inviteParse(text: String)throws  -> Invite  {
+    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_parse(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * The life a QR invite is minted with.
+ */
+public func inviteQrTtlSeconds() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_invite_qr_ttl_seconds($0
+    )
+})
+}
+/**
+ * The draft with `signature`, once it verifies under `verifying_key`.
+ */
+public func inviteSigned(draft: Invite, signature: Data, verifyingKey: Data)throws  -> Invite  {
+    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_signed(
+        FfiConverterTypeInvite_lower(draft),
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(verifyingKey),$0
+    )
+})
+}
+/**
+ * base64url of `invite_encode`: what a QR shows as text.
+ */
+public func inviteText(invite: Invite)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_text(
+        FfiConverterTypeInvite_lower(invite),$0
+    )
+})
+}
+/**
+ * What a redeemer checks before trusting it: its life, that `identity_public` (from the
+ * inviter's bundle) derives the invite's device id, and the signature under `verifying_key`.
+ */
+public func inviteVerify(invite: Invite, verifyingKey: Data, identityPublic: Data, nowS: Int64)throws   {try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_func_invite_verify(
+        FfiConverterTypeInvite_lower(invite),
+        FfiConverterData.lower(verifyingKey),
+        FfiConverterData.lower(identityPublic),
+        FfiConverterInt64.lower(nowS),$0
+    )
+}
 }
 /**
  * Whether `name` is only `user_id`'s generated name, in any case and trimmed.
@@ -24596,6 +25749,47 @@ public func shareDraftEncode(draft: ShareDraft)throws  -> Data  {
 })
 }
 /**
+ * The name the sender chose: null when empty or generated from `sender_id`.
+ */
+public func sharedProfileChosenName(profile: SharedProfile, senderId: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_shared_profile_chosen_name(
+        FfiConverterTypeSharedProfile_lower(profile),
+        FfiConverterString.lower(senderId),$0
+    )
+})
+}
+/**
+ * What to do with the avatar if the profile applies; null to ignore it whole (not newer than
+ * `held_edited_at_ms`, which is 0 when nothing typed is held).
+ */
+public func sharedProfileDecision(profile: SharedProfile, heldEditedAtMs: Int64) -> AvatarAction?  {
+    return try!  FfiConverterOptionTypeAvatarAction.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_shared_profile_decision(
+        FfiConverterTypeSharedProfile_lower(profile),
+        FfiConverterInt64.lower(heldEditedAtMs),$0
+    )
+})
+}
+public func sharedProfileEncode(profile: SharedProfile) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_shared_profile_encode(
+        FfiConverterTypeSharedProfile_lower(profile),$0
+    )
+})
+}
+/**
+ * Content type 29 (core `profile_share`; knst_profile_share.json). Null when the payload is
+ * not a `ProfileShare`.
+ */
+public func sharedProfileRead(payload: Data) -> SharedProfile?  {
+    return try!  FfiConverterOptionTypeSharedProfile.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_shared_profile_read(
+        FfiConverterData.lower(payload),$0
+    )
+})
+}
+/**
  * The name a person is shown by: the one we gave them (`alias`), then the one they shared
  * unless it is their generated name, then their username, then the generated name. Each
  * trimmed; an empty one is none.
@@ -24774,7 +25968,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_access_timer_is_for_held_token() != 18475) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_account_address_own_verdict() != 43906) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_account_address_pin() != 57097) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_account_address_recipient() != 8635) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_account_address_wire() != 39882) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_address_pin_is_security_event() != 26228) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_after_send_failure() != 17777) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_avatar_ref_encode() != 54639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_avatar_ref_read() != 22426) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_call_admits() != 33031) {
@@ -24841,6 +26056,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_compute_safety_number() != 8965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_contact_card_encode() != 42693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_contact_card_read() != 63388) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_create_crypto_core() != 59945) {
@@ -25023,6 +26244,45 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_intake_window() != 49655) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_invite_canonical() != 8037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_check_time() != 187) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_decode() != 2390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_draft() != 64335) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_encode() != 18065) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_expires_at() != 42210) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_link() != 22131) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_link_ttl_seconds() != 6012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_parse() != 56383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_qr_ttl_seconds() != 7739) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_signed() != 26460) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_text() != 64429) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_invite_verify() != 51614) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_is_generated_name() != 37415) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -25168,6 +26428,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_share_draft_encode() != 2960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_shared_profile_chosen_name() != 26380) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_shared_profile_decision() != 23008) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_shared_profile_encode() != 9706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_shared_profile_read() != 41533) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_shown_name() != 22785) {

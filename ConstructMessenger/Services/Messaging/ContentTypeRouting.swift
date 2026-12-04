@@ -110,12 +110,12 @@ enum FrameDisposition: String, Equatable, CaseIterable {
 enum FramedSideChannel: String, Equatable {
     case callSignal = "call_signal"
     case deliveryReceipt = "delivery_receipt"
-    /// 27 — the peer's contact card (`ContactCardPayload`): the `intake_key` their account
+    /// 27 — the peer's contact card (`ContactCard`, the core's `contact_card`): the `intake_key` their account
     /// accepts, so our envelopes to them can carry an intake tag instead of buying a Privacy Pass
     /// token, and their account address. Framed, and it has to be: the key is a secret, so a
     /// relay that could read it could use it.
     case contactCard = "contact_card"
-    /// 29 — the peer's profile (`ProfileShare`): its name and avatar, as a version.
+    /// 29 — the peer's profile (`SharedProfile`, the core's `profile_share`): its name and avatar, as a version.
     case profile = "profile"
     /// 30 — how far this account has read each chat (`ReadMarkers`), from one of our own devices.
     /// Never from a contact: see `ContentTypeRouting.isOwnDevicesOnly`.

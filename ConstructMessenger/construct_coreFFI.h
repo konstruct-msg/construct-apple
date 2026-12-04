@@ -2054,9 +2054,44 @@ int64_t uniffi_construct_core_fn_func_access_retry_secs(RustCallStatus *_Nonnull
 int8_t uniffi_construct_core_fn_func_access_timer_is_for_held_token(int64_t timer_expires_at, RustBuffer held_expires_at, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_OWN_VERDICT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_OWN_VERDICT
+RustBuffer uniffi_construct_core_fn_func_account_address_own_verdict(RustBuffer stored, RustBuffer server_fingerprint, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_PIN
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_PIN
+RustBuffer uniffi_construct_core_fn_func_account_address_pin(RustBuffer held, RustBuffer incoming, RustBuffer source, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_RECIPIENT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_RECIPIENT
+RustBuffer uniffi_construct_core_fn_func_account_address_recipient(RustBuffer account_id, RustBuffer address, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_WIRE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_WIRE
+RustBuffer uniffi_construct_core_fn_func_account_address_wire(RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
+int8_t uniffi_construct_core_fn_func_address_pin_is_security_event(RustBuffer pin, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AFTER_SEND_FAILURE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AFTER_SEND_FAILURE
 RustBuffer uniffi_construct_core_fn_func_after_send_failure(RustBuffer failure, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AVATAR_REF_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AVATAR_REF_ENCODE
+RustBuffer uniffi_construct_core_fn_func_avatar_ref_encode(RustBuffer avatar, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AVATAR_REF_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_AVATAR_REF_READ
+RustBuffer uniffi_construct_core_fn_func_avatar_ref_read(RustBuffer stored, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ADMITS
@@ -2168,6 +2203,16 @@ RustBuffer uniffi_construct_core_fn_func_compute_pow_with_progress(RustBuffer ch
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_COMPUTE_SAFETY_NUMBER
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_COMPUTE_SAFETY_NUMBER
 RustBuffer uniffi_construct_core_fn_func_compute_safety_number(RustBuffer my_device_id, RustBuffer their_device_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CONTACT_CARD_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CONTACT_CARD_ENCODE
+RustBuffer uniffi_construct_core_fn_func_contact_card_encode(RustBuffer card, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CONTACT_CARD_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CONTACT_CARD_READ
+RustBuffer uniffi_construct_core_fn_func_contact_card_read(RustBuffer payload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CREATE_CRYPTO_CORE
@@ -2480,6 +2525,73 @@ int8_t uniffi_construct_core_fn_func_intake_verdict_suspends_key(int32_t verdict
 RustBuffer uniffi_construct_core_fn_func_intake_window(uint64_t current, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CANONICAL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CANONICAL
+RustBuffer uniffi_construct_core_fn_func_invite_canonical(RustBuffer invite, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CHECK_TIME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CHECK_TIME
+void uniffi_construct_core_fn_func_invite_check_time(RustBuffer invite, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DECODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DECODE
+RustBuffer uniffi_construct_core_fn_func_invite_decode(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
+RustBuffer uniffi_construct_core_fn_func_invite_draft(RustBuffer user_id, RustBuffer device_id, RustBuffer server, RustBuffer username, uint32_t ttl, RustBuffer addr, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_ENCODE
+RustBuffer uniffi_construct_core_fn_func_invite_encode(RustBuffer invite, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_EXPIRES_AT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_EXPIRES_AT
+int64_t uniffi_construct_core_fn_func_invite_expires_at(RustBuffer invite, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_LINK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_LINK
+RustBuffer uniffi_construct_core_fn_func_invite_link(RustBuffer invite, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_LINK_TTL_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_LINK_TTL_SECONDS
+uint32_t uniffi_construct_core_fn_func_invite_link_ttl_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_PARSE
+RustBuffer uniffi_construct_core_fn_func_invite_parse(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_QR_TTL_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_QR_TTL_SECONDS
+uint32_t uniffi_construct_core_fn_func_invite_qr_ttl_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_SIGNED
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_SIGNED
+RustBuffer uniffi_construct_core_fn_func_invite_signed(RustBuffer draft, RustBuffer signature, RustBuffer verifying_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_TEXT
+RustBuffer uniffi_construct_core_fn_func_invite_text(RustBuffer invite, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_VERIFY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_VERIFY
+void uniffi_construct_core_fn_func_invite_verify(RustBuffer invite, RustBuffer verifying_key, RustBuffer identity_public, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_IS_GENERATED_NAME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_IS_GENERATED_NAME
 int8_t uniffi_construct_core_fn_func_is_generated_name(RustBuffer name, RustBuffer user_id, RustCallStatus *_Nonnull out_status
@@ -2728,6 +2840,26 @@ RustBuffer uniffi_construct_core_fn_func_share_draft_decode(RustBuffer kept, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARE_DRAFT_ENCODE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARE_DRAFT_ENCODE
 RustBuffer uniffi_construct_core_fn_func_share_draft_encode(RustBuffer draft, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_CHOSEN_NAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_CHOSEN_NAME
+RustBuffer uniffi_construct_core_fn_func_shared_profile_chosen_name(RustBuffer profile, RustBuffer sender_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_DECISION
+RustBuffer uniffi_construct_core_fn_func_shared_profile_decision(RustBuffer profile, int64_t held_edited_at_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_ENCODE
+RustBuffer uniffi_construct_core_fn_func_shared_profile_encode(RustBuffer profile, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARED_PROFILE_READ
+RustBuffer uniffi_construct_core_fn_func_shared_profile_read(RustBuffer payload, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHOWN_NAME
@@ -3091,9 +3223,51 @@ uint16_t uniffi_construct_core_checksum_func_access_timer_is_for_held_token(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_OWN_VERDICT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_OWN_VERDICT
+uint16_t uniffi_construct_core_checksum_func_account_address_own_verdict(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_PIN
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_PIN
+uint16_t uniffi_construct_core_checksum_func_account_address_pin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_RECIPIENT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_RECIPIENT
+uint16_t uniffi_construct_core_checksum_func_account_address_recipient(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_WIRE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_WIRE
+uint16_t uniffi_construct_core_checksum_func_account_address_wire(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
+uint16_t uniffi_construct_core_checksum_func_address_pin_is_security_event(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AFTER_SEND_FAILURE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AFTER_SEND_FAILURE
 uint16_t uniffi_construct_core_checksum_func_after_send_failure(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AVATAR_REF_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AVATAR_REF_ENCODE
+uint16_t uniffi_construct_core_checksum_func_avatar_ref_encode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AVATAR_REF_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_AVATAR_REF_READ
+uint16_t uniffi_construct_core_checksum_func_avatar_ref_read(void
     
 );
 #endif
@@ -3226,6 +3400,18 @@ uint16_t uniffi_construct_core_checksum_func_compute_pow_with_progress(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_COMPUTE_SAFETY_NUMBER
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_COMPUTE_SAFETY_NUMBER
 uint16_t uniffi_construct_core_checksum_func_compute_safety_number(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CONTACT_CARD_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CONTACT_CARD_ENCODE
+uint16_t uniffi_construct_core_checksum_func_contact_card_encode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CONTACT_CARD_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CONTACT_CARD_READ
+uint16_t uniffi_construct_core_checksum_func_contact_card_read(void
     
 );
 #endif
@@ -3589,6 +3775,84 @@ uint16_t uniffi_construct_core_checksum_func_intake_window(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CANONICAL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CANONICAL
+uint16_t uniffi_construct_core_checksum_func_invite_canonical(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CHECK_TIME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CHECK_TIME
+uint16_t uniffi_construct_core_checksum_func_invite_check_time(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DECODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DECODE
+uint16_t uniffi_construct_core_checksum_func_invite_decode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DRAFT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DRAFT
+uint16_t uniffi_construct_core_checksum_func_invite_draft(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_ENCODE
+uint16_t uniffi_construct_core_checksum_func_invite_encode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_EXPIRES_AT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_EXPIRES_AT
+uint16_t uniffi_construct_core_checksum_func_invite_expires_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_LINK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_LINK
+uint16_t uniffi_construct_core_checksum_func_invite_link(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_LINK_TTL_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_LINK_TTL_SECONDS
+uint16_t uniffi_construct_core_checksum_func_invite_link_ttl_seconds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_PARSE
+uint16_t uniffi_construct_core_checksum_func_invite_parse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_QR_TTL_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_QR_TTL_SECONDS
+uint16_t uniffi_construct_core_checksum_func_invite_qr_ttl_seconds(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_SIGNED
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_SIGNED
+uint16_t uniffi_construct_core_checksum_func_invite_signed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_TEXT
+uint16_t uniffi_construct_core_checksum_func_invite_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_VERIFY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_VERIFY
+uint16_t uniffi_construct_core_checksum_func_invite_verify(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_IS_GENERATED_NAME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_IS_GENERATED_NAME
 uint16_t uniffi_construct_core_checksum_func_is_generated_name(void
@@ -3880,6 +4144,30 @@ uint16_t uniffi_construct_core_checksum_func_share_draft_decode(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARE_DRAFT_ENCODE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARE_DRAFT_ENCODE
 uint16_t uniffi_construct_core_checksum_func_share_draft_encode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_CHOSEN_NAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_CHOSEN_NAME
+uint16_t uniffi_construct_core_checksum_func_shared_profile_chosen_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_DECISION
+uint16_t uniffi_construct_core_checksum_func_shared_profile_decision(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_ENCODE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_ENCODE
+uint16_t uniffi_construct_core_checksum_func_shared_profile_encode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_READ
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SHARED_PROFILE_READ
+uint16_t uniffi_construct_core_checksum_func_shared_profile_read(void
     
 );
 #endif

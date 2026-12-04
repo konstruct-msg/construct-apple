@@ -23,14 +23,14 @@ class ProfileSharingManager {
     
     // MARK: - Typed profile (content type 29)
 
-    /// A typed profile from `userId`, applied only if newer than the one held
-    /// (`ProfileShare.decision`). Onto an existing row only: a sender must not be able to put a
+    /// A typed profile from `userId`, applied only if newer than the one held (the core's
+    /// `sharedProfileDecision`). Onto an existing row only: a sender must not be able to put a
     /// contact in our store by sending to us.
     ///
     /// `startDownload` is what happens to a newly pending avatar; a test passes a recorder so the
     /// rule can be checked without the media store.
     func apply(
-        _ profile: ProfileShare,
+        _ profile: SharedProfile,
         from userId: String,
         startDownload: (String) -> Void = { id in Task { await ProfileSharingManager.fetchPendingAvatar(of: id) } }
     ) {
@@ -39,7 +39,7 @@ class ProfileSharingManager {
             Log.error("Profile from \(userId.prefix(8))… for a contact we do not hold", category: "ProfileSharingManager")
             return
         }
-        guard let action = profile.decision(heldEditedAtMs: held.profileEditedAtMs) else {
+        guard let action = sharedProfileDecision(profile: profile, heldEditedAtMs: held.profileEditedAtMs) else {
             Log.info("Profile from \(userId.prefix(8))… not newer than the one held — ignored", category: "ProfileSharingManager")
             return
         }
@@ -49,13 +49,13 @@ class ProfileSharingManager {
             // a name shared earlier is dropped and the username shows again — never the generated
             // name.
             try contacts.applySharedProfile(
-                userId, displayName: profile.chosenName(of: userId) ?? "",
+                userId, displayName: sharedProfileChosenName(profile: profile, senderId: userId) ?? "",
                 sharedWithMeAt: Date(), profileEditedAtMs: Int64(clamping: profile.editedAtMs)
             )
             let avatarLog: String
             switch action {
             case .download(let ref):
-                try contacts.setPendingAvatar(userId, ref: try ref.stored(), since: Date())
+                try contacts.setPendingAvatar(userId, ref: avatarRefEncode(avatar: ref), since: Date())
                 avatarLog = "download"
             case .clear:
                 try contacts.setAvatar(userId, nil, pendingRef: nil, pendingSince: nil)
@@ -75,7 +75,7 @@ class ProfileSharingManager {
 
     /// A profile opened from one of our own devices, onto our own row. Newer only, same rule as a
     /// contact. The username stays: the profile does not carry one, and the account server does.
-    func applyOwnProfile(_ profile: ProfileShare, accountId: String) {
+    func applyOwnProfile(_ profile: SharedProfile, accountId: String) {
         applyOwnProfile(profile, accountId: accountId) { ref, version in
             Task {
                 do {
@@ -94,21 +94,21 @@ class ProfileSharingManager {
     /// bytes land later through `completeOwnAvatar`, and only while `version` is still the one
     /// held — our row has no place to keep a pending reference, so the check is the version.
     func applyOwnProfile(
-        _ profile: ProfileShare,
+        _ profile: SharedProfile,
         accountId: String,
-        startDownload: (ProfileShare.AvatarRef, Int64) -> Void
+        startDownload: (AvatarRef, Int64) -> Void
     ) {
         let store = LocalRepositories.ownProfile
         guard var me = try? store.profile(accountId: accountId) else {
             Log.error("Own profile from another device, and this device has no row for \(accountId.prefix(8))…", category: "ProfileSharingManager")
             return
         }
-        guard let action = profile.decision(heldEditedAtMs: me.profileEditedAtMs) else {
+        guard let action = sharedProfileDecision(profile: profile, heldEditedAtMs: me.profileEditedAtMs) else {
             Log.info("Own profile not newer than the one held — ignored", category: "ProfileSharingManager")
             return
         }
         let version = Int64(clamping: profile.editedAtMs)
-        me.displayName = profile.chosenName(of: accountId) ?? ""
+        me.displayName = sharedProfileChosenName(profile: profile, senderId: accountId) ?? ""
         me.profileEditedAtMs = version
         switch action {
         case .clear:
@@ -174,7 +174,7 @@ class ProfileSharingManager {
             clearPending(contactId, ifStill: stored)
             return
         }
-        guard let ref = ProfileShare.AvatarRef(stored: stored) else {
+        guard let ref = avatarRefRead(stored: stored) else {
             clearPending(contactId, ifStill: stored)
             return
         }

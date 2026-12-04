@@ -14,12 +14,12 @@ final class InviteBinaryCodecTests: XCTestCase {
 
     private struct Vectors: Decodable {
         struct Fields: Decodable {
-            let v: Int
+            let v: UInt8
             let jti: String
             let uuid: String
             let device_id: String
             let server: String
-            let ts: Int
+            let ts: Int64
             let ttl: UInt32
             let addr: String
             let un: String?
@@ -53,47 +53,46 @@ final class InviteBinaryCodecTests: XCTestCase {
         try XCTUnwrap(InviteBinaryCodec.data(hex: string), "not hex: \(string)")
     }
 
-    private func invite(_ v: Vectors.Valid) throws -> InviteObject {
-        InviteObject(
+    private func invite(_ v: Vectors.Valid) throws -> Invite {
+        Invite(
             v: v.fields.v,
             jti: v.fields.jti,
             uuid: v.fields.uuid,
             deviceId: v.fields.device_id,
             server: v.fields.server,
             ts: v.fields.ts,
-            sig: try hex(v.signature).base64EncodedString(),
+            sig: try hex(v.signature),
             un: v.fields.un,
             ttl: v.fields.ttl,
             addr: try hex(v.fields.addr)
         )
     }
 
-    /// The vector's `ts` is fixed in the past, and `validate()` refuses nothing for age — expiry
-    /// is a separate check — so the fixtures stay valid forever.
+    /// The vector's `ts` is fixed in the past, and the format checks refuse nothing for age —
+    /// expiry is a separate check — so the fixtures stay valid forever.
     func testTheCanonicalStringMatchesTheVector() throws {
         for v in try vectors().valid {
-            XCTAssertEqual(try invite(v).canonicalString(), v.canonical, v.name)
+            XCTAssertEqual(try inviteCanonical(invite: try invite(v)), v.canonical, v.name)
         }
     }
 
     func testTheBinaryMatchesTheVector() throws {
         for v in try vectors().valid {
-            XCTAssertEqual(try invite(v).encodeBinary(), try hex(v.binary), v.name)
-            XCTAssertEqual(try InviteObject.decodeBinary(try hex(v.binary)), try invite(v), v.name)
+            XCTAssertEqual(try inviteEncode(invite: try invite(v)), try hex(v.binary), v.name)
+            XCTAssertEqual(try inviteDecode(data: try hex(v.binary)), try invite(v), v.name)
         }
     }
 
-    /// The core's verifier accepts the vector's signature over the canonical string — the same
-    /// call `InviteVerifier` makes on redeem.
+    /// The vector's signature passes the core's signature check over the canonical string — the
+    /// check `inviteVerify` makes on redeem (`inviteSigned` runs the same one).
     func testTheVectorSignatureVerifies() throws {
         for v in try vectors().valid {
-            XCTAssertTrue(
-                try verifyInviteSignature(
-                    data: v.canonical,
-                    signature: try hex(v.signature),
-                    verifyingKey: try hex(v.verifying_key)
-                ),
-                v.name
+            let i = try invite(v)
+            let draft = Invite(v: i.v, jti: i.jti, uuid: i.uuid, deviceId: i.deviceId, server: i.server,
+                               ts: i.ts, sig: Data(), un: i.un, ttl: i.ttl, addr: i.addr)
+            XCTAssertEqual(
+                try inviteSigned(draft: draft, signature: try hex(v.signature), verifyingKey: try hex(v.verifying_key)),
+                i, v.name
             )
         }
     }
@@ -102,29 +101,29 @@ final class InviteBinaryCodecTests: XCTestCase {
         let refused = try vectors().refused
         XCTAssertFalse(refused.isEmpty)
         for r in refused {
-            XCTAssertThrowsError(try InviteObject.decodeBinary(try hex(r.binary)), "\(r.name): \(r.why)")
+            XCTAssertThrowsError(try inviteDecode(data: try hex(r.binary)), "\(r.name): \(r.why)")
         }
     }
 
     func testBase64URLRoundTrip() throws {
         let original = try invite(try vectors().valid[0])
-        let encoded = try original.toBase64URL()
+        let encoded = try inviteText(invite: original)
         XCTAssertNil(encoded.rangeOfCharacter(from: CharacterSet(charactersIn: "+/=")))
-        XCTAssertEqual(try InviteObject.fromBase64(encoded), original)
+        XCTAssertEqual(try inviteParse(text: encoded), original)
     }
 
     /// A QR's capacity is what this layout is fitted to. v5 with an address is 32 bytes over the
     /// old v4 — still well inside the byte-mode budget the scanner reads reliably.
     func testTheBinaryStaysSmall() throws {
-        let binary = try invite(try vectors().valid[0]).encodeBinary()
+        let binary = try inviteEncode(invite: try invite(try vectors().valid[0]))
         XCTAssertLessThan(binary.count, 230, "got \(binary.count) bytes")
     }
 
     func testLatin1QRStringRecovery() throws {
-        let binary = try invite(try vectors().valid[0]).encodeBinary()
+        let binary = try inviteEncode(invite: try invite(try vectors().valid[0]))
         let latin1 = String(binary.map { Character(UnicodeScalar($0)) })
         let recovered = InviteBinaryCodec.dataFromLatin1QRString(latin1)
         XCTAssertEqual(recovered, binary)
-        XCTAssertTrue(InviteObject.isCompactBinary(try XCTUnwrap(recovered)))
+        XCTAssertNoThrow(try inviteDecode(data: try XCTUnwrap(recovered)))
     }
 }

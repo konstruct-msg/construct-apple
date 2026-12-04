@@ -45,61 +45,33 @@ struct ServerConfig {
 
 // MARK: - Invite Configuration
 struct InviteConfig {
-    /// The one invite version this client mints and accepts (since 2026-09-28).
+    /// How long a signed link stays redeemable, and the most any invite is worth: the core's
+    /// `inviteLinkTtlSeconds()`, which equals construct-server's `INVITE_TTL_SECONDS`
+    /// (construct-core 0.88). The version, the clock skew, the ttl floor and the id formats are
+    /// the core's too (`inviteDraft`, `inviteDecode`).
     ///
-    /// There is no "read before write" rollout any more: every version below it is refused, by
-    /// both clients and the server. It was possible to do once, in an alpha with no installed
-    /// base, and it is what let v5 gain `addr` without becoming v6
-    /// (`decisions/invite-carries-the-account-address.md`).
-    static let version = 5
+    /// 2026-08-13: 300 → 43200 (12h). Five minutes worked for a QR held between two phones and
+    /// could not work for a link sent through another messenger.
+    static var ttlSeconds: TimeInterval { TimeInterval(inviteLinkTtlSeconds()) }
 
-    /// How long a signed invite stays redeemable.
-    ///
-    /// **Must equal `INVITE_TTL_SECONDS` in construct-server**
-    /// (`crates/crypto-agility/src/invites.rs`). The server checks expiry first,
-    /// so raising this alone changes nothing except which side reports the
-    /// failure, and `used_invites.expires_at` — the row that makes an invite
-    /// one-time — is derived from the server's copy. Three carriers, one meaning,
-    /// nothing in either build that can enforce the agreement; the only guard is
-    /// `testInviteTTLMatchesServerConstant` plus this sentence.
-    ///
-    /// 2026-08-13: 300 → 43200 (12h). Five minutes worked for a QR held between
-    /// two phones and could not work for a link sent through another messenger —
-    /// it expired in the clipboard, and until this session the redeem side failed
-    /// silently, so it read as "links are broken". One-time use and the TOFU
-    /// `deviceId` pin carry what the short window was standing in for.
-    static let ttlSeconds: TimeInterval = 43_200 // 12 hours
+    /// How long a QR code stays redeemable: the core's `inviteQrTtlSeconds()`. A QR is scanned
+    /// within seconds of being displayed; a link waits in an inbox. It also caps a QR sitting at
+    /// `300 / 30 = 10` live codes instead of 1440, which is what makes revoking a sitting a loop.
+    static var qrTTLSeconds: UInt32 { inviteQrTtlSeconds() }
 
-    /// Tolerance for a sender whose clock runs fast. Unrelated to `ttlSeconds`.
-    /// NOTE: the server is stricter — `InviteToken::is_future` allows 60s. A sender
-    /// 90s ahead is accepted here and rejected there; the server's answer is the
-    /// one that decides, so this number is the more forgiving of the two, not the
-    /// effective one.
-    static let maxFutureSkewSeconds: TimeInterval = 300 // 5 minutes
-    static let deviceIdLength = 32
-    static let deviceIdRegex = "^[a-f0-9]{32}$"
-    static let signatureLengthBytes = 64
     static let qrCodePrefixScheme = "konstruct://add"
     static let qrCountdownTickSeconds: TimeInterval = 1
     /// While the invite QR is on-screen, mint a fresh jti this often.
     ///
-    /// Removed earlier on 2026-08-13 and restored the same day. The removal reasoned that at
-    /// a 12-hour TTL each rotation mints another long-lived capability — true, and not the
-    /// point. A screenshot captures ONE code whether or not the screen rotates, and ten
-    /// capabilities naming the same identity are one exposure repeated, not ten. Rotation
-    /// was never screenshot defence; it is what lets three people at a table scan in
-    /// sequence and all three succeed, because an invite is burned by the first redeemer.
-    /// [[decisions/invite-two-modes-deferred]] lists it as load-bearing for personal mode,
-    /// which is the sentence that should have been read before deleting it.
+    /// Removed earlier on 2026-08-13 and restored the same day. A screenshot captures ONE code
+    /// whether or not the screen rotates. Rotation was never screenshot defence; it is what lets
+    /// three people at a table scan in sequence and all three succeed, because an invite is
+    /// burned by the first redeemer ([[decisions/invite-two-modes-deferred]]).
     static let qrRotateIntervalSeconds: TimeInterval = 30
     /// How long the post-redeem safety toast stays visible (with Block action).
     static let postRedeemSafetyToastSeconds: TimeInterval = 8
 
-    /// Localized duration of `ttlSeconds` for UI copy ("12 h" / "12 ч").
-    ///
-    /// Derived, never typed. A screen that says "valid 12 hours" beside a constant
-    /// somebody later sets to 6 is the same defect as a comment describing code that
-    /// changed underneath it — and unlike a comment, users act on this one.
+    /// Localized duration of `ttlSeconds` for UI copy ("12 h" / "12 ч"). Derived, never typed.
     static var ttlDescription: String {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute]
@@ -107,29 +79,9 @@ struct InviteConfig {
         return formatter.string(from: ttlSeconds) ?? ""
     }
 
-    /// How long a QR code stays redeemable.
-    ///
-    /// A QR is scanned within seconds of being displayed; a link waits in someone's inbox,
-    /// which is the whole reason `ttlSeconds` is twelve hours. Sharing that window gave the
-    /// QR eleven hours and fifty-five minutes it has no use for, and left a code shown at a
-    /// table redeemable all day by anyone who photographed the screen.
-    ///
-    /// 300 s is not a guess: the 2026-08-13 TTL change records that five minutes worked for
-    /// a QR held between two phones and could not work for a link sent through another
-    /// messenger. It also caps a QR sitting at `300 / 30 = 10` live codes instead of 1440,
-    /// which is what makes revoking a sitting a loop rather than a design problem.
-    static let qrTTLSeconds: UInt32 = 300
-
-    /// Server floor for a client-stated TTL (`INVITE_LIST_REVOKE_SERVER_SPEC` §4 rule 6).
-    /// Mirrored here so a bad value is caught before it is signed, not after it is rejected.
-    static let minTTLSeconds: UInt32 = 60
-
-    /// What a decoded invite is actually worth, in seconds.
-    ///
-    /// The server computes `min(INVITE_TTL_SECONDS, token.ttl)`, so the client must clamp
-    /// identically. Trusting a stated `ttl` above the server maximum would show an invite as
-    /// live for hours after the server had begun refusing it — the sender's screen and the
-    /// recipient's result disagreeing, with nothing to explain why.
+    /// What an invite stated to live `stated` seconds is worth: the server takes
+    /// `min(INVITE_TTL_SECONDS, ttl)`. For a journal entry, which keeps the stated ttl and not the
+    /// invite; a decoded invite asks the core (`inviteExpiresAt`).
     static func effectiveTTL(stated: UInt32) -> TimeInterval {
         min(ttlSeconds, TimeInterval(stated))
     }

@@ -35,7 +35,7 @@ final class ControlFrameRoutingTests: XCTestCase {
     }
 
     private func profileFrame(_ name: String, editedAt: UInt64) throws -> CfeAction {
-        let body = try ProfileShare(displayName: name, editedAtMs: editedAt, avatar: .unchanged).encoded()
+        let body = sharedProfileEncode(profile: SharedProfile(displayName: name, editedAtMs: editedAt, avatar: .unchanged))
         return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", contentType: 29, body: body)
     }
 

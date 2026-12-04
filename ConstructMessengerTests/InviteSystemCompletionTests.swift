@@ -30,12 +30,12 @@ final class InviteSystemCompletionTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func validSig() -> String {
-        Data(repeating: 0xCD, count: 64).base64EncodedString()
+    private func validSig() -> Data {
+        Data(repeating: 0xCD, count: 64)
     }
 
-    private func sampleV5(un: String? = nil, ts: Int = 1_738_156_800) -> InviteObject {
-        InviteObject(
+    private func sampleV5(un: String? = nil, ts: Int64 = 1_738_156_800) -> Invite {
+        Invite(
             v: 5,
             jti: "550e8400-e29b-41d4-a716-446655440000",
             uuid: "14f28d31-1234-4abc-8def-0123456789ab",
@@ -121,58 +121,57 @@ final class InviteSystemCompletionTests: XCTestCase {
     func testInviteIsLiveJustInsideTTLAndDeadJustOutside() {
         let now = Date().timeIntervalSince1970
 
-        let almostExpired = sampleV5(ts: Int(now - InviteConfig.ttlSeconds + 60))
-        XCTAssertFalse(
-            almostExpired.isExpired(),
+        let almostExpired = sampleV5(ts: Int64(now - InviteConfig.ttlSeconds + 60))
+        XCTAssertNoThrow(
+            try inviteCheckTime(invite: almostExpired, nowS: Int64(now)),
             "An invite one minute short of the TTL is still live — rejecting it strands a "
                 + "sender whose code is visibly counting down."
         )
 
-        let justExpired = sampleV5(ts: Int(now - InviteConfig.ttlSeconds - 60))
-        XCTAssertTrue(justExpired.isExpired())
+        let justExpired = sampleV5(ts: Int64(now - InviteConfig.ttlSeconds - 60))
+        XCTAssertThrowsError(try inviteCheckTime(invite: justExpired, nowS: Int64(now)))
     }
 
     // MARK: - Validate
 
     func testRejectsBadDeviceId() {
         let base = sampleV5()
-        let invite = InviteObject(
+        let invite = Invite(
             v: base.v, jti: base.jti, uuid: base.uuid, deviceId: "not-hex", server: base.server,
             ts: base.ts, sig: base.sig, un: nil, ttl: base.ttl, addr: base.addr
         )
-        XCTAssertThrowsError(try invite.validate())
+        XCTAssertThrowsError(try inviteEncode(invite: invite))
     }
 
     func testExpiry() {
+        let now = Int64(Date().timeIntervalSince1970)
         let past = sampleV5(ts: 1_000_000_000) // 2001
-        XCTAssertTrue(past.isExpired(ttl: 300))
-        let now = Int(Date().timeIntervalSince1970)
+        XCTAssertThrowsError(try inviteCheckTime(invite: past, nowS: now))
         let fresh = sampleV5(ts: now)
-        XCTAssertFalse(fresh.isExpired(ttl: 300))
+        XCTAssertNoThrow(try inviteCheckTime(invite: fresh, nowS: now))
     }
 
     // MARK: - Binary
 
     func testBase64URLRoundTripStableCanonical() throws {
         let original = sampleV5(un: "carol")
-        let wire = try original.toBase64URL()
+        let wire = try inviteText(invite: original)
         XCTAssertFalse(wire.contains("+"))
         XCTAssertFalse(wire.contains("/"))
         XCTAssertFalse(wire.contains("="))
-        let decoded = try InviteObject.fromBase64(wire)
-        XCTAssertEqual(try decoded.canonicalString(), try original.canonicalString())
+        let decoded = try inviteParse(text: wire)
+        XCTAssertEqual(try inviteCanonical(invite: decoded), try inviteCanonical(invite: original))
     }
 
     /// The base64(JSON) form belonged to v1–v3 and is gone; only the compact binary decodes.
     func testJSONIsNotAnInvite() {
         let json = Data(#"{"v":5,"jti":"550e8400-e29b-41d4-a716-446655440000"}"#.utf8)
-        XCTAssertThrowsError(try InviteObject.decodePayload(json))
+        XCTAssertThrowsError(try inviteDecode(data: json))
     }
 
     func testTruncatedBinaryFails() {
-        var bytes = try! sampleV5().encodeBinary()
-        bytes = bytes.prefix(10)
-        XCTAssertThrowsError(try InviteObject.decodeBinary(Data(bytes)))
+        let bytes = try! inviteEncode(invite: sampleV5()).prefix(10)
+        XCTAssertThrowsError(try inviteDecode(data: Data(bytes)))
     }
 
     // MARK: - Identity fingerprint (thread 5.3)
@@ -266,13 +265,12 @@ final class InviteSystemCompletionTests: XCTestCase {
     // MARK: - Latin-1 QR recovery + magic
 
     func testCompactBinaryMagicIsCIv1() throws {
-        let data = try sampleV5().encodeBinary()
-        XCTAssertTrue(InviteObject.isCompactBinary(data))
-        XCTAssertEqual(Data(data.prefix(4)), InviteObject.binaryMagic)
+        let data = try inviteEncode(invite: sampleV5())
+        XCTAssertEqual(Data(data.prefix(4)), Data("CIv1".utf8))
     }
 
     func testLatin1RoundTripPreservesMagic() throws {
-        let binary = try sampleV5().encodeBinary()
+        let binary = try inviteEncode(invite: sampleV5())
         let latin1 = String(binary.map { Character(UnicodeScalar($0)) })
         let recovered = InviteBinaryCodec.dataFromLatin1QRString(latin1)
         XCTAssertEqual(recovered, binary)

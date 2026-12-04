@@ -540,9 +540,8 @@ final class IntakeCredentialService {
     /// or every one of them after a change. In SENDER_SYNC, like read markers.
     private func offerOwnKeyToOwnDevices(_ own: IntakeKeyState) async {
         guard let myUserId = AuthSessionManager.shared.currentUserId, !myUserId.isEmpty,
-              let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty,
-              let card = try? ContactCardPayload(intakeKey: own.key, accountAddress: nil,
-                                                 intakeGeneration: own.generation).encoded() else { return }
+              let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty else { return }
+        let card = contactCardEncode(card: ContactCard(intakeKey: own.key, accountAddress: nil, intakeGeneration: own.generation))
         let sent = await MultiDeviceSendCoordinator.shared.sendOwnContactCard(
             card, skipping: sentTo(), senderUserId: myUserId, senderDeviceId: myDeviceId
         )
