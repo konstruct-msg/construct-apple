@@ -1,0 +1,113 @@
+name: ignore kept CFE
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: let wishes = BlockWishes.fromBytes(kept: kept)
+replace: let wishes = BlockWishes()
+
+name: invert migrated block
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: wishes.record(accountId: id, blocked: intent.blocked, reason: intent.reason)
+replace: wishes.record(accountId: id, blocked: !intent.blocked, reason: intent.reason)
+
+name: lose migrated reason
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: wishes.record(accountId: id, blocked: intent.blocked, reason: intent.reason)
+replace: wishes.record(accountId: id, blocked: intent.blocked, reason: nil)
+
+name: delete JSON before durable migration
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: try storage.put(Self.storageKey, try wishes.toBytes())\n            defaults.removeObject(forKey: Self.earlierKey)
+replace: defaults.removeObject(forKey: Self.earlierKey)\n            try storage.put(Self.storageKey, try wishes.toBytes())
+
+name: keep plain JSON after migration
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: try storage.put(Self.storageKey, try wishes.toBytes())\n            defaults.removeObject(forKey: Self.earlierKey)
+replace: try storage.put(Self.storageKey, try wishes.toBytes())
+
+name: allow plain defaults as the new store
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: guard !(storage is DefaultsKeyValueStore) else { throw StoreUnavailable() }
+replace: // Missing encrypted-storage gate
+
+name: silence an unreadable earlier queue
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: let entries = try JSONDecoder().decode([String: EarlierIntent].self, from: earlier)
+replace: let entries = (try? JSONDecoder().decode([String: EarlierIntent].self, from: earlier)) ?? [:]
+
+name: move the migration deadline
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: nonisolated static let earlierReadUntil = Date(timeIntervalSince1970: 1_803_859_200)
+replace: nonisolated static let earlierReadUntil = Date(timeIntervalSince1970: 1_803_859_201)
+
+name: invent a status for an unknown platform error
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: return .noAnswer
+replace: return .status(code: 2)
+
+name: lose the exact grpc status
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: if let rpc = error as? RPCError { return .status(code: UInt32(rpc.code.rawValue)) }
+replace: if error is RPCError { return .status(code: 14) }
+
+name: drop wishes on every failure
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: blockSyncDisposition(failure: failureKind(error))
+replace: .drop
+
+name: settle after a retryable failure
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: case .retry:\n                    return error
+replace: case .retry:\n                    break
+
+name: settle the newer wish instead of the sent one
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: wishes.settled(sent: sent)
+replace: if let newer = wishes.pending().first { wishes.settled(sent: newer) }
+
+name: do not persist queue changes
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: try store().put(Self.storageKey, try wishes.toBytes())
+replace: // Queue changes are lost
+
+name: adopt local server blocks again
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: try load().toAdopt(serverBlocked: serverBlocked, blockedHere: blockedHere)
+replace: try load().toAdopt(serverBlocked: serverBlocked, blockedHere: [])
+
+name: adopt a block despite the queued unblock
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: try load().toAdopt(serverBlocked: serverBlocked, blockedHere: blockedHere)
+replace: BlockWishes().toAdopt(serverBlocked: serverBlocked, blockedHere: blockedHere)
+
+name: hold the old account store
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: self.store = store
+replace: let held = store(); self.store = { held }
+
+name: accept writes despite an unreadable store
+file: ConstructMessenger/Services/BlockSync.swift
+tests: ConstructMessengerTests/BlockSyncTests
+find: let storage = store()
+replace: let storage: any KeyValueStore = LocalStoreKeyValueStore(session: .inMemoryForTesting())
+
+name: do not cap the journal lifetime
+file: ConstructMessenger/Utilities/Constants.swift
+tests: ConstructMessengerTests/InviteJournalTests
+find: TimeInterval(inviteEffectiveTtl(ttl: stated))
+replace: TimeInterval(stated)
