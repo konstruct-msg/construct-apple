@@ -803,6 +803,211 @@ public func FfiConverterTypeAccessRenewal_lower(_ value: AccessRenewal) -> UInt6
 
 
 /**
+ * The block wishes waiting for the server, per account: the latest replaces one waiting.
+ * Persist `to_bytes` after every change.
+ */
+public protocol BlockWishesProtocol: AnyObject, Sendable {
+    
+    func isEmpty()  -> Bool
+    
+    func pending()  -> [BlockWish]
+    
+    func record(accountId: String, blocked: Bool, reason: String?) 
+    
+    /**
+     * The server answered for `sent`, or refused it: it leaves unless a newer wish came in.
+     */
+    func settled(sent: BlockWish) 
+    
+    /**
+     * Of the server's list, the accounts to show as blocked here: not shown already
+     * (`blocked_here`), no wish waiting, no empty id, once each.
+     */
+    func toAdopt(serverBlocked: [String], blockedHere: [String])  -> [String]
+    
+    func toBytes() throws  -> Data
+    
+}
+/**
+ * The block wishes waiting for the server, per account: the latest replaces one waiting.
+ * Persist `to_bytes` after every change.
+ */
+open class BlockWishes: BlockWishesProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_blockwishes(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_blockwishes_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_blockwishes(handle, $0) }
+    }
+
+    
+    /**
+     * The wishes as they were kept; bytes that are not them start empty.
+     */
+public static func fromBytes(kept: Data) -> BlockWishes  {
+    return try!  FfiConverterTypeBlockWishes_lift(try! rustCall() {
+    uniffi_construct_core_fn_constructor_blockwishes_from_bytes(
+        FfiConverterData.lower(kept),$0
+    )
+})
+}
+    
+
+    
+open func isEmpty() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_blockwishes_is_empty(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+open func pending() -> [BlockWish]  {
+    return try!  FfiConverterSequenceTypeBlockWish.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_blockwishes_pending(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+open func record(accountId: String, blocked: Bool, reason: String?)  {try! rustCall() {
+    uniffi_construct_core_fn_method_blockwishes_record(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),
+        FfiConverterBool.lower(blocked),
+        FfiConverterOptionString.lower(reason),$0
+    )
+}
+}
+    
+    /**
+     * The server answered for `sent`, or refused it: it leaves unless a newer wish came in.
+     */
+open func settled(sent: BlockWish)  {try! rustCall() {
+    uniffi_construct_core_fn_method_blockwishes_settled(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeBlockWish_lower(sent),$0
+    )
+}
+}
+    
+    /**
+     * Of the server's list, the accounts to show as blocked here: not shown already
+     * (`blocked_here`), no wish waiting, no empty id, once each.
+     */
+open func toAdopt(serverBlocked: [String], blockedHere: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_blockwishes_to_adopt(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(serverBlocked),
+        FfiConverterSequenceString.lower(blockedHere),$0
+    )
+})
+}
+    
+open func toBytes()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_blockwishes_to_bytes(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockWishes: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = BlockWishes
+
+    public static func lift(_ handle: UInt64) throws -> BlockWishes {
+        return BlockWishes(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: BlockWishes) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockWishes {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: BlockWishes, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockWishes_lift(_ handle: UInt64) throws -> BlockWishes {
+    return try FfiConverterTypeBlockWishes.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockWishes_lower(_ value: BlockWishes) -> UInt64 {
+    return FfiConverterTypeBlockWishes.lower(value)
+}
+
+
+
+
+
+
+/**
  * The call this device is in (construct-rules `call_machine`): its phase, devices, held or
  * awaited offer, media, stream and ICE-restart budgets, ended ids and deadlines. Each method
  * takes an event and the time (Unix ms) and returns what it decided; the app sends, runs WebRTC
@@ -7863,6 +8068,66 @@ public func FfiConverterTypeBinaryKeyBundle_lower(_ value: BinaryKeyBundle) -> R
 
 
 /**
+ * A block the person wants the server to hold, or to lift, not yet answered (construct-rules
+ * `block_sync`).
+ */
+public struct BlockWish: Equatable, Hashable {
+    public var accountId: String
+    public var blocked: Bool
+    public var reason: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(accountId: String, blocked: Bool, reason: String?) {
+        self.accountId = accountId
+        self.blocked = blocked
+        self.reason = reason
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension BlockWish: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockWish: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockWish {
+        return
+            try BlockWish(
+                accountId: FfiConverterString.read(from: &buf), 
+                blocked: FfiConverterBool.read(from: &buf), 
+                reason: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BlockWish, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accountId, into: &buf)
+        FfiConverterBool.write(value.blocked, into: &buf)
+        FfiConverterOptionString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockWish_lift(_ buf: RustBuffer) throws -> BlockWish {
+    return try FfiConverterTypeBlockWish.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockWish_lower(_ value: BlockWish) -> RustBuffer {
+    return FfiConverterTypeBlockWish.lower(value)
+}
+
+
+/**
  * A call that ended: its screen and its history row (none: taken on another of our devices).
  */
 public struct CallEnded: Equatable, Hashable {
@@ -14347,6 +14612,71 @@ public func FfiConverterTypeAvatarAction_lift(_ buf: RustBuffer) throws -> Avata
 #endif
 public func FfiConverterTypeAvatarAction_lower(_ value: AvatarAction) -> RustBuffer {
     return FfiConverterTypeAvatarAction.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum BlockSyncDisposition: Equatable, Hashable {
+    
+    case retry
+    case drop
+
+
+
+}
+
+#if compiler(>=6)
+extension BlockSyncDisposition: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBlockSyncDisposition: FfiConverterRustBuffer {
+    typealias SwiftType = BlockSyncDisposition
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BlockSyncDisposition {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .retry
+        
+        case 2: return .drop
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: BlockSyncDisposition, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .retry:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .drop:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSyncDisposition_lift(_ buf: RustBuffer) throws -> BlockSyncDisposition {
+    return try FfiConverterTypeBlockSyncDisposition.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBlockSyncDisposition_lower(_ value: BlockSyncDisposition) -> RustBuffer {
+    return FfiConverterTypeBlockSyncDisposition.lower(value)
 }
 
 
@@ -24273,6 +24603,31 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBlockWish: FfiConverterRustBuffer {
+    typealias SwiftType = [BlockWish]
+
+    public static func write(_ value: [BlockWish], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBlockWish.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BlockWish] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BlockWish]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBlockWish.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDeliveryTarget: FfiConverterRustBuffer {
     typealias SwiftType = [DeliveryTarget]
 
@@ -25305,6 +25660,28 @@ public func avatarRefRead(stored: Data) -> AvatarRef?  {
 })
 }
 /**
+ * The wait after failed attempt `attempt` (from 0) of a pass, or null: the pass ends.
+ */
+public func blockSyncBackoffMs(attempt: UInt32) -> Int64?  {
+    return try!  FfiConverterOptionInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_block_sync_backoff_ms(
+        FfiConverterUInt32.lower(attempt),$0
+    )
+})
+}
+/**
+ * Block sync (construct-rules `block_sync`): a wish whose send failed is kept when no answer
+ * came or the status is the path's (1, 2, 4, 8, 10, 14, 16), dropped on the server's refusal.
+ * A platform maps a failure it cannot name to `NoAnswer`.
+ */
+public func blockSyncDisposition(failure: SendFailureKind) -> BlockSyncDisposition  {
+    return try!  FfiConverterTypeBlockSyncDisposition_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_block_sync_disposition(
+        FfiConverterTypeSendFailureKind_lower(failure),$0
+    )
+})
+}
+/**
  * Whether a signal from `device` belongs to the call: any device before one is chosen.
  */
 public func callAdmits(device: String, chosen: String?) -> Bool  {
@@ -26177,6 +26554,17 @@ public func inviteDraft(userId: String, deviceId: String, server: String, userna
         FfiConverterUInt32.lower(ttl),
         FfiConverterData.lower(addr),
         FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+/**
+ * What an invite stated to live `ttl` seconds is worth: `min(ttl, invite_link_ttl_seconds())`.
+ * For a record that keeps the stated ttl, not the invite.
+ */
+public func inviteEffectiveTtl(ttl: UInt32) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_invite_effective_ttl(
+        FfiConverterUInt32.lower(ttl),$0
     )
 })
 }
@@ -27184,6 +27572,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_avatar_ref_read() != 22426) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_block_sync_backoff_ms() != 37662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_block_sync_disposition() != 15256) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_call_admits() != 33031) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27448,6 +27842,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_invite_draft() != 64335) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_invite_effective_ttl() != 42815) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_invite_encode() != 18065) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27707,6 +28104,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_accessrenewal_landed() != 58794) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_is_empty() != 16426) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_pending() != 64997) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_record() != 39955) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_settled() != 36120) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_to_adopt() != 44741) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_blockwishes_to_bytes() != 53929) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_callmachine_accept() != 60439) {
@@ -28637,6 +29052,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_accessrenewal_new() != 36094) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_blockwishes_from_bytes() != 39840) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_blockwishes_new() != 23025) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_callmachine_new() != 57398) {

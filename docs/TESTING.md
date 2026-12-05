@@ -39,6 +39,10 @@ failing run and then does not exit. The stall capture stays for whatever comes n
 python3 -I scripts/mutation_battery.py SPEC [--expect-survivor NAME …]
 ```
 
+The block-sync core wiring and its one-time JSON migration have a checked-in spec:
+`python3 -I scripts/mutation_battery.py scripts/mutations/block_sync.txt`.
+Set `DEVICE` to an available simulator when the default is not an Xcode test destination.
+
 The rules below are implemented there; the script's header lists which check covers which rule.
 A spec is one block per mutation:
 

@@ -322,6 +322,57 @@ int8_t uniffi_construct_core_fn_method_accessrenewal_is_running(uint64_t ptr, Ru
 void uniffi_construct_core_fn_method_accessrenewal_landed(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_BLOCKWISHES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_BLOCKWISHES
+uint64_t uniffi_construct_core_fn_clone_blockwishes(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FREE_BLOCKWISHES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FREE_BLOCKWISHES
+void uniffi_construct_core_fn_free_blockwishes(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_BLOCKWISHES_FROM_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_BLOCKWISHES_FROM_BYTES
+uint64_t uniffi_construct_core_fn_constructor_blockwishes_from_bytes(RustBuffer kept, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_BLOCKWISHES_NEW
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_BLOCKWISHES_NEW
+uint64_t uniffi_construct_core_fn_constructor_blockwishes_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_IS_EMPTY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_IS_EMPTY
+int8_t uniffi_construct_core_fn_method_blockwishes_is_empty(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_PENDING
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_PENDING
+RustBuffer uniffi_construct_core_fn_method_blockwishes_pending(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_RECORD
+void uniffi_construct_core_fn_method_blockwishes_record(uint64_t ptr, RustBuffer account_id, int8_t blocked, RustBuffer reason, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_SETTLED
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_SETTLED
+void uniffi_construct_core_fn_method_blockwishes_settled(uint64_t ptr, RustBuffer sent, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_TO_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_TO_ADOPT
+RustBuffer uniffi_construct_core_fn_method_blockwishes_to_adopt(uint64_t ptr, RustBuffer server_blocked, RustBuffer blocked_here, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_TO_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_BLOCKWISHES_TO_BYTES
+RustBuffer uniffi_construct_core_fn_method_blockwishes_to_bytes(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_CALLMACHINE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_CALLMACHINE
 uint64_t uniffi_construct_core_fn_clone_callmachine(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -2216,6 +2267,16 @@ RustBuffer uniffi_construct_core_fn_func_avatar_ref_encode(RustBuffer avatar, Ru
 RustBuffer uniffi_construct_core_fn_func_avatar_ref_read(RustBuffer stored, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_BLOCK_SYNC_BACKOFF_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_BLOCK_SYNC_BACKOFF_MS
+RustBuffer uniffi_construct_core_fn_func_block_sync_backoff_ms(uint32_t attempt, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_BLOCK_SYNC_DISPOSITION
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_BLOCK_SYNC_DISPOSITION
+RustBuffer uniffi_construct_core_fn_func_block_sync_disposition(RustBuffer failure, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ADMITS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ADMITS
 int8_t uniffi_construct_core_fn_func_call_admits(RustBuffer device, RustBuffer chosen, RustCallStatus *_Nonnull out_status
@@ -2665,6 +2726,11 @@ RustBuffer uniffi_construct_core_fn_func_invite_decode(RustBuffer data, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
 RustBuffer uniffi_construct_core_fn_func_invite_draft(RustBuffer user_id, RustBuffer device_id, RustBuffer server, RustBuffer username, uint32_t ttl, RustBuffer addr, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_EFFECTIVE_TTL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_EFFECTIVE_TTL
+uint32_t uniffi_construct_core_fn_func_invite_effective_ttl(uint32_t ttl, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_ENCODE
@@ -3435,6 +3501,18 @@ uint16_t uniffi_construct_core_checksum_func_avatar_ref_read(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_BLOCK_SYNC_BACKOFF_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_BLOCK_SYNC_BACKOFF_MS
+uint16_t uniffi_construct_core_checksum_func_block_sync_backoff_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_BLOCK_SYNC_DISPOSITION
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_BLOCK_SYNC_DISPOSITION
+uint16_t uniffi_construct_core_checksum_func_block_sync_disposition(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ADMITS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ADMITS
 uint16_t uniffi_construct_core_checksum_func_call_admits(void
@@ -3963,6 +4041,12 @@ uint16_t uniffi_construct_core_checksum_func_invite_draft(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_EFFECTIVE_TTL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_EFFECTIVE_TTL
+uint16_t uniffi_construct_core_checksum_func_invite_effective_ttl(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_ENCODE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_ENCODE
 uint16_t uniffi_construct_core_checksum_func_invite_encode(void
@@ -4482,6 +4566,42 @@ uint16_t uniffi_construct_core_checksum_method_accessrenewal_is_running(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ACCESSRENEWAL_LANDED
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ACCESSRENEWAL_LANDED
 uint16_t uniffi_construct_core_checksum_method_accessrenewal_landed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_IS_EMPTY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_IS_EMPTY
+uint16_t uniffi_construct_core_checksum_method_blockwishes_is_empty(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_PENDING
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_PENDING
+uint16_t uniffi_construct_core_checksum_method_blockwishes_pending(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_RECORD
+uint16_t uniffi_construct_core_checksum_method_blockwishes_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_SETTLED
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_SETTLED
+uint16_t uniffi_construct_core_checksum_method_blockwishes_settled(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_TO_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_TO_ADOPT
+uint16_t uniffi_construct_core_checksum_method_blockwishes_to_adopt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_TO_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_BLOCKWISHES_TO_BYTES
+uint16_t uniffi_construct_core_checksum_method_blockwishes_to_bytes(void
     
 );
 #endif
@@ -6342,6 +6462,18 @@ uint16_t uniffi_construct_core_checksum_method_tokenwallet_to_bytes(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_ACCESSRENEWAL_NEW
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_ACCESSRENEWAL_NEW
 uint16_t uniffi_construct_core_checksum_constructor_accessrenewal_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_BLOCKWISHES_FROM_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_BLOCKWISHES_FROM_BYTES
+uint16_t uniffi_construct_core_checksum_constructor_blockwishes_from_bytes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_BLOCKWISHES_NEW
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_BLOCKWISHES_NEW
+uint16_t uniffi_construct_core_checksum_constructor_blockwishes_new(void
     
 );
 #endif
