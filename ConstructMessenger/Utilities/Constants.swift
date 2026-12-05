@@ -79,11 +79,9 @@ struct InviteConfig {
         return formatter.string(from: ttlSeconds) ?? ""
     }
 
-    /// What an invite stated to live `stated` seconds is worth: the server takes
-    /// `min(INVITE_TTL_SECONDS, ttl)`. For a journal entry, which keeps the stated ttl and not the
-    /// invite; a decoded invite asks the core (`inviteExpiresAt`).
+    /// A journal entry keeps the stated ttl rather than an invite; the core limits its life.
     static func effectiveTTL(stated: UInt32) -> TimeInterval {
-        min(ttlSeconds, TimeInterval(stated))
+        TimeInterval(inviteEffectiveTtl(ttl: stated))
     }
 }
 

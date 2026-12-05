@@ -45,7 +45,8 @@ enum AccountWipeKeys {
         // Named without the `construct.` prefix, so the scan did not require them until todo/281;
         // on the stand of 2026-11-07 a wipe left `ct.device_link.fp.user.<account id>` behind.
         // Owed to the server and sent by whoever is signed in next: blocks by contact id
-        // (`BlockSync`), contact-request acks (`ContactRequestAcks`), our profile to contacts.
+        // (the earlier `BlockSync` JSON), contact-request acks, our profile to contacts.
+        // The CFE block wishes are in construct.db and go with the store.
         "block_sync_pending",
         "cr_accepted_acks",
         "profileRebroadcastOwed",
@@ -422,6 +423,8 @@ enum AccountWipeKeys {
         "construct.localStore.importedFromCoreData.v1",
         // Same, `LegacyBodyUpgrade.doneKey`.
         "construct.localStore.legacyMediaBodiesConverted.v1",
+        // Block wishes are CFE in construct.db's kv, wiped with the account's store.
+        "block-sync:pending",
 
         // Notification names.
         "construct.reaction.didChange",
