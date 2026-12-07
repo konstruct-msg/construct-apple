@@ -57,7 +57,7 @@ extension Color {
         /// Timestamps, metadata, inactive. Dark: #8A8A8A / Light: #333333.
         ///
         /// The dark value was #818181, which is 5.11 on the background but **4.18 on a `bgMsg`
-        /// card** — below the bar, on the surface most secondary text actually sits on. JetBrains
+        /// card** — below the bar, on the surface most secondary text actually sits on. OpenMono
         /// Mono's heavier stems hid it; the system face in the chrome does not.
         static let textDim    = Color(dark: 0x8A8A8A, light: 0x333333)
         /// Text/icons inside outgoing bubbles. Dark: #FFFFFF (on #111111) /
@@ -277,7 +277,7 @@ enum CTFont {
     /// The composer follows the bubble deliberately: typing in one face and watching it land in
     /// another is a mismatch on every single send.
     ///
-    /// Note that "always JetBrains Mono" was never quite true where it mattered most — the family
+    /// Note that "always OpenMono" was never quite true where it mattered most — the family
     /// ships no CJK glyphs, so Japanese has always been rendered in a substituted face inside
     /// bubbles. This makes a choice out of what was already a fallback.
     ///

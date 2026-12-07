@@ -40,10 +40,10 @@
 	</array>
 	<key>UIAppFonts</key>
 	<array>
-		<string>JetBrainsMono-Regular.ttf</string>
-		<string>JetBrainsMono-Medium.ttf</string>
-		<string>JetBrainsMono-SemiBold.ttf</string>
-		<string>JetBrainsMono-Bold.ttf</string>
+		<string>OpenMono-Regular.ttf</string>
+		<string>OpenMono-Medium.ttf</string>
+		<string>OpenMono-SemiBold.ttf</string>
+		<string>OpenMono-Bold.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

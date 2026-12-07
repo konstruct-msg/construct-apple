@@ -5,7 +5,7 @@
 //  The language a piece of text is set in, when its script alone says which.
 //
 //  Han characters are shared by Japanese, Chinese and Korean, and several of them are drawn
-//  differently in each (直, 骨, 角). Neither JetBrains Mono nor the system face has them, so the
+//  differently in each (直, 骨, 角). Neither OpenMono nor the system face has them, so the
 //  OS falls back by the device's language list: with no Japanese in it, Japanese text gets
 //  PingFang SC — Chinese forms — and with Korean before it, Korean ones (measured with CoreText,
 //  2026-10-19, `client/shared/scripts-typefaces-and-brand-name.md` in the vault). Tagging the

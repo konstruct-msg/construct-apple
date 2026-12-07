@@ -154,7 +154,7 @@ struct Construct_MessengerApp: App {
         // chrome's monospace at 17 pt, on the headline curve. Bar items are the
         // label colour (`barItem()`), the accent only on a confirming action.
         let titleSize = UIFontMetrics(forTextStyle: .headline).scaledValue(for: 17)
-        let titleFont = UIFont(name: "JetBrainsMono-SemiBold", size: titleSize)
+        let titleFont = UIFont(name: "OpenMono-SemiBold", size: titleSize)
             ?? .monospacedSystemFont(ofSize: titleSize, weight: .semibold)
         UINavigationBar.appearance().titleTextAttributes = [
             .foregroundColor: bright,

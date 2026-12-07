@@ -290,18 +290,18 @@ extension Color {
 struct ConstructFont {
     /// Monospace — the chrome, and technical content inside it.
     ///
-    /// JetBrains Mono, bundled since 2026-09-21 (`Fonts/`, `UIAppFonts`); SF Mono only if the
+    /// OpenMono, bundled since 2026-09-21 (`Fonts/`, `UIAppFonts`); SF Mono only if the
     /// family does not resolve. `ThemeTypographyTests` asserts the four PostScript names do.
     /// - Parameter relativeTo: when given, the face scales with Dynamic Type — on both paths, so
     ///   that the bundled face and the fallback agree. `nil` keeps the fixed size.
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo: Font.TextStyle? = nil) -> Font {
-        if let _ = fontExists("JetBrainsMono-Regular") {
+        if let _ = fontExists("OpenMono-Regular") {
             let name: String
             switch weight {
-            case .medium:   name = "JetBrainsMono-Medium"
-            case .semibold: name = "JetBrainsMono-SemiBold"
-            case .bold:     name = "JetBrainsMono-Bold"
-            default:        name = "JetBrainsMono-Regular"
+            case .medium:   name = "OpenMono-Medium"
+            case .semibold: name = "OpenMono-SemiBold"
+            case .bold:     name = "OpenMono-Bold"
+            default:        name = "OpenMono-Regular"
             }
             if let relativeTo { return .custom(name, size: size, relativeTo: relativeTo) }
             return .custom(name, size: size)

@@ -1312,7 +1312,7 @@
 
 /* Appearance — message font */
 "chat_font" = "Հաղորդագրության տառատեսակ";
-"chat_font_mono" = "JetBrains Mono";
+"chat_font_mono" = "OpenMono";
 "chat_font_system" = "Համակարգային";
 "chat_font_footer" = "Կիրառվում է հաղորդագրության տեքստին և մուտքագրման դաշտին։ Մնացած միջերեսը մնում է միալար։";
 

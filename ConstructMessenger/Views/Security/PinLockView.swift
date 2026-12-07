@@ -180,7 +180,7 @@ struct PinLockView: View {
     // MARK: - Custom Numpad
 
     // "bio" → biometric quick-trigger (or empty), "del" → backspace. Both interactive
-    // → SF Symbols per design system. Digits stay JetBrains Mono.
+    // → SF Symbols per design system. Digits stay OpenMono.
     private static let numpadRows: [[String]] = [
         ["1", "2", "3"],
         ["4", "5", "6"],
