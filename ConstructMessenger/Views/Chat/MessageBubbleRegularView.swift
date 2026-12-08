@@ -96,6 +96,9 @@ struct MessageBubbleRegularView: View {
             isVoice: voiceContent != nil,
             text: message.legacyBody  // parser input: decides, never shown
         )
+        // Both entry points offer the same edit: our text or a photo/video caption.
+        let editMessage = !isEditMode && message.isSentByMe && message.hasDecryptedContent
+            && sticker == nil && (hasActionableText || mediaContent != nil) ? onEdit : nil
         // A caption is text with no bubble pad under it; the reaction chip must clear it.
         let endsInBareText = mediaContent.map { !$0.caption.isEmpty } ?? false
 
@@ -279,19 +282,8 @@ struct MessageBubbleRegularView: View {
                             }
                         }
 
-                        // Editable: plain text (edit the text) and media/photo/video (edit the
-                        // caption — the edit pipeline rebuilds the album, see ChatSendCoordinator).
-                        // NOT editable: voice, files, profile shares — their payload has no text the
-                        // user should edit, and a text edit would destroy/garble it. Media is the one
-                        // difference from `hasActionableText`, which is why this list stays spelled out:
-                        // a caption is text to edit but is not text to copy or quote.
-                        if message.isSentByMe,
-                           message.hasDecryptedContent,
-                           fileContent == nil,
-                           voiceContent == nil,
-                           let onEdit
-                        {
-                            Button { onEdit(message) } label: {
+                        if let editMessage {
+                            Button { editMessage(message) } label: {
                                 Label(NSLocalizedString("edit_message", comment: ""), systemImage: "pencil")
                             }
                         }
@@ -423,11 +415,11 @@ struct MessageBubbleRegularView: View {
                 reloadReactionBadges()
             }
             #if os(iOS)
-            .offset(x: -swipeOffset)
+            .offset(x: swipeOffset)
             // Tracks the finger closely while dragging and springs home on release —
             // `@GestureState` resets instantly, so the animation has to live here.
             .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.8), value: swipeOffset)
-            .gesture(swipeToReplyGesture)
+            .gesture(bubbleSwipeGesture(editMessage: editMessage))
             #endif
             .sheet(isPresented: $showFullEmojiPicker) {
                 ReactionEmojiPickerSheet { emoji in
@@ -439,10 +431,8 @@ struct MessageBubbleRegularView: View {
                 .presentationDragIndicator(.visible)
                 #endif
             }
-            // The bubble slides left, so the space it vacates is on its trailing side — the same
-            // side for sent and received alike, which is why this no longer switches on the author.
             #if os(iOS)
-            .overlay(alignment: .trailing) { swipeIndicatorOverlay }
+            .overlay(alignment: swipeOffset > 0 ? .leading : .trailing) { swipeIndicatorOverlay }
             #endif
 
             if !message.isSentByMe {
@@ -556,56 +546,39 @@ struct MessageBubbleRegularView: View {
         }?.emoji
     }
 
-    /// How far the bubble should trail the finger, or nil when this drag is not a reply
-    /// swipe at all.
-    ///
-    /// **Reply swipes go left.** They used to go right, the same way as the interactive pop,
-    /// and the two were told apart by where the drag started: anything inside a 44pt leading
-    /// strip was conceded to the pop. That is a truce, not a separation — one gesture in two
-    /// roles, resolved by a margin. A back swipe beginning further inboard still quoted a
-    /// message, and the concession cost the leftmost 44pt of every incoming bubble, exactly
-    /// where the short ones live.
-    ///
-    /// Direction separates them completely and needs no strip: the pop travels right, a reply
-    /// travels left, and no start position can make one look like the other. (RTL locales would
-    /// mirror the pop and re-open the conflict — the app ships en/ru/ja, and this is the line
-    /// to revisit if that changes.)
-    ///
-    /// Reads only `translation`, so the answer is derived fresh from the gesture rather than
-    /// latched in state — no armed/rejected flag is left behind when the scroll view takes the
-    /// drag away. Not private: the rules are the whole fix, and `DragGesture.Value` cannot be
-    /// built in a test, so the decision is taken on plain numbers a test can supply.
-    ///
-    /// - Returns: travel as a positive magnitude, in the direction of the swipe. The call site
-    ///   applies the sign — the bubble moves by `-offset`.
-    static func replySwipeOffset(translation: CGSize) -> CGFloat? {
-        let h = -translation.width          // leftward travel, as a positive number
-        let v = abs(translation.height)
-        guard h > 0, h > v * ChatUIConstants.ReplySwipe.directionRatio else { return nil }
-        return min(h * 0.5, ChatUIConstants.ReplySwipe.maxOffset)
+    /// Signed slide in screen coordinates. Only edits, not replies, yield at the Back edge.
+    static func bubbleSwipeOffset(translation: CGSize, startX: CGFloat, canEdit: Bool) -> CGFloat {
+        let dx = translation.width
+        let horizontal = abs(dx)
+        guard horizontal > abs(translation.height) * ChatUIConstants.BubbleSwipe.directionRatio else { return 0 }
+        let offset = min(horizontal * 0.5, ChatUIConstants.BubbleSwipe.maxOffset)
+        if dx < 0 { return -offset }
+        return canEdit && startX >= ChatUIConstants.BubbleSwipe.backEdgeWidth ? offset : 0
     }
 
-    private static func replySwipeOffset(for value: DragGesture.Value) -> CGFloat? {
-        replySwipeOffset(translation: value.translation)
-    }
-
-    private var swipeToReplyGesture: some Gesture {
-        DragGesture(
-            minimumDistance: ChatUIConstants.ReplySwipe.minimumDistance,
+    private func bubbleSwipeGesture(editMessage: ((TranscriptRow) -> Void)?) -> some Gesture {
+        func slide(for value: DragGesture.Value) -> CGFloat {
+            Self.bubbleSwipeOffset(
+                translation: value.translation,
+                startX: value.startLocation.x,
+                canEdit: editMessage != nil
+            )
+        }
+        return DragGesture(
+            minimumDistance: ChatUIConstants.BubbleSwipe.minimumDistance,
             coordinateSpace: .global
         )
-        // `@GestureState` snaps back on its own when the gesture ends *or is cancelled*,
-        // so a drag stolen mid-way can no longer leave the bubble parked off-centre.
+        // GestureState resets on release and on cancellation by the transcript or system Back.
         .updating($swipeOffset) { value, offset, _ in
             guard !isEditMode else { return }
-            offset = Self.replySwipeOffset(for: value) ?? 0
+            offset = slide(for: value)
         }
         .onEnded { value in
+            let offset = slide(for: value)
             guard !isEditMode,
-                  let offset = Self.replySwipeOffset(for: value),
-                  offset >= ChatUIConstants.ReplySwipe.commitOffset
-            else { return }
-            onReply?(message)
+                  abs(offset) >= ChatUIConstants.BubbleSwipe.commitOffset,
+                  let action = offset > 0 ? editMessage : onReply else { return }
+            action(message)
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             #endif
@@ -614,15 +587,16 @@ struct MessageBubbleRegularView: View {
 
     @ViewBuilder
     private var swipeIndicatorOverlay: some View {
-        if swipeOffset > ChatUIConstants.ReplySwipe.indicatorThreshold {
-            Image(systemName: "arrow.uturn.left")
+        let distance = abs(swipeOffset)
+        if distance > ChatUIConstants.BubbleSwipe.indicatorThreshold {
+            let editing = swipeOffset > 0
+            Image(systemName: editing ? "pencil" : "arrow.uturn.left")
                 .font(CTFont.ui(14))
                 .foregroundColor(Color.CT.accent)
-                .opacity(min(max(Double(swipeOffset / ChatUIConstants.ReplySwipe.commitOffset), 0), 1))
-                // The overlay is attached after `.offset(x: -swipeOffset)` and therefore moves
-                // with the bubble; `+swipeOffset` holds it still so the bubble slides out from
-                // under it, and the 8pt is the gap it settles into.
-                .offset(x: swipeOffset + 8)
+                .opacity(min(Double(distance / ChatUIConstants.BubbleSwipe.commitOffset), 1))
+                .accessibilityHidden(true)
+                // The overlay follows the translated column; cancel that translation to reveal it.
+                .offset(x: -swipeOffset + (editing ? -CTLayout.inlinePad : CTLayout.inlinePad))
         }
     }
 }
