@@ -33,7 +33,9 @@ struct StickerPacksView: View {
     let catalog: StickerCatalog
 
     private var available: [StickerCatalog.Summary] {
-        catalog.available(excluding: library.packs.map(\.id))
+        // By choice, not by what is on disk: a pack whose manifest was purged is still installed
+        // and must not appear in the catalog as if it were never added.
+        catalog.available(excluding: library.installedIDs)
     }
 
     var body: some View {
@@ -57,6 +59,7 @@ struct StickerPacksView: View {
         .inlineNavTitle()
         .onAppear { library.reload() }
         .task {
+            await library.refillMissingPacks()
             if catalog.state != .loaded { await catalog.refresh() }
         }
     }
@@ -75,11 +78,7 @@ struct StickerPacksView: View {
                 return await library.thumbnail(for: ref, side: side)
             },
             onAction: {
-                do {
-                    try StickerService.shared.uninstall(pack.id)
-                } catch {
-                    Log.error("Sticker pack \(pack.id.hex.prefix(16))… remove failed: \(error)", category: "Stickers")
-                }
+                StickerService.shared.uninstall(pack.id)
                 library.reload()
             }
         )

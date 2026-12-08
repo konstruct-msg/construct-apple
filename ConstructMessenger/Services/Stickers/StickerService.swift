@@ -109,12 +109,13 @@ final class StickerService {
     /// Install from the catalog: present, then marked installed so the picker lists it.
     func install(_ pack: StickerPackID) async throws {
         guard await ensurePresent(pack) else { throw InstallError.unavailable }
-        try store.setInstalled(pack, true)
+        store.setInstalled(pack, true)
         installedGeneration += 1
     }
 
-    func uninstall(_ pack: StickerPackID) throws {
-        try store.setInstalled(pack, false)
+    /// Off the picker; the bytes stay for the transcript.
+    func uninstall(_ pack: StickerPackID) {
+        store.setInstalled(pack, false)
         installedGeneration += 1
     }
 
@@ -122,21 +123,27 @@ final class StickerService {
 
     /// Seed the packs that ship in the app, once each. Verified exactly as a fetched pack is
     /// (`BundledStickerPacks` says where the one DEBUG exemption lies); a pack that fails is
-    /// logged and skipped, never trusted for being in the bundle. A pack already seeded is left
-    /// alone even if it is absent now — that is an uninstall, and it stands. A `retired` pack is
-    /// made present and taken off the picker once (`BundledStickerPacks.retired`), never seeded.
+    /// logged and skipped, never trusted for being in the bundle.
     ///
-    /// Returns the ids seeded on this call.
+    /// A pack already seeded **keeps its choice**: present, it is left alone; absent, the cache
+    /// was taken and its bytes come back from the bundle without touching the picker. An empty
+    /// cache is not an uninstall — the choice lives in `UserDefaults` (`StickerPackChoices`), so a
+    /// person who removed the pack has it absent from there, and that stands on every launch.
+    /// A `retired` pack is made present and taken off the picker once
+    /// (`BundledStickerPacks.retired`), never seeded.
+    ///
+    /// Returns the ids seeded on this call — a refilled pack is not one of them.
     @discardableResult
     func seedBundledPacks(
         from source: any BundledPackSource = Bundle.main,
-        defaults: UserDefaults = .standard,
         retired: Set<String> = BundledStickerPacks.retired
     ) -> [StickerPackID] {
+        let defaults = store.defaults
         var seeded = Set(defaults.stringArray(forKey: BundledStickerPacks.seededDefaultsKey) ?? [])
         var retiredDone = Set(defaults.stringArray(forKey: BundledStickerPacks.retiredDefaultsKey) ?? [])
         var added: [StickerPackID] = []
         var changed = false
+        var refilled = false
         for manifestBytes in source.manifests() {
             do {
                 let pack = try StickerPack.verify(
@@ -151,18 +158,26 @@ final class StickerService {
                         changed = true
                     }
                     if !retiredDone.contains(pack.id.hex) {
-                        try store.setInstalled(pack.id, false)
+                        store.setInstalled(pack.id, false)
                         retiredDone.insert(pack.id.hex)
                         changed = true
                         Log.info("Bundled sticker pack \(pack.id.hex.prefix(16))… retired from the picker", category: "Stickers")
                     }
                     continue
                 }
-                if seeded.contains(pack.id.hex) { continue }
+                if seeded.contains(pack.id.hex) {
+                    // Offered before: the bytes are cache, the choice is the person's.
+                    if !store.isPresent(pack.id) {
+                        try store.install(pack, manifestBytes: manifestBytes) { source.blob($0.sha256) }
+                        refilled = true
+                        Log.info("Bundled sticker pack \(pack.id.hex.prefix(16))… back from the bundle (\(pack.stickers.count) stickers)", category: "Stickers")
+                    }
+                    continue
+                }
                 if !store.isPresent(pack.id) {
                     try store.install(pack, manifestBytes: manifestBytes) { source.blob($0.sha256) }
                 }
-                try store.setInstalled(pack.id, true)
+                store.setInstalled(pack.id, true)
                 seeded.insert(pack.id.hex)
                 added.append(pack.id)
                 Log.info("Bundled sticker pack \(pack.id.hex.prefix(16))… seeded: \(pack.stickers.count) stickers", category: "Stickers")
@@ -176,7 +191,7 @@ final class StickerService {
         if changed {
             defaults.set(Array(retiredDone).sorted(), forKey: BundledStickerPacks.retiredDefaultsKey)
         }
-        if !added.isEmpty || changed {
+        if !added.isEmpty || changed || refilled {
             installedGeneration += 1
         }
         return added

@@ -63,11 +63,13 @@ enum AccountWipeKeys {
         "ct.pending_restore",
         // Senders this account suppressed, persisted until 2026-10-15 and cleared at launch since.
         "com.construct.floodguard.suppressed",
-        // Bundled sticker packs seeded, and retired ones offered, to this account. The packs
-        // themselves go with the files; a mark left behind would keep the next account from ever
-        // getting them (`BundledStickerPacks`).
+        // Bundled sticker packs seeded, retired ones offered, and the packs on the picker, to
+        // this account. The packs themselves go with the files; a mark left behind would keep the
+        // next account from ever getting them, and a picker left behind would be the previous
+        // person's (`BundledStickerPacks`, `StickerPackChoices`).
         "stickers.bundled.seeded",
         "stickers.bundled.retired",
+        "stickers.installed",
         // Keychain items, deleted by the calls that end an account rather than by `wipe(_:)`:
         // the key record and the legacy private key (`CryptoManager.deleteAllCryptoKeys`), the
         // contact-request mappings (`KeychainManager.deleteAllContactRequestMappings`), and the

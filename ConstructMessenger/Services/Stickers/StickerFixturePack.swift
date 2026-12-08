@@ -800,7 +800,7 @@ enum StickerFixturePack {
         try store.install(pack, manifestBytes: manifest) { entry in
             blobsHex[entry.sha256.map { String(format: "%02x", $0) }.joined()].map { Data(hex: $0) }
         }
-        try store.setInstalled(pack.id, true)
+        store.setInstalled(pack.id, true)
         return pack
     }
 }
