@@ -77,9 +77,14 @@ final class StickerServiceTests: XCTestCase {
 
     private func makeService(_ mock: Mock, keys: [Curve25519.Signing.PublicKey]? = nil) -> StickerService {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("sticker-service-\(UUID().uuidString)", isDirectory: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let suite = "sticker-service-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        }
         return StickerService(
-            store: StickerPackStore(root: root),
+            store: StickerPackStore(root: root, defaults: defaults),
             fetcher: mock,
             trustedKeys: { keys ?? [Self.signingKey.publicKey] },
             now: { self.clock }
@@ -227,7 +232,7 @@ final class StickerServiceTests: XCTestCase {
         let service = makeService(mock)
         try await service.install(id)
         XCTAssertEqual(service.store.installedPacks(), [id])
-        try service.uninstall(id)
+        service.uninstall(id)
         XCTAssertEqual(service.store.installedPacks(), [])
         XCTAssertTrue(service.store.isPresent(id), "history that references it must keep resolving")
     }

@@ -38,7 +38,7 @@ struct StickerPickerView: View {
                                 // Removing keeps the pack on disk for the transcript
                                 // (StickerService.uninstall); it only leaves the picker.
                                 Button(role: .destructive) {
-                                    try? StickerService.shared.uninstall(pack.id)
+                                    StickerService.shared.uninstall(pack.id)
                                     library.reload()
                                 } label: {
                                     Label(NSLocalizedString("sticker_pack_remove", comment: ""), systemImage: "trash")
@@ -53,6 +53,7 @@ struct StickerPickerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { library.reload() }
+        .task { await library.refillMissingPacks() }
         .sheet(isPresented: $showPacks, onDismiss: { library.reload() }) {
             StickerPacksView(library: library, catalog: catalog)
                 .sheetNavigation()

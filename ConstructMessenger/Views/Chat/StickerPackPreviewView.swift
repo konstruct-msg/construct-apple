@@ -159,15 +159,16 @@ struct StickerPackPreviewView: View {
         busy = true
         defer { busy = false }
         let service = StickerService.shared
-        do {
-            if installed {
-                try service.uninstall(packID)
-            } else {
+        if installed {
+            service.uninstall(packID)
+            installed = false
+        } else {
+            do {
                 try await service.install(packID)
+                installed = service.store.installedPacks().contains(packID)
+            } catch {
+                Log.error("Sticker pack \(packID.hex.prefix(16))… add failed: \(error)", category: "Stickers")
             }
-            installed = service.store.installedPacks().contains(packID)
-        } catch {
-            Log.error("Sticker pack \(packID.hex.prefix(16))… add/remove failed: \(error)", category: "Stickers")
         }
     }
 }
@@ -199,8 +200,13 @@ private struct PackStickerCell: View {
         .accessibilityLabel(Text("\(reference.emoji) \(NSLocalizedString("sticker", comment: ""))"))
         .task(id: reference) {
             let store = StickerService.shared.store
+            guard let pack = store.pack(reference.pack),
+                  pack.stickers.indices.contains(Int(reference.index))
+            else { return }
+            let blobs = store.blobs
+            let sha256 = pack.stickers[Int(reference.index)].sha256
             image = await Task.detached(priority: .userInitiated) {
-                store.blob(for: reference).flatMap(PlatformImage.init(data:))
+                blobs.data(for: sha256).flatMap(PlatformImage.init(data:))
             }.value
         }
     }

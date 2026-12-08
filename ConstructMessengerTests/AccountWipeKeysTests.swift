@@ -145,7 +145,7 @@ final class AccountWipeKeysTests: XCTestCase {
         let account = [
             "block_sync_pending", "cr_accepted_acks", "profileRebroadcastOwed",
             "orientation_completed_user_ids", "local_display_name", "ct.pending_restore",
-            "stickers.bundled.seeded", "stickers.bundled.retired",
+            "stickers.bundled.seeded", "stickers.bundled.retired", "stickers.installed",
             "ct.device_link.fp.user.296a7249-2b7f-4f36-85d9-d87de1817d06",
             "ct.device_link.fp.token.a1b2", "ct.device_link.bundle_only.user.296a7249",
             "ct.device_link.peer_identity.device.9e6f97a9",

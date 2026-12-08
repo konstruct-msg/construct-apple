@@ -81,7 +81,7 @@ final class BundledStickerPacksTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
             defaults.removePersistentDomain(forName: suite)
         }
-        let service = StickerService(store: StickerPackStore(root: root), fetcher: NoFetch(), trustedKeys: { keys })
+        let service = StickerService(store: StickerPackStore(root: root, defaults: defaults), fetcher: NoFetch(), trustedKeys: { keys })
         return (service, defaults)
     }
 
@@ -94,31 +94,93 @@ final class BundledStickerPacksTests: XCTestCase {
 
     func testSeedsOnceAndRespectsAnUninstall() throws {
         let (source, id) = try fixtureSource()
-        let (service, defaults) = makeService()
+        let (service, _) = makeService()
         let gen0 = service.installedGeneration
 
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [id])
+        XCTAssertEqual(service.seedBundledPacks(from: source), [id])
         XCTAssertTrue(service.store.isPresent(id))
         XCTAssertEqual(service.store.installedPacks(), [id])
         XCTAssertEqual(service.installedGeneration, gen0 + 1)
 
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [], "a second launch seeds nothing")
+        XCTAssertEqual(service.seedBundledPacks(from: source), [], "a second launch seeds nothing")
         XCTAssertEqual(service.installedGeneration, gen0 + 1)
 
-        try service.uninstall(id)
+        service.uninstall(id)
         XCTAssertEqual(service.store.installedPacks(), [])
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [], "an uninstall stands on the next launch")
+        XCTAssertEqual(service.seedBundledPacks(from: source), [], "an uninstall stands on the next launch")
         XCTAssertEqual(service.store.installedPacks(), [])
+    }
+
+    /// The defect of todo/381: the system takes `Library/Caches` (a macOS update is when it shows),
+    /// and what the person chose must outlive it — the pack comes back from the bundle without
+    /// anything being asked, and stays on the picker.
+    /// Mutation that reddens it: filter `installedPacks()` by `isPresent`, or skip the refill of a
+    /// pack that is already seeded.
+    func testAPurgedCacheKeepsThePickerAndTheBundleRefills() throws {
+        let (source, id) = try fixtureSource()
+        let (service, defaults) = makeService()
+        XCTAssertEqual(service.seedBundledPacks(from: source), [id])
+
+        try FileManager.default.removeItem(at: service.store.root)   // the cache is taken
+        let after = StickerService(
+            store: StickerPackStore(root: service.store.root, defaults: defaults),
+            fetcher: NoFetch(), trustedKeys: { [] }
+        )
+
+        XCTAssertEqual(after.store.installedPacks(), [id], "the choice is not cache")
+        XCTAssertEqual(after.seedBundledPacks(from: source), [], "a pack already offered is not seeded again")
+        XCTAssertTrue(after.store.isPresent(id), "the bundle refills what the cache lost")
+        XCTAssertEqual(after.store.installedPacks(), [id])
+    }
+
+    /// The other half: a purged cache is not an uninstall, and an uninstall is not undone by one.
+    /// Mutation that reddens it: seed every present pack as installed regardless of the mark.
+    func testAPurgedCacheDoesNotBringBackARemovedPack() throws {
+        let (source, id) = try fixtureSource()
+        let (service, defaults) = makeService()
+        _ = service.seedBundledPacks(from: source)
+        service.uninstall(id)
+
+        try FileManager.default.removeItem(at: service.store.root)
+        let after = StickerService(
+            store: StickerPackStore(root: service.store.root, defaults: defaults),
+            fetcher: NoFetch(), trustedKeys: { [] }
+        )
+        _ = after.seedBundledPacks(from: source)
+
+        XCTAssertFalse(after.store.installedPacks().contains(id), "the person took it off the picker")
+        XCTAssertTrue(after.store.isPresent(id), "the bytes may come back for the transcript; the picker keeps the choice")
+    }
+
+    /// The device this fix was written for: an older build seeded a pack and its `installed.json`
+    /// is gone with the cache. The launch writes the choices without the picker being opened, so
+    /// the tab is not empty until someone happens to look at it.
+    /// Mutation that reddens it: drop the `installedPacks()` read from `seedBundledPacks`.
+    func testAPurgedCacheIsRepairedAtLaunchWithoutOpeningThePicker() throws {
+        let (source, id) = try fixtureSource()
+        let (service, defaults) = makeService()
+        // Exactly what an older build left: the mark, and no installed file.
+        defaults.set([id.hex], forKey: BundledStickerPacks.seededDefaultsKey)
+        XCTAssertNil(defaults.stringArray(forKey: StickerPackChoices.installedKey))
+
+        XCTAssertEqual(service.seedBundledPacks(from: source), [], "an older build already offered it")
+        // Before anything reads the picker: the key is written by the launch itself.
+        XCTAssertEqual(
+            defaults.stringArray(forKey: StickerPackChoices.installedKey), [id.hex],
+            "written at launch, without the picker being opened"
+        )
+        XCTAssertTrue(service.store.isPresent(id), "the bytes come back from the bundle")
+        XCTAssertEqual(service.store.installedPacks(), [id], "the mark is the record the file used to be")
     }
 
     func testSignedPackSeedsAgainstItsKeyAndNotAnother() throws {
         let (source, id) = try fixtureSource(signedBy: Self.signingKey)
 
-        let (trusting, d1) = makeService(keys: [Self.signingKey.publicKey])
-        XCTAssertEqual(trusting.seedBundledPacks(from: source, defaults: d1), [id])
+        let (trusting, _) = makeService(keys: [Self.signingKey.publicKey])
+        XCTAssertEqual(trusting.seedBundledPacks(from: source), [id])
 
         let (other, d2) = makeService(keys: [Curve25519.Signing.PrivateKey().publicKey])
-        XCTAssertEqual(other.seedBundledPacks(from: source, defaults: d2), [], "a signature by a key we do not pin is refused, bundle or not")
+        XCTAssertEqual(other.seedBundledPacks(from: source), [], "a signature by a key we do not pin is refused, bundle or not")
         XCTAssertFalse(other.store.isPresent(id))
         XCTAssertNil(d2.stringArray(forKey: BundledStickerPacks.seededDefaultsKey), "a refused pack is not remembered as seeded")
     }
@@ -126,7 +188,7 @@ final class BundledStickerPacksTests: XCTestCase {
     func testMissingBlobLeavesThePackAbsentAndUnseeded() throws {
         let (source, id) = try fixtureSource(dropBlob: true)
         let (service, defaults) = makeService()
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [])
+        XCTAssertEqual(service.seedBundledPacks(from: source), [])
         XCTAssertFalse(service.store.isPresent(id), "the manifest is written last; no blob, no pack")
         XCTAssertNil(defaults.stringArray(forKey: BundledStickerPacks.seededDefaultsKey))
     }
@@ -135,12 +197,12 @@ final class BundledStickerPacksTests: XCTestCase {
         // A pack fetched from a peer before the app version that bundles it: present, not
         // installed. Seeding lists it in the picker and does not touch the blobs.
         let (source, id) = try fixtureSource()
-        let (service, defaults) = makeService()
+        let (service, _) = makeService()
         let pack = try StickerPack.verify(manifestBytes: source.manifestList[0], allowUnsigned: true)
         try service.store.install(pack, manifestBytes: source.manifestList[0]) { source.blob($0.sha256) }
         XCTAssertEqual(service.store.installedPacks(), [])
 
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [id])
+        XCTAssertEqual(service.seedBundledPacks(from: source), [id])
         XCTAssertEqual(service.store.installedPacks(), [id])
     }
 
@@ -163,9 +225,9 @@ final class BundledStickerPacksTests: XCTestCase {
     /// Mutation that reddens it: seed a retired pack like any other (drop the `retired` branch).
     func testRetiredPackIsPresentButNotInThePicker() throws {
         let (source, id) = try fixtureSource()
-        let (service, defaults) = makeService()
+        let (service, _) = makeService()
 
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults, retired: [id.hex]), [])
+        XCTAssertEqual(service.seedBundledPacks(from: source, retired: [id.hex]), [])
         XCTAssertTrue(service.store.isPresent(id), "an old message must still render from the bundle")
         XCTAssertEqual(service.store.installedPacks(), [])
     }
@@ -174,11 +236,11 @@ final class BundledStickerPacksTests: XCTestCase {
     /// stay. Mutation that reddens it: skip `setInstalled(false)` for a pack already present.
     func testRetiringTakesAnAlreadySeededPackOffThePicker() throws {
         let (source, id) = try fixtureSource()
-        let (service, defaults) = makeService()
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults), [id])
+        let (service, _) = makeService()
+        XCTAssertEqual(service.seedBundledPacks(from: source), [id])
         let gen = service.installedGeneration
 
-        XCTAssertEqual(service.seedBundledPacks(from: source, defaults: defaults, retired: [id.hex]), [])
+        XCTAssertEqual(service.seedBundledPacks(from: source, retired: [id.hex]), [])
         XCTAssertEqual(service.store.installedPacks(), [])
         XCTAssertTrue(service.store.isPresent(id))
         XCTAssertEqual(service.installedGeneration, gen + 1, "the picker must reload to drop it")
@@ -188,11 +250,11 @@ final class BundledStickerPacksTests: XCTestCase {
     /// Mutation that reddens it: not remembering the retired id (uninstall on every launch).
     func testAReinstalledRetiredPackStaysInstalled() throws {
         let (source, id) = try fixtureSource()
-        let (service, defaults) = makeService()
-        _ = service.seedBundledPacks(from: source, defaults: defaults, retired: [id.hex])
-        try service.store.setInstalled(id, true)
+        let (service, _) = makeService()
+        _ = service.seedBundledPacks(from: source, retired: [id.hex])
+        service.store.setInstalled(id, true)
 
-        _ = service.seedBundledPacks(from: source, defaults: defaults, retired: [id.hex])
+        _ = service.seedBundledPacks(from: source, retired: [id.hex])
         XCTAssertEqual(service.store.installedPacks(), [id])
     }
 }
