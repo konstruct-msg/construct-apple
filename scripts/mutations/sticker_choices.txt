@@ -1,0 +1,35 @@
+# todo/381 — the sticker choices outlive a purged cache.
+#
+# The defect: the installed set lived in Library/Caches beside the bytes, the seeding marks in
+# UserDefaults; when the system took the cache the tab came back empty and nothing said why.
+# Every mutation below restores a piece of that behaviour and must redden a named test.
+
+name: an absent manifest is treated as removed again
+file: ConstructMessenger/Services/Stickers/StickerPackStore.swift
+tests: ConstructMessengerTests/StickerPackChoicesTests ConstructMessengerTests/BundledStickerPacksTests
+find:             return hexes.compactMap(StickerPackChoices.packID)
+replace:             return hexes.compactMap(StickerPackChoices.packID).filter(isPresent)
+
+name: a seeded pack whose cache was taken is never refilled
+file: ConstructMessenger/Services/Stickers/StickerService.swift
+tests: ConstructMessengerTests/BundledStickerPacksTests
+find:                     if !store.isPresent(pack.id) {\n                        try store.install(pack, manifestBytes: manifestBytes) { source.blob($0.sha256) }\n                        refilled = true
+replace:                     if store.isPresent(pack.id) {\n                        try store.install(pack, manifestBytes: manifestBytes) { source.blob($0.sha256) }\n                        refilled = true
+
+name: refilling a purged pack puts it back on the picker
+file: ConstructMessenger/Services/Stickers/StickerService.swift
+tests: ConstructMessengerTests/BundledStickerPacksTests
+find:                         refilled = true
+replace:                         store.setInstalled(pack.id, true)\n                        refilled = true
+
+name: a purged cache migrates as nothing installed
+file: ConstructMessenger/Services/Stickers/StickerPackChoices.swift
+tests: ConstructMessengerTests/StickerPackChoicesTests
+find:         return seeded\n            .filter { !offThePicker.contains($0) }\n            .compactMap(packID)
+replace:         return seeded.filter { !offThePicker.contains($0) }.compactMap(packID).filter { _ in false }
+
+name: the old installed.json is read past its end date
+file: ConstructMessenger/Services/Stickers/StickerPackChoices.swift
+tests: ConstructMessengerTests/StickerPackChoicesTests
+find:         guard now < legacyInstalledUntil,
+replace:         guard true || now < legacyInstalledUntil,
