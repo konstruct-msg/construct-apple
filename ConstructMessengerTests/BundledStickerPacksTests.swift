@@ -164,9 +164,13 @@ final class BundledStickerPacksTests: XCTestCase {
         XCTAssertNil(defaults.stringArray(forKey: StickerPackChoices.installedKey))
 
         XCTAssertEqual(service.seedBundledPacks(from: source), [], "an older build already offered it")
+        // Before anything reads the picker: the key is written by the launch itself.
+        XCTAssertEqual(
+            defaults.stringArray(forKey: StickerPackChoices.installedKey), [id.hex],
+            "written at launch, without the picker being opened"
+        )
         XCTAssertTrue(service.store.isPresent(id), "the bytes come back from the bundle")
         XCTAssertEqual(service.store.installedPacks(), [id], "the mark is the record the file used to be")
-        XCTAssertEqual(defaults.stringArray(forKey: StickerPackChoices.installedKey), [id.hex])
     }
 
     func testSignedPackSeedsAgainstItsKeyAndNotAnother() throws {
