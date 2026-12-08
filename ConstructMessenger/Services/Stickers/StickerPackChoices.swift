@@ -12,6 +12,12 @@
 //  `seeded`/`retired`), and the bytes stay in `Caches` where losing them costs one fetch. A pack
 //  whose manifest is gone is therefore fetched again — never read as removed.
 //
+//  Why not CFE here: the core's registry reserves `ClientStickerState` (0x6A) for exactly this
+//  state but exposes no codec for it, and inventing the envelope in Swift would be a second writer
+//  of a format the core owns. The values are a list of 32-byte content hashes — byte strings, not
+//  JSON — in the carrier the seeding marks have always used on both platforms, and the day the
+//  core writes 0x6A this key is what it migrates from (`todo/381`).
+//
 
 import Foundation
 
