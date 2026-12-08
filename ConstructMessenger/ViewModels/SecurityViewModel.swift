@@ -11,6 +11,7 @@ import CryptoKit
 import CommonCrypto
 import Security
 import Observation
+import enum SwiftUI.ScenePhase
 
 /// How long the app waits in the background before requiring PIN on return.
 enum LockDelay: Int, CaseIterable, Identifiable {
@@ -29,6 +30,26 @@ enum LockDelay: Int, CaseIterable, Identifiable {
         case .oneMinute:     return NSLocalizedString("lock_delay_1m", comment: "")
         case .fiveMinutes:   return NSLocalizedString("lock_delay_5m", comment: "")
         case .tenMinutes:    return NSLocalizedString("lock_delay_10m", comment: "")
+        }
+    }
+}
+
+struct AppPinLockLifecycle {
+    private var backgroundedAt: ContinuousClock.Instant?
+
+    mutating func shouldLock(on phase: ScenePhase, delay: LockDelay, now: ContinuousClock.Instant) -> Bool {
+        switch phase {
+        case .background:
+            backgroundedAt = now
+            return delay == .immediate
+        case .active:
+            defer { backgroundedAt = nil }
+            guard let since = backgroundedAt, delay != .immediate else { return false }
+            return since.duration(to: now) >= .seconds(delay.rawValue)
+        // Face ID and Control Center can make the scene inactive without backgrounding it.
+        case .inactive: return false
+        @unknown default:
+            return false
         }
     }
 }
@@ -52,8 +73,7 @@ final class SecurityViewModel {
         }
     }
 
-    /// Timestamp of the most recent background/inactive transition; nil when in foreground.
-    private var backgroundedAt: Date?
+    private var lockLifecycle = AppPinLockLifecycle()
 
     private static let pinHashKey = "app_pin_hash"
     private static let pinSaltKey = "app_pin_salt"
@@ -123,28 +143,9 @@ final class SecurityViewModel {
         isUnlocked = false
     }
 
-    /// Called when the app moves to background or inactive.
-    /// Locks immediately if delay is .immediate; otherwise records the timestamp.
-    func handleBackground() {
-        guard isPinEnabled else { return }
-        backgroundedAt = Date()
-        if lockDelay == .immediate {
-            isUnlocked = false
-        }
-    }
-
-    /// Called when the app returns to the foreground.
-    /// Locks if the elapsed background time exceeded the configured delay.
-    func handleForeground() {
-        guard isPinEnabled, isUnlocked else {
-            backgroundedAt = nil
-            return
-        }
-        defer { backgroundedAt = nil }
-        guard let since = backgroundedAt, lockDelay != .immediate else { return }
-        let elapsed = Date().timeIntervalSince(since)
-        if elapsed >= TimeInterval(lockDelay.rawValue) {
-            isUnlocked = false
+    func handleScenePhase(_ phase: ScenePhase) {
+        if lockLifecycle.shouldLock(on: phase, delay: lockDelay, now: .now) {
+            lockIfNeeded()
         }
     }
 

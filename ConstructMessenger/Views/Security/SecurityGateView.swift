@@ -33,14 +33,9 @@ struct SecurityGateView<Content: View>: View {
             securityViewModel.refreshBiometricAvailability()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            switch newPhase {
-            case .background, .inactive:
-                securityViewModel.handleBackground()
-            case .active:
-                securityViewModel.handleForeground()
+            securityViewModel.handleScenePhase(newPhase)
+            if newPhase == .active {
                 securityViewModel.refreshBiometricAvailability()
-            @unknown default:
-                break
             }
         }
     }
