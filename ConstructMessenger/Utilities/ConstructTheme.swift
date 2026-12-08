@@ -899,7 +899,7 @@ struct CTSettingsRow: View {
             }
             // Label may shrink; trailing value keeps one line (fingerprints, status).
             Text(label)
-                .font(CTFont.body)
+                .font(CTFont.headline)
                 .foregroundColor(isDestructive ? Color.CT.danger : labelColor)
                 .lineLimit(1)
                 .layoutPriority(0)
@@ -930,7 +930,7 @@ struct CTSettingsRow: View {
         .padding(.horizontal, 12)
         // A system list row's height: at 9 the rows of the settings root sat ~36pt apart, tighter
         // than every toggle row beside them (edgePad around the switch).
-        .padding(.vertical, 16)
+        .padding(.vertical, 18)
         .frame(maxWidth: .infinity, minHeight: CTLayout.hitTarget, alignment: .leading)
         .contentShape(Rectangle())
     }
