@@ -33,3 +33,9 @@ file: ConstructMessenger/Services/Stickers/StickerPackChoices.swift
 tests: ConstructMessengerTests/StickerPackChoicesTests
 find:         guard now < legacyInstalledUntil,
 replace:         guard true || now < legacyInstalledUntil,
+
+name: a purged cache is not repaired at launch
+file: ConstructMessenger/Services/Stickers/StickerService.swift
+tests: ConstructMessengerTests/BundledStickerPacksTests
+find:         _ = store.installedPacks()
+replace:         // the launch no longer reads the choices

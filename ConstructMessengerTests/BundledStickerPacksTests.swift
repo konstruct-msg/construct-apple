@@ -152,6 +152,23 @@ final class BundledStickerPacksTests: XCTestCase {
         XCTAssertTrue(after.store.isPresent(id), "the bytes may come back for the transcript; the picker keeps the choice")
     }
 
+    /// The device this fix was written for: an older build seeded a pack and its `installed.json`
+    /// is gone with the cache. The launch writes the choices without the picker being opened, so
+    /// the tab is not empty until someone happens to look at it.
+    /// Mutation that reddens it: drop the `installedPacks()` read from `seedBundledPacks`.
+    func testAPurgedCacheIsRepairedAtLaunchWithoutOpeningThePicker() throws {
+        let (source, id) = try fixtureSource()
+        let (service, defaults) = makeService()
+        // Exactly what an older build left: the mark, and no installed file.
+        defaults.set([id.hex], forKey: BundledStickerPacks.seededDefaultsKey)
+        XCTAssertNil(defaults.stringArray(forKey: StickerPackChoices.installedKey))
+
+        XCTAssertEqual(service.seedBundledPacks(from: source), [], "an older build already offered it")
+        XCTAssertTrue(service.store.isPresent(id), "the bytes come back from the bundle")
+        XCTAssertEqual(service.store.installedPacks(), [id], "the mark is the record the file used to be")
+        XCTAssertEqual(defaults.stringArray(forKey: StickerPackChoices.installedKey), [id.hex])
+    }
+
     func testSignedPackSeedsAgainstItsKeyAndNotAnother() throws {
         let (source, id) = try fixtureSource(signedBy: Self.signingKey)
 

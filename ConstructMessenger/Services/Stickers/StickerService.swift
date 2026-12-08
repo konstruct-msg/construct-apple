@@ -139,6 +139,9 @@ final class StickerService {
         retired: Set<String> = BundledStickerPacks.retired
     ) -> [StickerPackID] {
         let defaults = store.defaults
+        // Where a device coming from `installed.json` — or from a cache the system took — writes
+        // its choices: once, here at launch, so the repair does not wait for the picker to open.
+        _ = store.installedPacks()
         var seeded = Set(defaults.stringArray(forKey: BundledStickerPacks.seededDefaultsKey) ?? [])
         var retiredDone = Set(defaults.stringArray(forKey: BundledStickerPacks.retiredDefaultsKey) ?? [])
         var added: [StickerPackID] = []
