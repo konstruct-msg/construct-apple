@@ -14,6 +14,7 @@ import UserNotifications
 enum DesktopWindowID {
     static let synaps = "synaps"
     static let calls = "calls"
+    static let notes = "notes"
     static let call = "call"
     static let studioScreen = "studio-screen"
     static let studioCheck = "studio-check"
@@ -138,6 +139,15 @@ struct Construct_DesktopApp: App {
                 .desktopTheme()
         }
         .defaultSize(width: 440, height: 600)
+        .windowToolbarStyle(.unified)
+
+        // Local notes have their own window; opening them never replaces the conversation.
+        Window(LocalizedStringKey("notes_title"), id: DesktopWindowID.notes) {
+            DesktopNotesView()
+                .frame(minWidth: 380, minHeight: 420)
+                .desktopTheme()
+        }
+        .defaultSize(width: 560, height: 640)
         .windowToolbarStyle(.unified)
 
         // The call's own window (design: claude.ai/artifact/NjvFrSAuKZxc43tqxRJHdj). Opened by

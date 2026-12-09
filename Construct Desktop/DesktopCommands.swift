@@ -90,6 +90,10 @@ struct ConstructCommands: Commands {
                 }
             }
 
+            Button(NSLocalizedString("notes_title", comment: "")) {
+                openWindow(id: DesktopWindowID.notes)
+            }
+
             Button(NSLocalizedString("quick_open", comment: "")) {
                 bridge.focusSearch()
             }
