@@ -41,6 +41,10 @@ struct NoteEditorView: View {
                         .accessibilityIdentifier(A11y.Notes.save)
                 }
             }
+            #if os(macOS)
+            // A Mac sheet sizes to its content; a flexible TextEditor alone has no useful minimum.
+            .frame(minWidth: 380, minHeight: 260)
+            #endif
             .onAppear { isFocused = true }
     }
 }
