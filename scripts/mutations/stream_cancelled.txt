@@ -1,0 +1,37 @@
+# A stream the server ended with CANCELLED says nothing about the path (MessageStreamManager).
+
+name: a cancelled stream counts against the path
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: case .serverNotReady, .transientCancellation: return false
+replace: case .serverNotReady: return false
+
+name: an edge 5xx counts against the path
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: case .serverNotReady, .transientCancellation: return false
+replace: case .transientCancellation: return false
+
+name: an unknown transport failure is hidden too
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: case .serverNotReady, .transientCancellation: return false
+replace: case .serverNotReady, .transientCancellation, .transportUnknown: return false
+
+name: every stream end counts against fast UDP
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: rodeFastUdp && streamFailureReachesRouter(kind)
+replace: rodeFastUdp
+
+name: an H2 stream counts against fast UDP
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: rodeFastUdp && streamFailureReachesRouter(kind)
+replace: streamFailureReachesRouter(kind)
+
+name: cancelled is read as a transport failure
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: if let rpc = error as? RPCError, rpc.code == .cancelled { return .transientCancellation }
+replace: if let rpc = error as? RPCError, rpc.code == .cancelled { return .transportUnknown }

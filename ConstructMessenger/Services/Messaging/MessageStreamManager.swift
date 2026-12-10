@@ -940,7 +940,7 @@ final class MessageStreamManager {
                         routingKeyAtLoopStart: routingKeyAtLoopStart,
                         error: error
                     )
-                    if lastStreamTransportWasFastUdp {
+                    if Self.streamFailureBlamesFastUdp(kind, rodeFastUdp: lastStreamTransportWasFastUdp) {
                         // First open failure → next connectLoop iteration uses H2 immediately
                         // (shouldFallbackToH2Direct), without waiting for a second full QUIC
                         // handshake timeout (often 3s each) before the stream is usable.
@@ -1180,9 +1180,22 @@ final class MessageStreamManager {
     /// Map legacy RPC classification + error text into stream-specific kinds for the FSM.
     /// Whether a stream that ended with `kind` tells the router anything about the path. The
     /// server's edge answering 5xx (`.serverNotReady`) does not: counted, a deploy's 502s escalated
-    /// the direct path to VEIL and left VEIL's front blamed (2026-11-21).
+    /// the direct path to VEIL and left VEIL's front blamed (2026-11-21). Nor does CANCELLED
+    /// (`.transientCancellation`): the server answers it when its Redis cannot check the token
+    /// (server #235), and two of those in a row left a working direct path for VEIL. A path that
+    /// breaks never reads as CANCELLED: grpc-swift reports resets and dead connections as
+    /// UNAVAILABLE. Android's rule too (`RouteObservingInterceptor`).
     static func streamFailureReachesRouter(_ kind: RPCFailureKind) -> Bool {
-        kind != .serverNotReady
+        switch kind {
+        case .serverNotReady, .transientCancellation: return false
+        default: return true
+        }
+    }
+
+    /// Whether a stream that ended with `kind` counts against fast UDP: it rode QUIC, and the end
+    /// says something about the path. An answer that came back over QUIC proves QUIC.
+    static func streamFailureBlamesFastUdp(_ kind: RPCFailureKind, rodeFastUdp: Bool) -> Bool {
+        rodeFastUdp && streamFailureReachesRouter(kind)
     }
 
     static func mapStreamFailureKind(
