@@ -14,6 +14,7 @@ struct UploadingFilesView: View {
     let files: [(name: String, size: Int?)]
     let caption: String
     let messageId: String
+    let chatId: String
     let isUploading: Bool
 
     var body: some View {
@@ -55,25 +56,20 @@ struct UploadingFilesView: View {
         .overlay(CTShape.control().stroke(Color.CT.noise, lineWidth: ChatUIConstants.Bubble.strokeWidth))
     }
 
-    @ViewBuilder
     private var progress: some View {
-        let value = MediaUploadProgressTracker.shared.value(for: messageId)
         HStack(spacing: CTLayout.inlinePad) {
-            if let value, value > 0 {
-                ProgressView(value: value)
-                    .progressViewStyle(.linear)
-                    .tint(Color.CT.outMsgText)
-                Text("\(Int(value * 100))%")
-                    .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
-                    .foregroundColor(Color.CT.outMsgText.opacity(0.7))
-                    .monospacedDigit()
-            } else {
-                ProgressView().scaleEffect(0.75).tint(Color.CT.outMsgText)
-                Text(LocalizedStringKey("uploading"))
-                    .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
-                    .foregroundColor(Color.CT.outMsgText.opacity(0.7))
-            }
+            TransferRing(
+                fraction: MediaUploadProgressTracker.shared.value(for: messageId),
+                diameter: ChatUIConstants.TransferRing.rowDiameter,
+                color: Color.CT.outMsgText,
+                ground: .clear,
+                stop: { PendingUploads.shared.cancel(messageId, inChat: chatId) }
+            )
+            // Under the files' symbols.
+            .frame(width: ChatUIConstants.TransferRing.rowDiameter)
+            Text(LocalizedStringKey("uploading"))
+                .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
+                .foregroundColor(Color.CT.outMsgText.opacity(0.7))
         }
-        .animation(.easeOut(duration: 0.2), value: value)
     }
 }

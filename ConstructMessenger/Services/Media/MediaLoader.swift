@@ -44,11 +44,13 @@ final class MediaLoader<Output> {
         case retryable(Error)
         /// The bytes arrived and decrypted but are not a usable value.
         case undecodable
+        /// The person stopped it. Nothing is wrong; it waits to be asked for.
+        case stopped
 
         var error: Error? {
             switch self {
             case .unavailable(let e), .retryable(let e): return e
-            case .undecodable: return nil
+            case .undecodable, .stopped: return nil
             }
         }
 
@@ -81,7 +83,13 @@ final class MediaLoader<Output> {
     /// then, a spinner before.
     private(set) var hasReceivedBytes = false
 
+    /// The load under way, by its number and what it fetches. A load that was stopped may end after
+    /// the next one began; it changes nothing then.
+    private var attempt = 0
+    private var fetching: String?
+
     private let fetch: Fetch
+    private let stopFetch: @MainActor (_ mediaId: String) -> Void
     private let pacing: Pacing
     private let logCategory: String
     private let logLabel: String
@@ -93,12 +101,14 @@ final class MediaLoader<Output> {
         fetch: @escaping Fetch = { id, url, key, progress in
             try await MediaManager.shared.downloadAndDecryptMedia(
                 mediaId: id, mediaUrl: url, mediaKey: key, onProgress: progress)
-        }
+        },
+        stopFetch: @escaping @MainActor (_ mediaId: String) -> Void = { MediaManager.shared.downloads.stop($0) }
     ) {
         self.pacing = pacing
         self.logCategory = logCategory
         self.logLabel = logLabel
         self.fetch = fetch
+        self.stopFetch = stopFetch
     }
 
     var isLoading: Bool {
@@ -124,6 +134,25 @@ final class MediaLoader<Output> {
         return nil
     }
 
+    var isStopped: Bool {
+        if case .stopped = failure { return true }
+        return false
+    }
+
+    /// Stop the load under way.
+    func stop() {
+        guard isLoading, let fetching else { return }
+        hold()
+        stopFetch(fetching)
+    }
+
+    /// Wait to be asked for: the person stopped this item, here or in another view of it.
+    func hold() {
+        attempt += 1
+        fetching = nil
+        fail(.stopped)
+    }
+
     /// Resolve the item: `cached` first (no fetch on a hit), otherwise download, `decode`, `store`.
     /// Returns the value, or `nil` with `state` saying why. Callable again from `.failed` — that is
     /// the retry. A call while a load is in flight is ignored.
@@ -140,12 +169,15 @@ final class MediaLoader<Output> {
             return hit
         }
         state = .loading(progress: 0)
+        attempt += 1
+        let mine = attempt
+        fetching = descriptor.mediaId
 
         let total = Double(descriptor.size)
         let cap = pacing.cap
         let onProgress: @Sendable (Int64) -> Void = { [weak self] received in
             Task { @MainActor in
-                guard let self, self.isLoading, total > 0 else { return }
+                guard let self, self.isLoading, self.attempt == mine, total > 0 else { return }
                 self.hasReceivedBytes = true
                 self.state = .loading(progress: min(cap, Double(received) / total))
             }
@@ -154,8 +186,11 @@ final class MediaLoader<Output> {
         let short = descriptor.mediaId.prefix(8)
         do {
             let data = try await fetch(descriptor.mediaId, descriptor.mediaUrl, descriptor.mediaKey, onProgress)
+            guard attempt == mine else { return nil }
             if let after = pacing.afterDownload, isLoading { state = .loading(progress: after) }
-            guard let value = try await decode(data) else {
+            let decoded = try await decode(data)
+            guard attempt == mine else { return nil }
+            guard let value = decoded else {
                 fail(.undecodable)
                 return nil
             }
@@ -163,7 +198,12 @@ final class MediaLoader<Output> {
             hasReceivedBytes = true
             state = .loaded(value)
             return value
+        } catch is CancellationError {
+            // Stopped in another view of the same item.
+            if attempt == mine { hold() }
+            return nil
         } catch {
+            guard attempt == mine else { return nil }
             let failure: Failure
             switch MediaLoadFailurePolicy.disposition(for: error) {
             case .permanentlyUnavailable:

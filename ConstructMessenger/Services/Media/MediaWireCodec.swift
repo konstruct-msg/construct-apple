@@ -218,7 +218,7 @@ enum MediaWireCodec {
     /// downloads on tap exactly as it did before — the only thing lost is the head start.
     ///
     /// Concurrent duplicates are harmless: `downloadAndDecryptMedia` dedupes by media id
-    /// (`inFlightDownloads`) and answers from cache when the bytes are already here, which is the
+    /// (`MediaDownloads`) and answers from cache when the bytes are already here, which is the
     /// usual case for our own sends arriving on a second device.
     @MainActor
     private static func prefetch(_ album: Shared_Proto_Messaging_V1_MediaAlbumMessage) {
@@ -249,6 +249,7 @@ enum MediaWireCodec {
                     // link `prefetchDelay` exists to blur. A bubble shown meanwhile downloads on
                     // its own, and this one is then answered from cache.
                     try await Task.sleep(for: delay)
+                    guard !MediaManager.shared.downloads.wasStopped(mediaId) else { return }
                     _ = try await MediaManager.shared.downloadAndDecryptMedia(
                         mediaId: mediaId, mediaUrl: mediaUrl, mediaKey: mediaKey
                     )

@@ -178,6 +178,21 @@ enum ChatUIConstants {
         static let selectionStrokeWidth: CGFloat = 2
     }
 
+    /// How far a file is on its way (`TransferRing`).
+    enum TransferRing {
+        static let lineWidth: CGFloat = 3
+        static let inset: CGFloat = 5
+        static let trackOpacity: Double = 0.25
+        /// The arc that turns while how far is not known.
+        static let turningArc: Double = 0.25
+        static let turnDuration: TimeInterval = 1
+        static let fillDuration: TimeInterval = 0.2
+        /// The cross inside, of the ring's diameter.
+        static let crossShare: CGFloat = 0.3
+        /// In a row of text: a file, a track.
+        static let rowDiameter: CGFloat = CTIcon.overlay
+    }
+
     /// A video note in the transcript (`VideoNoteBubbleView`).
     enum VideoNote {
         /// Narrower than a photo (`MediaPreviewLayout.maxWidth` 260): it is a message, not a

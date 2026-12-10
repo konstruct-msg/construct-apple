@@ -55,37 +55,26 @@ extension MediaManager {
             Log.error("Invalid media key size: \(mediaKey.count) (expected 32)", category: "MediaManager")
             throw MediaManagerError.invalidMediaKey
         }
-        if let task = inFlightDownloads[cacheKey] {
-            Log.debug("Joining in-flight download for: \(mediaId.prefix(8))...", category: "MediaManager")
-            return try await task.value
-        }
+        return try await downloads.data(cacheKey) {
+            Log.info("Downloading media from: \(mediaUrl)", category: "MediaManager")
+            do {
+                let encryptedData = try await Self.downloadWithRetry(mediaId: mediaId, onProgress: onProgress)
+                Log.debug("   Downloaded encrypted data: \(encryptedData.count) bytes", category: "MediaManager")
+                let decryptedData = try CryptoManager.shared.decryptMediaData(encryptedData, with: mediaKey)
+                Log.info("Media decrypted: \(decryptedData.count) bytes", category: "MediaManager")
 
-        Log.info("Downloading media from: \(mediaUrl)", category: "MediaManager")
-        let task = Task<Data, Error> {
-            let encryptedData = try await Self.downloadWithRetry(mediaId: mediaId, onProgress: onProgress)
-            Log.debug("   Downloaded encrypted data: \(encryptedData.count) bytes", category: "MediaManager")
-            let decryptedData = try CryptoManager.shared.decryptMediaData(encryptedData, with: mediaKey)
-            Log.info("Media decrypted: \(decryptedData.count) bytes", category: "MediaManager")
-            return decryptedData
+                // Persist to disk cache so media survives app restarts and updates
+                self.saveToDiskcache(decryptedData, mediaId: mediaId)
+                self.evictToQuota()
+                self.storeInMemoryCache(decryptedData, mediaId: cacheKey)
+                return decryptedData
+            } catch let error as RPCError where error.code == .notFound {
+                // Permanently gone — record so concurrent/subsequent renders short-circuit above.
+                self.notFoundMedia[cacheKey] = Date()
+                Log.info("Media \(mediaId.prefix(8))… not found on server (expired/removed) — negative-caching for \(Int(Self.notFoundTTL))s", category: "MediaManager")
+                throw error
+            }
         }
-        inFlightDownloads[cacheKey] = task
-        defer { inFlightDownloads.removeValue(forKey: cacheKey) }
-        let decryptedData: Data
-        do {
-            decryptedData = try await task.value
-        } catch let error as RPCError where error.code == .notFound {
-            // Permanently gone — record so concurrent/subsequent renders short-circuit above.
-            notFoundMedia[cacheKey] = Date()
-            Log.info("Media \(mediaId.prefix(8))… not found on server (expired/removed) — negative-caching for \(Int(Self.notFoundTTL))s", category: "MediaManager")
-            throw error
-        }
-
-        // Persist to disk cache so media survives app restarts and updates
-        saveToDiskcache(decryptedData, mediaId: mediaId)
-        evictToQuota()
-        storeInMemoryCache(decryptedData, mediaId: cacheKey)
-
-        return decryptedData
     }
 
     /// `includingDisk: true` deletes the user's received media permanently — anything past the

@@ -139,6 +139,10 @@ struct MessageBubbleRegularView: View {
                         ))
                         .accessibilityAddTraits([.isImage, .isButton])
                         .accessibilityAction { onTapMedia?(message, 0) }
+                        .modifier(UploadAccessibility(
+                            messageId: message.id, chatId: message.chatId,
+                            isUploading: mediaContent.isUploadPlaceholder && message.deliveryStatus == .sending
+                        ))
                         .accessibilityIdentifier(A11y.Chat.message(message.id))
                     }
                 } else if let fileContent {

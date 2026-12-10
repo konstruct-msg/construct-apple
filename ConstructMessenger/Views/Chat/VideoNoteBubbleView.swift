@@ -234,17 +234,17 @@ struct VideoNoteBubbleView: View {
     @ViewBuilder
     private var centerGlyph: some View {
         if isUploading {
-            ProgressView().tint(Color.CT.onMedia)
+            // `UploadRing` is over the card.
+            EmptyView()
         } else if isMissingMedia {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(CTIcon.font(CTIcon.nav, weight: .semibold))
                 .foregroundColor(Color.CT.danger)
                 .accessibilityLabel(NSLocalizedString("media_unavailable", comment: ""))
         } else if isDownloading {
-            if downloadProgress > 0 {
-                ProgressView(value: downloadProgress).progressViewStyle(.circular).tint(Color.CT.onMedia)
-            } else {
-                ProgressView().tint(Color.CT.onMedia)
+            TransferRing(fraction: downloadProgress) {
+                guard let mediaId = item["mediaId"] as? String else { return }
+                MediaManager.shared.downloads.stop(mediaId)
             }
         } else if isExpanded, playback.isPaused {
             Image(systemName: "play.fill")
@@ -264,6 +264,7 @@ struct VideoNoteBubbleView: View {
     /// A note is small (seconds of 720p HEVC), but the user's auto-download setting still decides.
     private var shouldFetchWithoutAsking: Bool {
         guard !isPlaceholder, !isMissingMedia else { return false }
+        if let mediaId = item["mediaId"] as? String, MediaManager.shared.downloads.wasStopped(mediaId) { return false }
         let reachability = NetworkReachabilityManager.shared
         return MediaAutoDownloadPolicy.shouldFetchOnArrival(
             setting: MediaAutoDownloadPolicy.current(),

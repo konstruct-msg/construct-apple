@@ -20,6 +20,9 @@ struct MediaMessageContent {
         self.mediaItems = mediaItems
         self.media = mediaItems.first ?? [:]
     }
+
+    /// A local upload placeholder (not yet sent to the server).
+    var isUploadPlaceholder: Bool { (media["_placeholder"] as? Bool) == true }
 }
 
 /// Parses a message's `decryptedContent` string into `MediaMessageContent`.
