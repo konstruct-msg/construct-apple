@@ -166,8 +166,6 @@ struct GridCell: View {
     @State private var videoDownloadProgress: Double = 0
 
     private var isLoading: Bool { loader.isLoading }
-    private var downloadProgress: Double { loader.progress }
-    private var hasReceivedBytes: Bool { loader.hasReceivedBytes }
 
     private var itemDict: [String: Any] {
         mediaContent.mediaItems.indices.contains(itemIndex) ? mediaContent.mediaItems[itemIndex] : [:]
@@ -185,7 +183,7 @@ struct GridCell: View {
             } else if let img = thumbnailImage {
                 Image(platformImage: img).resizable().scaledToFill()
             } else {
-                if isLoading {
+                if isLoading || loader.isStopped {
                     loadingPlaceholder
                 } else {
                     idlePlaceholder
@@ -205,14 +203,6 @@ struct GridCell: View {
 
             if isUploading {
                 Color.black.opacity(0.35)
-                let progress = MediaUploadProgressTracker.shared.value(for: message.id)
-                if let progress, progress > 0 {
-                    Text("\(Int(progress * 100))%")
-                        .font(CTFont.secondary).foregroundColor(Color.CT.onMedia).monospacedDigit()
-                        .animation(.easeOut(duration: 0.2), value: progress)
-                } else {
-                    ProgressView().tint(Color.CT.onMedia)
-                }
             }
         }
         .contentShape(Rectangle())
@@ -225,7 +215,7 @@ struct GridCell: View {
                 } else {
                     startVideoDownloadAndOpen()
                 }
-            } else if loadFailed && !isMissingMedia {
+            } else if loader.isStopped || (loadFailed && !isMissingMedia) {
                 loadThumbnail(forceRetry: true)
             } else if !isPlaceholder, thumbnailImage != nil {
                 onTap()
@@ -274,18 +264,15 @@ struct GridCell: View {
             } else {
                 Color.CT.bgMsg
             }
-            Group {
-                if hasReceivedBytes && downloadProgress > 0 && downloadProgress < 1 {
-                    Text("\(Int(downloadProgress * 100))%")
-                        .font(CTFont.caption)
-                        .foregroundColor(Color.CT.onMedia)
-                        .monospacedDigit()
-                } else {
-                    ProgressView().tint(Color.CT.onMedia)
-                }
+            if loader.isStopped {
+                TransferStart { loadThumbnail(forceRetry: true) }
+            } else {
+                TransferRing(
+                    fraction: loader.hasReceivedBytes ? loader.progress : nil,
+                    diameter: ChatUIConstants.Voice.controlWidth,
+                    stop: { loader.stop() }
+                )
             }
-            .padding(12)
-            .ctGlassCircle()
         }
     }
 
@@ -297,29 +284,10 @@ struct GridCell: View {
                 .foregroundColor(Color.CT.danger)
                 .accessibilityLabel(NSLocalizedString("media_unavailable", comment: ""))
         } else if isDownloadingVideo {
-            VStack(spacing: 4) {
-                if videoDownloadProgress > 0 {
-                    ProgressView(value: videoDownloadProgress)
-                        .progressViewStyle(.circular)
-                        .tint(Color.CT.onMedia)
-                        .scaleEffect(0.9)
-                } else {
-                    ProgressView()
-                        .tint(Color.CT.onMedia)
-                        .scaleEffect(0.9)
-                }
-                if videoDownloadProgress > 0 {
-                    Text("\(Int(videoDownloadProgress * 100))%")
-                        .font(CTFont.micro)
-                        .foregroundColor(Color.CT.onMedia)
-                        .monospacedDigit()
-                }
-            }
-            .padding(.horizontal, CTLayout.inlinePad)
-            .padding(.vertical, 6)
-            .background(
-                .black.opacity(0.55),
-                in: RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous)
+            TransferRing(
+                fraction: videoDownloadProgress,
+                diameter: ChatUIConstants.Voice.controlWidth,
+                stop: stopVideoDownload
             )
         } else if downloadedVideoURL != nil
                     || MediaVideoFile.isLocal(item: itemDict, messageId: message.id, itemIndex: itemIndex) {
@@ -372,6 +340,10 @@ struct GridCell: View {
             blurPreview = BlurHash.decode(bh, size: CGSize(width: 32, height: 32))
         }
         guard let descriptor = MediaLoader<PlatformImage>.Descriptor(item: itemDict) else { return }
+        if !forceRetry, MediaManager.shared.downloads.wasStopped(descriptor.mediaId) {
+            loader.hold()
+            return
+        }
         let messageId = message.id
         let index = itemIndex
         Task {
@@ -385,11 +357,16 @@ struct GridCell: View {
             if let image {
                 thumbnailImage = MediaManager.shared.generateThumbnailImage(from: image, maxSize: 200)
                 hasFullCopy = true
-            } else if let failure = loader.failure {
+            } else if let failure = loader.failure, !loader.isStopped {
                 loadFailed = true
                 isMissingMedia = failure.isPermanentlyUnavailable
             }
         }
+    }
+
+    private func stopVideoDownload() {
+        guard let mediaId = itemDict["mediaId"] as? String else { return }
+        MediaManager.shared.downloads.stop(mediaId)
     }
 
     private func startVideoDownloadAndOpen() {
@@ -424,7 +401,9 @@ struct GridCell: View {
                 }
             } catch {
                 let disposition = MediaLoadFailurePolicy.disposition(for: error)
-                if disposition == .permanentlyUnavailable {
+                if error is CancellationError {
+                    Log.debug("Grid video download stopped for \(mediaId.prefix(8))…", category: "MediaMessageView")
+                } else if disposition == .permanentlyUnavailable {
                     Log.debug("Grid video unavailable for \(mediaId.prefix(8))…: \(error)", category: "MediaMessageView")
                 } else {
                     Log.error("Grid video preload failed for \(mediaId.prefix(8))…: \(error)", category: "MediaMessageView")

@@ -683,6 +683,7 @@
 "media_picker_confirm" = "Подтвердить выбор";
 "failed_to_load" = "Не удалось загрузить";
 "media_unavailable" = "Медиа недоступно";
+"media_download" = "Скачать";
 "shared_profile" = "Профиль отправлен";
 
 // MARK: - Drafts

@@ -466,9 +466,9 @@ struct MediaGalleryPage: View {
                         ))
                         .onTapGesture(count: 2) { toggleZoom() }
                 } else if isLoading {
-                    ProgressView()
-                        .tint(Color.CT.onMedia)
-                        .scaleEffect(1.5)
+                    TransferRing(fraction: loader.hasReceivedBytes ? loader.progress : nil, stop: { loader.stop() })
+                } else if loader.isStopped {
+                    TransferStart { loadImage() }
                 } else {
                     Image(systemName: "photo")
                         .font(CTIcon.font(CTIcon.overlay, weight: .light))
@@ -653,8 +653,6 @@ struct GalleryVideoPage: View {
         pacing: .init(cap: 0.99, afterDownload: nil), logCategory: "MediaGalleryViewer", logLabel: "Gallery video")
     @State private var failed = false
 
-    private var progress: Double { loader.progress }
-
     var body: some View {
         return AnyView(
             ZStack {
@@ -662,6 +660,8 @@ struct GalleryVideoPage: View {
                 if let player {
                     PlayerSurface(player: player)
                         .ignoresSafeArea()
+                } else if loader.isStopped {
+                    TransferStart { load() }
                 } else if failed {
                     Button { load(forceRetry: true) } label: {
                         VStack(spacing: 10) {
@@ -672,13 +672,7 @@ struct GalleryVideoPage: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    VStack(spacing: 12) {
-                        ProgressView().tint(Color.CT.onMedia).scaleEffect(1.3)
-                        if progress > 0 {
-                            Text("\(Int(progress * 100))%")
-                                .font(CTFont.mono(13)).foregroundColor(Color.CT.onMediaDim).monospacedDigit()
-                        }
-                    }
+                    TransferRing(fraction: loader.progress, stop: { loader.stop() })
                 }
             }
             .modifier(DragToDismiss(dismissOffset: $dismissOffset, isEnabled: true, onDismiss: onDismiss))
@@ -744,7 +738,7 @@ struct GalleryVideoPage: View {
                 store: { MediaVideoCache.shared.store($0, for: messageId, at: index) }
             )
             guard let url else {
-                failed = true
+                failed = !loader.isStopped
                 return
             }
             let p = AVPlayer(url: url)

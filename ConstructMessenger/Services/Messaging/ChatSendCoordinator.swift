@@ -352,6 +352,11 @@ final class ChatSendCoordinator {
             // before the send (not after) keeps the count on screen honest: two cells for one
             // album would read as a double send.
             if let placeholderId = queued.placeholderId {
+                // Deleted while it waited: the person took the send back.
+                guard pendingUploads.isWanted(placeholderId) else {
+                    Log.info("Queued send deleted while it waited (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
+                    continue
+                }
                 MediaUploadProgressTracker.shared.clear(placeholderId)
                 persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: true)
             }
@@ -387,7 +392,7 @@ final class ChatSendCoordinator {
         }
         queuedTextRowIds.removeAll()
         for queued in queuedMessages {
-            guard let placeholderId = queued.placeholderId else { continue }
+            guard let placeholderId = queued.placeholderId, pendingUploads.isWanted(placeholderId) else { continue }
             MediaUploadProgressTracker.shared.clear(placeholderId)
             persistenceService.updateMessageStatus(messageId: placeholderId, status: .failed, in: viewContext)
         }
@@ -697,45 +702,39 @@ final class ChatSendCoordinator {
             attachments: attachments, fileURLs: [], caption: caption, replyTo: replyTo), for: placeholderId)
         MediaUploadProgressTracker.shared.set(0, for: placeholderId)
         Log.info("Uploading \(attachments.count) image(s) (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let result = try await mediaUploadManager.uploadMediaAndBuildContent(
-                    attachments: attachments,
-                    caption: caption,
-                    recipientId: recipientId,
-                    onProgress: { fraction in
-                        Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
-                    }
-                )
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                pendingUploads.remove(placeholderId)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                // Binary wire: send the album as a protobuf `.mediaAlbum` MessageContent.
-                // Local display stays the JSON (`result.messageContent`) so the view layer
-                // and multi-device sync are unchanged.
-                let wireContent = MediaWireCodec.albumContent(
-                    mediaList: result.mediaList,
-                    caption: caption,
-                    quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-                )
-                let wirePlaintext = try? wireContent.serializedData()
-                // Local row: CTM1 media album (proto bytes) — not base64 JSON (E1).
-                let localPayload = LocalMessagePayload.encodeMediaAlbum(wireContent.mediaAlbum)
-                sendTextMessage(
-                    text: result.messageContent,
-                    replyTo: replyTo,
-                    replyToContentOverride: replyToContentOverride,
-                    localThumbnails: result.thumbnails,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: localPayload
-                )
-            } catch {
-                Log.error("Media upload failed: \(error.localizedDescription) | raw: \(error)", category: "ChatViewModel")
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                // The placeholder shows the failure and its retry; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.run(placeholderId) { [mediaUploadManager] in
+            try await mediaUploadManager.uploadMediaAndBuildContent(
+                attachments: attachments,
+                caption: caption,
+                recipientId: recipientId,
+                onProgress: { fraction in
+                    Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
+                }
+            )
+        } send: { [self] result in
+            // Binary wire: send the album as a protobuf `.mediaAlbum` MessageContent.
+            // Local display stays the JSON (`result.messageContent`) so the view layer
+            // and multi-device sync are unchanged.
+            let wireContent = MediaWireCodec.albumContent(
+                mediaList: result.mediaList,
+                caption: caption,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            )
+            let wirePlaintext = try? wireContent.serializedData()
+            // Local row: CTM1 media album (proto bytes) — not base64 JSON (E1).
+            let localPayload = LocalMessagePayload.encodeMediaAlbum(wireContent.mediaAlbum)
+            sendTextMessage(
+                text: result.messageContent,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                localThumbnails: result.thumbnails,
+                wirePlaintext: wirePlaintext,
+                storagePayload: localPayload
+            )
+        } failed: { [self] error in
+            Log.error("Media upload failed: \(error.localizedDescription) | raw: \(error)", category: "ChatViewModel")
+            // The placeholder shows the failure and its retry; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
         }
     }
 
@@ -763,34 +762,31 @@ final class ChatSendCoordinator {
             chatId: conversation.chatId,
             in: viewContext
         )
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let voiceContent = try await MediaManager.shared.uploadAudio(
-                    url, duration: duration, waveform: waveform, for: recipientId)
-                let wireContent = MediaWireCodec.voiceMessageContent(
-                    from: voiceContent,
-                    quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-                )
-                let wirePlaintext = try wireContent.serializedData()
-                let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
-                let displayJSON = MediaWireCodec.voiceJSON(from: wireContent.voice)
-                    ?? (try? JSONEncoder().encode(voiceContent)).flatMap { String(data: $0, encoding: .utf8) }
-                    ?? ""
-                try? FileManager.default.removeItem(at: url)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                sendTextMessage(
-                    text: displayJSON,
-                    replyTo: replyTo,
-                    replyToContentOverride: replyToContentOverride,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: storagePayload
-                )
-            } catch {
-                Log.error("Voice upload failed: \(error.localizedDescription)", category: "ChatViewModel")
-                // The placeholder shows the failure; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.run(placeholderId) {
+            try await MediaManager.shared.uploadAudio(url, duration: duration, waveform: waveform, for: recipientId)
+        } send: { [self] voiceContent in
+            let wireContent = MediaWireCodec.voiceMessageContent(
+                from: voiceContent,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            )
+            let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
+            let displayJSON = MediaWireCodec.voiceJSON(from: wireContent.voice)
+                ?? (try? JSONEncoder().encode(voiceContent)).flatMap { String(data: $0, encoding: .utf8) }
+                ?? ""
+            try? FileManager.default.removeItem(at: url)
+            sendTextMessage(
+                text: displayJSON,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                wirePlaintext: try? wireContent.serializedData(),
+                storagePayload: storagePayload
+            )
+        } failed: { [self] error in
+            Log.error("Voice upload failed: \(error.localizedDescription)", category: "ChatViewModel")
+            // The placeholder shows the failure; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
+        } abandoned: {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -828,39 +824,33 @@ final class ChatSendCoordinator {
         // (2026-10-14) — the upload looked dead while it ran.
         MediaUploadProgressTracker.shared.set(0, for: placeholderId)
         Log.info("Uploading \(fileURLs.count) file(s) (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let result = try await mediaUploadManager.uploadFilesAndBuildContent(
-                    urls: fileURLs,
-                    caption: caption,
-                    for: recipientId,
-                    onProgress: { fraction in
-                        Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
-                    }
-                )
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                pendingUploads.remove(placeholderId)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                let wireContent = MediaWireCodec.fileAlbumContent(
-                    mediaList: result.mediaList,
-                    caption: caption
-                )
-                let wirePlaintext = try? wireContent.serializedData()
-                let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
-                sendTextMessage(
-                    text: result.messageContent,
-                    replyTo: replyTo,
-                    replyToContentOverride: replyToContentOverride,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: storagePayload
-                )
-            } catch {
-                Log.error("File upload failed: \(error.localizedDescription)", category: "ChatViewModel")
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                // The placeholder shows the failure and its retry; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.run(placeholderId) { [mediaUploadManager] in
+            try await mediaUploadManager.uploadFilesAndBuildContent(
+                urls: fileURLs,
+                caption: caption,
+                for: recipientId,
+                onProgress: { fraction in
+                    Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
+                }
+            )
+        } send: { [self] result in
+            let wireContent = MediaWireCodec.fileAlbumContent(
+                mediaList: result.mediaList,
+                caption: caption
+            )
+            let wirePlaintext = try? wireContent.serializedData()
+            let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
+            sendTextMessage(
+                text: result.messageContent,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                wirePlaintext: wirePlaintext,
+                storagePayload: storagePayload
+            )
+        } failed: { [self] error in
+            Log.error("File upload failed: \(error.localizedDescription)", category: "ChatViewModel")
+            // The placeholder shows the failure and its retry; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
         }
     }
 

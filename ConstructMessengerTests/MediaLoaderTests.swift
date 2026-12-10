@@ -159,4 +159,109 @@ final class MediaLoaderTests: XCTestCase {
         XCTAssertNil(nested)
         XCTAssertEqual(fetches, 1)
     }
+
+    // MARK: - Stopping
+
+    /// A fetch held until the test lets it go, whatever it was told meanwhile.
+    private final class Held {
+        private var waiting: [CheckedContinuation<Data, Error>] = []
+        var progress: [(@Sendable (Int64) -> Void)?] = []
+        var count: Int { progress.count }
+
+        func fetch(_ onProgress: (@Sendable (Int64) -> Void)?) async throws -> Data {
+            progress.append(onProgress)
+            return try await withCheckedThrowingContinuation { waiting.append($0) }
+        }
+
+        func endFirst(_ result: Result<Data, Error>) {
+            if !waiting.isEmpty { waiting.removeFirst().resume(with: result) }
+        }
+    }
+
+    private func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+    /// The cross on the ring answers at once, and what the network brings after it is nobody's.
+    /// Mutations: `stop` without `hold` — the ring stays; no attempt check after the fetch — the
+    /// value is stored and shown.
+    func testAStoppedLoadWaitsToBeAskedFor() async {
+        let held = Held()
+        var told: [String] = []
+        var decodes = 0, stores = 0
+        let loader = Loader(
+            logCategory: "MediaLoaderTests", logLabel: "Test",
+            fetch: { _, _, _, progress in try await held.fetch(progress) }, stopFetch: { told.append($0) })
+        let load = Task {
+            await loader.load(descriptor, cached: { nil }, decode: { _ in decodes += 1; return "late" }, store: { _ in stores += 1 })
+        }
+        await settle()
+        XCTAssertTrue(loader.isLoading)
+
+        loader.stop()
+        XCTAssertTrue(loader.isStopped)
+        XCTAssertEqual(told, [descriptor.mediaId])
+
+        held.endFirst(.success(Data("x".utf8)))
+        let value = await load.value
+        XCTAssertNil(value)
+        XCTAssertEqual([decodes, stores], [0, 0])
+        XCTAssertTrue(loader.isStopped)
+    }
+
+    /// Stopped and asked for again before the first load ended: its end, and its bytes, do not
+    /// touch the second. Mutations: no attempt check in `catch` — the second looks failed; none in
+    /// the progress — its ring jumps to the first one's.
+    func testTheEndOfAStoppedLoadDoesNotTouchTheNext() async {
+        let held = Held()
+        let loader = Loader(
+            logCategory: "MediaLoaderTests", logLabel: "Test",
+            fetch: { _, _, _, progress in try await held.fetch(progress) }, stopFetch: { _ in })
+        let first = Task {
+            await loader.load(descriptor, cached: { nil }, decode: { _ in "first" }, store: { _ in })
+        }
+        await settle()
+        loader.stop()
+        let second = Task {
+            await loader.load(descriptor, cached: { nil }, decode: { _ in "second" }, store: { _ in })
+        }
+        await settle()
+        XCTAssertEqual(held.count, 2)
+
+        held.progress[0]?(50)
+        await settle()
+        XCTAssertFalse(loader.hasReceivedBytes)
+        held.endFirst(.failure(Boom()))
+        _ = await first.value
+        XCTAssertTrue(loader.isLoading)
+
+        held.endFirst(.success(Data()))
+        let value = await second.value
+        XCTAssertEqual(value, "second")
+        XCTAssertEqual(loader.value, "second")
+    }
+
+    /// Stopped in the gallery, the bubble of the same photo shows the arrow, not an error.
+    /// Mutation: no `catch is CancellationError` — it is a failed download to retry.
+    func testADownloadStoppedElsewhereIsNotAFailure() async {
+        let loader = makeLoader { _, _, _, _ in throw CancellationError() }
+        _ = await loader.load(descriptor, cached: { nil }, decode: { _ in "x" }, store: { _ in })
+        XCTAssertTrue(loader.isStopped)
+        XCTAssertNil(loader.failure?.error)
+    }
+
+    /// A row drawn again for a stopped item waits, and loads when it is asked.
+    func testAHeldLoaderLoadsWhenAsked() async {
+        let loader = makeLoader { _, _, _, _ in Data() }
+        loader.hold()
+        XCTAssertTrue(loader.isStopped)
+        let value = await loader.load(descriptor, cached: { nil }, decode: { _ in "v" }, store: { _ in })
+        XCTAssertEqual(value, "v")
+        XCTAssertFalse(loader.isStopped)
+    }
+
+    /// Nothing to stop: an idle ring's cross does not mark the item stopped.
+    func testStoppingAnIdleLoaderDoesNothing() {
+        let loader = makeLoader { _, _, _, _ in Data() }
+        loader.stop()
+        XCTAssertFalse(loader.isStopped)
+    }
 }

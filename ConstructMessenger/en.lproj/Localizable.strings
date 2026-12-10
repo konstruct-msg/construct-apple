@@ -682,6 +682,7 @@
 "media_picker_confirm" = "Confirm selection";
 "failed_to_load" = "Failed to load";
 "media_unavailable" = "Media unavailable";
+"media_download" = "Download";
 "shared_profile" = "Shared profile";
 
 // MARK: - Drafts

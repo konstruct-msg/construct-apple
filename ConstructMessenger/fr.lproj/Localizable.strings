@@ -626,6 +626,7 @@
 "send_original_quality" = "Qualité originale";
 "failed_to_load" = "Échec du chargement";
 "media_unavailable" = "Média indisponible";
+"media_download" = "Télécharger";
 "shared_profile" = "Profil partagé";
 
 // MARK: - Drafts

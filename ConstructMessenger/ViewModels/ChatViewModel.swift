@@ -260,6 +260,7 @@ class ChatViewModel {
     }
 
     func deleteMessages(withIds messageIds: Set<String>) {
+        messageIds.forEach(PendingUploads.shared.stop)
         do {
             try MessagePersistenceService().deleteMessages(
                 withIds: messageIds, chatId: conversation.chatId, in: viewContext

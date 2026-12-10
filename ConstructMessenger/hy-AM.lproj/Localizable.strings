@@ -682,6 +682,7 @@
 "media_picker_confirm" = "Հաստատել ընտրությունը";
 "failed_to_load" = "Չհաջողվեց բեռնել";
 "media_unavailable" = "Մեդիան հասանելի չէ";
+"media_download" = "Ներբեռնել";
 "shared_profile" = "Կիսված պրոֆիլ";
 
 // MARK: - Drafts

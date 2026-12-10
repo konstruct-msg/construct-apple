@@ -597,6 +597,7 @@
 "loading" = "読み込み中...";
 "failed_to_load" = "読み込みに失敗しました";
 "media_unavailable" = "メディアを利用できません";
+"media_download" = "ダウンロード";
 "shared_profile" = "共有プロフィール";
 
 // MARK: - Drafts

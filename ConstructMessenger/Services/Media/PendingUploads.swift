@@ -1,3 +1,4 @@
+import CoreData
 import Foundation
 
 /// What an upload placeholder was made from, so its retry can run again — from whichever chat
@@ -19,6 +20,7 @@ final class PendingUploads {
     }
 
     private var payloads: [String: Payload] = [:]
+    private var running: [String: Task<Void, Never>] = [:]
 
     init() {}
 
@@ -34,5 +36,76 @@ final class PendingUploads {
     /// The payload, handed over once: a retry takes it, and a second tap finds nothing.
     func take(_ placeholderId: String) -> Payload? {
         payloads.removeValue(forKey: placeholderId)
+    }
+
+    // MARK: - The upload
+
+    /// Run the upload of a placeholder, then `send` what it made. The placeholder's row is the
+    /// person's leave to send: with the row deleted — the cross on the ring, the message or the
+    /// chat removed — the upload ends in `abandoned`, sends nothing and reports nothing. Until
+    /// 2026-12-10 a photo deleted while it went up was sent all the same.
+    func run<Uploaded: Sendable>(
+        _ placeholderId: String,
+        upload: @escaping @MainActor () async throws -> Uploaded,
+        send: @escaping @MainActor (Uploaded) -> Void,
+        failed: @escaping @MainActor (Error) -> Void,
+        abandoned: @escaping @MainActor () -> Void = {}
+    ) {
+        // A row that could not be written was not taken back by anyone.
+        let stood = isWanted(placeholderId)
+        running[placeholderId] = Task {
+            let result: Result<Uploaded, Error>
+            do { result = .success(try await upload()) } catch { result = .failure(error) }
+            running[placeholderId] = nil
+            MediaUploadProgressTracker.shared.clear(placeholderId)
+            // Nothing is awaited from here on, so a cross tapped now finds no row to delete.
+            guard !stood || isWanted(placeholderId) else {
+                Log.info("Upload of a deleted message ends here (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
+                remove(placeholderId)
+                abandoned()
+                return
+            }
+            switch result {
+            case .success(let uploaded):
+                remove(placeholderId)
+                do {
+                    try LocalRepositories.messages.delete([placeholderId])
+                } catch {
+                    Log.error("Placeholder \(placeholderId.prefix(8))… not deleted: \(error)", category: "ChatViewModel")
+                }
+                send(uploaded)
+            case .failure(let error):
+                failed(error)
+            }
+        }
+    }
+
+    /// Whether the placeholder still stands. A store that cannot answer has not said the message
+    /// is gone.
+    func isWanted(_ placeholderId: String) -> Bool {
+        do {
+            return try LocalRepositories.messages.message(placeholderId) != nil
+        } catch {
+            Log.error("Placeholder \(placeholderId.prefix(8))… not read: \(error)", category: "ChatViewModel")
+            return true
+        }
+    }
+
+    /// The upload is of no use any more: its message is being deleted.
+    func stop(_ placeholderId: String) {
+        running.removeValue(forKey: placeholderId)?.cancel()
+        payloads[placeholderId] = nil
+    }
+
+    /// The person stopped the upload: its message goes.
+    func cancel(_ placeholderId: String, inChat chatId: String) {
+        stop(placeholderId)
+        do {
+            try MessagePersistenceService().deleteMessages(
+                withIds: [placeholderId], chatId: chatId, in: PersistenceController.shared.container.viewContext
+            )
+        } catch {
+            Log.error("Stopped upload \(placeholderId.prefix(8))… not deleted: \(error)", category: "ChatViewModel")
+        }
     }
 }

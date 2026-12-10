@@ -60,24 +60,18 @@ struct SingleMediaCell: View {
     }
 
     private var isLoading: Bool { loader.isLoading && thumbnailImage == nil }
-    private var downloadProgress: Double { loader.progress }
-    private var hasReceivedBytes: Bool { loader.hasReceivedBytes }
 
     var body: some View {
         Group {
             if isVideo {
                 videoCell
             } else if let thumbnail = thumbnailImage {
-                let isUploading = isPlaceholder && message.deliveryStatus == .sending
                 Image(platformImage: thumbnail)
                     .resizable()
                     .scaledToFill()
                     .frame(width: previewSize.width, height: previewSize.height)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous))
-                    .overlay(alignment: .bottom) {
-                        if isUploading { uploadingBadge }
-                    }
                     .overlay(
                         RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous)
                             .stroke(
@@ -86,7 +80,7 @@ struct SingleMediaCell: View {
                             )
                     )
                     .onTapGesture { onTap() }
-            } else if isLoading || isAwaitingDescriptor {
+            } else if isLoading || isAwaitingDescriptor || loader.isStopped {
                 // "Waiting for the descriptor" and "downloading" look the same to the user and
                 // both end in a picture. Only a real failure gets the warning + Retry.
                 loadingPlaceholder
@@ -147,7 +141,6 @@ struct SingleMediaCell: View {
                     .padding(.leading, CTLayout.inlinePad)
             }
         }
-        .overlay(alignment: .bottom) { if isUploading { uploadingBadge } }
         .overlay(
             RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous)
                 .stroke(
@@ -184,30 +177,6 @@ struct SingleMediaCell: View {
     // MARK: Placeholder views
 
     @ViewBuilder
-    private var uploadingBadge: some View {
-        let progress = MediaUploadProgressTracker.shared.value(for: message.id)
-        HStack(spacing: 6) {
-            if let progress, progress > 0 {
-                ProgressView(value: progress)
-                    .progressViewStyle(.linear)
-                    .tint(Color.CT.onMedia)
-                    .frame(width: 90)
-                Text("\(Int(progress * 100))%")
-                    .font(CTFont.caption).foregroundColor(Color.CT.onMedia).monospacedDigit()
-            } else {
-                ProgressView().scaleEffect(0.75).tint(Color.CT.onMedia)
-                Text(LocalizedStringKey("uploading"))
-                    .font(CTFont.caption).foregroundColor(Color.CT.onMedia)
-            }
-        }
-        .padding(.horizontal, CTLayout.inlinePad).padding(.vertical, ChatUIConstants.Bubble.tightVerticalPadding)
-        .background(Color.CT.mediaBadge)
-        .clipShape(RoundedRectangle(cornerRadius: ChatUIConstants.Media.badgeCornerRadius, style: .continuous))
-        .padding(.bottom, CTLayout.inlinePad)
-        .animation(.easeOut(duration: 0.2), value: progress)
-    }
-
-    @ViewBuilder
     private var videoOverlayGlyph: some View {
         if isMissingMedia {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -215,30 +184,7 @@ struct SingleMediaCell: View {
                 .foregroundColor(Color.CT.danger)
                 .accessibilityLabel(NSLocalizedString("media_unavailable", comment: ""))
         } else if isDownloadingVideo {
-            VStack(spacing: 6) {
-                if videoDownloadProgress > 0 {
-                    ProgressView(value: videoDownloadProgress)
-                        .progressViewStyle(.circular)
-                        .tint(Color.CT.onMedia)
-                        .scaleEffect(1.1)
-                } else {
-                    ProgressView()
-                        .tint(Color.CT.onMedia)
-                        .scaleEffect(1.1)
-                }
-                if videoDownloadProgress > 0 {
-                    Text("\(Int(videoDownloadProgress * 100))%")
-                        .font(CTFont.caption)
-                        .foregroundColor(Color.CT.onMedia)
-                        .monospacedDigit()
-                }
-            }
-            .padding(.horizontal, CTLayout.chromeGap)
-            .padding(.vertical, CTLayout.inlinePad)
-            .background(
-                .black.opacity(0.55),
-                in: RoundedRectangle(cornerRadius: ChatUIConstants.Media.overlayChipRadius, style: .continuous)
-            )
+            TransferRing(fraction: videoDownloadProgress, stop: stopVideoDownload)
         } else if downloadedVideoURL != nil
                     || MediaVideoFile.isLocal(item: itemDict, messageId: message.id, itemIndex: itemIndex) {
             Image(systemName: "play.fill")
@@ -280,19 +226,14 @@ struct SingleMediaCell: View {
                     .frame(width: previewSize.width, height: previewSize.height)
             }
 
-            // Liquid Glass progress chip over the preview.
-            Group {
-                if hasReceivedBytes && downloadProgress > 0 && downloadProgress < 1 {
-                    Text("\(Int(downloadProgress * 100))%")
-                        .font(CTFont.secondary)
-                        .foregroundColor(Color.CT.onMedia)
-                        .monospacedDigit()
-                } else {
-                    ProgressView().tint(Color.CT.onMedia)
-                }
+            if loader.isStopped {
+                TransferStart { loadThumbnail(forceRetry: true) }
+            } else {
+                TransferRing(
+                    fraction: loader.hasReceivedBytes ? loader.progress : nil,
+                    stop: isLoading ? { loader.stop() } : nil
+                )
             }
-            .padding(14)
-            .ctGlassCircle()
         }
         .frame(width: previewSize.width, height: previewSize.height)
         .clipShape(RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous))
@@ -417,6 +358,10 @@ struct SingleMediaCell: View {
             return
         }
         isAwaitingDescriptor = false
+        if !forceRetry, MediaManager.shared.downloads.wasStopped(descriptor.mediaId) {
+            loader.hold()
+            return
+        }
         let messageId = message.id
         let index = itemIndex
         Task {
@@ -439,6 +384,8 @@ struct SingleMediaCell: View {
                 hasFullCopy = true
             } else if let failure = loader.failure, thumbnailImage == nil {
                 switch failure {
+                case .stopped:
+                    break
                 case .undecodable:
                     loadError = "Invalid image data"
                 case .unavailable(let error):
@@ -449,6 +396,11 @@ struct SingleMediaCell: View {
                 }
             }
         }
+    }
+
+    private func stopVideoDownload() {
+        guard let mediaId = itemDict["mediaId"] as? String else { return }
+        MediaManager.shared.downloads.stop(mediaId)
     }
 
     private func startVideoDownloadAndOpen() {
@@ -483,7 +435,9 @@ struct SingleMediaCell: View {
                 }
             } catch {
                 let disposition = MediaLoadFailurePolicy.disposition(for: error)
-                if disposition == .permanentlyUnavailable {
+                if error is CancellationError {
+                    Log.debug("Video download stopped for \(mediaId.prefix(8))…", category: "MediaMessageView")
+                } else if disposition == .permanentlyUnavailable {
                     Log.debug("Video unavailable for \(mediaId.prefix(8))…: \(error)", category: "MediaMessageView")
                 } else {
                     Log.error("Video preload failed for \(mediaId.prefix(8))…: \(error)", category: "MediaMessageView")

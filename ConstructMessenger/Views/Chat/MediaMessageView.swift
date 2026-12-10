@@ -48,8 +48,14 @@ struct MediaMessageView: View {
     let onTapFullScreen: ((Int) -> Void)?
 
     /// True when this message is a local upload placeholder (not yet sent to server).
-    private var isPlaceholder: Bool {
-        (mediaContent.media["_placeholder"] as? Bool) == true
+    private var isPlaceholder: Bool { mediaContent.isUploadPlaceholder }
+
+    /// One ring for the send, not one for each picture of an album: they go up as one message.
+    private var uploadRing: UploadRing {
+        UploadRing(
+            messageId: message.id, chatId: message.chatId,
+            isUploading: isPlaceholder && message.deliveryStatus == .sending
+        )
     }
 
     private var itemCount: Int { mediaContent.mediaItems.count }
@@ -77,6 +83,7 @@ struct MediaMessageView: View {
                     files: uploadingFiles,
                     caption: mediaContent.caption,
                     messageId: message.id,
+                    chatId: message.chatId,
                     isUploading: message.deliveryStatus == .sending
                 )
             } else if itemCount <= 1, isVideoNote {
@@ -88,6 +95,7 @@ struct MediaMessageView: View {
                     isSelected: isSelected,
                     onOpenFullScreen: { if !isPlaceholder { onTapFullScreen?(0) } }
                 )
+                .modifier(uploadRing)
             } else if itemCount <= 1 {
                 SingleMediaCell(
                     mediaContent: mediaContent,
@@ -97,6 +105,7 @@ struct MediaMessageView: View {
                     isSelected: isSelected,
                     onTap: { if !isPlaceholder { onTapFullScreen?(0) } }
                 )
+                .modifier(uploadRing)
             } else {
                 MediaGridView(
                     mediaContent: mediaContent,
@@ -105,6 +114,7 @@ struct MediaMessageView: View {
                     isSelected: isSelected,
                     onTapItem: { index in if !isPlaceholder { onTapFullScreen?(index) } }
                 )
+                .modifier(uploadRing)
             }
 
             if !mediaContent.caption.isEmpty {

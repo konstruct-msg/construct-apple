@@ -47,8 +47,8 @@ class MediaManager {
     /// Aggregate cost limit for `mediaCache` (bytes).
     private static let maxMemoryCacheBytes = 32 * 1024 * 1024
 
-    /// Deduplicates concurrent fetches for the same media ID while the first request is in flight.
-    var inFlightDownloads: [String: Task<Data, Error>] = [:]
+    /// One fetch for a media id, however many views ask while it runs.
+    let downloads = MediaDownloads()
     /// Media IDs the server reported as gone (expired past retention / never existed), with the
     /// time they were marked. Short-circuits re-download storms: without this, every chat/grid
     /// re-render re-fetches a permanently-missing blob, and each round-trip throws `.notFound`
