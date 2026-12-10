@@ -1,0 +1,85 @@
+# Media on connections of its own (RoutedChannel, GRPCChannelManager "Media channels").
+
+name: media takes the message connection's keepalive timeout
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: timeout: .seconds(NetworkTiming.Media.keepaliveTimeoutSeconds),
+replace: timeout: .seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds),
+
+name: media pings between transfers
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: allowWithoutCalls: false,
+replace: allowWithoutCalls: true,
+
+name: media is held open as long as messages
+file: ConstructMessenger/Utilities/NetworkTiming.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: static let maxIdleTimeSeconds: Int64 = 60
+replace: static let maxIdleTimeSeconds: Int64 = 300
+
+name: the message connection swaps its routes
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: timeout: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeoutVEILSeconds : NetworkTiming.GRPC.keepaliveTimeoutSeconds),
+replace: timeout: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeoutSeconds : NetworkTiming.GRPC.keepaliveTimeoutVEILSeconds),
+
+name: the media lane hands out the message client
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: case .media: return try acquireMediaClient(signedIn: true)
+replace: case .media: return try acquirePersistentClient()
+
+name: one channel for both directions
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return try (signedIn ? mediaUp : mediaDown).client(
+replace: return try mediaUp.client(
+
+name: media outlives the message connection
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: dropMediaClients()\n        var didInvalidate = false
+replace: var didInvalidate = false
+
+name: media goes direct under VEIL on
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: dropMediaClients()\n            throw VeilTunnelNotUp()
+replace: dropMediaClients()
+
+name: an upload on the message lane
+file: ConstructMessenger/Networking/gRPC/Services/MediaServiceClient.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: performRPC(timeout: GRPCTimeouts.uploadMedia, lane: .media)
+replace: performRPC(timeout: GRPCTimeouts.uploadMedia)
+
+name: a download on the sealed connection
+file: ConstructMessenger/Networking/gRPC/Services/MediaServiceClient.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: performSealedRPC(timeout: GRPCTimeouts.downloadMedia, lane: .media)
+replace: performSealedRPC(timeout: GRPCTimeouts.downloadMedia)
+
+name: a channel ignores the route
+file: ConstructMessenger/Networking/gRPC/RoutedChannel.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: if let held, held.key == key, !held.task.isCancelled
+replace: if let held, !held.task.isCancelled
+
+name: a replacement is not numbered
+file: ConstructMessenger/Networking/gRPC/RoutedChannel.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: _generation &+= 1
+replace: _generation &+= 0
+
+name: a stopped client is not tried again
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return runtime.code == .clientIsStopped || runtime.code == .transportError
+replace: return runtime.code == .transportError
+
+name: every answer is tried again
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return dropped.contains(rpc.code)
+replace: return true

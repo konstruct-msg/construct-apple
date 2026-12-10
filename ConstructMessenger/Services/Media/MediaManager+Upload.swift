@@ -393,6 +393,7 @@ extension MediaManager {
         // its socket reclaimed, and the 4 MB sent again on return (iPhone log 2026-11-22 18:23).
         let result = try await BackgroundAssertion.run("media-upload") {
             try await retryingTransfer(
+                "upload of \(data.count / 1024) KB",
                 delays: NetworkTiming.Media.retryDelaysNs,
                 waitForTunnel: { await VeilTunnelWait.untilRouted() }
             ) {
@@ -422,7 +423,10 @@ extension MediaManager {
     /// A media transfer's retry rule, apart from the network — uploads and downloads alike. A
     /// dropped RPC is tried again after each delay; VEIL `on` with no tunnel yet waits for the
     /// tunnel and does not spend a try — the transfer has not started, so nothing about it failed.
+    /// How it ended is logged with its time and tries: until 2026-12-10 the log held neither, and a
+    /// tester's slow photo looked like any other. `what` names it there.
     static func retryingTransfer<T>(
+        _ what: String = "transfer",
         delays: [UInt64],
         waitForTunnel: () async -> Bool,
         _ upload: () async throws -> T
@@ -433,8 +437,8 @@ extension MediaManager {
         // .unknown         → gRPC-swift wraps Swift CancellationError from the transport as .unknown
         //                     when VEIL proxy restarts mid-stream (e.g. foreground wake)
         //                     log: unknown: "The transport threw an unexpected error." (cause: "CancellationError()")
-        let retryableCodes: Set<RPCError.Code> = [.cancelled, .unavailable, .deadlineExceeded, .unknown]
         var lastError: Error?
+        let began = ContinuousClock.now
         var attempt = 0
         // A tunnel that comes up and drops again before the upload starts is waited for again,
         // a few times — not without end.
@@ -444,19 +448,42 @@ extension MediaManager {
                 if attempt > 0 {
                     try await Task.sleep(nanoseconds: delays[attempt - 1])
                 }
-                return try await upload()
+                let done = try await upload()
+                Log.info("Media \(what) done in \(elapsedMs(began)) ms, try \(attempt + 1)", category: "MediaManager")
+                return done
             } catch let notUp as VeilTunnelNotUp {
                 Log.info("Media transfer waits for the VEIL tunnel", category: "MediaManager")
                 tunnelWaits += 1
                 guard tunnelWaits <= maxTunnelWaits, await waitForTunnel() else { throw notUp }
                 continue
-            } catch let error as GRPCCore.RPCError where retryableCodes.contains(error.code) {
+            } catch where isDroppedTransfer(error) {
                 lastError = error
-                Log.info("Media transfer dropped (code=\(error.code)) — will retry", category: "MediaManager")
+                Log.info("Media transfer dropped (\((error as? RPCError).map { "code=\($0.code)" } ?? "\(error)")) — will retry", category: "MediaManager")
             }
             attempt += 1
         }
+        Log.info("Media \(what) failed after \(elapsedMs(began)) ms, \(attempt) tries", category: "MediaManager")
         throw lastError ?? RPCError(code: .unknown, message: "Media transfer failed: no error captured")
+    }
+
+    private nonisolated static func elapsedMs(_ since: ContinuousClock.Instant) -> Int64 {
+        let (seconds, attoseconds) = since.duration(to: .now).components
+        return seconds * 1000 + attoseconds / 1_000_000_000_000_000
+    }
+
+    /// The connection failed, not the transfer: worth another try.
+    nonisolated static func isDroppedTransfer(_ error: Error) -> Bool {
+        if let rpc = error as? RPCError {
+            let dropped: Set<RPCError.Code> = [.cancelled, .unavailable, .deadlineExceeded, .unknown]
+            return dropped.contains(rpc.code)
+        }
+        // The client was stopped in the moment between being handed out and the call starting — a
+        // route change, the app coming back. Text has been queued on it since TODO 165; a photo
+        // turned red at once.
+        if let runtime = error as? RuntimeError {
+            return runtime.code == .clientIsStopped || runtime.code == .transportError
+        }
+        return false
     }
 
     /// Downloads encrypted media data with up to 3 automatic retries on transient VEIL/stream failures.
@@ -467,6 +494,7 @@ extension MediaManager {
     /// 2026-11-21 iPhone log, the tunnel up again seconds later.
     static func downloadWithRetry(mediaId: String, onProgress: (@Sendable (Int64) -> Void)? = nil) async throws -> Data {
         try await retryingTransfer(
+            "download of \(mediaId.prefix(8))…",
             delays: NetworkTiming.Media.downloadRetryDelaysNs,
             waitForTunnel: { await VeilTunnelWait.untilRouted() }
         ) {
