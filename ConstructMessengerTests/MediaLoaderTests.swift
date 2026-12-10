@@ -186,12 +186,12 @@ final class MediaLoaderTests: XCTestCase {
     func testAStoppedLoadWaitsToBeAskedFor() async {
         let held = Held()
         var told: [String] = []
-        var stores = 0
+        var decodes = 0, stores = 0
         let loader = Loader(
             logCategory: "MediaLoaderTests", logLabel: "Test",
             fetch: { _, _, _, progress in try await held.fetch(progress) }, stopFetch: { told.append($0) })
         let load = Task {
-            await loader.load(descriptor, cached: { nil }, decode: { _ in "late" }, store: { _ in stores += 1 })
+            await loader.load(descriptor, cached: { nil }, decode: { _ in decodes += 1; return "late" }, store: { _ in stores += 1 })
         }
         await settle()
         XCTAssertTrue(loader.isLoading)
@@ -203,7 +203,7 @@ final class MediaLoaderTests: XCTestCase {
         held.endFirst(.success(Data("x".utf8)))
         let value = await load.value
         XCTAssertNil(value)
-        XCTAssertEqual(stores, 0)
+        XCTAssertEqual([decodes, stores], [0, 0])
         XCTAssertTrue(loader.isStopped)
     }
 
