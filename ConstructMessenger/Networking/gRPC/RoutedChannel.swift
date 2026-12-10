@@ -2,8 +2,8 @@
 //  RoutedChannel.swift
 //  Construct Messenger
 //
-//  One persistent gRPC connection, replaced when the route changes. The message and sealed-sender
-//  connections predate it and keep their own copies of this in `GRPCChannelManager`.
+//  One persistent gRPC connection, replaced when the route changes. The message connection predates
+//  it and keeps its own copy of this in `GRPCChannelManager`.
 //
 
 import Foundation
@@ -13,6 +13,12 @@ import GRPCNIOTransportHTTP2TransportServices
 /// `@unchecked`: every field is read and written under `lock`.
 final class RoutedChannel: @unchecked Sendable {
     typealias Client = GRPCClient<HTTP2ClientTransport.TransportServices>
+
+    /// The connection as one call took it: which one it was is known when the call fails.
+    struct Lease: Sendable {
+        let client: Client
+        let generation: UInt64
+    }
 
     private struct Held {
         let client: Client
@@ -34,9 +40,16 @@ final class RoutedChannel: @unchecked Sendable {
 
     /// The connection for `key`, made by `make` when there is none or the route has moved.
     func client(key: String, make: () throws -> Client) rethrows -> Client {
+        try lease(key: key, make: make).client
+    }
+
+    /// `client(key:make:)` with the generation it belongs to, read under the same lock.
+    func lease(key: String, make: () throws -> Client) rethrows -> Lease {
         lock.lock()
         defer { lock.unlock() }
-        if let held, held.key == key, !held.task.isCancelled { return held.client }
+        if let held, held.key == key, !held.task.isCancelled {
+            return Lease(client: held.client, generation: _generation)
+        }
         dropLocked()
         let gen = _generation
         let client = try make()
@@ -52,7 +65,8 @@ final class RoutedChannel: @unchecked Sendable {
             }
         }
         held = Held(client: client, task: task, key: key)
-        return client
+        Log.debug("\(name) gRPC connection created (key=\(key) gen=\(gen))", category: "GRPCChannel")
+        return Lease(client: client, generation: gen)
     }
 
     /// No new call on the connection held; what is under way on it finishes. Never `task.cancel()`:
@@ -61,8 +75,15 @@ final class RoutedChannel: @unchecked Sendable {
         lock.withLock { dropLocked() }
     }
 
-    private func drop(ifGeneration gen: UInt64) {
-        lock.withLock { if _generation == gen { dropLocked() } }
+    /// `drop()` by a call that failed on the connection of `gen`. False when that one is already
+    /// gone: what is held now is another, and nothing is known against it.
+    @discardableResult
+    func drop(ifGeneration gen: UInt64) -> Bool {
+        lock.withLock {
+            guard _generation == gen else { return false }
+            dropLocked()
+            return true
+        }
     }
 
     private func dropLocked() {
