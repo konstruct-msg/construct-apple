@@ -172,9 +172,7 @@ final class GRPCChannelManager: Sendable {
     // one — the point is the server (or a network observer) cannot correlate this
     // socket with the authenticated session. Kept in lockstep with `_conn`'s routing
     // key: invalidated wherever `_conn` is invalidated.
-    private nonisolated(unsafe) var _sealedConn: PersistentConn?
-    private nonisolated(unsafe) var _sealedConnGeneration: UInt64 = 0
-    private let _sealedConnLock = NSLock()
+    private let sealed = RoutedChannel(name: "Sealed")
 
     /// Media's own connections — see "Media channels".
     private let mediaUp = RoutedChannel(name: "Media upload")
@@ -469,12 +467,16 @@ final class GRPCChannelManager: Sendable {
 
     /// The client media goes through; made on first use and replaced when the route changes.
     func acquireMediaClient(signedIn: Bool) throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
+        try leaseMedia(signedIn: signedIn).client
+    }
+
+    private func leaseMedia(signedIn: Bool) throws -> RoutedChannel.Lease {
         // As `acquirePersistentClient`: one opened directly before VEIL `on` was chosen is not reused.
         if veilProxyPort() == nil, !VeilProxyStore.loadMode().allowsDirectPath {
             dropMediaClients()
             throw VeilTunnelNotUp()
         }
-        return try (signedIn ? mediaUp : mediaDown).client(key: routingKey()) {
+        return try (signedIn ? mediaUp : mediaDown).lease(key: routingKey()) {
             try makeRoutedClient(signedIn: signedIn, connection: Self.mediaConnection)
         }
     }
@@ -503,51 +505,20 @@ final class GRPCChannelManager: Sendable {
     /// Returns a reusable persistent unauthenticated client for sealed-sender sends,
     /// creating/replacing it when routing changes. Mirrors `acquirePersistentClient()`.
     func acquireSealedPersistentClient() throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
-        _sealedConnLock.lock()
-        defer { _sealedConnLock.unlock() }
+        try leaseSealed().client
+    }
 
+    private func leaseSealed() throws -> RoutedChannel.Lease {
         if veilProxyPort() == nil, !VeilProxyStore.loadMode().allowsDirectPath {
-            _sealedConn?.client.beginGracefulShutdown()
-            _sealedConn = nil
+            sealed.drop()
             throw VeilTunnelNotUp()
         }
-        let key = routingKey()
-        if let conn = _sealedConn, conn.key == key, !conn.task.isCancelled {
-            return conn.client
-        }
-
-        _sealedConn?.client.beginGracefulShutdown()
-        _sealedConn = nil
-        _sealedConnGeneration &+= 1
-        let gen = _sealedConnGeneration
-
-        let client = try makeSealedClient()
-        let task = Task.detached { [weak self, gen] in
-            guard let self else { return }
-            let valid = self._sealedConnLock.withLock { self._sealedConnGeneration == gen }
-            guard valid else { return }
-            do {
-                try await client.runConnections()
-            } catch is CancellationError {
-                // Normal shutdown.
-            } catch {
-                Log.error("Sealed persistent gRPC connection closed: \(error)", category: "GRPCChannel")
-                self.invalidateSealedPersistentClient()
-            }
-        }
-        _sealedConn = PersistentConn(client: client, task: task, key: key)
-        Log.debug("Sealed persistent gRPC connection created (key=\(key) gen=\(gen))", category: "GRPCChannel")
-        return client
+        return try sealed.lease(key: routingKey(), make: makeSealedClient)
     }
 
     /// Invalidates the sealed-sender persistent connection so the next RPC gets a fresh one.
     func invalidateSealedPersistentClient() {
-        _sealedConnLock.lock()
-        defer { _sealedConnLock.unlock() }
-        guard _sealedConn != nil else { return }
-        _sealedConn?.client.beginGracefulShutdown()
-        _sealedConn = nil
-        _sealedConnGeneration &+= 1
+        sealed.drop()
     }
 
 
@@ -717,8 +688,7 @@ final class GRPCChannelManager: Sendable {
     ///
     /// Deliberately simpler than `performRPC`/`GRPCCallExecutor`: there is no auth to
     /// refresh on this channel, and VEIL-aware relay rotation is left to the layer above.
-    /// On a failure the sealed connection is invalidated and the operation is retried once
-    /// with a fresh client; a second failure propagates to the caller. A failure the server
+    /// What is tried again and what the router hears is `UnnamedCall`. A failure the server
     /// answered (`sealedFailureKeepsConnection`) propagates at once: the connection worked,
     /// and a second try would get the same answer.
     func performSealedRPC<Result: Sendable>(
@@ -726,49 +696,43 @@ final class GRPCChannelManager: Sendable {
         lane: GRPCLane = .messages,
         _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
     ) async throws -> Result {
-        var lastError: Error?
-        for attempt in 0..<2 {
-            let client = try lane == .media ? acquireMediaClient(signedIn: false) : acquireSealedPersistentClient()
+        try await UnnamedCall.run(
+            on: lane == .media ? mediaDown : sealed,
+            lease: { try lane == .media ? leaseMedia(signedIn: false) : leaseSealed() },
+            route: { await currentTransportRoute() },
+            answered: { error, route in Self.sealedFailureKeepsConnection(error, method: route.1) },
             // Outcomes go to the router tagged `.sealed`: this connection can die while the
             // authenticated one (and the stream on it) stays up, and the router counts the two
             // apart (TODO 159). Only the report is here; what it means is `TransportReducer`'s.
-            let (target, method) = await currentTransportRoute()
-            do {
-                if let timeout {
-                    let opTask = Task<Result, Error> { try await operation(client) }
-                    let capSleep = Task<Void, Error> { try await Task.sleep(for: .seconds(timeout)) }
-                    Task { _ = try? await opTask.value; capSleep.cancel() }
-                    do {
-                        try await withTaskCancellationHandler {
-                            try await capSleep.value
-                        } onCancel: { capSleep.cancel() }
-                        opTask.cancel()
-                        throw GRPCClientError.clientSideTimeout
-                    } catch is CancellationError {
-                        if Task.isCancelled { opTask.cancel(); throw CancellationError() }
-                    }
-                    let result = try await opTask.value
-                    await TransportRouter.shared.send(.rpcSucceeded(via: target, latencyMs: 0, lane: .sealed))
-                    return result
+            report: { route, error in
+                if let error {
+                    await TransportRouter.shared.send(.rpcFailed(
+                        kind: RPCFailureClassifier.classify(error, method: route.1),
+                        via: route.0,
+                        foreground: AppActivityState.shared.isForeground,
+                        lane: .sealed
+                    ))
                 } else {
-                    let result = try await operation(client)
-                    await TransportRouter.shared.send(.rpcSucceeded(via: target, latencyMs: 0, lane: .sealed))
-                    return result
+                    await TransportRouter.shared.send(.rpcSucceeded(via: route.0, latencyMs: 0, lane: .sealed))
                 }
-            } catch {
-                await TransportRouter.shared.send(.rpcFailed(
-                    kind: RPCFailureClassifier.classify(error, method: method),
-                    via: target,
-                    foreground: AppActivityState.shared.isForeground,
-                    lane: .sealed
-                ))
-                if Self.sealedFailureKeepsConnection(error, method: method) { throw error }
-                lastError = error
-                if lane == .media { mediaDown.drop() } else { invalidateSealedPersistentClient() }
-                if attempt == 1 { throw error }
+            },
+            call: { client in
+                guard let timeout else { return try await operation(client) }
+                let opTask = Task<Result, Error> { try await operation(client) }
+                let capSleep = Task<Void, Error> { try await Task.sleep(for: .seconds(timeout)) }
+                Task { _ = try? await opTask.value; capSleep.cancel() }
+                do {
+                    try await withTaskCancellationHandler {
+                        try await capSleep.value
+                    } onCancel: { capSleep.cancel() }
+                    opTask.cancel()
+                    throw GRPCClientError.clientSideTimeout
+                } catch is CancellationError {
+                    if Task.isCancelled { opTask.cancel(); throw CancellationError() }
+                }
+                return try await opTask.value
             }
-        }
-        throw lastError ?? NetworkError.connectionFailed
+        )
     }
 
     /// The path the next RPC travels, as the router names it: the VEIL proxy and relay when one is

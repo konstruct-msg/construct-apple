@@ -35,6 +35,9 @@ enum RPCFailureClassifier {
         // reaches its interceptor as DEADLINE_EXCEEDED → STREAM_TIMEOUT.
         if case GRPCClientError.clientSideTimeout = error { return .streamTimeout }
         if let rpc = error as? RPCError, rpc.code == .cancelled { return .transientCancellation }
+        // We stopped this client ourselves, on a route change or a return to the app, and the call
+        // began after. Read as the path's failure, it demoted a front that worked (2026-12-10).
+        if let runtime = error as? RuntimeError, runtime.code == .clientIsStopped { return .transientCancellation }
 
         // Application-layer validation (bundle/crypto/session) rides on top of a
         // transport call that actually succeeded — classify before the transport
