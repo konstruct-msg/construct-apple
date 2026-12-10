@@ -42,11 +42,12 @@ tests: ConstructMessengerTests/MediaConnectionTests
 find: dropMediaClients()\n        var didInvalidate = false
 replace: var didInvalidate = false
 
+# Without the drop too: a client made anew refuses by itself, and the mutation would change nothing.
 name: media goes direct under VEIL on
 file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
 tests: ConstructMessengerTests/MediaConnectionTests
 find: dropMediaClients()\n            throw VeilTunnelNotUp()
-replace: dropMediaClients()
+replace: _ = signedIn
 
 name: an upload on the message lane
 file: ConstructMessenger/Networking/gRPC/Services/MediaServiceClient.swift
