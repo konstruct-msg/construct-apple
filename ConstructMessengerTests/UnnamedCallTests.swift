@@ -101,6 +101,17 @@ final class UnnamedCallTests: XCTestCase {
         XCTAssertEqual(Set(used).count, 2)
     }
 
+    /// The app comes back: the tunnel goes, then comes up. Two moves of the route, one call that
+    /// lands. Mutation: `tries` 2 — this reddens.
+    func testACallOutlivesTwoRouteChanges() async throws {
+        let value = try await run { tries, _ in
+            if tries < 3 { channel.drop(); throw dropped }
+            return tries
+        }
+        XCTAssertEqual(value, 3)
+        XCTAssertTrue(failures.isEmpty)
+    }
+
     /// Cut every time, it ends. Mutation: no limit on the tries — this never returns.
     func testACallCutAgainAndAgainEnds() async throws {
         do {
