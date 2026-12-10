@@ -655,7 +655,6 @@ struct ChatView: View {
         markChatAsRead()
         viewModel.onViewAppear()
         loadContactKTStatus()
-        viewModel.onOpen()
         setActiveChatState(isActive: true)
         ChatOnScreen.shared.appeared(viewModel.conversation.chatId)
         // Active chat owns continuous voice playback: advance to the next voice message

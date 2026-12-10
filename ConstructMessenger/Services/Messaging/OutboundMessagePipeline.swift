@@ -374,6 +374,28 @@ final class OutboundMessagePipeline {
         )
     }
 
+    /// Open a session with every device of `recipientId` we hold none with, for a send that does
+    /// not open one itself: a call (`CallManager.prepareOfferDevices`). A device that cannot be
+    /// opened is left out; the others are not.
+    func openMissingSessions(withDevicesOf recipientId: String) async {
+        let targets: [DeviceDeliveryTarget]
+        do {
+            targets = try await recipientTargets(
+                for: recipientId, stealthOn: StealthPolicy.shared.shouldUseSealedSender()
+            )
+        } catch {
+            Log.error("Outbound: no devices of \(recipientId.prefix(8))… to open sessions with: \(error)", category: "Outbound")
+            return
+        }
+        for target in targets {
+            do {
+                try await ensureSession(with: target, recipientId: recipientId)
+            } catch {
+                Log.error("Outbound: no session with \(target.deviceId.prefix(8))… of \(recipientId.prefix(8))…: \(error)", category: "Outbound")
+            }
+        }
+    }
+
     /// A session with `target`, opening one from its bundle when there is none.
     ///
     /// The bundle comes with the target when a fetch produced it, and is fetched — through the
