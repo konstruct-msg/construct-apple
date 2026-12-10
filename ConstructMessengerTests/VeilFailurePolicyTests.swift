@@ -264,6 +264,39 @@ final class VeilFailurePolicyTests: XCTestCase {
         XCTAssertTrue(MessageStreamManager.streamFailureReachesRouter(.streamTimeout))
     }
 
+    /// The server refuses to open the stream with CANCELLED while its Redis is down: the path
+    /// carried the answer. Two such refusals used to move a direct client to VEIL. Mutation: report
+    /// `.transientCancellation` — the first assertion reddens.
+    @MainActor
+    func testAStreamTheServerCancelledIsNotReportedToTheRouter() {
+        let refused = RPCError(code: .cancelled, message: "the token could not be checked")
+        for method in [nil, VeilMethod.veilFront] {
+            let kind = RPCFailureClassifier.classify(refused, method: method)
+            XCTAssertFalse(MessageStreamManager.streamFailureReachesRouter(kind), "\(String(describing: method))")
+        }
+    }
+
+    /// The other side of that rule: what grpc-swift says when the path itself breaks, an RST_STREAM
+    /// CANCEL included, is UNAVAILABLE and still counts. Mutation: classify by the word "cancel".
+    @MainActor
+    func testAPathThatBreaksStillReachesTheRouter() {
+        for message in ["Stream unexpectedly closed: received RST_STREAM frame (0x8: cancel).",
+                        "Stream unexpectedly closed.",
+                        "Stream open timed out — retrying with VEIL"] {
+            let kind = RPCFailureClassifier.classify(RPCError(code: .unavailable, message: message))
+            XCTAssertTrue(MessageStreamManager.streamFailureReachesRouter(kind), message)
+        }
+    }
+
+    /// A refusal that came back over QUIC proves QUIC; a broken path over it does not, and nothing
+    /// blames QUIC for a stream that rode H2.
+    @MainActor
+    func testOnlyABrokenPathCountsAgainstFastUdp() {
+        XCTAssertFalse(MessageStreamManager.streamFailureBlamesFastUdp(.transientCancellation, rodeFastUdp: true))
+        XCTAssertTrue(MessageStreamManager.streamFailureBlamesFastUdp(.transportUnknown, rodeFastUdp: true))
+        XCTAssertFalse(MessageStreamManager.streamFailureBlamesFastUdp(.transportUnknown, rodeFastUdp: false))
+    }
+
     /// The connection that carried a 5xx reached the server and stays. Mutation: leave the kind out
     /// of `sealedFailureKeepsConnection` — a deploy would tear down the sealed channel every send.
     func testAnEdge5xxKeepsTheSealedConnection() {
