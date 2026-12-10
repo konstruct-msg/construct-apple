@@ -49,6 +49,11 @@ extension TranscriptGroupable {
         return false
     }
     
+    /// The message after this one in its group, or nil when this one ends it.
+    func nextInGroup(at index: Int, in messages: [Self]) -> Self? {
+        isLastInGroup(at: index, in: messages) ? nil : messages[index + 1]
+    }
+
     /// Returns appropriate spacing after this message in the UI
     ///
     /// - Parameters:
@@ -61,5 +66,28 @@ extension TranscriptGroupable {
             return ChatUIConstants.Shell.betweenGroupSpacing
         }
         return ChatUIConstants.Shell.withinGroupSpacing
+    }
+}
+
+extension TranscriptRow {
+    /// Whether this message shows the line under its bubble: status, "edited", time.
+    ///
+    /// A group shows one line for the messages it speaks for alike. Until 2026-12-10 it showed only
+    /// the last message's, so a failed message followed by a delivered one read as delivered.
+    ///
+    /// - Parameter next: the message after this one in its group, nil for the group's last.
+    func showsStatusLine(nextInGroup next: TranscriptRow?) -> Bool {
+        guard let next, next.hasStatusLine else { return true }
+        if isEdited { return true }
+        guard isSentByMe else { return false }
+        switch deliveryStatus {
+        case .failed, .queued: return true
+        case .sending, .sent, .delivered: return deliveryStatus != next.deliveryStatus
+        }
+    }
+
+    /// A call and a system notice are drawn without the line (`MessageBubble.body`).
+    private var hasStatusLine: Bool {
+        contentType != .call && fromUserId != "SYSTEM"
     }
 }

@@ -11,7 +11,8 @@ struct MessageBubble: View {
     /// Observed so the view re-renders when deliveryStatusRaw (or any @NSManaged property) changes.
     /// NSManagedObject conforms to ObservableObject via KVO, so SwiftUI subscribes automatically.
     let message: TranscriptRow
-    let isLastInGroup: Bool
+    /// `TranscriptRow.showsStatusLine(nextInGroup:)`.
+    let showsStatusLine: Bool
     let isSelected: Bool
     let isEditMode: Bool
     let onRetry: ((TranscriptRow) -> Void)?
@@ -39,7 +40,7 @@ struct MessageBubble: View {
 
     init(
         message: TranscriptRow,
-        isLastInGroup: Bool = true,
+        showsStatusLine: Bool = true,
         isSelected: Bool = false,
         isEditMode: Bool = false,
         onRetry: ((TranscriptRow) -> Void)? = nil,
@@ -57,7 +58,7 @@ struct MessageBubble: View {
         onSaveToNotes: ((TranscriptRow) -> Void)? = nil
     ) {
         self.message = message
-        self.isLastInGroup = isLastInGroup
+        self.showsStatusLine = showsStatusLine
         self.isSelected = isSelected
         self.isEditMode = isEditMode
         self.onRetry = onRetry

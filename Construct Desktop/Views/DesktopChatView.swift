@@ -825,9 +825,12 @@ struct DesktopChatView: View {
     private var transcriptRows: some View {
                 ForEach(Array(filteredMessages.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
-                        ObservedTranscriptRow(entry: message) { row in MessageBubble(
+                        ObservedTranscriptRow(
+                            entry: message,
+                            nextInGroup: message.nextInGroup(at: index, in: filteredMessages)
+                        ) { row, showsStatusLine in MessageBubble(
                             message: row,
-                            isLastInGroup: message.isLastInGroup(at: index, in: filteredMessages),
+                            showsStatusLine: showsStatusLine,
                             isSelected: selectedMessages.contains(message.id),
                             isEditMode: isEditMode,
                             onRetry: { msg in viewModel.retryMessage(msg) },

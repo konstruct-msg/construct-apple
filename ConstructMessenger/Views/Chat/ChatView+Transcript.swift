@@ -280,9 +280,12 @@ extension ChatView {
                 // Messages in oldest-first order (ScrollView anchored to bottom via .defaultScrollAnchor)
                 ForEach(Array(renderedMessages.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
-                        ObservedTranscriptRow(entry: message) { row in MessageBubble(
+                        ObservedTranscriptRow(
+                            entry: message,
+                            nextInGroup: message.nextInGroup(at: index, in: renderedMessages)
+                        ) { row, showsStatusLine in MessageBubble(
                             message: row,
-                            isLastInGroup: message.isLastInGroup(at: index, in: renderedMessages),
+                            showsStatusLine: showsStatusLine,
                             isSelected: selectedMessages.contains(message.id),
                             isEditMode: isEditMode,
                             onRetry: { msg in
