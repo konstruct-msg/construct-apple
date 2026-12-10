@@ -73,14 +73,19 @@ import json, os, subprocess, sys
 want = os.environ.get("DEVICE", "")
 data = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
                                  capture_output=True, text=True).stdout or "{}")
-names = [d["name"] for rt, ds in sorted(data.get("devices", {}).items()) if "iOS" in rt for d in ds]
+ids = {d["name"]: d["udid"] for rt, ds in sorted(data.get("devices", {}).items()) if "iOS" in rt for d in ds}
+names = list(ids)
 pick = (want if want in names else None) if want else (
     "Construct-Test" if "Construct-Test" in names else next((n for n in names if n.startswith("iPhone")), None))
 if not pick:
     sys.stderr.write("available iOS simulators: " + (", ".join(names) or "none") + "\n")
     sys.exit(1)
-print(pick)
+print(ids[pick] + " " + pick)
 ')" || { echo "✗ no simulator ${WANT_DEVICE:+named '$WANT_DEVICE' }to run on (see xcrun simctl list devices available)"; echo "VERDICT: NO-BUILD"; exit 3; }
+# By id, not by name: xcodebuild reads a name with no OS as "the newest OS installed", so a device
+# on an older runtime is "unable to find" the day a newer runtime is installed (2026-12-10).
+DEVICE_ID="${DEVICE%% *}"
+DEVICE="${DEVICE#* }"
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${TMPDIR:-/tmp}/construct-test-run"
@@ -90,7 +95,7 @@ DIAG="$OUT/stall-diagnosis-$(date +%Y%m%d-%H%M%S).txt"
 
 run_tests() {
     ARGS=(-project "$ROOT/ConstructMessenger.xcodeproj" -scheme ConstructMessenger
-          -destination "platform=iOS Simulator,name=$DEVICE"
+          -destination "platform=iOS Simulator,id=$DEVICE_ID"
           # No clones: the base simulator is reused. Not a fix for the stall (which happens before
           # any clone exists) — it just removes a minute of boot from every mutation run.
           -parallel-testing-enabled NO

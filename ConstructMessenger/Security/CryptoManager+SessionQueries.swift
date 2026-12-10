@@ -254,7 +254,7 @@ extension CryptoManager {
                 message,
                 core: core,
                 saveSession: { [weak self] deviceId in
-                    self?.saveSessionToKeychain(forDevice: deviceId)
+                    self?.saveOpenedSession(forDevice: deviceId)
                 }
             )
         } catch SessionError.notAHandshakeCarrier {

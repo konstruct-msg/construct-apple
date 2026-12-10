@@ -53,6 +53,18 @@ extension CryptoManager {
         }
     }
 
+    /// Save a session that has just been opened, so that it survives a restart.
+    ///
+    /// The session record does not carry its envelope keys; the orchestrator state does, and the
+    /// core refuses a session restored without them (`SESSION_PREDATES_ENVELOPE`), after which
+    /// `restoreSession` deletes it. The state goes first: one with no session costs nothing, the
+    /// other order loses the session if the app ends between the two. Until 2026-12-10 only the
+    /// session was saved here, and a sibling's copies stopped being read after a restart.
+    func saveOpenedSession(forDevice deviceId: String) {
+        saveOrchestratorStateCFE()
+        saveSessionToKeychain(forDevice: deviceId)
+    }
+
     /// Persist the current Rust core private key state to Keychain.
     ///
     /// Call after in-core mutations (e.g., SPK rotation via `rotateSignedPrekey()`)

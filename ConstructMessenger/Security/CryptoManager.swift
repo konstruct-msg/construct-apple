@@ -438,7 +438,7 @@ class CryptoManager: @unchecked Sendable {
                 allowStale: allowStale,
                 core: orchestratorCore,
                 saveSession: { [weak self] deviceId in
-                    self?.saveSessionToKeychain(forDevice: deviceId)
+                    self?.saveOpenedSession(forDevice: deviceId)
                 }
             )
             Log.info("Session initialized for user: \(userId)", category: "CryptoManager")
