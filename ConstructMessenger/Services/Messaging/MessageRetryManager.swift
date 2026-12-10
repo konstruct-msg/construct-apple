@@ -341,6 +341,7 @@ class MessageRetryManager {
     /// False when the message is gone.
     @discardableResult
     private func recordOutcome(_ id: String, _ status: DeliveryStatus, orderKey: String? = nil) -> Bool {
+        messageQueueManager.sendEnded(id, status)
         let store = LocalRepositories.messages
         do {
             guard let message = try store.message(id) else { return false }
@@ -385,13 +386,34 @@ class MessageRetryManager {
         }
     }
 
+    /// Drain the chats holding `ids`. What is left for another pass: the messages still queued or
+    /// on their way, except where the pass found something only another event can change — no
+    /// session (its opening drains the queue) or nothing to send.
+    func processQueued(_ ids: Set<String>, currentUserId: String) -> Set<String> {
+        var byChat: [String: Set<String>] = [:]
+        for id in ids {
+            guard let row = try? LocalRepositories.messages.message(id),
+                  row.deliveryStatus == .queued || row.deliveryStatus == .sending else { continue }
+            byChat[row.chatId, default: []].insert(id)
+        }
+        var left: Set<String> = []
+        for (chatId, rows) in byChat {
+            guard let chat = try? LocalRepositories.chats.chat(chatId) else { continue }
+            switch sendQueuedMessages(inChat: chatId, recipientId: chat.peerId, currentUserId: currentUserId) {
+            case .sending, .waitingForRoute, .nothingOwed: left.formUnion(rows)
+            case .noSession, .unsendable: break
+            }
+        }
+        return left
+    }
+
     /// `retryCount` below this, a failed message is sent again.
     private static var retryCeiling: Int16 { Int16(clamping: FeatureFlags.maxMessageRetryAttempts) }
 
     // MARK: - Queued Messages Processing
 
-    /// How one drain of a chat's queue ended. Callers act on none of it; it says what the drain
-    /// did, so a test can tell a queue that waits for the route from one stopped further on.
+    /// How one drain of a chat's queue ended: `processQueued` reads it, and a test tells a queue
+    /// that waits for the route from one stopped further on.
     enum QueueDrain: Equatable {
         case nothingOwed, waitingForRoute, noSession, unsendable, sending
     }
