@@ -50,11 +50,11 @@ extension MediaServiceClient {
         // fast-fallback direct timeout here — it causes false .deadlineExceeded on
         // healthy but high-latency/slow links.
         //
-        // On the channel with no token (the sealed one, as Android's `publicMedia`): the
+        // On media's channel with no token (as Android's `publicMedia`): the
         // server serves `DownloadMedia` to anyone holding the id, and over the signed-in
         // channel every download named the account and device that fetched it — who
         // received whose attachment. Avatars come through here too.
-        try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.downloadMedia) { grpcClient in
+        try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.downloadMedia, lane: .media) { grpcClient in
             let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_DownloadMediaRequest()
@@ -114,7 +114,7 @@ extension MediaServiceClient {
         // cancel the upload stream (RPCError code 1 = CANCELLED).
         let capturedEncryptedData = encryptedData
         // Upload is also long-running; avoid the 4s fast-fallback direct timeout.
-        let (mediaId, downloadUrl) = try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.uploadMedia) { grpcClient in
+        let (mediaId, downloadUrl) = try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.uploadMedia, lane: .media) { grpcClient in
             let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
 
             // 3a. Generate upload token

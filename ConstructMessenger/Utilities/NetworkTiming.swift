@@ -278,6 +278,15 @@ enum NetworkTiming {
     // MARK: - Media
 
     enum Media {
+        /// Media's own connections (`GRPCChannelManager.mediaConnection`). Our ping waits behind the
+        /// bytes already handed to the socket, up to the server's 1 MiB window, and grpc-swift takes
+        /// nothing but its answer as a sign of life: with the message connection's 5 s a 5 MB upload
+        /// at 1 Mbit/s was cut by us on its 22nd second, every time (measured 2026-12-10). 30 s lets
+        /// that window drain at 280 kbit/s.
+        static let keepaliveTimeoutSeconds: Int64 = 30
+        /// Closed soon after the last transfer: nothing waits on it, so it costs no pings.
+        static let maxIdleTimeSeconds: Int64 = 60
+
         static let retryDelaysNs: [UInt64] = [3_000_000_000, 6_000_000_000]
         /// Longer than an upload's: a download under DPI takes ~40 s to fail.
         static let downloadRetryDelaysNs: [UInt64] = [3_000_000_000, 8_000_000_000, 15_000_000_000]

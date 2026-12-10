@@ -19,6 +19,7 @@ final class GRPCCallExecutor: Sendable {
         timeout: TimeInterval? = nil,
         allowAuthRetry: Bool = true,
         invalidatesConnectionOnFailure: Bool = false,
+        lane: GRPCLane = .messages,
         _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
     ) async throws -> Result {
         let cm = GRPCChannelManager.shared
@@ -41,7 +42,8 @@ final class GRPCCallExecutor: Sendable {
                 guard let timeout else { return nil }
                 // Unverified VEIL relay: use a short timeout so DPI-blocked obfs4 tunnels
                 // are detected in ~5s instead of 15–30s, enabling fast relay rotation.
-                if usingVEIL, !veilRelayVerified {
+                // Not a transfer: its budget is its size's, and a photo does not fit in seconds.
+                if usingVEIL, !veilRelayVerified, lane != .media {
                     return min(timeout, NetworkTiming.VEIL.unverifiedRelayTimeout)
                 }
                 return timeout
@@ -54,12 +56,12 @@ final class GRPCCallExecutor: Sendable {
             let usingPersistent: Bool
             var capturedGen: UInt64 = 0
             let client: GRPCClient<HTTP2ClientTransport.TransportServices>
-            if let pc = try? cm.acquirePersistentClient() {
+            if let pc = try? cm.acquireClient(for: lane) {
                 client = pc
                 usingPersistent = true
                 // Capture generation AFTER acquiring so the catch block can skip invalidation
                 // if routing changed while this RPC was in-flight.
-                capturedGen = cm.captureConnectionGeneration()
+                capturedGen = cm.captureConnectionGeneration(of: lane)
             } else {
                 client = try cm.makeClient()
                 usingPersistent = false
@@ -128,7 +130,7 @@ final class GRPCCallExecutor: Sendable {
                 // handleConnectionCleanup uses to skip invalidation — and retry on the fresh
                 // channel instead of counting a self-inflicted failure against the direct path.
                 if usingPersistent {
-                    let currentGen = cm.captureConnectionGeneration()
+                    let currentGen = cm.captureConnectionGeneration(of: lane)
                     if currentGen != capturedGen {
                         Log.debug("gRPC failure not fed to router — persistent channel invalidated mid-RPC (gen \(capturedGen)→\(currentGen), kind=\(kind))", category: "GRPCChannel")
                         if attempt < 2 { continue }
