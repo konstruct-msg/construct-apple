@@ -13,7 +13,19 @@ import UIKit
 #endif
 
 extension AuthViewModel {
+    /// End the call this device is in, before the account leaves it. Called first in every
+    /// teardown, while the session and the keys that tell the peer are still here. Until
+    /// 2026-12-10 no teardown knew of calls: a Mac removed from its account went on sending its
+    /// camera and microphone for three minutes, and could no longer hang up end to end (todo/406).
+    ///
+    /// A failure of ours, not a hangup: the call machine then tells the peer, and leaves a call
+    /// still ringing here to ring on our other devices.
+    static func endCallBeforeTeardown() {
+        CallManager.shared.endActiveCall(reason: .local("The account left this device"))
+    }
+
     func logout() {
+        Self.endCallBeforeTeardown()
         Task { [weak self] in
             guard let self else { return }
             if AuthSessionManager.shared.sessionToken != nil {
@@ -37,6 +49,7 @@ extension AuthViewModel {
     /// (`LocalDataWipe`), so ContentView routes back to onboarding.
     /// Safe to call when the server logout RPC is unavailable (revoked/inactive device).
     func performLocalSignOut() {
+        Self.endCallBeforeTeardown()
         cancelTimeouts()
         MessageStreamManager.shared.disconnect()
         AuthSessionManager.shared.clearSession()
