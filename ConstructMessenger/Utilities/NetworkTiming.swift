@@ -315,6 +315,9 @@ enum NetworkTiming {
         /// wait — the user is staring at a dial tone, not an answered call.
         static let sessionReadyWait: TimeInterval = 12
         static let sessionReadyPoll: TimeInterval = 0.2
+        /// How long an outgoing call waits to be told the peer's devices before ringing the ones
+        /// we know.
+        static let deviceSetWait: TimeInterval = 3
         static let audioPreferredSampleRateHz: Double = 48_000
         static let audioPreferredIOBufferDuration: TimeInterval = 0.01
         // The unanswered-call, offer-wait and ICE-restart timings are the core's call machine's

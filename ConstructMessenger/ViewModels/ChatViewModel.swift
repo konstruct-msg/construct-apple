@@ -84,10 +84,13 @@ class ChatViewModel {
             Log.debug("ChatViewModel initialized with viewContext", category: "ChatViewModel")
         }
         sessionManager.fetchRecipientPublicKey()
+        startSessionWork()
     }
 
-    /// Session work an opened chat starts, after `onViewAppear`.
-    func onOpen() {
+    /// Session work an opened chat starts. Part of `onViewAppear`, so that no view can leave it
+    /// out: until 2026-12-10 the view called it itself and the macOS one did not, so a Mac never
+    /// asked who a person's devices were (todo/405).
+    private func startSessionWork() {
         refreshSessionAtRisk()
         // Phase 2: if this contact was reached via a degraded session and has since rotated
         // their keys, opportunistically re-key to a fresh session (no-op otherwise).

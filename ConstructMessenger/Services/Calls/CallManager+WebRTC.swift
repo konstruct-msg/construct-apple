@@ -243,7 +243,7 @@ extension CallManager {
 
     func sendOffer(toUserId: String) async throws {
         guard let active else { throw RPCError(code: .failedPrecondition, message: "No active call") }
-        try await ensureSessionForOutgoingSignal(to: toUserId)
+        try await prepareOfferDevices(for: toUserId)
         guard self.active === active else {
             throw RPCError(code: .failedPrecondition, message: "Call replaced while waiting for session")
         }

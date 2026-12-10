@@ -16,16 +16,61 @@ import UIKit
 #endif
 
 extension CallManager {
+    /// Make the offer able to reach every device of the peer: ask who their devices are, then open
+    /// a session with each one we hold none with. Until 2026-12-10 the offer went to the devices
+    /// we happened to have a session with, and only a message opened one — so a device linked
+    /// since the last message did not ring (todo/405).
+    ///
+    /// The key server is asked once per outgoing call, unnamed as for any first message, and
+    /// `InitiateCall` has told the server who calls whom already. No answer leaves the set we
+    /// hold. With no session at all the wait below comes first, as for a first message.
+    func prepareOfferDevices(
+        for userId: String,
+        ask: @MainActor (String) async -> Void = { await CallManager.askForDevices(of: $0) },
+        holdsSession: @MainActor (String) -> Bool = { CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: $0) },
+        waitForSession: (@MainActor (String) async throws -> Void)? = nil,
+        openMissing: @MainActor (String) async -> Void = {
+            await OutboundMessagePipeline.shared.openMissingSessions(withDevicesOf: $0)
+        }
+    ) async throws {
+        await ask(userId)
+        if !holdsSession(userId) {
+            if let waitForSession {
+                try await waitForSession(userId)
+            } else {
+                try await ensureSessionForOutgoingSignal(to: userId)
+            }
+        }
+        await openMissing(userId)
+    }
+
+    /// The fetch records the devices it names (`PeerDevice`), which is what the offer is planned
+    /// from. Bounded: a key server that does not answer costs the call this long, not the
+    /// request's own 25 s.
+    static func askForDevices(of userId: String) async {
+        let fetch = Task {
+            try await MultiDeviceSendCoordinator.shared.fetchRecipientBundles(for: userId, naming: [])
+        }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(NetworkTiming.Calls.deviceSetWait))
+            fetch.cancel()
+        }
+        defer { limit.cancel() }
+        do {
+            let devices = try await fetch.value
+            Log.info("Call: \(userId.prefix(8))… has \(devices.count) device(s)", category: "Calls")
+        } catch {
+            Log.info("Call: devices of \(userId.prefix(8))… not asked (\(error)) — calling those we know", category: "Calls")
+        }
+    }
+
     /// Wait for a live Double Ratchet session before encrypting an outgoing offer.
     /// Does not start INITIATOR init immediately — a SESSION_RESET_INIT may already
     /// be running as RESPONDER (D858E6FE). `reestablishSessionForQueuedOutbound`
     /// no-ops when an init is in flight or a session already exists.
     func ensureSessionForOutgoingSignal(to userId: String) async throws {
-        // The device the offer will actually be encrypted for — the pinned one, as call
-        // signalling still is. Asking about any device of the account would answer yes on a
-        // session this send cannot use.
-        let signalDevice = SessionAddressing.pinnedDevice(ofPeer: userId)
-        let holds = { signalDevice.map { CryptoManager.shared.hasSession(for: $0) } ?? false }
+        // Any device: the offer goes to every one we hold a session with (`offerDevices`).
+        let holds = { CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: userId) }
         switch outgoingCallSessionDisposition(hasSession: holds()) {
         case .encryptNow:
             return

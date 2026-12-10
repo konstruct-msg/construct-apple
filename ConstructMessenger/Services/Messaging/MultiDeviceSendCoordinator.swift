@@ -149,6 +149,11 @@ final class MultiDeviceSendCoordinator {
         )
     }
 
+    /// What the key server last said about `account`'s devices; nil forgets it.
+    func holdRecipientDevicesForTesting(_ bundles: [DeviceBundleData]?, of account: String) {
+        recipientDeviceCache[account] = bundles.map { DeviceCache(bundles: $0, fetchedAt: Date()) }
+    }
+
     func holdOwnDeviceListForTesting(_ bundles: [DeviceBundleData] = []) {
         ownDeviceCache = DeviceCache(bundles: bundles, fetchedAt: Date())
     }
