@@ -663,6 +663,7 @@ class AuthViewModel {
     
     func handleDeleteAccountSuccess() {
         Log.info("Account deletion successful", category: "AuthViewModel")
+        Self.endCallBeforeTeardown()
         cancelTimeouts()
         self.isLoading = false
         
