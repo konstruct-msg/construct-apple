@@ -173,7 +173,9 @@ final class MediaLoaderTests: XCTestCase {
             return try await withCheckedThrowingContinuation { waiting.append($0) }
         }
 
-        func endFirst(_ result: Result<Data, Error>) { waiting.removeFirst().resume(with: result) }
+        func endFirst(_ result: Result<Data, Error>) {
+            if !waiting.isEmpty { waiting.removeFirst().resume(with: result) }
+        }
     }
 
     private func settle() async { for _ in 0..<20 { await Task.yield() } }

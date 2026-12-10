@@ -40,7 +40,14 @@ final class TransferRingTests: XCTestCase {
             return try await withCheckedThrowingContinuation { waiting.append($0) }
         }
 
-        func endFirst(_ result: Result<Data, Error>) { waiting.removeFirst().resume(with: result) }
+        func endFirst(_ result: Result<Data, Error>) {
+            if !waiting.isEmpty { waiting.removeFirst().resume(with: result) }
+        }
+
+        /// All of it, so that a test that expected one piece of work and got two fails, not hangs.
+        func endAll(_ result: Result<Data, Error>) {
+            while !waiting.isEmpty { endFirst(result) }
+        }
     }
 
     private func settle() async { for _ in 0..<20 { await Task.yield() } }
@@ -70,7 +77,7 @@ final class TransferRingTests: XCTestCase {
         let two = Task { try await downloads.data("m") { try await held.work() } }
         await settle()
         XCTAssertEqual(held.begun, 1)
-        held.endFirst(.success(Data("x".utf8)))
+        held.endAll(.success(Data("x".utf8)))
         let (a, b) = (try await one.value, try await two.value)
         XCTAssertEqual(a, Data("x".utf8))
         XCTAssertEqual(b, a)
@@ -129,7 +136,7 @@ final class TransferRingTests: XCTestCase {
         await settle()
         XCTAssertEqual(held.begun, 2)
 
-        held.endFirst(.success(Data("x".utf8)))
+        held.endAll(.success(Data("x".utf8)))
         let (b, c) = (try await second.value, try await third.value)
         XCTAssertEqual(b, c)
     }
