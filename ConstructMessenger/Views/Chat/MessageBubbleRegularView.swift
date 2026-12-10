@@ -17,7 +17,7 @@ struct MessageBubbleRegularView: View {
     /// NSManagedObject conforms to ObservableObject via KVO, so SwiftUI subscribes automatically.
     let message: TranscriptRow
 
-    let isLastInGroup: Bool
+    let showsStatusLine: Bool
     let isSelected: Bool
     let isEditMode: Bool
     let containerWidth: CGFloat
@@ -341,7 +341,7 @@ struct MessageBubbleRegularView: View {
                     ReactionBadgeLayout.reservedOverflow(hasBadges: !reactionBadges.isEmpty, endsInBareText: endsInBareText)
                 )
 
-                if isLastInGroup && shouldShowMetaRow {
+                if showsStatusLine && shouldShowMetaRow {
                     HStack(spacing: ChatUIConstants.Bubble.stackSpacing) {
                         if message.isSentByMe {
                             // The label is what makes this an accessibility element at all:

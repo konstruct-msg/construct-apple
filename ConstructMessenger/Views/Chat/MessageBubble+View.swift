@@ -36,7 +36,7 @@ extension MessageBubble {
             } else {
                 MessageBubbleRegularView(
                     message: message,
-                    isLastInGroup: isLastInGroup,
+                    showsStatusLine: showsStatusLine,
                     isSelected: isSelected,
                     isEditMode: isEditMode,
                     containerWidth: containerWidth,

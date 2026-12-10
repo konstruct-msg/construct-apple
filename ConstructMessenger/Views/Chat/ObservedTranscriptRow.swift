@@ -12,9 +12,12 @@ import SwiftUI
 
 struct ObservedTranscriptRow<Content: View>: View {
     let entry: TranscriptEntry
-    @ViewBuilder let content: (TranscriptRow) -> Content
+    /// The next message of the group, nil for its last. Read here and not in the list: whether this
+    /// row shows its status line depends on the neighbour's status too.
+    let nextInGroup: TranscriptEntry?
+    @ViewBuilder let content: (_ row: TranscriptRow, _ showsStatusLine: Bool) -> Content
 
     var body: some View {
-        content(entry.row)
+        content(entry.row, entry.row.showsStatusLine(nextInGroup: nextInGroup?.row))
     }
 }
