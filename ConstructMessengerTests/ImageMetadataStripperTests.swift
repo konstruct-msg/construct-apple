@@ -27,6 +27,18 @@ final class ImageMetadataStripperTests: XCTestCase {
         try assertStripped(type: .heic)
     }
 
+    /// The brightness iOS 27.2 writes into every HEIC is the picture's, whatever runtime this is;
+    /// anything else beside it is not. Mutation: drop `ContentLightLevelInfo`, or put it among the
+    /// keys taken whole — each reddens.
+    func testBrightnessIsThePicturesAndNothingBesideItIs() {
+        func keys(_ inner: [CFString: Any]) -> [String] {
+            ImageMetadataStripper.foreignKeys(["ContentLightLevelInfo" as CFString: inner])
+        }
+        XCTAssertEqual(keys(["MaxContentLightLevel" as CFString: 203, "MaxPicAverageLightLevel" as CFString: 64]), [])
+        XCTAssertEqual(keys(["Owner" as CFString: "someone"]), ["ContentLightLevelInfo.Owner"])
+        XCTAssertEqual(ImageMetadataStripper.foreignKeys([kCGImagePropertyGPSDictionary: [:]]), ["{GPS}"])
+    }
+
     func testDataThatIsNotAnImageIsRefused() {
         XCTAssertNil(ImageMetadataStripper.strip(Data("not an image".utf8)))
     }

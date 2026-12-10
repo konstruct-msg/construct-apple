@@ -1,0 +1,19 @@
+# What ImageMetadataStripper counts as the picture's own in a HEIC written since iOS 27.2.
+
+name: the brightness is foreign again
+file: ConstructMessenger/Services/Media/ImageMetadataStripper.swift
+tests: ConstructMessengerTests/ImageMetadataStripperTests
+find: "MaxContentLightLevel" as CFString, "MaxPicAverageLightLevel" as CFString,
+replace: "MaxContentLightLevel" as CFString,
+
+name: whatever sits beside the brightness passes
+file: ConstructMessenger/Services/Media/ImageMetadataStripper.swift
+tests: ConstructMessengerTests/ImageMetadataStripperTests
+find: return inner.keys.filter { !allowed.contains($0) }.map { "\(key).\($0)" }
+replace: return []
+
+name: an unknown key passes
+file: ConstructMessenger/Services/Media/ImageMetadataStripper.swift
+tests: ConstructMessengerTests/ImageMetadataStripperTests
+find: return pictureKeys.contains(key) ? [] : [key as String]
+replace: return []
