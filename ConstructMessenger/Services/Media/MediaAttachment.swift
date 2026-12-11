@@ -44,7 +44,9 @@ enum VideoQuality: String, Sendable, CaseIterable {
 
     /// What a compressed export renders; nil for passthrough.
     var render: VideoRender? {
-        bounds.map { VideoRender(bounds: $0, cropAspect: nil, h264Preset: h264Preset) }
+        bounds.map {
+            VideoRender(bounds: $0, cropAspect: nil, bitsPerSecond: self == .p720 ? 2_000_000 : 4_000_000, h264Preset: h264Preset)
+        }
     }
 
     /// H.264 at the same size, for a source the HEVC encoder refuses.
@@ -71,6 +73,9 @@ enum VideoQuality: String, Sendable, CaseIterable {
 struct VideoRender: Sendable {
     let bounds: (long: CGFloat, short: CGFloat)
     let cropAspect: CGFloat?
+    /// The most the file may take, sound included. The export presets have rates of their own and
+    /// no regard for the picture's size: about 6 Mbit/s for a 720×960 note (2026-12-11).
+    let bitsPerSecond: Double
     /// H.264 at the same size, for a source the HEVC encoder refuses.
     let h264Preset: String
 }
