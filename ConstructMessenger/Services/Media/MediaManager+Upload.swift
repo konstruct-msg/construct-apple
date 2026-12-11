@@ -198,7 +198,7 @@ extension MediaManager {
 
     /// A video note: the centre 3:4 of the frame — what the viewfinder showed — at 720×960.
     static let videoNoteRender = VideoRender(
-        bounds: (960, 720), cropAspect: 3.0 / 4.0, h264Preset: AVAssetExportPreset1280x720
+        bounds: (960, 720), cropAspect: 3.0 / 4.0, bitsPerSecond: 1_500_000, h264Preset: AVAssetExportPreset1280x720
     )
 
     /// `render` nil is passthrough; `timeRange` nil sends the whole asset.
@@ -230,6 +230,7 @@ extension MediaManager {
                 throw MediaUploadError.uploadFailed("Cannot create video export session")
             }
             chosen.videoComposition = try await sdrVideoComposition(for: source, render: render)
+            chosen.fileLengthLimit = try await lengthLimit(of: asset, kept: source.load(.duration), render: render)
             export = chosen
         } else {
             guard let passthrough = AVAssetExportSession(asset: source, presetName: AVAssetExportPresetPassthrough) else {
@@ -255,6 +256,22 @@ extension MediaManager {
         try await export.export(to: outputURL, as: .mp4)
         onProgress?(1.0)
         return outputURL
+    }
+
+    /// The file the encoder aims at: `render.bitsPerSecond`, or the source's own rate when that is
+    /// lower — encoding a small file again must not make it larger. It lowers the quality and
+    /// never cuts the length; a picture that will not fit comes out somewhat over.
+    private nonisolated static func lengthLimit(of asset: AVAsset, kept duration: CMTime, render: VideoRender) async throws -> Int64 {
+        var sourceRate = 0.0
+        for track in try await asset.load(.tracks) where track.mediaType == .video || track.mediaType == .audio {
+            sourceRate += Double(try await track.load(.estimatedDataRate))
+        }
+        return lengthLimit(bitsPerSecond: render.bitsPerSecond, sourceRate: sourceRate, seconds: duration.seconds)
+    }
+
+    /// `sourceRate` 0: the source does not say.
+    nonisolated static func lengthLimit(bitsPerSecond: Double, sourceRate: Double, seconds: Double) -> Int64 {
+        Int64((sourceRate > 0 ? min(bitsPerSecond, sourceRate) : bitsPerSecond) / 8 * seconds)
     }
 
     /// Most frames a second a compressed video keeps. A phone's 60 — or a slow-motion clip's 240 —

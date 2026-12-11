@@ -88,6 +88,36 @@ final class VideoExportMetadataTests: XCTestCase {
         XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kCMVideoCodecType_HEVC)
     }
 
+    /// What is sent has the size its quality names, whole. Mutation: no limit — the preset's own
+    /// rate, several times that.
+    func testACompressedVideoKeepsToItsRate() async throws {
+        let source = try await Self.writeSourceVideo(width: 1280, height: 720, fps: 30, seconds: 4, busy: true, bitRate: 16_000_000)
+        let natural = try await Self.rate(of: source)
+        XCTAssertGreaterThan(natural, 6_000_000, "the source must be larger than the limit, or this proves nothing")
+
+        for render in [MediaManager.videoNoteRender, try XCTUnwrap(VideoQuality.p720.render)] {
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("rate-\(UUID().uuidString).mp4")
+            defer { try? FileManager.default.removeItem(at: out) }
+            _ = try await MediaManager.transcodeVideo(asset: AVURLAsset(url: source), to: out, render: render, onProgress: nil)
+            let rate = try await Self.rate(of: out)
+            XCTAssertLessThan(rate, render.bitsPerSecond * 1.5, "this picture is hard to encode; without a limit it takes three times as much")
+            let duration = try await AVURLAsset(url: out).load(.duration).seconds
+            XCTAssertEqual(duration, 4, accuracy: 0.1, "the limit cut the video short")
+        }
+    }
+
+    /// Encoding a small video again must not make it larger.
+    func testTheLimitIsTheLowerOfTheQualitysAndTheSources() {
+        XCTAssertEqual(MediaManager.lengthLimit(bitsPerSecond: 2_000_000, sourceRate: 8_000_000, seconds: 10), 2_500_000)
+        XCTAssertEqual(MediaManager.lengthLimit(bitsPerSecond: 2_000_000, sourceRate: 800_000, seconds: 10), 1_000_000)
+        XCTAssertEqual(MediaManager.lengthLimit(bitsPerSecond: 2_000_000, sourceRate: 0, seconds: 10), 2_500_000)
+    }
+
+    private static func rate(of url: URL) async throws -> Double {
+        let bytes = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+        return try await Double(bytes) * 8 / AVURLAsset(url: url).load(.duration).seconds
+    }
+
     /// The displayed size: the track's natural size through its transform.
     private static func uprightSize(of asset: AVURLAsset) async throws -> (Int, Int) {
         let tracks = try await asset.loadTracks(withMediaType: .video)
@@ -97,6 +127,21 @@ final class VideoExportMetadataTests: XCTestCase {
         return (Int(abs(upright.width).rounded()), Int(abs(upright.height).rounded()))
     }
 
+    /// A coarse pattern that moves: every block changes every frame, and stays soft enough for an
+    /// encoder to trade its quality for size, which pure noise is not.
+    private static func fill(_ buffer: CVPixelBuffer, frame: Int) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt32.self) else { return }
+        let row = CVPixelBufferGetBytesPerRow(buffer) / 4
+        for y in 0..<CVPixelBufferGetHeight(buffer) {
+            for x in 0..<CVPixelBufferGetWidth(buffer) {
+                let cell = UInt32(truncatingIfNeeded: ((x + frame * 5) / 5) &* 73_856_093 ^ ((y + frame * 3) / 5) &* 19_349_663)
+                base[y * row + x] = (cell &* 2_654_435_761) & 0x007F_7F7F | 0xFF40_4040
+            }
+        }
+    }
+
     private static let captured = ISO8601DateFormatter().date(from: "2026-09-30T12:00:00+04:00")
 
     private static let rotation = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
@@ -104,8 +149,11 @@ final class VideoExportMetadataTests: XCTestCase {
     private func XCTUnwrapAsync<T>(_ value: T?) throws -> T { try XCTUnwrap(value) }
 
     /// A 0.5 s H.264 file — 64×32 by default, wider than tall — turned a quarter so it displays
-    /// portrait, with a location and a creation date.
-    private static func writeSourceVideo(width: Int = 64, height: Int = 32, fps: Int32 = 30) async throws -> URL {
+    /// portrait, with a location and a creation date. `busy`: something to encode in every frame.
+    private static func writeSourceVideo(
+        width: Int = 64, height: Int = 32, fps: Int32 = 30, seconds: Double = 0.5,
+        busy: Bool = false, bitRate: Int? = nil
+    ) async throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("source-\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -118,9 +166,11 @@ final class VideoExportMetadataTests: XCTestCase {
         created.value = "2026-09-30T12:00:00+0400" as NSString
         writer.metadata = [location, created]
 
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        var settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
-        ])
+        ]
+        if let bitRate { settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: bitRate] }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
@@ -129,10 +179,11 @@ final class VideoExportMetadataTests: XCTestCase {
         writer.add(input)
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
-        for frame in 0..<Int(fps / 2) {
+        for frame in 0..<Int(Double(fps) * seconds) {
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
+            if busy, let buffer { fill(buffer, frame: frame) }
             adaptor.append(try XCTUnwrap(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps))
         }
         input.markAsFinished()

@@ -233,14 +233,10 @@ final class MediaPickerViewModel {
         case .video:
             let duration = max(item.duration ?? 1, 1)
             let raw = item.resourceByteCount
-            switch item.videoQuality {
-            case .original:
+            guard let render = item.videoQuality.render else {
                 return raw ?? Int64(duration * 4_000_000) // ~4 MB/s fallback
-            case .p1080:
-                return Int64(duration * 2_500_000) // ~2.5 MB/s heuristic
-            case .p720:
-                return Int64(duration * 1_200_000)
             }
+            return min(raw ?? .max, Int64(duration * render.bitsPerSecond / 8))
         }
     }
 
