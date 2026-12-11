@@ -227,7 +227,7 @@ final class ChatSendCoordinator {
             queuedTextRowIds.insert(rowId)
             Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), row=\(rowId.prefix(8))… persisted as .queued", category: "SessionInit")
         } else {
-            let placeholderId = UUID().uuidString
+            let placeholderId = PendingUploads.newPlaceholderId()
             let items = attachments.map { attachment in
                 MessagePersistenceService.UploadPlaceholderItem(
                     thumbnail: attachment.displayImage.flatMap { MediaManager.shared.generateThumbnail(from: $0) },
@@ -677,7 +677,7 @@ final class ChatSendCoordinator {
             ErrorRouter.shared.report(.unknown(detail: "media send with no recipient or no account"))
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         // One placeholder cell per attachment: the album grid the send will become, visible
         // from the first frame rather than after the upload finishes.
         let placeholderItems = attachments.map { attachment in
@@ -750,7 +750,7 @@ final class ChatSendCoordinator {
             Log.error("No recipient/user ID for voice message", category: "ChatViewModel")
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         persistenceService.saveVoicePlaceholderMessage(
             id: placeholderId,
             fromUserId: currentUserId,
@@ -800,7 +800,7 @@ final class ChatSendCoordinator {
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         persistenceService.savePlaceholderMessage(
             id: placeholderId,
             fromUserId: currentUserId,

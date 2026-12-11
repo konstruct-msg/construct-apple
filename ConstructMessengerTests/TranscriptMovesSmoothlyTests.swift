@@ -20,6 +20,7 @@ final class TranscriptMovesSmoothlyTests: XCTestCase {
         var rows = 20
         var lineShown = true
         var landRequest = 0
+        var inset: CGFloat = 0
     }
 
     /// A UIKit view in a row, so its place on the screen can be read while it moves.
@@ -37,7 +38,7 @@ final class TranscriptMovesSmoothlyTests: XCTestCase {
 
         var body: some View {
             ChatTranscriptScrollView(
-                bottomInset: 0, mode: .following, layoutPrimed: true, anchor: nil, scrollTarget: nil,
+                bottomInset: model.inset, mode: .following, layoutPrimed: true, anchor: nil, scrollTarget: nil,
                 landRequest: model.landRequest, lastRowId: "\(model.rows)", onLanded: {}, onReachedScrollTarget: {},
                 onGeometry: { _ in }, onUserInteraction: {}
             ) {
@@ -165,6 +166,24 @@ final class TranscriptMovesSmoothlyTests: XCTestCase {
         try await show(model)
         let y = try await watch([17]) { model.rows += 1; model.lineShown = false }
         assertSlides(y[0], by: -40, "an older message")
+    }
+
+    /// The attachments leave the composer with the message: less of the screen is covered.
+    func testAComposerGettingLowerSlidesTheMessagesDown() async throws {
+        let model = Model()
+        model.inset = 100
+        try await show(model)
+        try await Task.sleep(for: .seconds(ChatUIConstants.Shell.openingDuration))
+        let y = try await watch([17]) { model.inset = 40 }
+        assertSlides(y[0], by: 60, "a message")
+    }
+
+    /// Opening a chat measures the composer after the messages have landed; that is not a move.
+    func testTheComposerMeasuredAtOpeningDoesNotSlide() async throws {
+        let model = Model()
+        try await show(model)
+        let y = try await watch([17]) { model.inset = 60 }
+        XCTAssertLessThan(steps(y[0]).filter { abs($0) > 1 }.count, 3)
     }
 
     /// Several messages at once, far more than a screen: it lands, as before.

@@ -112,7 +112,7 @@ struct MessageBubbleRegularView: View {
                 Spacer(minLength: ChatUIConstants.Bubble.sideGutter)
             }
 
-            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: 0) {
+            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: .zero) {
                 Group {
                 if let sticker {
                     VStack(alignment: .leading, spacing: 0) {

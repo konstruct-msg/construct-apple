@@ -44,6 +44,8 @@ enum ChatUIConstants {
         static let betweenGroupSpacing: CGFloat = CTLayout.edgePad
         /// How long the transcript takes to settle: a new message sliding in, a status line closing.
         static let settleDuration: Double = 0.25
+        /// After opening, the composer is still being measured: its height moving is not shown.
+        static let openingDuration: Double = 1
         /// Clearance below the last bubble above the composer inset.
         static let messageBottomClearance: CGFloat = CTLayout.edgePad
         /// Horizontal inset around the floating composer.
