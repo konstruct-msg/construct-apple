@@ -1453,3 +1453,23 @@
 "chat_media_tab_files" = "Fichiers";
 "chat_media_empty_visual" = "Aucune photo ni vidéo dans cette conversation pour l’instant";
 "chat_media_empty_files" = "Aucun fichier dans cette conversation pour l’instant";
+
+/* Privacy and rules (LegalView) */
+"legal_title" = "Confidentialité et règles";
+"legal_privacy_section" = "Confidentialité";
+"legal_privacy_content" = "Vous seul et votre interlocuteur pouvez lire vos messages et entendre vos appels. Nous ne le pouvons pas.";
+"legal_privacy_identity" = "Ni numéro de téléphone, ni e-mail, ni nom. Ni publicité, ni pistage.";
+"legal_privacy_server" = "Notre serveur ne garde les messages que chiffrés et les supprime au bout d’une semaine environ.";
+"legal_privacy_device" = "L’historique de vos chats et vos clés restent sur votre appareil.";
+"legal_privacy_full" = "Politique complète";
+"legal_rules_section" = "Règles";
+"legal_rules_age" = "Konstruct s’adresse aux personnes de 16 ans et plus.";
+"legal_rules_people" = "Ne menacez, ne harcelez et ne trompez personne.";
+"legal_rules_content" = "Ne partagez pas de contenus sexuels impliquant des enfants, ni d’images intimes d’une personne sans son consentement.";
+"legal_rules_law" = "N’envoyez ni spam ni logiciels malveillants, et respectez la loi.";
+"legal_rules_consequence" = "Nous ne tolérons pas les abus : nous pouvons limiter ou fermer un compte qui enfreint les règles.";
+"legal_rules_full" = "Conditions complètes";
+"legal_report_section" = "Si quelqu’un enfreint les règles";
+"legal_report_how" = "Ouvrez le profil de la personne et choisissez « %@ ». Nous saurons de quel compte il s’agit, et vous ne recevrez plus ses messages ni ses appels. Vos messages ne nous sont pas envoyés.";
+"legal_report_write" = "Si l’affaire est grave, écrivez-nous :";
+"onboarding_legal" = "En continuant, vous acceptez les règles et la politique de confidentialité";

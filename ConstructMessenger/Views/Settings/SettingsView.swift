@@ -304,6 +304,12 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             ConstructRowDivider(indent: CTSettingsRow.dividerIndent)
+            NavigationLink(destination: LegalView()) {
+                CTSettingsRow(label: NSLocalizedString("legal_title", comment: ""), icon: "hand.raised", disclosure: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11y.Settings.legal)
+            ConstructRowDivider(indent: CTSettingsRow.dividerIndent)
             CTSettingsRow(
                 label: NSLocalizedString("version", comment: ""),
                 value: AppConstants.versionDisplayString,

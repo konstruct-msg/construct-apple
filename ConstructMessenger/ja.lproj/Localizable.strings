@@ -1533,3 +1533,23 @@
 "chat_media_tab_files" = "ファイル";
 "chat_media_empty_visual" = "このチャットにはまだ写真や動画がありません";
 "chat_media_empty_files" = "このチャットにはまだファイルがありません";
+
+/* Privacy and rules (LegalView) */
+"legal_title" = "プライバシーとルール";
+"legal_privacy_section" = "プライバシー";
+"legal_privacy_content" = "メッセージを読み、通話を聞けるのは、あなたと相手だけです。当方にはできません。";
+"legal_privacy_identity" = "電話番号、メール、名前は不要です。広告も追跡もありません。";
+"legal_privacy_server" = "サーバーではメッセージは暗号化された状態でのみ保管され、約1週間で削除されます。";
+"legal_privacy_device" = "チャットの履歴と鍵は、お使いの端末に保存されます。";
+"legal_privacy_full" = "ポリシー全文";
+"legal_rules_section" = "ルール";
+"legal_rules_age" = "Konstructは16歳以上の方を対象としています。";
+"legal_rules_people" = "人を脅したり、嫌がらせをしたり、だましたりしないでください。";
+"legal_rules_content" = "児童が関わる性的コンテンツや、本人の同意のない私的な画像を共有しないでください。";
+"legal_rules_law" = "スパムやマルウェアを送ったり、法律に違反したりしないでください。";
+"legal_rules_consequence" = "迷惑行為は容認しません。ルールに反するアカウントは制限または閉鎖することがあります。";
+"legal_rules_full" = "利用規約全文";
+"legal_report_section" = "ルールに反する人がいたら";
+"legal_report_how" = "相手のプロフィールを開き、「%@」を選んでください。どのアカウントかが当方に伝わり、相手からのメッセージや通話は届かなくなります。メッセージの内容は送信されません。";
+"legal_report_write" = "深刻な場合はご連絡ください：";
+"onboarding_legal" = "続行すると、ルールとプライバシーポリシーに同意したことになります";

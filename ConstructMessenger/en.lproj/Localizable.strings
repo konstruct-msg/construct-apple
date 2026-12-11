@@ -1533,3 +1533,23 @@
 "chat_media_tab_files" = "Files";
 "chat_media_empty_visual" = "No photos or videos in this chat yet";
 "chat_media_empty_files" = "No files in this chat yet";
+
+/* Privacy and rules (LegalView) */
+"legal_title" = "Privacy and rules";
+"legal_privacy_section" = "Privacy";
+"legal_privacy_content" = "Only you and the person you talk to can read your messages and hear your calls. We cannot.";
+"legal_privacy_identity" = "No phone number, email or name is needed. There are no ads and no tracking.";
+"legal_privacy_server" = "Our server keeps messages only encrypted and deletes them after about a week.";
+"legal_privacy_device" = "Your chat history and keys stay on your device.";
+"legal_privacy_full" = "Full privacy policy";
+"legal_rules_section" = "Rules";
+"legal_rules_age" = "Konstruct is for people 16 and older.";
+"legal_rules_people" = "Do not threaten, harass or deceive people.";
+"legal_rules_content" = "Do not share sexual content involving children, or intimate images of someone without their consent.";
+"legal_rules_law" = "Do not send spam or malware, and do not break the law.";
+"legal_rules_consequence" = "We do not tolerate abuse: we can limit or close an account that breaks the rules.";
+"legal_rules_full" = "Full terms of use";
+"legal_report_section" = "If someone breaks the rules";
+"legal_report_how" = "Open the person's profile and choose “%@”. We learn which account it is, and you no longer get messages or calls from it. Your messages are not sent to us.";
+"legal_report_write" = "If the matter is serious, write to us:";
+"onboarding_legal" = "By continuing, you agree to the rules and the privacy policy";
