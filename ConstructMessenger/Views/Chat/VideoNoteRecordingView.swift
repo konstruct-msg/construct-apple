@@ -148,10 +148,9 @@ struct VideoNoteRecordingView: View {
     private func begin() async {
         do {
             try await recorder.start()
-        } catch let error as VideoNoteRecorder.RecorderError {
-            failure = error
         } catch {
-            failure = .configurationFailed
+            Log.error("Video note not started: \(error)", category: "VideoNoteRecording")
+            failure = error as? VideoNoteRecorder.RecorderError ?? .configurationFailed
         }
     }
 

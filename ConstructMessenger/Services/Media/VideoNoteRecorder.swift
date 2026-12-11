@@ -62,6 +62,7 @@ final class VideoNoteRecorder: NSObject {
     @ObservationIgnored private var finishedDuration: TimeInterval = 0
     @ObservationIgnored private var segmentStart: Date?
     @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var troubleObservers: [NSObjectProtocol] = []
     /// Resumed when the segment being written lands on disk.
     @ObservationIgnored private var segmentFinished: CheckedContinuation<Void, Never>?
 
@@ -73,13 +74,27 @@ final class VideoNoteRecorder: NSObject {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw RecorderError.cameraDenied }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw RecorderError.microphoneDenied }
         try configure()
-        let running = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+        // The audio session too, off the main thread: activating it there is what iOS warns "can
+        // lead to UI unresponsiveness".
+        let audioReady = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [session] in
+                do {
+                    let audio = AVAudioSession.sharedInstance()
+                    try audio.setCategory(
+                        .playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP])
+                    try audio.setActive(true)
+                } catch {
+                    Log.error("Video note: no audio session: \(error)", category: "VideoNoteRecorder")
+                    return done.resume(returning: false)
+                }
                 session.startRunning()
-                done.resume(returning: session.isRunning)
+                if !session.isRunning {
+                    Log.error("Video note: the camera is not running after its start", category: "VideoNoteRecorder")
+                }
+                done.resume(returning: true)
             }
         }
-        guard running else { throw RecorderError.configurationFailed }
+        guard audioReady else { throw RecorderError.configurationFailed }
         startSegment()
     }
 
@@ -87,26 +102,11 @@ final class VideoNoteRecorder: NSObject {
         guard phase == .recording else { return }
         await endSegment()
         phase = .paused
-        listenAloud(true)
     }
 
     func resume() {
         guard phase == .paused, remaining > 0 else { return }
-        listenAloud(false)
         startSegment()
-    }
-
-    /// The system's route for recording plays through the earpiece, where the review would be a
-    /// whisper. Headphones, when they are the route, stay it.
-    private func listenAloud(_ aloud: Bool) {
-        queue.async {
-            let audio = AVAudioSession.sharedInstance()
-            if !aloud {
-                try? audio.overrideOutputAudioPort(.none)
-            } else if audio.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
-                try? audio.overrideOutputAudioPort(.speaker)
-            }
-        }
     }
 
     /// Front ↔ back. While recording this ends one segment and starts the next — a few frames
@@ -168,15 +168,34 @@ final class VideoNoteRecorder: NSObject {
               session.canAddInput(micInput) else { throw RecorderError.configurationFailed }
         session.addInput(micInput)
 
-        // The app's audio session is left to the capture session, its default: it "picks an
-        // appropriate microphone and polar pattern to match the video camera being used". Set by
-        // hand until 2026-12-11, and a note that switched to the back camera hissed from there on.
+        // The capture session would set the app's audio session itself, to play-and-record with
+        // the earpiece as the output — and the review while paused would then play at a whisper.
+        // `start()` sets it, on the session queue. Left to the system in one build (#595), and the
+        // recorder answered "unavailable" on the owner's phone (2026-12-11); why is not known.
+        session.automaticallyConfiguresApplicationAudioSession = false
+        logTroubles()
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
         session.addOutput(output)
         orientOutput()
         // A note never reaches the minute; a fragment is only for crash recovery of long movies.
         output.movieFragmentInterval = .invalid
+    }
+
+    /// What the system says when it stops the session or cannot run it: without this a note that
+    /// will not record leaves nothing to read.
+    private func logTroubles() {
+        for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
+            troubleObservers.append(NotificationCenter.default.addObserver(
+                forName: name, object: session, queue: nil
+            ) { note in
+                let error = note.userInfo?[AVCaptureSessionErrorKey] as? NSError
+                let reason = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+                Log.error(
+                    "Video note: \(error.map { "\($0.domain) \($0.code)" } ?? "interrupted, reason \(reason ?? 0)")",
+                    category: "VideoNoteRecorder")
+            })
+        }
     }
 
     private func attachCamera(_ position: AVCaptureDevice.Position, configuring: Bool = true) throws {
@@ -216,6 +235,8 @@ final class VideoNoteRecorder: NSObject {
     private func stopSession() async {
         ticker?.invalidate()
         ticker = nil
+        troubleObservers.forEach(NotificationCenter.default.removeObserver)
+        troubleObservers = []
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             queue.async { [session] in
                 session.stopRunning()
@@ -282,7 +303,6 @@ extension VideoNoteRecorder: AVCaptureFileOutputRecordingDelegate {
                 ticker?.invalidate()
                 ticker = nil
                 phase = .paused
-                listenAloud(true)
             }
             if let error {
                 Log.debug("Video note segment ended: \(error)", category: "VideoNoteRecorder")
