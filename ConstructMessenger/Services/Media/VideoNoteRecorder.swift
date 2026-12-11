@@ -46,7 +46,8 @@ final class VideoNoteRecorder: NSObject {
 
     private(set) var phase: Phase = .idle
     private(set) var position: AVCaptureDevice.Position = .front
-    /// Recorded time across segments, updated while recording.
+    /// Recorded time across segments, updated each second while recording — as it is shown. Ten
+    /// times a second, the redraws were heard in a quiet note as ticks.
     private(set) var elapsed: TimeInterval = 0
 
     @ObservationIgnored let session = AVCaptureSession()
@@ -72,19 +73,13 @@ final class VideoNoteRecorder: NSObject {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw RecorderError.cameraDenied }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw RecorderError.microphoneDenied }
         try configure()
-        // The audio session too, off the main thread: activating it there is what iOS warns "can
-        // lead to UI unresponsiveness".
-        let audioReady = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+        let running = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [session] in
-                let audio = AVAudioSession.sharedInstance()
-                let ready = (try? audio.setCategory(
-                    .playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP]
-                )) != nil && (try? audio.setActive(true)) != nil
-                if ready { session.startRunning() }
-                done.resume(returning: ready)
+                session.startRunning()
+                done.resume(returning: session.isRunning)
             }
         }
-        guard audioReady else { throw RecorderError.configurationFailed }
+        guard running else { throw RecorderError.configurationFailed }
         startSegment()
     }
 
@@ -92,11 +87,26 @@ final class VideoNoteRecorder: NSObject {
         guard phase == .recording else { return }
         await endSegment()
         phase = .paused
+        listenAloud(true)
     }
 
     func resume() {
         guard phase == .paused, remaining > 0 else { return }
+        listenAloud(false)
         startSegment()
+    }
+
+    /// The system's route for recording plays through the earpiece, where the review would be a
+    /// whisper. Headphones, when they are the route, stay it.
+    private func listenAloud(_ aloud: Bool) {
+        queue.async {
+            let audio = AVAudioSession.sharedInstance()
+            if !aloud {
+                try? audio.overrideOutputAudioPort(.none)
+            } else if audio.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
+                try? audio.overrideOutputAudioPort(.speaker)
+            }
+        }
     }
 
     /// Front ↔ back. While recording this ends one segment and starts the next — a few frames
@@ -158,10 +168,9 @@ final class VideoNoteRecorder: NSObject {
               session.canAddInput(micInput) else { throw RecorderError.configurationFailed }
         session.addInput(micInput)
 
-        // The capture session would set the app's audio session itself, to play-and-record with
-        // the earpiece as the output — and the review while paused would then play at a whisper.
-        // `start()` sets it, on the session queue.
-        session.automaticallyConfiguresApplicationAudioSession = false
+        // The app's audio session is left to the capture session, its default: it "picks an
+        // appropriate microphone and polar pattern to match the video camera being used". Set by
+        // hand until 2026-12-11, and a note that switched to the back camera hissed from there on.
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
         session.addOutput(output)
@@ -226,7 +235,7 @@ final class VideoNoteRecorder: NSObject {
         segments.append(url)
         segmentStart = Date()
         phase = .recording
-        ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
@@ -273,6 +282,7 @@ extension VideoNoteRecorder: AVCaptureFileOutputRecordingDelegate {
                 ticker?.invalidate()
                 ticker = nil
                 phase = .paused
+                listenAloud(true)
             }
             if let error {
                 Log.debug("Video note segment ended: \(error)", category: "VideoNoteRecorder")
