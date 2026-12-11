@@ -254,9 +254,11 @@ control or status; tokens from `ConstructTheme.swift`, never literals. Before to
 
 ## Docs
 
+**Start at `~/Code/construct-docs/NOW.md`**: what is in progress, what is next, what waits for the
+owner. Then read the one task note it points at. At the end, write progress, the root cause and the
+alternatives rejected into that note (`todo/NNN-*.md`, "Ход") and update NOW.
+
 The vault (`~/Code/construct-docs`) holds everything that is not a file in this repo; its
-`AGENTS.md` is authoritative. Search it before an architectural decision. After work, progress
-goes into the task note (`todo/NNN-*.md`, "Ход"); a decision that constrains future work goes
-into `decisions/`; one line goes into `~/Code/construct-docs/log.md`. A session log only for a root cause found the hard
-way or a choice with rejected alternatives. Repo-local `docs/` holds only what documents a file
-here.
+`AGENTS.md` is authoritative. Search it before an architectural decision; a decision that constrains
+future work goes into `decisions/`. `log.md` and `sessions/` there are closed. Repo-local `docs/`
+holds only what documents a file here.
