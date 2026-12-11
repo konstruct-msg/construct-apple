@@ -260,5 +260,5 @@ alternatives rejected into that note (`todo/NNN-*.md`, "Ход") and update NOW.
 
 The vault (`~/Code/construct-docs`) holds everything that is not a file in this repo; its
 `AGENTS.md` is authoritative. Search it before an architectural decision; a decision that constrains
-future work goes into `decisions/`. `log.md` and `sessions/` there are closed. Repo-local `docs/`
+future work goes into `decisions/`. There is no log and no session notes. Repo-local `docs/`
 holds only what documents a file here.
