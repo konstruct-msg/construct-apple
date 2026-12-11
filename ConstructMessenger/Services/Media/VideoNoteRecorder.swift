@@ -76,7 +76,7 @@ final class VideoNoteRecorder: NSObject {
         try configure()
         // The audio session too, off the main thread: activating it there is what iOS warns "can
         // lead to UI unresponsiveness".
-        let audioReady = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+        let running = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [session] in
                 do {
                     let audio = AVAudioSession.sharedInstance()
@@ -88,13 +88,16 @@ final class VideoNoteRecorder: NSObject {
                     return done.resume(returning: false)
                 }
                 session.startRunning()
-                if !session.isRunning {
-                    Log.error("Video note: the camera is not running after its start", category: "VideoNoteRecorder")
-                }
-                done.resume(returning: true)
+                // Refused by the system, a session says so by not running. Recorded anyway, the
+                // note was a blank card with its seconds counting (owner, build 814, 2026-12-11).
+                done.resume(returning: session.isRunning)
             }
         }
-        guard audioReady else { throw RecorderError.configurationFailed }
+        guard running else {
+            logRefusal()
+            await stopSession()
+            throw RecorderError.configurationFailed
+        }
         startSegment()
     }
 
@@ -170,9 +173,13 @@ final class VideoNoteRecorder: NSObject {
 
         // The capture session would set the app's audio session itself, to play-and-record with
         // the earpiece as the output — and the review while paused would then play at a whisper.
-        // `start()` sets it, on the session queue. Left to the system in one build (#595), and the
-        // recorder answered "unavailable" on the owner's phone (2026-12-11); why is not known.
+        // `start()` sets it, on the session queue.
         session.automaticallyConfiguresApplicationAudioSession = false
+        // Without it the system refuses the camera while it counts another app in the foreground
+        // — which it does on an iPhone too: interruption reason 4 on a 14 Pro Max, with nothing
+        // else on the screen (2026-12-11; the same in developer.apple.com/forums/thread/785206).
+        // Supported because the app has the `voip` background mode (iOS 18 and later).
+        if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
         logTroubles()
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
@@ -196,6 +203,17 @@ final class VideoNoteRecorder: NSObject {
                     category: "VideoNoteRecorder")
             })
         }
+    }
+
+    /// What the next log needs to tell why: whether the camera was allowed beside other apps, and
+    /// how many scenes of our own there are — a second one is a screen the phone is shown on.
+    private func logRefusal() {
+        let scenes = UIApplication.shared.connectedScenes.map { "\($0.session.role.rawValue):\($0.activationState.rawValue)" }
+        Log.error(
+            "Video note: the camera did not start; interrupted=\(session.isInterrupted) "
+                + "besideApps=\(session.isMultitaskingCameraAccessEnabled)/\(session.isMultitaskingCameraAccessSupported) "
+                + "scenes=\(scenes)",
+            category: "VideoNoteRecorder")
     }
 
     private func attachCamera(_ position: AVCaptureDevice.Position, configuring: Bool = true) throws {
