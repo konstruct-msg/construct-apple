@@ -118,6 +118,9 @@ extension CallManager {
                 }
             }
         }
+        webrtc.onCameraShown = { [weak self] facing in
+            Task { @MainActor in self?.video.shownFacing = facing }
+        }
         callQuality = .good   // reset for a fresh call
         active.webrtc = webrtc
         // The caller's sender exists now; the callee's appears with the offer (`applyCamera`

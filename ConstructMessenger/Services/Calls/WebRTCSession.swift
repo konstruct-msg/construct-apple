@@ -50,6 +50,8 @@ protocol WebRTCSessionProtocol: AnyObject {
     var onConnectionFailed: (@Sendable () -> Void)? { get set }
     var onConnected: (@Sendable () -> Void)? { get set }
     var onQualityChanged: (@Sendable (CallQuality) -> Void)? { get set }
+    /// The first picture of a run of the camera is on its way to the screen.
+    var onCameraShown: (@Sendable (CameraFacing) -> Void)? { get set }
 
     func createOffer() async throws -> String
     func restartIce() async throws -> String
@@ -205,6 +207,7 @@ final class WebRTCSession: NSObject, WebRTCSessionProtocol {
     /// the UI can render a "reconnecting" indicator without ending the call.
     /// `.failed` keeps going through `onConnectionFailed`.
     var onQualityChanged: (@Sendable (CallQuality) -> Void)?
+    var onCameraShown: (@Sendable (CameraFacing) -> Void)?
 
     private let role: WebRTCSessionRole
     private let factory: RTCPeerConnectionFactory
@@ -441,6 +444,13 @@ final class WebRTCSession: NSObject, WebRTCSessionProtocol {
         // and a format are found; the old one stops first, and only then does this one start.
         let counter = VideoFrameCounter(label: "camera \(facing)", forwardingTo: videoSource)
         let capturer = RTCCameraVideoCapturer(delegate: counter)
+        counter.onFirstFrame = { [weak self, weak counter] in
+            Task { @MainActor in
+                // A flip back may have replaced this run while its first picture was on the way.
+                guard let self, let counter, self.captureCounter === counter else { return }
+                self.onCameraShown?(facing)
+            }
+        }
         // By position, for now. The design asks for the camera by the direction it faces, which
         // is what keeps "front" the front on a folded iPhone Duo (TODO 104).
         let devices = RTCCameraVideoCapturer.captureDevices()
@@ -1060,6 +1070,7 @@ final class WebRTCSession: WebRTCSessionProtocol {
     var onConnectionFailed: (@Sendable () -> Void)?
     var onConnected: (@Sendable () -> Void)?
     var onQualityChanged: (@Sendable (CallQuality) -> Void)?
+    var onCameraShown: (@Sendable (CameraFacing) -> Void)?
 
     init(role: WebRTCSessionRole, turn: Shared_Proto_Signaling_V1_TurnCredentials?, video: Bool,
          veilOn: Bool) throws {

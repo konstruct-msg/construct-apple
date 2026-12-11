@@ -37,6 +37,10 @@ struct CallVideoState: Equatable {
     /// older client) is shown as its avatar, which is what it is sending.
     var remoteCameraOn = false
     var facing: CameraFacing = .front
+    /// The camera the pictures on our screen come from. A flip asks for `facing` at once, but the
+    /// new camera's first picture comes about half a second later, and until then the screen shows
+    /// the old camera's last one.
+    var shownFacing: CameraFacing = .front
     /// iOS takes the camera from an app in the background, so frames stop although the person
     /// did not turn the camera off.
     var isInBackground = false
@@ -52,7 +56,10 @@ struct CallVideoState: Equatable {
     /// the peer gets it unmirrored. A Mac's camera faces the person and stays `.front`, so the
     /// Desktop self-view mirrors too (it did not until 0.3.33: a tester's own picture moved the
     /// wrong way).
-    var mirrorsSelfView: Bool { facing == .front }
+    ///
+    /// By the camera shown, not the one asked for: until 2026-12-11 a flip turned the mirror off at
+    /// once, and the person saw their own face turn over before the back camera came on.
+    var mirrorsSelfView: Bool { shownFacing == .front }
 
     /// Apply a change to our side, with `canSend` as the session now has it, and return what the
     /// peer must be told — the new announced state — or nil when that did not change.
