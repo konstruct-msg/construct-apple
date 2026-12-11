@@ -112,7 +112,7 @@ struct MessageBubbleRegularView: View {
                 Spacer(minLength: ChatUIConstants.Bubble.sideGutter)
             }
 
-            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: ChatUIConstants.Bubble.stackSpacing) {
+            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: 0) {
                 Group {
                 if let sticker {
                     VStack(alignment: .leading, spacing: 0) {
@@ -345,34 +345,36 @@ struct MessageBubbleRegularView: View {
                     ReactionBadgeLayout.reservedOverflow(hasBadges: !reactionBadges.isEmpty, endsInBareText: endsInBareText)
                 )
 
-                if showsStatusLine && shouldShowMetaRow {
-                    HStack(spacing: ChatUIConstants.Bubble.stackSpacing) {
-                        if message.isSentByMe {
-                            // The label is what makes this an accessibility element at all:
-                            // the status is a bare SF Symbol, and SwiftUI drops unlabeled
-                            // decorative images from the tree — identifier and all. Without
-                            // it the delivery state is invisible to VoiceOver *and* to the
-                            // two-simulator stand.
-                            deliveryStatusView
-                                .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
-                                .accessibilityIdentifier(
-                                    A11y.Chat.messageStatus(message.id, message.deliveryStatus)
-                                )
-                        }
+                if shouldShowMetaRow {
+                    CollapsingLine(shown: showsStatusLine, gap: ChatUIConstants.Bubble.stackSpacing) {
+                        HStack(spacing: ChatUIConstants.Bubble.stackSpacing) {
+                            if message.isSentByMe {
+                                // The label is what makes this an accessibility element at all:
+                                // the status is a bare SF Symbol, and SwiftUI drops unlabeled
+                                // decorative images from the tree — identifier and all. Without
+                                // it the delivery state is invisible to VoiceOver *and* to the
+                                // two-simulator stand.
+                                deliveryStatusView
+                                    .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
+                                    .accessibilityIdentifier(
+                                        A11y.Chat.messageStatus(message.id, message.deliveryStatus)
+                                    )
+                            }
 
-                        if message.isEdited {
-                            Text(NSLocalizedString("edited", comment: ""))
-                                .font(CTFont.micro)
-                                .foregroundColor(Color.CT.textDim)
-                        }
+                            if message.isEdited {
+                                Text(NSLocalizedString("edited", comment: ""))
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
+                            }
 
-                        if shouldShowTimestamp {
-                            Text(message.safeTimestamp, style: .time)
-                                .font(CTFont.micro)
-                                .foregroundColor(Color.CT.textDim)
+                            if shouldShowTimestamp {
+                                Text(message.safeTimestamp, style: .time)
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
+                            }
                         }
+                        .padding(.horizontal, ChatUIConstants.Bubble.metaHorizontalPadding)
                     }
-                    .padding(.horizontal, ChatUIConstants.Bubble.metaHorizontalPadding)
                 }
             }
             // Guard non-finite / tiny container widths from mid-layout geometry passes

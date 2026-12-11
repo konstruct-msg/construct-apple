@@ -42,6 +42,8 @@ enum ChatUIConstants {
         static let withinGroupSpacing: CGFloat = 4
         /// Breathing room after the last message of a group (or sender change).
         static let betweenGroupSpacing: CGFloat = CTLayout.edgePad
+        /// How long the transcript takes to settle: a new message sliding in, a status line closing.
+        static let settleDuration: Double = 0.25
         /// Clearance below the last bubble above the composer inset.
         static let messageBottomClearance: CGFloat = CTLayout.edgePad
         /// Horizontal inset around the floating composer.

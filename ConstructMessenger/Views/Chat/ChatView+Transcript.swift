@@ -40,6 +40,7 @@ extension ChatView {
                 anchor: anchorSample?.messageId == viewport.heldMessageId ? anchorSample : nil,
                 scrollTarget: transcriptScrollTarget,
                 landRequest: ownedViewport?.landRequest ?? 0,
+                lastRowId: renderedMessages.last?.id,
                 onLanded: { ownedViewport?.noteTailLanded() },
                 onReachedScrollTarget: { ownedViewport?.noteScrollTargetResolved() },
                 onGeometry: { handleTranscriptGeometry(from: geometryHistory.last, to: $0) },
