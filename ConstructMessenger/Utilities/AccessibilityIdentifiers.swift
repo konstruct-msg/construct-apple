@@ -27,6 +27,7 @@ enum A11y {
         static let createIdentity   = "onboarding.createIdentity"
         static let existingIdentity = "onboarding.existingIdentity"
         static let cantConnect      = "onboarding.cantConnect"
+        static let legal            = "onboarding.legal"
     }
 
     enum Registration {
@@ -146,6 +147,8 @@ enum A11y {
         /// exercise SENDER_SYNC: two sims are two accounts by default, which is the pairing
         /// scenario and a different thing entirely.
         static let devices = "settings.devices"
+        /// Opens `LegalView`.
+        static let legal = "settings.legal"
         /// Security → whether this device sends delivery receipts.
         static let deliveryReceiptsToggle = "settings.deliveryReceipts"
     }

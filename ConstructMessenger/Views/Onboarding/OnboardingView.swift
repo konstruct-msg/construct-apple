@@ -21,6 +21,7 @@ struct OnboardingView: View {
     @State private var showingExistingIdentity = false
     @State private var showingNetworkSettings = false
     @State private var showingVeilBootstrap = false
+    @State private var showingLegal = false
     @State private var availabilityTask: Task<Void, Never>? = nil
     
     var body: some View {
@@ -96,8 +97,21 @@ struct OnboardingView: View {
                         showingRegistration = true
                     }
                     .frame(maxWidth: 360)
-                    .padding(.bottom, 12)
                     .accessibilityIdentifier(A11y.Onboarding.createIdentity)
+
+                    // Opens the short text in the app, not the site: it has to be readable by
+                    // someone who cannot reach the network yet.
+                    Button { showingLegal = true } label: {
+                        Text(NSLocalizedString("onboarding_legal", comment: ""))
+                            .font(CTFont.caption)
+                            .foregroundColor(Color.CT.textDim)
+                            .underline()
+                            .multilineTextAlignment(.center)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: 360)
+                    .padding(.bottom, 12)
+                    .accessibilityIdentifier(A11y.Onboarding.legal)
 
                     Button { showingExistingIdentity = true } label: {
                         Text(NSLocalizedString("onboarding_already_have", comment: ""))
@@ -155,6 +169,9 @@ struct OnboardingView: View {
             }
             .sheet(isPresented: $showingVeilBootstrap) {
                 VeilBootstrapScanView().sheetNavigation()
+            }
+            .sheet(isPresented: $showingLegal) {
+                LegalView().sheetNavigation()
             }
             .sheet(isPresented: $showingNetworkSettings) {
                 NetworkSettingsView().sheetNavigation()

@@ -25,6 +25,7 @@ struct DesktopSettingsView: View {
         case storage
         case transcription
         case network
+        case legal
         case diagnostics
 
         var id: String { rawValue }
@@ -40,6 +41,7 @@ struct DesktopSettingsView: View {
             case .storage:       return "desktop_settings_storage"
             case .transcription: return "stt_section_title"
             case .network:       return "network"
+            case .legal:         return "legal_title"
             case .diagnostics:   return "diagnostics"
             }
         }
@@ -95,6 +97,7 @@ struct DesktopSettingsView: View {
                 case .storage:        DesktopStorageSettingsTab()
                 case .transcription:  DesktopTranscriptionSettingsTab()
                 case .network:        DesktopNetworkSettingsTab()
+                case .legal:          LegalView(showNavBar: false)
                 case .diagnostics:   DesktopDiagnosticsSettingsTab()
                 }
             }
