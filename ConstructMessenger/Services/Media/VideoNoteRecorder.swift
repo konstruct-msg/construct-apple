@@ -8,8 +8,8 @@
 //  A recording is a list of segments, one per uninterrupted stretch. `AVCaptureMovieFileOutput`
 //  cannot pause on iOS and cannot change its input mid-file, so pausing ends a segment and
 //  resuming — or switching camera — starts the next. `recording()` joins them without
-//  re-encoding, for the review while paused and for the send;
-//  the one encode is the send's (`MediaManager.videoNoteRender`: the centre 3:4 at 720×960, HEVC,
+//  re-encoding (unless the camera was switched, `VideoNoteJoin`), for the review while paused and
+//  for the send; the other encode is the send's (`MediaManager.videoNoteRender`: the centre 3:4 at 720×960, HEVC,
 //  SDR), which also strips metadata.
 //
 //  The viewfinder shows the centre 3:4 of the same frames (`aspectFill` on a 3:4 view), so what
@@ -115,7 +115,7 @@ final class VideoNoteRecorder: NSObject {
         if let joined, joined.segments == segments.count { return joined.url }
         if let joined { try? FileManager.default.removeItem(at: joined.url) }
         guard !segments.isEmpty, finishedDuration > 0 else { throw RecorderError.nothingRecorded }
-        let url = try await Self.join(segments)
+        let url = try await VideoNoteJoin.join(segments)
         joined = (segments.count, url)
         return url
     }
@@ -165,6 +165,7 @@ final class VideoNoteRecorder: NSObject {
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
         session.addOutput(output)
+        orientOutput()
         // A note never reaches the minute; a fragment is only for crash recovery of long movies.
         output.movieFragmentInterval = .invalid
     }
@@ -181,10 +182,22 @@ final class VideoNoteRecorder: NSObject {
         }
         session.addInput(input)
         videoInput = input
-        if let connection = output.connection(with: .video) {
-            // Portrait, written as the track's transform; the send's encode turns it into pixels.
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .auto }
+        orientOutput()
+    }
+
+    /// Set the recording's connection up. Made anew with every camera, and absent until the output
+    /// is in the session, so it is done after both.
+    private func orientOutput() {
+        guard let connection = output.connection(with: .video) else { return }
+        // Portrait, written as the track's transform; the send's encode turns it into pixels.
+        if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+        if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .auto }
+        // The front camera is recorded as the viewfinder shows it, a mirror. Left to the system the
+        // viewfinder mirrors and the file does not, and the note came out turned over (owner,
+        // 2026-12-11). Also in the track's transform, so a note of both cameras has two of them.
+        if connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = videoInput?.device.position == .front
         }
     }
 
@@ -238,36 +251,6 @@ final class VideoNoteRecorder: NSObject {
         segments = []
         finishedDuration = 0
         elapsed = 0
-    }
-
-    /// One file from the segments, in order, without re-encoding.
-    private static func join(_ segments: [URL]) async throws -> URL {
-        let composition = AVMutableComposition()
-        guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-        else { throw RecorderError.configurationFailed }
-        var cursor = CMTime.zero
-        for url in segments {
-            let asset = AVURLAsset(url: url)
-            let duration = try await asset.load(.duration)
-            guard duration > .zero else { continue }
-            let range = CMTimeRange(start: .zero, duration: duration)
-            if let v = try await asset.loadTracks(withMediaType: .video).first {
-                try video.insertTimeRange(range, of: v, at: cursor)
-                video.preferredTransform = try await v.load(.preferredTransform)
-            }
-            if let a = try await asset.loadTracks(withMediaType: .audio).first {
-                try audio.insertTimeRange(range, of: a, at: cursor)
-            }
-            cursor = cursor + duration
-        }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("note-\(UUID().uuidString)").appendingPathExtension("mov")
-        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-            throw RecorderError.configurationFailed
-        }
-        try await export.export(to: url, as: .mov)
-        return url
     }
 }
 

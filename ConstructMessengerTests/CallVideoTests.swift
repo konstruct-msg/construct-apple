@@ -31,10 +31,25 @@ final class CallVideoTests: XCTestCase {
 
     // MARK: - Our own picture
 
-    /// Mutation: `facing == .back` — the self-view moves the wrong way, as Desktop's did.
+    /// Mutation: `shownFacing == .back` — the self-view moves the wrong way, as Desktop's did.
     func testTheSelfViewIsAMirrorOnlyFacingUs() {
-        XCTAssertTrue(CallVideoState(facing: .front).mirrorsSelfView)
-        XCTAssertFalse(CallVideoState(facing: .back).mirrorsSelfView)
+        XCTAssertTrue(CallVideoState(shownFacing: .front).mirrorsSelfView)
+        XCTAssertFalse(CallVideoState(shownFacing: .back).mirrorsSelfView)
+    }
+
+    /// A flip keeps the picture as it is until the other camera's first one comes, both ways.
+    /// Mutation: mirror by `facing` — the face on the screen turns over first.
+    func testAFlipDoesNotTurnTheOldPictureOver() {
+        var state = CallVideoState(canSend: true, localCameraOn: true)
+        _ = state.apply({ $0.facing = $0.facing.flipped }, canSend: true)
+        XCTAssertEqual(state.facing, .back)
+        XCTAssertTrue(state.mirrorsSelfView, "the front camera's last picture is still on the screen")
+
+        state.shownFacing = .back
+        XCTAssertFalse(state.mirrorsSelfView)
+
+        _ = state.apply({ $0.facing = $0.facing.flipped }, canSend: true)
+        XCTAssertFalse(state.mirrorsSelfView, "the back camera's last picture is still on the screen")
     }
 
     /// Desktop's call window is not built into the tests, so the self-view is read from its file:

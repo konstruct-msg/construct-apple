@@ -22,6 +22,7 @@ final class HangupUnderFloodTests: XCTestCase {
         var onConnectionFailed: (@Sendable () -> Void)?
         var onConnected: (@Sendable () -> Void)?
         var onQualityChanged: (@Sendable (CallQuality) -> Void)?
+        var onCameraShown: (@Sendable (CameraFacing) -> Void)?
         private(set) var closedAt: Date?
 
         func createOffer() async throws -> String { "" }

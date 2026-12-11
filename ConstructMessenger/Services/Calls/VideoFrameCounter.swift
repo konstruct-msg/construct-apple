@@ -21,6 +21,9 @@ final class VideoFrameCounter: NSObject, RTCVideoCapturerDelegate, RTCVideoRende
     private let label: String
     /// Where captured frames go on to. Nil for a renderer, which only watches.
     private weak var forward: RTCVideoSource?
+    /// Called once, before the first captured frame goes on, on the capturer's thread. Set before
+    /// the capturer starts.
+    var onFirstFrame: (@Sendable () -> Void)?
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     private struct State {
@@ -39,6 +42,7 @@ final class VideoFrameCounter: NSObject, RTCVideoCapturerDelegate, RTCVideoRende
 
     // RTCVideoCapturerDelegate
     func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) {
+        if state.withLock({ $0.total == 0 }) { onFirstFrame?() }
         forward?.capturer(capturer, didCapture: frame)
         count(frame)
     }
