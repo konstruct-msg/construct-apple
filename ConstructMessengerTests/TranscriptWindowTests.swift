@@ -235,6 +235,29 @@ final class TranscriptWindowTests: XCTestCase {
         for row in window.rows { _ = row.readableText; _ = row.replyQuote; _ = row.transcript }
         XCTAssertEqual(counting.singleReads, 0)
     }
+
+    /// A photo's placeholder goes and the photo comes in one change of the list: between the two
+    /// there is no row without a body, and no shorter list. The debounce here is longer than the
+    /// test waits. Mutation: drop the `hasLost` branch — this reddens.
+    func testARowThatIsGoneLeavesAtOnceAndWithItsReplacement() async throws {
+        for n in 1...3 { try add(n) }
+        let window = TranscriptWindow(chatId: chatId, store: store, debounce: .seconds(60))
+        window.start()
+        try store.delete(["m00003"])
+        try add(4)
+        await eventually { window.entries.map(\.id) != ids(1...3) }
+        XCTAssertEqual(window.entries.map(\.id), ids(1...2) + ids(4...4))
+    }
+
+    /// A status is not a loss: it still waits with the rest. Mutation: read again for any id.
+    func testAChangedRowWaitsForTheDebounce() async throws {
+        try add(1, status: .sending)
+        let window = TranscriptWindow(chatId: chatId, store: store, debounce: .seconds(60))
+        window.start()
+        _ = try store.setDeliveryStatus("m00001", .delivered)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(window.rows.map(\.deliveryStatus), [.sending])
+    }
 }
 
 /// A message store that counts the one-message reads a cache miss makes.
