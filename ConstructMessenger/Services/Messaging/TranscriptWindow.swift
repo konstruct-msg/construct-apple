@@ -181,10 +181,25 @@ final class TranscriptWindow {
         // message's is dropped by the store that deleted it.
         for id in ids { revisions[id, default: 0] += 1 }
         pending?.cancel()
+        // A row that is gone has no text to draw, and one drawn before the list drops it is
+        // "Message not available" at that size: a sent photo's placeholder fell to a line of text
+        // and back for the length of the debounce (device video, 2026-12-11).
+        if hasLost(ids) {
+            reread()
+            return
+        }
         pending = Task { [weak self, debounce] in
             try? await Task.sleep(for: debounce)
             guard !Task.isCancelled, let self else { return }
             self.reread()
+        }
+    }
+
+    /// Whether a row shown is no longer in the store. One that cannot be read is not gone.
+    private func hasLost(_ ids: Set<String>) -> Bool {
+        entries.contains { entry in
+            guard ids.contains(entry.id) else { return false }
+            do { return try store.message(entry.id) == nil } catch { return false }
         }
     }
 

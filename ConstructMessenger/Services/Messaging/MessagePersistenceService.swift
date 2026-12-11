@@ -235,7 +235,7 @@ class MessagePersistenceService {
         let rowId = id.lowercased()
         for (index, item) in items.enumerated() {
             if let thumb = item.thumbnail {
-                MediaManager.shared.storeThumbnail(thumb, for: id, at: index)
+                MediaManager.shared.storeThumbnail(thumb, for: rowId, at: index)
             }
         }
         // `contentType` MUST stay `.regular`: `ChatMessageStore`'s FRC filters the transcript on

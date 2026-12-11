@@ -89,6 +89,8 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
     /// back when the next geometry tick recomputed the same distance. A token rather than a `Bool`
     /// so two taps in a row are two lands.
     var landRequest: Int
+    /// The newest message. A change of it is an arrival, which slides in (`slide(by:in:)`).
+    var lastRowId: String?
 
     /// The tail landed. Closes `layoutPrimed`, which is what stops the landing rule re-firing.
     var onLanded: () -> Void
@@ -141,12 +143,20 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
         coordinator.anchor = anchor
         coordinator.landRequest = landRequest
         coordinator.scrollTarget = scrollTarget
+        if coordinator.lastRowId != lastRowId {
+            // Not the first one: opening a chat is not an arrival.
+            coordinator.arrivalPending = coordinator.lastRowId != nil && lastRowId != nil
+            coordinator.lastRowId = lastRowId
+        }
         coordinator.onLanded = onLanded
         coordinator.onReachedScrollTarget = onReachedScrollTarget
         coordinator.onGeometry = onGeometry
         coordinator.onUserInteraction = onUserInteraction
 
+        if layoutPrimed, coordinator.primedAt == nil { coordinator.primedAt = CACurrentMediaTime() }
         if scrollView.contentInset.bottom != bottomInset {
+            // Taken before: the scroll view moves its own offset when the inset shrinks.
+            if coordinator.offsetBeforeInset == nil { coordinator.offsetBeforeInset = scrollView.contentOffset.y }
             scrollView.contentInset.bottom = bottomInset
             scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
         }
@@ -177,6 +187,13 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
         var anchor: TranscriptRowSample?
         var landRequest = 0
         var scrollTarget: TranscriptScrollTarget?
+        var lastRowId: String?
+        /// A message arrived and the content has not grown for it yet.
+        var arrivalPending = false
+        /// The offset before the composer changed its height, until the layout that meets it.
+        var offsetBeforeInset: CGFloat?
+        /// When the tail first landed.
+        var primedAt: CFTimeInterval?
         var onLanded: () -> Void = {}
         var onReachedScrollTarget: () -> Void = {}
         var onGeometry: (ChatScrollGeometry) -> Void = { _ in }
@@ -222,6 +239,8 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
 
             let contentHeight = host.view.bounds.height
             let viewportHeight = scrollView.bounds.height
+            let offsetBefore = offsetBeforeInset ?? scrollView.contentOffset.y
+            offsetBeforeInset = nil
             // Two samples of the same row, or nothing. Comparing across rows produced a shift
             // that measured the distance between two unrelated messages.
             let shift: CGFloat? = {
@@ -279,6 +298,13 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
                 return
             }
 
+            let arrived = arrivalPending && contentHeight != previousContentHeight
+            if arrived { arrivalPending = false }
+            // The composer grew or shrank — a line, a reply, attachments sent. The keyboard changes
+            // the viewport as well, and brings its own animation.
+            let composerMoved = scrollView.contentInset.bottom != previousBottomInset
+                && viewportHeight == previousViewportHeight
+                && primedAt.map { CACurrentMediaTime() - $0 > ChatUIConstants.Shell.openingDuration } ?? false
             let action = TranscriptOffsetPolicy.action(
                 mode: mode,
                 layoutPrimed: layoutPrimed,
@@ -299,6 +325,9 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
                 break
             case .land(let y), .hold(let y):
                 setOffset(scrollView, to: y)
+                if arrived || composerMoved, case .land = action {
+                    slide(by: scrollView.contentOffset.y - offsetBefore, in: scrollView)
+                }
                 if case .land = action, !layoutPrimed, contentHeight > 0 {
                     onLanded()
                 }
@@ -324,6 +353,22 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
             isAdjusting = true
             scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             isAdjusting = false
+        }
+
+        /// Show the rows arriving at where the offset has already put them. The picture alone moves:
+        /// the offset is final, so nothing that reads it sees a place in between.
+        private func slide(by distance: CGFloat, in scrollView: UIScrollView) {
+            guard layoutPrimed, distance != 0, abs(distance) < scrollView.bounds.height,
+                  !scrollView.isTracking, !scrollView.isDecelerating,
+                  !UIAccessibility.isReduceMotionEnabled else { return }
+            let slide = CABasicAnimation(keyPath: "position.y")
+            slide.isAdditive = true
+            slide.fromValue = distance
+            slide.toValue = 0
+            slide.duration = ChatUIConstants.Shell.settleDuration
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            // No key: a second arrival adds to the first rather than cutting it off.
+            host.view.layer.add(slide, forKey: nil)
         }
 
         private func report(_ scrollView: UIScrollView, contentHeight: CGFloat) {

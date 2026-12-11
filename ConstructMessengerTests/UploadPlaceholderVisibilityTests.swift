@@ -72,6 +72,28 @@ final class UploadPlaceholderVisibilityTests: XCTestCase {
         XCTAssertEqual(visible.first?.deliveryStatus, .sending)
     }
 
+    /// The row, its thumbnail and its progress are looked up by the row's own id, which the store
+    /// keeps lowercased. Mutation: `newPlaceholderId` in capitals, the thumbnail under `id`.
+    func testThePictureGoingUpIsFoundByItsRow() throws {
+        let chat = makeChat()
+        let picture = Data([1, 2, 3])
+        let id = PendingUploads.newPlaceholderId()
+        for written in [id, UUID().uuidString] {
+            service.savePlaceholderMessage(
+                id: written, fromUserId: UUID().uuidString, toUserId: UUID().uuidString, caption: "",
+                items: [MessagePersistenceService.UploadPlaceholderItem(thumbnail: picture, mimeType: "image/jpeg")],
+                replyTo: nil, chatId: chat.id, in: context
+            )
+        }
+        let rows = visibleMessages(in: chat)
+        defer { rows.forEach { MediaManager.shared.removeThumbnail(for: $0.id) } }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.contains { $0.id == id }, "progress and retry are kept under the id given")
+        for row in rows {
+            XCTAssertEqual(MediaManager.shared.retrieveThumbnail(for: row.id, at: 0), picture)
+        }
+    }
+
     func testVoicePlaceholderIsVisibleInTranscript() {
         let chat = makeChat()
 

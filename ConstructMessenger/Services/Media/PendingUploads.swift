@@ -38,6 +38,11 @@ final class PendingUploads {
         payloads.removeValue(forKey: placeholderId)
     }
 
+    /// Lowercased, as the store keeps every row's id: the row, its thumbnail, its progress and its
+    /// retry are found by one string. In capitals the last three were kept under a name no row
+    /// has, so a photo going up showed a grey box and a ring that only turned (2026-12-11).
+    static func newPlaceholderId() -> String { UUID().uuidString.lowercased() }
+
     // MARK: - The upload
 
     /// Run the upload of a placeholder, then `send` what it made. The placeholder's row is the
