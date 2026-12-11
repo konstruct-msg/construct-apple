@@ -111,8 +111,13 @@ final class MediaConnectionTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("ConstructMessenger/Networking/gRPC/Services/MediaServiceClient.swift")
         let text = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertTrue(text.contains("performRPC(timeout: GRPCTimeouts.uploadMedia, lane: .media)"))
-        XCTAssertTrue(text.contains("performSealedRPC(timeout: GRPCTimeouts.downloadMedia, lane: .media)"))
+        // And no limit in all: each ends on silence instead.
+        XCTAssertTrue(text.contains("performRPC(lane: .media)"))
+        XCTAssertTrue(text.contains("performSealedRPC(lane: .media)"))
+        XCTAssertEqual(text.components(separatedBy: "TransferSilence.ends {").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: " moved()").count - 1, 3, "a transfer that moves says so")
+        // `write` returns before the network takes the bytes, so a move would be none.
+        XCTAssertFalse(text.contains("writer.write("))
     }
 
     // MARK: - RoutedChannel

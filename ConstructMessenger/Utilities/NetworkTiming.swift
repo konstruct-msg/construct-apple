@@ -184,10 +184,6 @@ enum NetworkTiming {
             static let unregisterVoipToken: TimeInterval = 15
             static let unregisterDeviceToken: TimeInterval = 15
 
-            // Media (streaming)
-            static let downloadMedia: TimeInterval = 180
-            static let uploadMedia: TimeInterval = 300
-
             // Calls (signaling)
             static let getTurnCredentials: TimeInterval = 15
             static let initiateCall: TimeInterval = 20
@@ -284,6 +280,10 @@ enum NetworkTiming {
         /// at 1 Mbit/s was cut by us on its 22nd second, every time (measured 2026-12-10). 30 s lets
         /// that window drain at 280 kbit/s.
         static let keepaliveTimeoutSeconds: Int64 = 30
+        /// How long a transfer may say nothing before it ends (`TransferSilence`); it has no limit
+        /// in all. Twice the ping's 30 s, so a dead connection is found by the ping. The same 60 s
+        /// on Android.
+        static let silenceSeconds: Int64 = 60
         /// Closed soon after the last transfer: nothing waits on it, so it costs no pings.
         static let maxIdleTimeSeconds: Int64 = 60
 
