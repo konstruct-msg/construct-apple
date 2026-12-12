@@ -2217,6 +2217,194 @@ public func FfiConverterTypeFanoutRetryState_lower(_ value: FanoutRetryState) ->
 
 
 /**
+ * One verified CTHF transcript import into an existing store. No media writes.
+ */
+public protocol HistoryFileImportProtocol: AnyObject, Sendable {
+    
+    /**
+     * After AwaitKeys: the requested device's public keys from the current account's directory.
+     */
+    func acceptSource(known: HistoryKnownKeys) throws 
+    
+    /**
+     * Call only at actual EOF. A truncated or otherwise failed file cannot finish successfully.
+     */
+    func endOfInput() throws  -> HistoryFileImportSummary
+    
+    /**
+     * Apply verified batches. After Done, passing any trailing byte is an error.
+     */
+    func feed(data: Data) throws  -> HistoryStatus
+    
+    /**
+     * Read at most this many bytes. Zero while waiting for keys or after protocol EOF.
+     */
+    func need() throws  -> UInt32
+    
+    /**
+     * Counts for already committed batches, even on a stopped import.
+     */
+    func summary()  -> HistoryFileImportSummary
+    
+}
+/**
+ * One verified CTHF transcript import into an existing store. No media writes.
+ */
+open class HistoryFileImport: HistoryFileImportProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_historyfileimport(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_historyfileimport(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * After AwaitKeys: the requested device's public keys from the current account's directory.
+     */
+open func acceptSource(known: HistoryKnownKeys)throws   {try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
+    uniffi_construct_core_fn_method_historyfileimport_accept_source(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHistoryKnownKeys_lower(known),$0
+    )
+}
+}
+    
+    /**
+     * Call only at actual EOF. A truncated or otherwise failed file cannot finish successfully.
+     */
+open func endOfInput()throws  -> HistoryFileImportSummary  {
+    return try  FfiConverterTypeHistoryFileImportSummary_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
+    uniffi_construct_core_fn_method_historyfileimport_end_of_input(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Apply verified batches. After Done, passing any trailing byte is an error.
+     */
+open func feed(data: Data)throws  -> HistoryStatus  {
+    return try  FfiConverterTypeHistoryStatus_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
+    uniffi_construct_core_fn_method_historyfileimport_feed(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(data),$0
+    )
+})
+}
+    
+    /**
+     * Read at most this many bytes. Zero while waiting for keys or after protocol EOF.
+     */
+open func need()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
+    uniffi_construct_core_fn_method_historyfileimport_need(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Counts for already committed batches, even on a stopped import.
+     */
+open func summary() -> HistoryFileImportSummary  {
+    return try!  FfiConverterTypeHistoryFileImportSummary_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_historyfileimport_summary(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryFileImport: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = HistoryFileImport
+
+    public static func lift(_ handle: UInt64) throws -> HistoryFileImport {
+        return HistoryFileImport(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: HistoryFileImport) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImport {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: HistoryFileImport, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImport_lift(_ handle: UInt64) throws -> HistoryFileImport {
+    return try FfiConverterTypeHistoryFileImport.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImport_lower(_ value: HistoryFileImport) -> UInt64 {
+    return FfiConverterTypeHistoryFileImport.lower(value)
+}
+
+
+
+
+
+
+/**
  * The new device's end. Read exactly `need()` bytes, `feed` them, act on the status.
  */
 public protocol HistoryReceiverProtocol: AnyObject, Sendable {
@@ -2598,6 +2786,129 @@ public func FfiConverterTypeHistorySender_lift(_ handle: UInt64) throws -> Histo
 #endif
 public func FfiConverterTypeHistorySender_lower(_ value: HistorySender) -> UInt64 {
     return FfiConverterTypeHistorySender.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A CTS1 file beside the database. Dropping it closes the file; it does not delete it.
+ */
+public protocol LocalMediaReaderProtocol: AnyObject, Sendable {
+    
+    /**
+     * The next clear chunk, or nothing after the last.
+     */
+    func nextChunk() throws  -> Data?
+    
+}
+/**
+ * A CTS1 file beside the database. Dropping it closes the file; it does not delete it.
+ */
+open class LocalMediaReader: LocalMediaReaderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_localmediareader(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_localmediareader(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The next clear chunk, or nothing after the last.
+     */
+open func nextChunk()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_localmediareader_next_chunk(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalMediaReader: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LocalMediaReader
+
+    public static func lift(_ handle: UInt64) throws -> LocalMediaReader {
+        return LocalMediaReader(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LocalMediaReader) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalMediaReader {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LocalMediaReader, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalMediaReader_lift(_ handle: UInt64) throws -> LocalMediaReader {
+    return try FfiConverterTypeLocalMediaReader.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalMediaReader_lower(_ value: LocalMediaReader) -> UInt64 {
+    return FfiConverterTypeLocalMediaReader.lower(value)
 }
 
 
@@ -5325,6 +5636,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func historyFileChannelKey(senderEphPub: Data, kemKeyId: UInt32, kemCiphertext: Data, snapshotId: Data) throws  -> Data
     
     /**
+     * Apply a file only after Flow A. A missing QR fingerprint is an error, not a directory-only
+     * fallback. `store` must be the current account's already opened local store.
+     */
+    func historyImportFile(store: LocalStore, userId: Data, qrFingerprint: Data?, nowMs: Int64) throws  -> HistoryFileImport
+    
+    /**
      * Offer history as a CTHF file for `peer`: write `first_frame()`, then stream.
      */
     func historyOfferFile(userId: Data, peer: HistoryPeerKeys) throws  -> HistorySender
@@ -5892,6 +6209,22 @@ open func historyFileChannelKey(senderEphPub: Data, kemKeyId: UInt32, kemCiphert
         FfiConverterUInt32.lower(kemKeyId),
         FfiConverterData.lower(kemCiphertext),
         FfiConverterData.lower(snapshotId),$0
+    )
+})
+}
+    
+    /**
+     * Apply a file only after Flow A. A missing QR fingerprint is an error, not a directory-only
+     * fallback. `store` must be the current account's already opened local store.
+     */
+open func historyImportFile(store: LocalStore, userId: Data, qrFingerprint: Data?, nowMs: Int64)throws  -> HistoryFileImport  {
+    return try  FfiConverterTypeHistoryFileImport_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_history_import_file(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),
+        FfiConverterData.lower(userId),
+        FfiConverterOptionData.lower(qrFingerprint),
+        FfiConverterInt64.lower(nowMs),$0
     )
 })
 }
@@ -9200,6 +9533,94 @@ public func FfiConverterTypeHistoryChatImport_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeHistoryChatImport_lower(_ value: HistoryChatImport) -> RustBuffer {
     return FfiConverterTypeHistoryChatImport.lower(value)
+}
+
+
+public struct HistoryFileImportSummary: Equatable, Hashable {
+    public var messagesAdded: UInt64
+    public var messagesKept: UInt64
+    public var recordsSkipped: UInt64
+    public var reactionsAdded: UInt64
+    public var reactionsKept: UInt64
+    public var reactionsMissingMessage: UInt64
+    public var callsAdded: UInt64
+    public var callsKept: UInt64
+    public var deviceHintsMatched: UInt64
+    public var deviceHintsUnmatched: UInt64
+    public var deviceHintsInvalid: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messagesAdded: UInt64, messagesKept: UInt64, recordsSkipped: UInt64, reactionsAdded: UInt64, reactionsKept: UInt64, reactionsMissingMessage: UInt64, callsAdded: UInt64, callsKept: UInt64, deviceHintsMatched: UInt64, deviceHintsUnmatched: UInt64, deviceHintsInvalid: UInt64) {
+        self.messagesAdded = messagesAdded
+        self.messagesKept = messagesKept
+        self.recordsSkipped = recordsSkipped
+        self.reactionsAdded = reactionsAdded
+        self.reactionsKept = reactionsKept
+        self.reactionsMissingMessage = reactionsMissingMessage
+        self.callsAdded = callsAdded
+        self.callsKept = callsKept
+        self.deviceHintsMatched = deviceHintsMatched
+        self.deviceHintsUnmatched = deviceHintsUnmatched
+        self.deviceHintsInvalid = deviceHintsInvalid
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryFileImportSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryFileImportSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImportSummary {
+        return
+            try HistoryFileImportSummary(
+                messagesAdded: FfiConverterUInt64.read(from: &buf), 
+                messagesKept: FfiConverterUInt64.read(from: &buf), 
+                recordsSkipped: FfiConverterUInt64.read(from: &buf), 
+                reactionsAdded: FfiConverterUInt64.read(from: &buf), 
+                reactionsKept: FfiConverterUInt64.read(from: &buf), 
+                reactionsMissingMessage: FfiConverterUInt64.read(from: &buf), 
+                callsAdded: FfiConverterUInt64.read(from: &buf), 
+                callsKept: FfiConverterUInt64.read(from: &buf), 
+                deviceHintsMatched: FfiConverterUInt64.read(from: &buf), 
+                deviceHintsUnmatched: FfiConverterUInt64.read(from: &buf), 
+                deviceHintsInvalid: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryFileImportSummary, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.messagesAdded, into: &buf)
+        FfiConverterUInt64.write(value.messagesKept, into: &buf)
+        FfiConverterUInt64.write(value.recordsSkipped, into: &buf)
+        FfiConverterUInt64.write(value.reactionsAdded, into: &buf)
+        FfiConverterUInt64.write(value.reactionsKept, into: &buf)
+        FfiConverterUInt64.write(value.reactionsMissingMessage, into: &buf)
+        FfiConverterUInt64.write(value.callsAdded, into: &buf)
+        FfiConverterUInt64.write(value.callsKept, into: &buf)
+        FfiConverterUInt64.write(value.deviceHintsMatched, into: &buf)
+        FfiConverterUInt64.write(value.deviceHintsUnmatched, into: &buf)
+        FfiConverterUInt64.write(value.deviceHintsInvalid, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImportSummary_lift(_ buf: RustBuffer) throws -> HistoryFileImportSummary {
+    return try FfiConverterTypeHistoryFileImportSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImportSummary_lower(_ value: HistoryFileImportSummary) -> RustBuffer {
+    return FfiConverterTypeHistoryFileImportSummary.lower(value)
 }
 
 
@@ -12704,58 +13125,6 @@ public func FfiConverterTypeReceivingOpenResult_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeReceivingOpenResult_lower(_ value: ReceivingOpenResult) -> RustBuffer {
     return FfiConverterTypeReceivingOpenResult.lower(value)
-}
-
-
-public struct RecoveryKeypair: Equatable, Hashable {
-    public var privateKey: Data
-    public var publicKey: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(privateKey: Data, publicKey: Data) {
-        self.privateKey = privateKey
-        self.publicKey = publicKey
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension RecoveryKeypair: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRecoveryKeypair: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecoveryKeypair {
-        return
-            try RecoveryKeypair(
-                privateKey: FfiConverterData.read(from: &buf), 
-                publicKey: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: RecoveryKeypair, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.privateKey, into: &buf)
-        FfiConverterData.write(value.publicKey, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRecoveryKeypair_lift(_ buf: RustBuffer) throws -> RecoveryKeypair {
-    return try FfiConverterTypeRecoveryKeypair.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRecoveryKeypair_lower(_ value: RecoveryKeypair) -> RustBuffer {
-    return FfiConverterTypeRecoveryKeypair.lower(value)
 }
 
 
@@ -18506,6 +18875,112 @@ public func FfiConverterTypeHistoryEvent_lower(_ value: HistoryEvent) -> RustBuf
 }
 
 
+
+public enum HistoryFileImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Protocol(reason: HistoryError
+    )
+    case MediaUnsupported
+    case UnsupportedRecord(recordType: UInt8
+    )
+    case StoreClosed
+    case Storage
+    case Stopped
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension HistoryFileImportError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryFileImportError: FfiConverterRustBuffer {
+    typealias SwiftType = HistoryFileImportError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImportError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Protocol(
+            reason: try FfiConverterTypeHistoryError.read(from: &buf)
+            )
+        case 2: return .MediaUnsupported
+        case 3: return .UnsupportedRecord(
+            recordType: try FfiConverterUInt8.read(from: &buf)
+            )
+        case 4: return .StoreClosed
+        case 5: return .Storage
+        case 6: return .Stopped
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HistoryFileImportError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Protocol(reason):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeHistoryError.write(reason, into: &buf)
+            
+        
+        case .MediaUnsupported:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .UnsupportedRecord(recordType):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt8.write(recordType, into: &buf)
+            
+        
+        case .StoreClosed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .Storage:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .Stopped:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImportError_lift(_ buf: RustBuffer) throws -> HistoryFileImportError {
+    return try FfiConverterTypeHistoryFileImportError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryFileImportError_lower(_ value: HistoryFileImportError) -> RustBuffer {
+    return FfiConverterTypeHistoryFileImportError.lower(value)
+}
+
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
@@ -23400,6 +23875,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLocalMediaReader: FfiConverterRustBuffer {
+    typealias SwiftType = LocalMediaReader?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLocalMediaReader.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLocalMediaReader.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAvatarRef: FfiConverterRustBuffer {
     typealias SwiftType = AvatarRef?
 
@@ -25965,13 +26464,6 @@ public func deriveDeviceId(identityPublicKey: Data) -> String  {
     )
 })
 }
-public func deriveRecoveryKeypair(seed: Data)throws  -> RecoveryKeypair  {
-    return try  FfiConverterTypeRecoveryKeypair_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_derive_recovery_keypair(
-        FfiConverterData.lower(seed),$0
-    )
-})
-}
 /**
  * The Flow B code of the device that holds these keys: its id and fingerprint follow from them.
  * InvalidKeyData unless `identity_public` is 32 bytes.
@@ -26723,6 +27215,18 @@ public func knstParse(frame: Data) -> KnstFrame?  {
 })
 }
 /**
+ * Where a CTS1 copy of `media_id` lives beside the database. Not the server-blob cache.
+ * Throws `InvalidCiphertext` when `media_id` is not a server id.
+ */
+public func localMediaPath(databaseDir: String, mediaId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_func_local_media_path(
+        FfiConverterString.lower(databaseDir),
+        FfiConverterString.lower(mediaId),$0
+    )
+})
+}
+/**
  * The largest file `seal_media` takes — check before encoding or uploading anything.
  */
 public func mediaMaxPlaintextLen() -> UInt64  {
@@ -26786,6 +27290,20 @@ public func mnemonicToSeed(mnemonic: String)throws  -> Data  {
 public func newDeviceLinkSecret() -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
     uniffi_construct_core_fn_func_new_device_link_secret($0
+    )
+})
+}
+/**
+ * The sealed copy beside the database, one chunk at a time, or nothing when this device has
+ * no such file. Does not delete the file. Throws rather than reading `forbidden_cache`.
+ */
+public func openLocalMedia(databaseDir: String, mediaId: String, key: Data, forbiddenCache: String)throws  -> LocalMediaReader?  {
+    return try  FfiConverterOptionTypeLocalMediaReader.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_func_open_local_media(
+        FfiConverterString.lower(databaseDir),
+        FfiConverterString.lower(mediaId),
+        FfiConverterData.lower(key),
+        FfiConverterString.lower(forbiddenCache),$0
     )
 })
 }
@@ -27395,14 +27913,6 @@ public func signBundleDataWithKeys(keys: Data, bundleDataJson: Data)throws  -> D
     )
 })
 }
-public func signRecoveryChallenge(privateKey: Data, message: String)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_sign_recovery_challenge(
-        FfiConverterData.lower(privateKey),
-        FfiConverterString.lower(message),$0
-    )
-})
-}
 /**
  * The recovery key handing its account to the device these keys name.
  */
@@ -27485,15 +27995,6 @@ public func verifyPow(challenge: String, solution: PowSolution, requiredDifficul
         FfiConverterString.lower(challenge),
         FfiConverterTypePowSolution_lower(solution),
         FfiConverterUInt32.lower(requiredDifficulty),$0
-    )
-})
-}
-public func verifyRecoverySignature(publicKey: Data, message: String, signature: Data) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_verify_recovery_signature(
-        FfiConverterData.lower(publicKey),
-        FfiConverterString.lower(message),
-        FfiConverterData.lower(signature),$0
     )
 })
 }
@@ -27660,9 +28161,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_derive_device_id() != 24562) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_derive_recovery_keypair() != 51363) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_device_join_request_qr() != 27188) {
@@ -27887,6 +28385,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_knst_parse() != 40094) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_local_media_path() != 30306) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_media_max_plaintext_len() != 42441) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -27906,6 +28407,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_new_device_link_secret() != 40860) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_open_local_media() != 11853) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_open_media() != 63953) {
@@ -28061,9 +28565,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_sign_bundle_data_with_keys() != 42671) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_sign_recovery_challenge() != 4321) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_sign_recovery_claim() != 54757) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28086,9 +28587,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_verify_pow() != 44600) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_verify_recovery_signature() != 45298) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_wire_payload_unpack() != 23560) {
@@ -28280,6 +28778,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_fanoutretrystate_to_bytes() != 21926) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_historyfileimport_accept_source() != 6302) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyfileimport_end_of_input() != 27834) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyfileimport_feed() != 6410) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyfileimport_need() != 52351) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyfileimport_summary() != 29486) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_historyreceiver_accept() != 5082) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28314,6 +28827,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_historysender_snapshot_id() != 18376) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localmediareader_next_chunk() != 30073) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_add_pending_chunk() != 42119) {
@@ -28797,6 +29313,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_history_file_channel_key() != 35330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_history_import_file() != 21898) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_history_offer_file() != 50870) {
