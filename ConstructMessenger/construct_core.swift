@@ -27973,6 +27973,59 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
     )
 })
 }
+/**
+ * Order a local or imported row that has no server position.
+ */
+public func transcriptLocalKey(timestampMs: Int64, messageId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_local_key(
+        FfiConverterInt64.lower(timestampMs),
+        FfiConverterString.lower(messageId),$0
+    )
+})
+}
+/**
+ * Order an outgoing row that is still waiting for its server position.
+ */
+public func transcriptPendingKey(composedAtMs: Int64, messageId: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_pending_key(
+        FfiConverterInt64.lower(composedAtMs),
+        FfiConverterString.lower(messageId),$0
+    )
+})
+}
+/**
+ * Prefix of every key waiting for a server position, for indexed store queries.
+ */
+public func transcriptPendingPrefix() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_pending_prefix($0
+    )
+})
+}
+/**
+ * The sortable transcript key from server metadata or a legacy cursor; null without a position.
+ */
+public func transcriptServerKey(timestampMs: Int64, sequence: UInt64, legacyCursor: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_server_key(
+        FfiConverterInt64.lower(timestampMs),
+        FfiConverterUInt64.lower(sequence),
+        FfiConverterOptionString.lower(legacyCursor),$0
+    )
+})
+}
+/**
+ * Server queue time of a stored key; null for local and pending rows.
+ */
+public func transcriptServerTimeMs(key: String) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_server_time_ms(
+        FfiConverterString.lower(key),$0
+    )
+})
+}
 public func validateMnemonic(mnemonic: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_construct_core_fn_func_validate_mnemonic(
@@ -28578,6 +28631,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_local_key() != 16629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_pending_key() != 39980) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_pending_prefix() != 7485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_server_key() != 40768) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_server_time_ms() != 30593) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_validate_mnemonic() != 51524) {
