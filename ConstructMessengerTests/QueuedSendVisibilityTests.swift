@@ -107,6 +107,32 @@ final class QueuedSendVisibilityTests: XCTestCase {
                        "the row must match the predicate the queued flush uses, or nothing drains it")
     }
 
+    /// 403/C2: killing iOS at preflight used to erase an accepted send. The row must already
+    /// exist before the composer returns, and a refused preflight must hand that row to retry.
+    func testAcceptedTextIsStoredBeforePreflightAndReusesItsRowWhenDeferred() async throws {
+        let (coordinator, chat) = makeCoordinator()
+        let task = try XCTUnwrap(coordinator.sendTextWithExistingSession(
+            text: "accepted before preflight", senderId: me,
+            preflight: { _ in false }
+        ))
+
+        let before = rows(in: chat)
+        XCTAssertEqual(before.count, 1)
+        let id = try XCTUnwrap(before.first?.id)
+        XCTAssertEqual(before.first?.legacyBody, "accepted before preflight")
+        XCTAssertEqual(before.first?.deliveryStatus, .sending)
+        XCTAssertTrue(try LocalRepositories.messages.pendingSends(inChat: chat.id, retryCeiling: 1, limit: 10).isEmpty,
+                      "retry must not race the live preflight")
+
+        await task.value
+
+        let after = try LocalRepositories.messages.pendingSends(inChat: chat.id, retryCeiling: 1, limit: 10)
+        XCTAssertEqual(after.map(\.id), [id])
+        XCTAssertEqual(after.first?.deliveryStatus, .queued)
+        XCTAssertEqual(rows(in: chat).count, 1)
+        XCTAssertEqual(coordinator.inMemoryQueueCountForTesting, 0)
+    }
+
     /// Media queued before a session gets a placeholder too — its branch used to return before
     /// `sendMediaMessage`, so not even the upload cell appeared.
     func testQueuedMediaSendGetsAPlaceholderRow() {

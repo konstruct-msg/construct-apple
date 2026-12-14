@@ -37,9 +37,9 @@ class MessageQueueManager {
     // MARK: - Setup
 
     /// A `.sending` row at launch belongs to a process that is gone: `clock` does not
-    /// survive it, so the live timeout never sees the row. A real message is marked `.failed`,
-    /// which the retry fetch already selects. An upload placeholder is retired instead — writing
-    /// `.queued` here is how its sentinel JSON became a text message.
+    /// survive it, so the live timeout never sees the row. Put retryable messages back in
+    /// `.queued` so the startup pass sees them without opening the chat. An upload placeholder
+    /// is retired instead — writing `.queued` there turned its sentinel into a text message.
     ///
     /// No age threshold. The owner is this process, and every `.sending` row it does not have in
     /// `clock` is already orphaned. Waiting N minutes would leave a kill from a few seconds
@@ -51,7 +51,8 @@ class MessageQueueManager {
         let owned = Set(clock.sending.keys)
         guard let stuck = try? LocalRepositories.messages.ownMessages(in: .sending, limit: .max),
               !stuck.isEmpty else { return }
-        var failed = 0
+        var requeued = 0
+        var exhausted = 0
         var retired = 0
         for message in stuck {
             let disposition = StuckSend.disposition(
@@ -70,13 +71,14 @@ class MessageQueueManager {
             _ = try? LocalRepositories.messages.setRetryCount(message.id, stored.retryCount)
             switch disposition {
             case .leave: break
-            case .failForRetry: failed += 1
+            case .restoreSend:
+                if stored.status == .queued { requeued += 1 } else { exhausted += 1 }
             case .retirePlaceholder: retired += 1
             }
         }
-        guard failed > 0 || retired > 0 else { return }
+        guard requeued > 0 || exhausted > 0 || retired > 0 else { return }
         Log.info(
-            "Orphaned sends: \(failed) marked failed for retry, \(retired) upload placeholder(s) retired",
+            "Orphaned sends: \(requeued) requeued, \(exhausted) out of retries, \(retired) upload placeholder(s) retired",
             category: "MessageQueue"
         )
     }
