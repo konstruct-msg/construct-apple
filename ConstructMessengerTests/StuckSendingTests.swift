@@ -13,19 +13,26 @@ import XCTest
 
 final class StuckSendingTests: XCTestCase {
 
-    func testKilledTextSendIsFailedWithoutSpendingItsRetries() {
+    func testKilledTextSendWakesTheOutboxWithoutSpendingARetry() {
         XCTAssertEqual(
             StuckSend.disposition(
                 statusIsSending: true,
                 ownedByThisProcess: false,
                 bodyIsUploadSentinel: false
             ),
-            .failForRetry
+            .restoreSend
         )
         XCTAssertEqual(
-            StuckSend.write(disposition: .failForRetry, retryCount: 1, retryCeiling: 3),
-            StuckSend.Write(status: .failed, retryCount: 1),
-            "a real message must stay under the retry ceiling so the existing fetch selects it"
+            StuckSend.write(disposition: .restoreSend, retryCount: 1, retryCeiling: 3),
+            StuckSend.Write(status: .queued, retryCount: 1),
+            "startup watches .queued; a .failed row would wait for the chat or a network change"
+        )
+    }
+
+    func testKilledSendAtTheRetryCeilingDoesNotGetAnExtraAttempt() {
+        XCTAssertEqual(
+            StuckSend.write(disposition: .restoreSend, retryCount: 3, retryCeiling: 3),
+            StuckSend.Write(status: .failed, retryCount: 3)
         )
     }
 

@@ -70,6 +70,11 @@ final class ChatSendCoordinator {
     /// failed can still retry it.
     private let pendingUploads: PendingUploads
 
+    private struct TextPreflight {
+        let senderId: String
+        let check: @MainActor (String) async -> Bool
+    }
+
     // MARK: - Init
 
     init(
@@ -148,9 +153,14 @@ final class ChatSendCoordinator {
             return
         }
 
-        // Plain-text sends were buffered here while our SESSION_RESET_INIT awaited the peer's
-        // `session_ready`, until 2026-09-27. Nothing waits for an answer now: the message carries
-        // the handshake header itself (`decisions/sessions-renew-by-sending.md`).
+        if attachments.isEmpty && fileURLs.isEmpty {
+            sendTextWithExistingSession(
+                text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                senderId: currentUserId
+            )
+            return
+        }
+
         Log.info("Sending to: \(recipientId), from: \(currentUserId)", category: "ChatViewModel")
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -168,7 +178,7 @@ final class ChatSendCoordinator {
                 )
                 return
             }
-            self.dispatchSend(
+            self.dispatchMediaSend(
                 text: text,
                 attachments: attachments,
                 fileURLs: fileURLs,
@@ -224,8 +234,7 @@ final class ChatSendCoordinator {
             )
             saveMessage(stub, decryptedContent: text, isSentByMe: true, status: .queued,
                         replyTo: replyTo, replyToContentOverride: replyToContentOverride, suiteId: 0)
-            queuedTextRowIds.insert(rowId)
-            Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), row=\(rowId.prefix(8))… persisted as .queued", category: "SessionInit")
+            trackTextWaitingForSession(rowId, recipientId: recipientId, reason: reason)
         } else {
             let placeholderId = PendingUploads.newPlaceholderId()
             let items = attachments.map { attachment in
@@ -253,6 +262,15 @@ final class ChatSendCoordinator {
             Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), media queueSize=\(queuedMessages.count), placeholder=\(placeholderId.prefix(8))…", category: "SessionInit")
         }
 
+        initializeSession(for: recipientId)
+    }
+
+    private func trackTextWaitingForSession(_ id: String, recipientId: String, reason: String) {
+        queuedTextRowIds.insert(id)
+        Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), row=\(id.prefix(8))… persisted as .queued", category: "SessionInit")
+    }
+
+    private func initializeSession(for recipientId: String) {
         Task { [weak self] in
             await self?.sessionManager.initializeSessionProactively(userId: recipientId)
         }
@@ -286,7 +304,7 @@ final class ChatSendCoordinator {
 
     // MARK: - Dispatch
 
-    private func dispatchSend(
+    private func dispatchMediaSend(
         text: String,
         attachments: [MediaAttachment],
         fileURLs: [URL],
@@ -317,18 +335,30 @@ final class ChatSendCoordinator {
                 return
             }
             sendMediaMessage(attachments: attachments, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-            return
         }
+    }
+
+    @discardableResult
+    func sendTextWithExistingSession(
+        text: String,
+        replyTo: TranscriptRow? = nil,
+        replyToContentOverride: String? = nil,
+        senderId: String,
+        preflight: @escaping @MainActor (String) async -> Bool = { await SessionActivityTracker.shared.preflight(for: $0) }
+    ) -> Task<Void, Never>? {
         do {
             try MessageValidator.validateText(text)
         } catch let error as MessageValidationError {
             ErrorRouter.shared.report(error)
-            return
+            return nil
         } catch {
             ErrorRouter.shared.report(error)
-            return
+            return nil
         }
-        sendTextMessage(text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+        return sendTextMessage(
+            text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+            preflight: TextPreflight(senderId: senderId, check: preflight)
+        )
     }
 
     // MARK: - Queue handling
@@ -448,17 +478,19 @@ final class ChatSendCoordinator {
     ///   media to send the binary `.mediaAlbum` proto). When nil, a `.text` MessageContent
     ///   is built from `text`. Local row may use CTM1 `storagePayload`; multi-device
     ///   SenderSync uses the same wire `plaintextData` (not display JSON) — C1c.
-    func sendTextMessage(
+    @discardableResult
+    private func sendTextMessage(
         text: String,
         replyTo: TranscriptRow?,
         replyToContentOverride: String? = nil,
         localThumbnails: [Data] = [],
         wirePlaintext: Data? = nil,
-        storagePayload: Data? = nil
-    ) {
+        storagePayload: Data? = nil,
+        preflight: TextPreflight? = nil
+    ) -> Task<Void, Never>? {
         let recipientId = conversation.peerId
-        guard let currentUserId = AuthSessionManager.shared.currentUserId else {
-            return
+        guard let currentUserId = preflight?.senderId ?? AuthSessionManager.shared.currentUserId else {
+            return nil
         }
         do {
             let messageId = UUID().uuidString.lowercased()
@@ -475,13 +507,13 @@ final class ChatSendCoordinator {
                 content.text = textMsg
                 guard let d = try? content.serializedData(), !d.isEmpty else {
                     Log.error("Failed to serialize MessageContent proto", category: "ChatViewModel")
-                    return
+                    return nil
                 }
                 plaintextData = d
             }
             guard !plaintextData.isEmpty else {
                 Log.error("Empty wire plaintext", category: "ChatViewModel")
-                return
+                return nil
             }
             let plan = ChunkedMessageSender.shared.buildPlan(
                 plaintext: plaintextData,
@@ -490,7 +522,7 @@ final class ChatSendCoordinator {
             guard !plan.payloads.isEmpty else {
                 Log.error("Message too large to send", category: "ChatViewModel")
                 ErrorRouter.shared.report(.validation(.textTooLarge(currentSize: text.count, maxSize: MessageSizeLimits.maxTextCharacters)))
-                return
+                return nil
             }
             let message = ChatMessage(
                 id: messageId,
@@ -499,14 +531,29 @@ final class ChatSendCoordinator {
                 timestamp: UInt64(Date().timeIntervalSince1970)
             )
             Log.debug("Sending message with ID: \(messageId)", category: "ChatViewModel")
-            saveMessage(message, decryptedContent: text, isSentByMe: true, status: .sending,
-                        replyTo: replyTo, replyToContentOverride: replyToContentOverride,
-                        localThumbnails: localThumbnails, suiteId: 0,
-                        storagePayload: storagePayload)
+            // Commit the accepted text before starting the task. While preflight owns this row,
+            // .sending keeps it out of the retry fetch; after a kill the outbox recovers it.
+            let saved = saveMessage(message, decryptedContent: text, isSentByMe: true, status: .sending,
+                                    replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                                    localThumbnails: localThumbnails, suiteId: 0,
+                                    storagePayload: storagePayload)
+            if preflight != nil, !saved { return nil }
 
-            Log.info("Sending message via gRPC (direct core path): \(messageId)", category: "ChatViewModel")
-            Task { [weak self] in
+            return Task { [weak self] in
                 guard let self else { return }
+                if let preflight {
+                    let canSend = await preflight.check(recipientId)
+                    guard (try? LocalRepositories.messages.message(messageId))?.deliveryStatus == .sending else { return }
+                    guard canSend else {
+                        self.viewModel?.isInitializingSession = true
+                        self.updateMessageStatus(messageId: messageId, status: .queued)
+                        self.trackTextWaitingForSession(messageId, recipientId: recipientId, reason: "preflight_failed")
+                        self.initializeSession(for: recipientId)
+                        return
+                    }
+                    guard AuthSessionManager.shared.currentUserId == currentUserId else { return }
+                }
+                Log.info("Sending message via gRPC (direct core path): \(messageId)", category: "ChatViewModel")
                 let jitterMs = SendJitter.delayMs(isHighPriority: true)
                 if jitterMs > 0 {
                     try? await Task.sleep(for: .milliseconds(Int(jitterMs)))
@@ -646,20 +693,6 @@ final class ChatSendCoordinator {
                     }
                 }
             }
-        } catch {
-            if case CryptoManagerError.coreNotInitialized = error {
-                Log.error("coreNotInitialized in sendTextMessage — OrchestratorCore missing, not retrying", category: "ChatViewModel")
-                ErrorRouter.shared.report(error)
-                return
-            }
-            Log.debug("Encryption failed, session was deleted. Reinitializing...", category: "ChatViewModel")
-            let toUserId = conversation.peerId
-            viewModel?.isSessionReady = false
-            let queued = QueuedMessage(text: text, attachments: [], replyTo: replyTo)
-            queuedMessages.append(queued)
-            viewModel?.isInitializingSession = true
-            Log.info("Message queued for retry after session reinitialization", category: "ChatViewModel")
-            Task { [weak self] in await self?.sessionManager.initializeSessionProactively(userId: toUserId) }
         }
     }
 
@@ -1084,6 +1117,7 @@ final class ChatSendCoordinator {
 
     // MARK: - Persistence helpers
 
+    @discardableResult
     private func saveMessage(
         _ message: ChatMessage,
         decryptedContent: String,
@@ -1094,7 +1128,7 @@ final class ChatSendCoordinator {
         localThumbnails: [Data] = [],
         suiteId: UInt16,
         storagePayload: Data? = nil
-    ) {
+    ) -> Bool {
         do {
             _ = try persistenceService.saveMessage(
                 message,
@@ -1109,8 +1143,10 @@ final class ChatSendCoordinator {
                 storagePayload: storagePayload,
                 in: viewContext
             )
+            return true
         } catch {
             Log.error("Failed to save message: \(error.localizedDescription)", category: "ChatViewModel")
+            return false
         }
     }
 
