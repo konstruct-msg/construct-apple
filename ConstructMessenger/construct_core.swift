@@ -20330,6 +20330,74 @@ public func FfiConverterTypeLocalStoreTable_lower(_ value: LocalStoreTable) -> R
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * The direction of a media transfer relative to this client.
+ */
+
+public enum MediaTransferDirection: Equatable, Hashable {
+    
+    case upload
+    case download
+
+
+
+}
+
+#if compiler(>=6)
+extension MediaTransferDirection: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMediaTransferDirection: FfiConverterRustBuffer {
+    typealias SwiftType = MediaTransferDirection
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MediaTransferDirection {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .upload
+        
+        case 2: return .download
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MediaTransferDirection, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .upload:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .download:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMediaTransferDirection_lift(_ buf: RustBuffer) throws -> MediaTransferDirection {
+    return try FfiConverterTypeMediaTransferDirection.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMediaTransferDirection_lower(_ value: MediaTransferDirection) -> RustBuffer {
+    return FfiConverterTypeMediaTransferDirection.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * What an outgoing message is after its send failed.
  */
 
@@ -27236,6 +27304,26 @@ public func mediaMaxPlaintextLen() -> UInt64  {
 })
 }
 /**
+ * Waits in milliseconds between attempts of a media transfer, not before the first attempt.
+ */
+public func mediaRetryDelaysMs(direction: MediaTransferDirection) -> [UInt64]  {
+    return try!  FfiConverterSequenceUInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_media_retry_delays_ms(
+        FfiConverterTypeMediaTransferDirection_lower(direction),$0
+    )
+})
+}
+/**
+ * Whether a gRPC status allows the next media attempt within that schedule.
+ */
+public func mediaRetryableStatus(code: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_media_retryable_status(
+        FfiConverterUInt32.lower(code),$0
+    )
+})
+}
+/**
  * Generate an ML-DSA-65 keypair (post-quantum signature scheme, NIST FIPS 204).
  */
 public func mldsa65Keygen()throws  -> MldsaKeyPair  {
@@ -28442,6 +28530,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_media_max_plaintext_len() != 42441) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_media_retry_delays_ms() != 13265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_media_retryable_status() != 45258) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_mldsa65_keygen() != 58411) {

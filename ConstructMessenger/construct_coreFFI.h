@@ -2866,6 +2866,16 @@ uint64_t uniffi_construct_core_fn_func_media_max_plaintext_len(RustCallStatus *_
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MEDIA_RETRY_DELAYS_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MEDIA_RETRY_DELAYS_MS
+RustBuffer uniffi_construct_core_fn_func_media_retry_delays_ms(RustBuffer direction, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MEDIA_RETRYABLE_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MEDIA_RETRYABLE_STATUS
+int8_t uniffi_construct_core_fn_func_media_retryable_status(uint32_t code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MLDSA65_KEYGEN
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_MLDSA65_KEYGEN
 RustBuffer uniffi_construct_core_fn_func_mldsa65_keygen(RustCallStatus *_Nonnull out_status
@@ -4210,6 +4220,18 @@ uint16_t uniffi_construct_core_checksum_func_local_media_path(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_MAX_PLAINTEXT_LEN
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_MAX_PLAINTEXT_LEN
 uint16_t uniffi_construct_core_checksum_func_media_max_plaintext_len(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_RETRY_DELAYS_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_RETRY_DELAYS_MS
+uint16_t uniffi_construct_core_checksum_func_media_retry_delays_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_RETRYABLE_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_MEDIA_RETRYABLE_STATUS
+uint16_t uniffi_construct_core_checksum_func_media_retryable_status(void
     
 );
 #endif
