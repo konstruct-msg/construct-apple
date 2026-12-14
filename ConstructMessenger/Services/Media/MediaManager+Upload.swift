@@ -484,6 +484,10 @@ extension MediaManager {
 
     /// The connection failed, not the transfer: worth another try.
     nonisolated static func isDroppedTransfer(_ error: Error) -> Bool {
+        if case GRPCClientError.mediaTransferStalled = error {
+            // The same no-progress condition reaches Android's retry policy as DEADLINE_EXCEEDED.
+            return mediaRetryableStatus(code: UInt32(RPCError.Code.deadlineExceeded.rawValue))
+        }
         if let rpc = error as? RPCError {
             return mediaRetryableStatus(code: UInt32(rpc.code.rawValue))
         }
