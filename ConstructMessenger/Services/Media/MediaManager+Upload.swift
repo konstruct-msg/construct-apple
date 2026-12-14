@@ -448,12 +448,6 @@ extension MediaManager {
         waitForTunnel: () async -> Bool,
         _ upload: () async throws -> T
     ) async throws -> T {
-        // .cancelled       → in-flight RPC killed when the persistent connection was torn down
-        // .unavailable     → server/transport unreachable
-        // .deadlineExceeded → upload timed out (large file on slow link)
-        // .unknown         → gRPC-swift wraps Swift CancellationError from the transport as .unknown
-        //                     when VEIL proxy restarts mid-stream (e.g. foreground wake)
-        //                     log: unknown: "The transport threw an unexpected error." (cause: "CancellationError()")
         var lastError: Error?
         let began = ContinuousClock.now
         var attempt = 0
@@ -491,8 +485,7 @@ extension MediaManager {
     /// The connection failed, not the transfer: worth another try.
     nonisolated static func isDroppedTransfer(_ error: Error) -> Bool {
         if let rpc = error as? RPCError {
-            let dropped: Set<RPCError.Code> = [.cancelled, .unavailable, .deadlineExceeded, .unknown]
-            return dropped.contains(rpc.code)
+            return mediaRetryableStatus(code: UInt32(rpc.code.rawValue))
         }
         // The client was stopped in the moment between being handed out and the call starting — a
         // route change, the app coming back. Text has been queued on it since TODO 165; a photo

@@ -287,9 +287,8 @@ enum NetworkTiming {
         /// Closed soon after the last transfer: nothing waits on it, so it costs no pings.
         static let maxIdleTimeSeconds: Int64 = 60
 
-        static let retryDelaysNs: [UInt64] = [3_000_000_000, 6_000_000_000]
-        /// Longer than an upload's: a download under DPI takes ~40 s to fail.
-        static let downloadRetryDelaysNs: [UInt64] = [3_000_000_000, 8_000_000_000, 15_000_000_000]
+        static let retryDelaysNs = mediaRetryDelaysMs(direction: .upload).map { $0 * 1_000_000 }
+        static let downloadRetryDelaysNs = mediaRetryDelaysMs(direction: .download).map { $0 * 1_000_000 }
     }
 
     // MARK: - WebRTC
