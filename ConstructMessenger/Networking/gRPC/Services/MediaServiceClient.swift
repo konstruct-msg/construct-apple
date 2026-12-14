@@ -101,27 +101,35 @@ extension MediaServiceClient {
         mimeType: String = "application/octet-stream",
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> UploadedMedia {
-        // 1–2. Seal: the core makes the key and the blob — padded to a size bucket, so the
-        // server sees a size class rather than the file's size (construct-core `media.rs`).
+        // The core pads and seals each live attempt. A persisted upload can instead pass those
+        // same sealed bytes straight to the transport without reading or resealing plaintext.
         let sealed = try sealMedia(plaintext: data)
-        let encryptionKey = sealed.key
-        let encryptedData = sealed.blob
-        let encryptedSize = encryptedData.count
         let hashHex = sealed.sha256.map { String(format: "%02x", $0) }.joined()
+        let uploaded = try await uploadEncryptedFile(sealed.blob, sha256Hex: hashHex, onProgress: onProgress)
+        return UploadedMedia(
+            mediaId: uploaded.mediaId,
+            mediaUrl: uploaded.mediaURL,
+            encryptionKey: sealed.key,
+            encryptedSize: sealed.blob.count,
+            hash: hashHex,
+            mimeType: mimeType
+        )
+    }
 
-        // 3. Get token + upload on the SAME channel to prevent CANCELLED errors.
-        // Upload tokens are tied to the connection that generated them — using two
-        // separate performRPC calls (two separate channels) causes the server to
-        // cancel the upload stream (RPCError code 1 = CANCELLED).
-        let capturedEncryptedData = encryptedData
+    /// Mints a token and sends one complete ciphertext on the same connection. No content key
+    /// or MIME type is needed, and `sha256Hex` is the core's digest of this exact ciphertext.
+    func uploadEncryptedFile(
+        _ ciphertext: Data,
+        sha256Hex: String,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> (mediaId: String, mediaURL: String) {
         // No time limit in all, only on silence (`TransferSilence`).
-        let (mediaId, downloadUrl) = try await GRPCChannelManager.shared.performRPC(lane: .media) { grpcClient in
+        try await GRPCChannelManager.shared.performRPC(lane: .media) { grpcClient in
             try await TransferSilence.ends { moved in
                 let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
 
-                // 3a. Generate upload token
                 var tokenRequest = Shared_Proto_Services_V1_GenerateUploadTokenRequest()
-                tokenRequest.expectedSize = Int64(capturedEncryptedData.count)
+                tokenRequest.expectedSize = Int64(ciphertext.count)
                 // `contentType` left unset on purpose: the server stores an opaque blob and never
                 // read it, and a MIME type beside a padded size would name what the padding hides.
                 let tokenResponse = try await client.generateUploadToken(
@@ -130,25 +138,23 @@ extension MediaServiceClient {
                 let uploadToken = tokenResponse.uploadToken
                 moved()
 
-                // 3b. Stream upload on the same channel
                 let chunkSize = 64 * 1024
-                let totalChunks = (capturedEncryptedData.count + chunkSize - 1) / chunkSize
-                let fileHash = hashHex
+                let totalBytes = ciphertext.count
+                let totalChunks = (totalBytes + chunkSize - 1) / chunkSize
 
                 let uploadRequest = StreamingClientRequest<Shared_Proto_Services_V1_UploadMediaRequest>(
                     metadata: [],
                     producer: { writer in
-                        let totalBytes = capturedEncryptedData.count
                         for i in 0..<totalChunks {
                             let start = i * chunkSize
-                            let end = min(start + chunkSize, capturedEncryptedData.count)
+                            let end = min(start + chunkSize, totalBytes)
                             var req = Shared_Proto_Services_V1_UploadMediaRequest()
                             req.uploadToken = uploadToken
-                            req.chunk = capturedEncryptedData.subdata(in: start..<end)
+                            req.chunk = ciphertext.subdata(in: start..<end)
                             req.chunkNumber = Int32(i)
                             req.isLast = (i == totalChunks - 1)
                             req.totalSize = Int64(totalBytes)
-                            req.fileHash = fileHash
+                            req.fileHash = sha256Hex
                             try await writer.writePaced(req)
                             moved()
                             if let onProgress, totalBytes > 0 {
@@ -165,14 +171,5 @@ extension MediaServiceClient {
                 return (uploadResponse.mediaID, uploadResponse.downloadURL)
             }
         }
-
-        return UploadedMedia(
-            mediaId: mediaId,
-            mediaUrl: downloadUrl,
-            encryptionKey: encryptionKey,
-            encryptedSize: encryptedSize,
-            hash: hashHex,
-            mimeType: mimeType
-        )
     }
 }
