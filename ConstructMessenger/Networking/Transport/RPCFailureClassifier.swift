@@ -33,7 +33,11 @@ enum RPCFailureClassifier {
         // accepts the connection and carries nothing looks exactly like this, and it is the case
         // the soft-failure count exists for. Android counts the same thing — a client deadline
         // reaches its interceptor as DEADLINE_EXCEEDED → STREAM_TIMEOUT.
-        if case GRPCClientError.clientSideTimeout = error { return .streamTimeout }
+        if let local = error as? GRPCClientError {
+            switch local {
+            case .clientSideTimeout, .mediaTransferStalled: return .streamTimeout
+            }
+        }
         if let rpc = error as? RPCError, rpc.code == .cancelled { return .transientCancellation }
         // We stopped this client ourselves, on a route change or a return to the app, and the call
         // began after. Read as the path's failure, it demoted a front that worked (2026-12-10).

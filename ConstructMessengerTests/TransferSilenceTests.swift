@@ -37,7 +37,8 @@ final class TransferSilenceTests: XCTestCase {
                 }
             }
             XCTFail("a silent transfer went on")
-        } catch GRPCClientError.clientSideTimeout {
+        } catch GRPCClientError.mediaTransferStalled {
+            XCTAssertEqual(RPCFailureClassifier.classify(GRPCClientError.mediaTransferStalled), .streamTimeout)
             XCTAssertLessThan(ContinuousClock.now - began, .seconds(2))
         }
     }
@@ -52,10 +53,37 @@ final class TransferSilenceTests: XCTestCase {
                 try await Task.sleep(for: .seconds(10))
             }
             XCTFail("a silent transfer went on")
-        } catch GRPCClientError.clientSideTimeout {
+        } catch GRPCClientError.mediaTransferStalled {
             XCTAssertGreaterThan(ContinuousClock.now - began, .milliseconds(650))
             XCTAssertLessThan(ContinuousClock.now - began, .seconds(5))
         }
+    }
+
+    func testASilentTransferIsRetried() async throws {
+        var attempts = 0
+        let result = try await MediaManager.retryingTransfer(delays: [0], waitForTunnel: { false }) {
+            attempts += 1
+            guard attempts == 1 else { return 7 }
+            return try await TransferSilence.ends(after: .milliseconds(200)) { _ in
+                await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { done.resume(returning: -1) }
+                }
+            }
+        }
+        XCTAssertEqual(result, 7)
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testACancelledAttemptDoesNotRetry() async throws {
+        var attempts = 0
+        do {
+            _ = try await MediaManager.retryingTransfer(delays: [0], waitForTunnel: { false }) { () -> Int in
+                attempts += 1
+                throw CancellationError()
+            }
+            XCTFail("cancellation did not reach the caller")
+        } catch is CancellationError {}
+        XCTAssertEqual(attempts, 1)
     }
 
     func testAFailureIsTheTransfersOwn() async throws {

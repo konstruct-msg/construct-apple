@@ -13,7 +13,7 @@ import os
 
 enum TransferSilence {
     /// Runs `transfer`, which calls its argument each time something moved, and ends it with
-    /// `GRPCClientError.clientSideTimeout` once nothing has for `limit`. The start counts as a
+    /// `GRPCClientError.mediaTransferStalled` once nothing has for `limit`. The start counts as a
     /// move, so the wait for a connection and the server's answer have the same limit.
     ///
     /// A gRPC call need not answer to cancellation, so this does not wait for the one it ends.
@@ -48,7 +48,7 @@ enum TransferSilence {
             return try await work.value
         }
         work.cancel()
-        throw GRPCClientError.clientSideTimeout
+        throw GRPCClientError.mediaTransferStalled
     }
 }
 
