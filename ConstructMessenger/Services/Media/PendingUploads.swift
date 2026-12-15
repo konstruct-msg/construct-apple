@@ -98,6 +98,7 @@ final class PendingUploads {
 
     /// The upload is of no use any more: its message is being deleted.
     func stop(_ placeholderId: String) {
+        DurablePhotoUploads.shared.stop(placeholderId)
         running.removeValue(forKey: placeholderId)?.cancel()
         payloads[placeholderId] = nil
     }

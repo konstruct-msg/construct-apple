@@ -588,6 +588,17 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
         return true
     }
 
+    /// The ACK replaces the row and hands it to the message outbox in one core write.
+    func completePhotoUpload(_ id: String, content: Shared_Proto_Messaging_V1_MessageContent) throws -> Bool {
+        let body = LocalMessagePayload.storagePayload(forWireContent: content)
+        let caption = content.mediaAlbum.caption
+        guard try store.completePhotoUpload(id: id, body: body, searchText: caption.isEmpty ? nil : caption) else {
+            return false
+        }
+        indexMedia(id, body: body, replacing: true)
+        return true
+    }
+
     /// The media index for a message just written (`MessageMediaIndex`). A body that cannot hold
     /// media is not indexed on insert; one that replaces a body clears what the old one indexed.
     /// A failure is logged, not thrown: the message is written, and the backfill after the next
@@ -619,7 +630,9 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
     }
 
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool {
-        try store.setDeliveryStatus(id: id.lowercased(), status: status.rawValue)
+        let changed = try store.setDeliveryStatus(id: id.lowercased(), status: status.rawValue)
+        if changed && (status == .sent || status == .delivered) { session.collectPhotoFiles() }
+        return changed
     }
 
     func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
@@ -656,6 +669,7 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
             try store.deleteMessage(id: id)
             MessageDisplayCache.shared.evict(messageId: id)
         }
+        if !ids.isEmpty { session.collectPhotoFiles() }
     }
 
     /// The crate's row for `message`: its id lowercased, and a `.regular` body that is a leaked

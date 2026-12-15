@@ -137,6 +137,17 @@ final class ChatSendCoordinator {
             return
         }
 
+        // A selected photo no longer waits in memory for preflight; only its uploaded
+        // message needs a session. Other media keep their live upload path.
+        if fileURLs.isEmpty, attachments.count == 1, let photo = attachments.first,
+           photo.kind == .image, !photo.isForwarded, let store = LocalRepositories.session {
+            stagePhoto(
+                photo, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                currentUserId: currentUserId, session: store
+            )
+            return
+        }
+
         let hasSession = CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: recipientId)
 
         if !hasSession {
@@ -686,6 +697,46 @@ final class ChatSendCoordinator {
 
     // MARK: - Media messages
 
+    private func stagePhoto(
+        _ attachment: MediaAttachment,
+        caption: String,
+        replyTo: TranscriptRow?,
+        replyToContentOverride: String?,
+        currentUserId: String,
+        session: LocalStoreSession
+    ) {
+        do {
+            try MessageValidator.validateCaption(caption)
+            let photo = try MediaManager.preparePhoto(attachment)
+            let template = MediaWireCodec.albumContent(
+                mediaList: [photo.descriptor()],
+                caption: caption,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            ).mediaAlbum
+            let items = [MessagePersistenceService.UploadPlaceholderItem(
+                thumbnail: attachment.displayImage.flatMap { MediaManager.shared.generateThumbnail(from: $0) },
+                mimeType: photo.mimeType
+            )]
+            let row = MessagePersistenceService.uploadPlaceholder(
+                id: PendingUploads.newPlaceholderId(), fromUserId: currentUserId, toUserId: conversation.peerId,
+                caption: caption, items: items, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                chatId: conversation.chatId
+            )
+            guard try session.store.stagePhotoUpload(
+                placeholder: row.local, photo: photo.bytes, albumTemplate: template.serializedData()
+            ) else {
+                ErrorRouter.shared.report(.unknown(detail: "photo outbox could not stage for this chat"))
+                return
+            }
+            MessagePersistenceService.storeUploadThumbnails(items, for: row.id)
+            MessagePersistenceService.refreshPreview(ofChat: row.chatId)
+            Log.info("Staged photo \(row.id.prefix(8))… before upload", category: "PhotoOutbox")
+            DurablePhotoUploads.shared.start(row.id, session: session, currentUserId: currentUserId)
+        } catch {
+            ErrorRouter.shared.report(error, context: "staging photo")
+        }
+    }
+
     func sendMediaMessage(
         attachments: [MediaAttachment],
         caption: String,
@@ -1071,6 +1122,7 @@ final class ChatSendCoordinator {
     // MARK: - Retry
 
     func retryMessage(_ message: TranscriptRow) {
+        if DurablePhotoUploads.shared.retryIfPending(message.id) { return }
         if let payload = pendingUploads.take(message.id) {
             persistenceService.deleteMessage(id: message.id, in: viewContext)
             if !payload.attachments.isEmpty {
