@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Bridges Date and Core Data to the shared transcript ordering rule.
 enum ServerMessageOrder {
@@ -16,6 +17,19 @@ enum ServerMessageOrder {
 
     static func pending(localMessageId: String, composedAt: Date) -> String {
         transcriptPendingKey(composedAtMs: milliseconds(composedAt), messageId: localMessageId)
+    }
+
+    private static let lastComposedMs = Mutex(Int64.min)
+
+    /// The key of a message being written now, after every one written before it. The time a message
+    /// carries is in whole seconds, and the id that broke a tie is random (todo 423).
+    static func composing(localMessageId: String) -> String {
+        let now = milliseconds(Date())
+        let composedAtMs = lastComposedMs.withLock { last in
+            last = max(now, last &+ 1)
+            return last
+        }
+        return transcriptPendingKey(composedAtMs: composedAtMs, messageId: localMessageId)
     }
 
     static let pendingPrefix = transcriptPendingPrefix()

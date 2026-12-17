@@ -539,7 +539,7 @@ final class ChatSendCoordinator {
                                     storagePayload: storagePayload)
             if preflight != nil, !saved { return nil }
 
-            return Task { [weak self] in
+            return SendLanes.shared.run(.message, to: recipientId) { [weak self] in
                 guard let self else { return }
                 if let preflight {
                     let canSend = await preflight.check(recipientId)
@@ -585,8 +585,7 @@ final class ChatSendCoordinator {
                         // C1c: sync the same wire bytes as the send (MessageContent / pre-KNST),
                         // not display JSON. Coordinator re-applies KNST framing per own device.
                         let wireForSync = plaintextData
-                        Task { [weak self] in
-                            _ = self
+                        SendLanes.shared.run(.ownCopy, to: recipientId) {
                             // Our own other devices. The recipient's were all reached by the send
                             // above, or are owed in its report and queued from there.
                             //

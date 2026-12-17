@@ -69,7 +69,7 @@ class MessagePersistenceService {
             isSentByMe: isSentByMe, timestamp: messageTimestamp,
             orderKey: message.serverOrderKey
                 ?? (isSentByMe
-                    ? ServerMessageOrder.pending(localMessageId: id, composedAt: messageTimestamp)
+                    ? ServerMessageOrder.composing(localMessageId: id)
                     : ServerMessageOrder.local(timestamp: messageTimestamp, messageId: id)),
             body: payload, contentType: .regular, deliveryStatus: status, retryCount: 0,
             suiteId: suiteId, isEdited: false, editedAt: nil,
@@ -245,7 +245,7 @@ class MessagePersistenceService {
         // maps media payloads to `.regular` for the same reason.
         insertOwn(MessageRecord(
             id: rowId, chatId: chatId, fromUserId: fromUserId, toUserId: toUserId, isSentByMe: true,
-            timestamp: now, orderKey: ServerMessageOrder.pending(localMessageId: rowId, composedAt: now),
+            timestamp: now, orderKey: ServerMessageOrder.composing(localMessageId: rowId),
             body: Data(placeholderJson.utf8), contentType: .regular, deliveryStatus: .sending,
             retryCount: 0, suiteId: 0, isEdited: false, editedAt: nil,
             replyToMessageId: replyTo?.id.lowercased(),
@@ -286,7 +286,7 @@ class MessagePersistenceService {
         // fetches `contentTypeRaw == 0`. The id keeps its case: the upload tracks it as given.
         insertOwn(MessageRecord(
             id: id, chatId: chatId, fromUserId: fromUserId, toUserId: toUserId, isSentByMe: true,
-            timestamp: now, orderKey: ServerMessageOrder.pending(localMessageId: id, composedAt: now),
+            timestamp: now, orderKey: ServerMessageOrder.composing(localMessageId: id),
             body: Data(placeholderJson.utf8), contentType: .regular, deliveryStatus: .sending,
             retryCount: 0, suiteId: 0, isEdited: false, editedAt: nil,
             replyToMessageId: replyTo?.id.lowercased(),
