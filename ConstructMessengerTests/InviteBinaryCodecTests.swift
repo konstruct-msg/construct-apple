@@ -68,32 +68,10 @@ final class InviteBinaryCodecTests: XCTestCase {
         )
     }
 
-    /// The vector's `ts` is fixed in the past, and the format checks refuse nothing for age —
-    /// expiry is a separate check — so the fixtures stay valid forever.
-    func testTheCanonicalStringMatchesTheVector() throws {
-        for v in try vectors().valid {
-            XCTAssertEqual(try inviteCanonical(invite: try invite(v)), v.canonical, v.name)
-        }
-    }
-
     func testTheBinaryMatchesTheVector() throws {
         for v in try vectors().valid {
             XCTAssertEqual(try inviteEncode(invite: try invite(v)), try hex(v.binary), v.name)
             XCTAssertEqual(try inviteDecode(data: try hex(v.binary)), try invite(v), v.name)
-        }
-    }
-
-    /// The vector's signature passes the core's signature check over the canonical string — the
-    /// check `inviteVerify` makes on redeem (`inviteSigned` runs the same one).
-    func testTheVectorSignatureVerifies() throws {
-        for v in try vectors().valid {
-            let i = try invite(v)
-            let draft = Invite(v: i.v, jti: i.jti, uuid: i.uuid, deviceId: i.deviceId, server: i.server,
-                               ts: i.ts, sig: Data(), un: i.un, ttl: i.ttl, addr: i.addr)
-            XCTAssertEqual(
-                try inviteSigned(draft: draft, signature: try hex(v.signature), verifyingKey: try hex(v.verifying_key)),
-                i, v.name
-            )
         }
     }
 

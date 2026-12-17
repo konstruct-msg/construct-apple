@@ -589,7 +589,8 @@ final class SessionCoordinator: MessageRouterDelegate {
     /// or a stealth send that could not seal. The re-queue on END_SESSION that fed it too went on
     /// 2026-09-27; a decryption error resends the one message it names instead.
     private func sendSessionQueuedMessages(for userId: String) {
-        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return }
+        // A session with another device of ours carries copies, never a queue of messages to send.
+        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty, userId != myId else { return }
         do {
             guard let chat = try LocalRepositories.chats.chat(withPeer: userId) else { return }
             MessageRetryManager.shared.sendQueuedMessages(

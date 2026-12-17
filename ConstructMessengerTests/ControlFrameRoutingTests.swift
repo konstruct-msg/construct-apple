@@ -34,6 +34,10 @@ final class ControlFrameRoutingTests: XCTestCase {
         try await super.tearDown()
     }
 
+    private var envelope: ChatMessage {
+        ChatMessage(id: "m-10", from: contact.id, to: "me", timestamp: 1)
+    }
+
     private func profileFrame(_ name: String, editedAt: UInt64) throws -> CfeAction {
         let body = sharedProfileEncode(profile: SharedProfile(displayName: name, editedAtMs: editedAt, avatar: .unchanged))
         return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", contentType: 29, body: body)
@@ -42,7 +46,7 @@ final class ControlFrameRoutingTests: XCTestCase {
     /// The profile lands on the account the router names, though the action names a device.
     /// Mutation: pass the action's contact id instead of `otherUserId` — this reddens.
     func testAProfileFrameIsAppliedToTheAccount() throws {
-        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], messageId: "m-10", from: contact.id, in: context)
+        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], of: envelope, from: contact.id, in: context)
         XCTAssertEqual(try LocalRepositories.contacts.contact(contact.id)?.displayName, "Alice One")
     }
 
@@ -50,7 +54,7 @@ final class ControlFrameRoutingTests: XCTestCase {
     func testABlockedContactsFrameIsDropped() throws {
         contact.isBlocked = true
         try context.save()
-        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], messageId: "m-10", from: contact.id, in: context)
+        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], of: envelope, from: contact.id, in: context)
         XCTAssertEqual(contact.displayName, "Mystic Parrot")
     }
 

@@ -24,14 +24,14 @@ final class ReactionWireTests: XCTestCase {
         )
         let data = try XCTUnwrap(ReactionWire.encode(plan))
 
-        switch ChunkedMessageReassembler.shared.decodeAssembled(data, e2eMessageId: nil) {
+        switch ReceivedContent.decode(data) {
         case .reaction(let decodedTarget, let emoji, let action, let timestampMs):
             XCTAssertEqual(decodedTarget, target)
             XCTAssertEqual(emoji, "❤️")
             XCTAssertEqual(action, .add)
             XCTAssertEqual(timestampMs, t0, "field 4 must survive decode or LWW is envelope time")
-        case .assembled(let text, _, _, _, _):
-            XCTFail("encoded reaction became assembled text \(text.debugDescription) — blank bubble")
+        case .message(let text, _, _, _):
+            XCTFail("encoded reaction became a message \(text.debugDescription) — blank bubble")
         default:
             XCTFail("encoded reaction must decode as .reaction")
         }
@@ -44,7 +44,7 @@ final class ReactionWireTests: XCTestCase {
             timestampMs: t0
         )
         let data = try XCTUnwrap(ReactionWire.encode(plan))
-        switch ChunkedMessageReassembler.shared.decodeAssembled(data, e2eMessageId: nil) {
+        switch ReceivedContent.decode(data) {
         case .reaction(_, let emoji, let action, let timestampMs):
             XCTAssertEqual(emoji, "")
             XCTAssertEqual(action, .remove)
@@ -89,7 +89,7 @@ final class ReactionWireTests: XCTestCase {
         content.reaction = reaction
         let data = try content.serializedData()
 
-        switch ChunkedMessageReassembler.shared.decodeAssembled(data, e2eMessageId: nil) {
+        switch ReceivedContent.decode(data) {
         case .reaction(_, _, _, let timestampMs):
             XCTAssertEqual(timestampMs, 0)
         default:

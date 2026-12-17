@@ -21,83 +21,27 @@ import XCTest
 
 final class SealedContentTypeNarrowingTests: XCTestCase {
 
-    /// Every type that moved off `SealedInner` must come back out of the frame intact — type and
-    /// payload both. If byte 5 were written as a constant, this goes red.
-    func testHiddenTypesRoundTripThroughTheFrame() throws {
+    /// Every type that moved off `SealedInner` rides in the frame — type and payload both. If byte 5
+    /// were written as a constant, this goes red.
+    func testHiddenTypesRideInTheFrame() {
         for contentType: UInt8 in [12, 14, 25, 26] {
             let payload = Data((0..<200).map { UInt8($0 % 251) })
             let framed = ChunkedMessageCodec.frameWhole(payload, contentType: contentType, messageId: UUID())
-
-            let control = try XCTUnwrap(ChunkedMessageCodec.controlFrame(framed), "ct=\(contentType)")
-            XCTAssertEqual(control.contentType, contentType, "ct=\(contentType) must survive")
-            XCTAssertEqual(control.payload, payload, "ct=\(contentType) payload must be exact")
+            XCTAssertEqual(framed[5], contentType, "ct=\(contentType)")
+            XCTAssertEqual(framed.suffix(payload.count), payload, "ct=\(contentType) payload must be exact")
         }
     }
 
     /// A WebRTC offer's SDP can exceed `chunkPayloadSize`, and `sendCallSignalProto` sends exactly
     /// one message. `encodeChunks` would split it into frames that producer has no way to send —
     /// the call would simply never connect. `frameWhole` must stay whole at any size.
-    func testFrameWholeStaysOneFrameAboveTheChunkSize() throws {
+    func testFrameWholeStaysOneFrameAboveTheChunkSize() {
         let big = Data(repeating: 0x3C, count: ChunkedDeliveryConfig.chunkPayloadSize * 2 + 11)
         let framed = ChunkedMessageCodec.frameWhole(big, contentType: 12, messageId: UUID())
 
-        XCTAssertEqual(framed.count, ChunkedDeliveryConfig.headerSize + big.count)
-        let control = try XCTUnwrap(ChunkedMessageCodec.controlFrame(framed))
-        XCTAssertEqual(control.contentType, 12)
-        XCTAssertEqual(control.payload, big, "a large SDP must arrive whole")
-
-        // And it really is a single frame, not a first chunk.
-        let parsed = try XCTUnwrap(ChunkedMessageCodec.parseChunk(data: framed))
-        XCTAssertEqual(parsed.totalChunks, 1)
-    }
-
-    /// `controlFrame` is the routing input, so anything it accepts gets routed as control.
-    /// It must reject what is not exactly one whole frame: a multi-chunk body belongs to the
-    /// reassembler, and unframed bytes are not ours to interpret.
-    func testControlFrameRejectsNonControlBytes() {
-        let rawProto = Data([0x0A, 0x24, 0x61, 0x62, 0x63])
-        XCTAssertNil(ChunkedMessageCodec.controlFrame(rawProto), "unframed bytes are not a control frame")
-
-        XCTAssertNil(ChunkedMessageCodec.controlFrame(Data()), "empty must not parse")
-        XCTAssertNil(ChunkedMessageCodec.controlFrame(Data("__session_ping_x__".utf8)),
-                     "a magic string is not a frame")
-
-        let multi = ChunkedMessageCodec.encodeChunks(
-            plaintext: Data(repeating: 0x09, count: ChunkedDeliveryConfig.chunkPayloadSize * 2),
-            messageId: UUID(),
-            contentType: 1
-        )
-        XCTAssertGreaterThan(multi.count, 1)
-        XCTAssertNil(ChunkedMessageCodec.controlFrame(multi[0]),
-                     "a first chunk of a chunked body must go to the reassembler, not control routing")
-
-        // The adversarial shape the `totalChunks == 1` guard actually exists for: a frame that
-        // claims several chunks but declares a length small enough to pass the bounds check. A
-        // real multi-chunk frame can never look like this (its length exceeds one chunk), so
-        // without the guard a crafted frame would be routed as control and its remaining chunks
-        // would never reach the reassembler.
-        XCTAssertNil(ChunkedMessageCodec.controlFrame(Self.handBuiltFrame(totalChunks: 3, plaintextLength: 4, contentType: 14)),
-                     "a frame claiming more chunks than it carries must not be routed as control")
-        XCTAssertNotNil(ChunkedMessageCodec.controlFrame(Self.handBuiltFrame(totalChunks: 1, plaintextLength: 4, contentType: 14)),
-                        "the same bytes with totalChunks=1 must parse — otherwise the assertion above proves nothing")
-    }
-
-    /// Header written byte by byte, so the test pins the wire format rather than trusting the
-    /// encoder it is checking. Payload is 8 bytes; `plaintextLength` is a parameter so a frame
-    /// can lie about it.
-    private static func handBuiltFrame(totalChunks: UInt16, plaintextLength: UInt32, contentType: UInt8) -> Data {
-        var data = Data()
-        data.append(contentsOf: ChunkedDeliveryConfig.magic)   // 0..3
-        data.append(ChunkedDeliveryConfig.version)             // 4
-        data.append(contentType)                               // 5
-        data.append(contentsOf: [UInt8](repeating: 0xAB, count: 16))  // 6..21  messageId
-        data.append(contentsOf: [0x00, 0x00])                  // 22..23 chunkIndex
-        data.append(UInt8(totalChunks >> 8)); data.append(UInt8(totalChunks & 0xFF))  // 24..25
-        for shift in stride(from: 24, through: 0, by: -8) {    // 26..29 plaintextLength
-            data.append(UInt8((plaintextLength >> UInt32(shift)) & 0xFF))
-        }
-        data.append(contentsOf: [UInt8](repeating: 0x5E, count: 8))
-        return data
+        XCTAssertEqual(framed.count, 30 + big.count)
+        XCTAssertEqual(framed.suffix(big.count), big, "a large SDP must arrive whole")
+        XCTAssertEqual(Array(framed[24...25]), [0, 1], "one frame, not a first chunk")
     }
 
     /// Only ops that are acted on *after* decryption may be framed.

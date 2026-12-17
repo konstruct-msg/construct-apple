@@ -192,7 +192,7 @@ final class ReadSyncTests: XCTestCase {
             contentType: UInt8(Shared_Proto_Core_V1_ContentType.readSync.rawValue),
             body: marker(readUpTo: 4, of: ids)
         )
-        MessageRouter().handleControlFrames(in: [frame], messageId: "m-contact", from: partner, in: container.viewContext)
+        MessageRouter().handleControlFrames(in: [frame], of: ChatMessage(id: "m-contact", from: partner, to: "me", timestamp: 1), from: partner, in: container.viewContext)
         XCTAssertEqual(try LocalRepositories.chats.chat(chatId)?.unreadCount, 5)
         XCTAssertNil(ReadBoundaries.shared.boundary(for: partner), "nothing was filed either")
     }

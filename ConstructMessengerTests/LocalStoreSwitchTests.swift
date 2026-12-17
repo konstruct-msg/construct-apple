@@ -74,7 +74,7 @@ final class LocalStoreSwitchTests: XCTestCase {
     }
 
     /// The service tables are on the crate too: the fan-out retry queue's kv entry, an issued
-    /// invite and a pending chunk land in the one store, not in `UserDefaults` or sealed files.
+    /// invite and a waiting part land in the one store, not in `UserDefaults` or in memory.
     ///
     /// Mutation: leave any of the three on its iOS store in `Backing.localStore` — its assertion
     /// reddens.
@@ -90,11 +90,12 @@ final class LocalStoreSwitchTests: XCTestCase {
         XCTAssertEqual(try session.store.issuedInvites().count, 1, "the invite is a row of the store")
 
         let messageId = UUID().uuidString.lowercased()
-        try LocalRepositories.pendingChunks.add(PendingChunkRecord(
-            senderId: "alice", messageId: messageId, chunkIndex: 0, totalChunks: 2, plaintextLength: 8,
-            contentType: 1, payload: Data(repeating: 1, count: 4), receivedAt: Date()
-        ))
-        XCTAssertEqual(try session.store.pendingChunkCount(senderId: "alice", messageId: messageId), 1, "the chunk is in the store")
+        let part = messageParts(Data(repeating: 1, count: 8), size: 4, id: messageId)[0]
+        XCTAssertEqual(try LocalRepositories.messageParts.accept(senderId: "alice", part: part, receivedAt: Date()), .waiting)
+        XCTAssertEqual(
+            try session.store.giveUpMessageParts(now: Date.distantFuture.unixMs),
+            [LocalLostMessage(senderId: "alice", messageId: messageId, held: 1, total: 2)], "the part is in the store"
+        )
     }
 
     /// A store that would not open takes no service write either: it throws, rather than the
@@ -111,10 +112,9 @@ final class LocalStoreSwitchTests: XCTestCase {
         XCTAssertThrowsError(try LocalRepositories.issuedInvites.record(IssuedInviteRecord(
             jti: key, kind: IssuedInviteRecord.link, issuedAt: Date(), ttlSeconds: 600, sitting: nil
         )))
-        XCTAssertThrowsError(try LocalRepositories.pendingChunks.add(PendingChunkRecord(
-            senderId: "alice", messageId: UUID().uuidString.lowercased(), chunkIndex: 0, totalChunks: 2,
-            plaintextLength: 8, contentType: 1, payload: Data([1]), receivedAt: Date()
-        )))
+        XCTAssertThrowsError(try LocalRepositories.messageParts.accept(
+            senderId: "alice", part: messageParts(Data([1, 2]), size: 1)[0], receivedAt: Date()
+        ))
     }
 
     /// A journal that outlives its store (`InviteJournal.shared`) forgets the last account's codes

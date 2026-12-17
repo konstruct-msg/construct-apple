@@ -14,10 +14,11 @@ extension MessageRouter {
     // MARK: - SENDER_SYNC Handling
 
     /// Handle an incoming SENDER_SYNC message — a copy of an outgoing message sent by
-    /// the user's own other device. Decrypts using the per-device session and saves
-    /// the message as an outgoing bubble in the correct conversation.
-    func handleSenderSync(_ message: ChatMessage, in context: NSManagedObjectContext) {
-        guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
+    /// the user's own other device. What is checked here is which device it may name; the core opens
+    /// it like any message (`openThroughCore`), and `receiveSenderSync` saves it as an outgoing
+    /// bubble in the correct conversation. Returns what the stream cursor does with it.
+    func handleSenderSync(_ message: ChatMessage, in context: NSManagedObjectContext) -> StreamCursorTracker.Outcome {
+        guard let currentUserId = AuthSessionManager.shared.currentUserId else { return .skip }
 
         // A copy addressed to one of our *other* devices. The server does not route per device —
         // `messaging-service/src/core.rs` fans every envelope out to all of the recipient's
@@ -44,7 +45,7 @@ extension MessageRouter {
                 category: "MessageRouter"
             )
             PersistentACKStore.shared.markProcessed(message.id, senderId: message.from)
-            return
+            return .durable
         }
 
         // The copy's certificate names the device that wrote it, and that one session is read:
@@ -66,79 +67,60 @@ extension MessageRouter {
         case .unnamed:
             Log.error("SENDER_SYNC: \(message.id.prefix(8))… carries no certificate, nothing names its session — dropping", category: "MessageRouter")
             PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_certificate")
-            return
+            PersistentACKStore.shared.markProcessed(message.id, senderId: message.from)
+            return .durable
         case .notOurs:
             // Read, a contact's profile or card would be applied as our own.
             Log.error("SENDER_SYNC: \(message.id.prefix(8))… names a device that is not ours — dropping", category: "MessageRouter")
             PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "not_our_device")
-            return
+            PersistentACKStore.shared.markProcessed(message.id, senderId: message.from)
+            return .durable
         }
-        guard let opened = openSenderSync(message, device: device) else {
-            handleUnopenedSenderSync(message, in: context, myUserId: currentUserId)
-            return
-        }
-
-        routeOpenedSenderSync(opened.plaintext, original: message, myUserId: currentUserId, in: context)
+        CryptoManager.shared.restoreSession(for: device)
+        return openThroughCore(message, otherUserId: currentUserId, device: device, in: context)
     }
 
-    /// Reassemble → strip the routing header → save. The one implementation of what happens to a
-    /// SENDER_SYNC once it is open, so the session-already-existed path and the
-    /// session-established-just-now path cannot come to differ.
-    ///
-    /// `assemble` stops before content decoding on purpose: the header has to come off in between,
-    /// and it is only present once in a reassembled multi-chunk stream — see `SenderSyncRouting`.
-    private func routeOpenedSenderSync(
-        _ plaintext: Data,
-        original: ChatMessage,
-        myUserId: String,
-        in context: NSManagedObjectContext
-    ) {
-        // Read markers ride the same own-device envelope; the frame inside says which. Opened by
-        // a session with one of our own devices (`SenderSyncOrigin`), so they are ours.
-        if let frame = ChunkedMessageCodec.controlFrame(plaintext),
-           ContentTypeRouting.framedSideChannel(for: frame.contentType) == .readSync {
-            applyReadMarkers(frame.payload, myUserId: myUserId, fromOwnAccount: true)
+    /// One part of a copy the core opened: the whole body loses its routing header and is saved. The
+    /// header is once in the message, at the start of the first part's share, so it comes off after
+    /// the parts are put together and before the content is read (`SenderSyncRouting`).
+    func receiveSenderSync(_ part: MessagePart, of message: ChatMessage, in context: NSManagedObjectContext) {
+        defer { PersistentACKStore.shared.markProcessed(message.id, senderId: message.from) }
+        guard ContentTypeRouting.disposition(forFrameContentType: part.contentType) != .silentControl else {
+            Log.error("SENDER_SYNC: control frame ct=\(part.contentType) in \(part.total) parts — dropped", category: "MessageRouter")
             return
         }
-        // The account's intake key from one of our devices — same envelope, same one check.
-        if let frame = ChunkedMessageCodec.controlFrame(plaintext),
-           ContentTypeRouting.framedSideChannel(for: frame.contentType) == .contactCard {
-            if let card = contactCardRead(payload: frame.payload), let key = card.intakeKey {
+        do {
+            guard let body = try MessageParts.shared.accept(senderId: message.from, part: part) else { return }
+            saveSenderSyncFromRouted(
+                body, original: message, myUserId: message.from, e2eMessageId: part.rowId, in: context
+            )
+        } catch {
+            Log.error("SENDER_SYNC: \(message.id.prefix(8))… not kept: \(error)", category: "MessageRouter")
+        }
+    }
+
+    /// A control frame from another device of ours — opened by a session with that device
+    /// (`SenderSyncOrigin`), so it is about us: our read markers, our intake key, our profile.
+    func handleOwnControlFrame(contentType: UInt8, body: Data, messageId: String, myUserId: String) {
+        switch ContentTypeRouting.framedSideChannel(for: contentType) {
+        case .readSync:
+            applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: true)
+        case .contactCard:
+            if let card = contactCardRead(payload: body), let key = card.intakeKey {
                 IntakeCredentialService.shared.receiveOwnKeyFromSibling(
                     IntakeKeyState(generation: card.intakeGeneration, key: key)
                 )
             } else {
                 Log.error("SENDER_SYNC: own contact card did not decode", category: "MessageRouter")
             }
-            return
-        }
-        // Our name and avatar from one of our own devices. A contact's profile arrives as their
-        // message and is applied to their row; this one was opened by a session with a device of
-        // ours, so it is our profile and belongs on our row. It is not a chat message.
-        if let frame = ChunkedMessageCodec.controlFrame(plaintext),
-           ContentTypeRouting.framedSideChannel(for: frame.contentType) == .profile {
-            if let profile = sharedProfileRead(payload: frame.payload) {
+        case .profile:
+            if let profile = sharedProfileRead(payload: body) {
                 ProfileSharingManager.shared.applyOwnProfile(profile, accountId: myUserId)
             } else {
                 Log.error("SENDER_SYNC: own profile did not decode", category: "MessageRouter")
             }
-            return
-        }
-        switch chunkReassembler.assemble(data: plaintext, senderId: original.from) {
-        case .incomplete:
-            Log.debug("SENDER_SYNC: chunk incomplete — waiting for more", category: "MessageRouter")
-        case .invalid(let reason):
-            Log.error("SENDER_SYNC: framing invalid for \(original.id): \(reason)", category: "MessageRouter")
-        case .notFramed(let raw):
-            saveSenderSyncFromRouted(raw, original: original, myUserId: myUserId, in: context)
-        case .complete(let assembled, let e2eMessageId):
-            saveSenderSyncFromRouted(
-                assembled,
-                original: original,
-                myUserId: myUserId,
-                e2eMessageId: e2eMessageId,
-                in: context
-            )
+        case .callSignal, .deliveryReceipt, nil:
+            Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame ct=\(contentType) has no handler — dropped", category: "MessageRouter")
         }
     }
 
@@ -171,7 +153,7 @@ extension MessageRouter {
         _ assembled: Data,
         original: ChatMessage,
         myUserId: String,
-        e2eMessageId: String? = nil,
+        e2eMessageId: String?,
         in context: NSManagedObjectContext
     ) {
         guard let (routing, content) = SenderSyncRouting.decode(prefixOf: assembled) else {
@@ -220,44 +202,6 @@ extension MessageRouter {
         PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_routing_header")
     }
 
-    /// Read the copy on the session with the device it names.
-    private func openSenderSync(_ message: ChatMessage, device: String) -> (plaintext: Data, contactId: String)? {
-        guard CryptoManager.shared.hasSession(for: device) else { return nil }
-        guard let result = try? CryptoManager.shared.decryptMessage(message, contactIdOverride: device)
-        else { return nil }
-        return (result.plaintext, device)
-    }
-
-    /// The named session did not open it. A message carrying the handshake header is the one
-    /// recoverable case: the sibling opened a new state — or its first — and this opens it, with
-    /// the key the certificate names, nothing fetched
-    /// (`decisions/first-message-opens-without-the-server.md`).
-    private func handleUnopenedSenderSync(
-        _ message: ChatMessage,
-        in context: NSManagedObjectContext,
-        myUserId: String
-    ) {
-        guard message.initKind == .handshake else {
-            Log.error(
-                "SENDER_SYNC: the session it names did not open \(message.id) and it carries no handshake header (messageNumber=\(message.messageNumber)) — dropping",
-                category: "MessageRouter"
-            )
-            // Counted, like the branch below. This is the *more common* way to be unroutable —
-            // it is what a device does with every sync after losing the session, and until
-            // 2026-08-30 losing it was routine, because the restore read the chat list and an
-            // own-device session has no chat. The release gate is `sender_sync_unroutable` at
-            // zero on a three-device run, and the commonest path to non-zero was not counted.
-            PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_session_and_not_first")
-            return
-        }
-        if openSenderSync(firstMessage: message, myUserId: myUserId, in: context) { return }
-
-        // Say so: an unroutable transcript copy that leaves no trace is indistinguishable from one
-        // that never arrived.
-        Log.error("SENDER_SYNC: \(message.id.prefix(8))… opened no session — dropping", category: "MessageRouter")
-        PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_own_device_session")
-    }
-
     // `extractPartnerUserId(from:myUserId:)` was removed 2026-08-17 with its only caller. It read
     // the partner out of `Envelope.conversation_id`, which the server blanks on delivery by
     // design, so it returned "" for every SENDER_SYNC ever received. The partner now travels
@@ -266,12 +210,9 @@ extension MessageRouter {
     /// Save a decrypted SENDER_SYNC message as an outgoing bubble.
     ///
     /// Wire payload is the same binary path as a normal receive (KNST → MessageContent).
-    /// Local store uses CTM1 `storagePayload` when the reassembler provides it (C1c).
     /// - Parameters:
-    ///   - content: the message content with its routing header already removed, and already
-    ///     reassembled — the caller had to split those two steps to reach the header, so this must
-    ///     not run the framing again.
-    ///   - e2eMessageId: the sender's message id from the KNST header, carried over from `assemble`.
+    ///   - content: the whole message content, its routing header already removed.
+    ///   - e2eMessageId: the sender's message id from the KNST header.
     func saveSenderSyncMessage(
         _ content: Data,
         original: ChatMessage,
@@ -281,26 +222,16 @@ extension MessageRouter {
     ) {
         // Decode wire bytes through the same pipeline as inbound chat messages.
         let storagePayload: Data
-        let e2eRowId: String?
         let mediaAlbum: Shared_Proto_Messaging_V1_MediaAlbumMessage?
         var reply: (messageId: String, quote: String?)?
 
-        switch ChunkedMessageReassembler.shared.decodeAssembled(content, e2eMessageId: e2eMessageId) {
-        case .assembled(let text, let quoted, let e2eId, let album, let storage):
-            e2eRowId = e2eId
+        switch ReceivedContent.decode(content) {
+        case .message(_, let quoted, let album, let storage):
             mediaAlbum = album
             // A reply sent from a sibling is a reply here too. Until 2026-10-20 the quote was
             // dropped on this path and the row went in with no strip (TODO 177).
             reply = Self.replyContext(from: quoted)
-            if let storage, !storage.isEmpty {
-                storagePayload = storage
-            } else {
-                storagePayload = LocalMessagePayload.encodeText(text)
-            }
-        case .legacy(let text):
-            e2eRowId = nil
-            mediaAlbum = nil
-            storagePayload = LocalMessagePayload.encodeText(text)
+            storagePayload = storage
         case .edit(let targetMessageID, let newText, _):
             // An edit made on our other device, of a message we sent. Not a chat row.
             IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: original.from, carrier: "SENDER_SYNC")
@@ -320,11 +251,6 @@ extension MessageRouter {
                 category: "MessageRouter"
             )
             return
-        case .incomplete:
-            // Unreachable: reassembly finished before the caller stripped the routing header.
-            // Kept because the result type is shared with `process`.
-            Log.error("SENDER_SYNC: decoder reported incomplete on assembled bytes", category: "MessageRouter")
-            return
         case .invalid:
             Log.info(
                 "SENDER_SYNC: could not decode payload for \(partnerUserId.prefix(8))… — no user content",
@@ -340,7 +266,7 @@ extension MessageRouter {
 
         // Canonical row id: E2E id from KNST when present, else strip multi-device wire suffixes
         // (`-ss-…`, `-ss-…-cN`) so edits/receipts still match the originating device's message id.
-        let rowId = Self.incomingRowId(e2eMessageId: e2eRowId, wireMessageId: original.id)
+        let rowId = Self.incomingRowId(e2eMessageId: e2eMessageId, wireMessageId: original.id)
 
         do {
             if let existing = try LocalRepositories.messages.message(rowId) {
@@ -382,34 +308,6 @@ extension MessageRouter {
         }
         MessagePersistenceService.refreshPreview(ofChat: chatId)
 
-        if !original.senderDeviceId.isEmpty {
-            CryptoManager.shared.saveSessionToKeychain(
-                forDevice: original.senderDeviceId
-            )
-        }
         Log.info("SENDER_SYNC: saved outgoing message in conversation with \(partnerUserId.prefix(8))…", category: "MessageRouter")
-    }
-
-    /// Open the session a sibling's SENDER_SYNC arrived on, from the copy itself, then route it.
-    /// False when it did not open.
-    private func openSenderSync(
-        firstMessage message: ChatMessage,
-        myUserId: String,
-        in context: NSManagedObjectContext
-    ) -> Bool {
-        do {
-            let opened = try CryptoManager.shared.openReceiving(singleMessage: message)
-            routeOpenedSenderSync(opened.plaintext, original: message, myUserId: myUserId, in: context)
-
-            // Replenish any OTPKs consumed during this session init
-            Task {
-                let deviceId = KeychainManager.shared.loadDeviceID() ?? ""
-                await OtpkReplenishmentService.replenishIfNeeded(deviceId: deviceId)
-            }
-            return true
-        } catch {
-            Log.error("SENDER_SYNC: opening \(message.id.prefix(8))… failed: \(error)", category: "MessageRouter")
-            return false
-        }
     }
 }

@@ -35,7 +35,6 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
     var sessionExistsFor: Set<String> = []
     /// Set to make `reopenSession` refuse, the way the core does for a bundle it cannot trust.
     var reopenRefusal: Error?
-    private(set) var initReceivingContactIds: [String] = []
     private(set) var initSendingContactIds: [String] = []
     private(set) var reopenContactIds: [String] = []
     private(set) var reopenStaleContactIds: [String] = []
@@ -52,20 +51,6 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
     override func hasSession(contactId: String) -> Bool { sessionExistsFor.contains(contactId) }
 
     override func getSessionSuiteId(contactId: String) -> UInt16 { 3 }
-
-    override func initReceivingSessionFromWirePayload(
-        senderCertificate: SenderCertificate,
-        wirePayload: Data
-    ) throws -> SessionInitResult {
-        // The core files the session under the device the certificate names and answers with it.
-        initReceivingContactIds.append(senderCertificate.deviceId)
-        return SessionInitResult(
-            sessionId: senderCertificate.deviceId,
-            decryptedMessage: Data("hello".utf8),
-            storageKey: Data(),
-            kyberPrekeys: nil
-        )
-    }
 
     override func reopenSession(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
         reopenContactIds.append(contactId)
@@ -138,28 +123,6 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         )
     }
 
-    private func firstMessage() -> ChatMessage {
-        ChatMessage(
-            id: UUID().uuidString,
-            from: account,
-            to: "0a1c609f-b37d-4d67-b7b2-b0f8ec16d167",
-            timestamp: 1_788_698_000,
-            contentType: 0,
-            // Names the bundle's device; the fake core does not check the signature.
-            senderCertificate: SenderCertificate(
-                userId: account, domain: "test.example", identityKey: bundleIdentityKey,
-                deviceId: bundleDevice, issuedAt: 1, expiresAt: 2, signature: Data(repeating: 0x09, count: 64),
-                serverKid: Data(), serverSignatureHybrid: Data()
-            ),
-            // A handshake header, so the message classifies as one; the fake core never decrypts it.
-            rawPayload: handBuiltWirePayload(
-                messageNumber: 0,
-                suiteId: 1,
-                kemCiphertext: [UInt8](repeating: 0x77, count: 1568)
-            )
-        )
-    }
-
     override func setUp() async throws {
         try await super.setUp()
         // The pin would otherwise be read from Core Data. Overriding it is what lets the test
@@ -172,23 +135,6 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
     override func tearDown() async throws {
         SessionAddressing.pinnedIdentityKeyOverrideForTesting = nil
         try await super.tearDown()
-    }
-
-    func testRespondingInitPersistsUnderTheDeviceItOpened() throws {
-        let core = RecordingCore()
-        var saved: [String] = []
-
-        _ = try CryptoSessionInitializationService().openReceiving(
-            firstMessage(),
-            core: core,
-            saveSession: { saved.append($0) }
-        )
-
-        XCTAssertEqual(core.initReceivingContactIds, [bundleDevice],
-                       "premise: the session opens under the certificate's device")
-        XCTAssertEqual(saved, [bundleDevice],
-                       "the persist must name the device the session was opened under — given the "
-                       + "account it resolves to the pinned device and exports a session that is not there")
     }
 
     func testSendingInitPersistsUnderTheDeviceItOpened() throws {

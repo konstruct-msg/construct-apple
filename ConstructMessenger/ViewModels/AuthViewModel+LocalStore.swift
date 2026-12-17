@@ -104,7 +104,7 @@ extension AuthViewModel {
         }
         InviteJournal.shared.reload()
         FanoutRetryQueue.shared.removeAll()
-        PendingReassemblyStore.shared.removeAll()
+        MessageParts.forgetAll()
     }
 
     /// Every entity that carries user data. One list, used by both the ownership gate and

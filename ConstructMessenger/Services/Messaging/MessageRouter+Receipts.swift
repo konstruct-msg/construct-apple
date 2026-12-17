@@ -19,7 +19,7 @@ extension MessageRouter {
     /// `.direct(DirectReceipt{ messageIds, ... })`. The legacy JSON payload
     /// (`{"type":"delivery_receipt",…}`) was retired once all clients emitted proto
     /// (producer flipped 2026-06-11); a stale JSON payload now fails proto parse and is
-    /// discarded — never rendered, since ct=14 is intercepted before the chunk reassembler
+    /// discarded — never rendered, since ct=14 is intercepted before the parts are put together
     /// and `Message.isServiceArtifact` guards any leak.
     func handleIncomingE2EDeliveryReceipt(
         _ payload: Data,

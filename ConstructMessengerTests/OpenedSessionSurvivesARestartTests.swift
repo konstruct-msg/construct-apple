@@ -53,13 +53,23 @@ final class OpenedSessionSurvivesARestartTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The copy a sibling opens with, as `handleSenderSync` opens it.
+    /// The copy a sibling opens with, opened from the core's queue as `SessionCoordinator` opens it.
+    /// The core's own save actions have to carry the orchestrator state, not the session alone.
     func testASessionOpenedFromASiblingsCopyReadsTheNextCopyAfterARestart() throws {
         _ = try peer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
-        let first = try peer.encryptToWire(contactId: mineId, plaintext: Data("first".utf8))
-        let opened = try CryptoManager.shared.openReceiving(singleMessage: try copy(first))
-        XCTAssertEqual(opened.device, peerId)
-        XCTAssertEqual(opened.plaintext, Data("first".utf8))
+        let frame = ChunkedMessageCodec.frameWhole(Data("first".utf8), contentType: 1, messageId: UUID())
+        let first = try copy(try peer.encryptToWire(contactId: mineId, plaintext: frame))
+        var queued = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
+            messageId: first.id, from: peerId, data: first.rawPayload,
+            senderCertificate: first.senderCertificate, envelopeSession: nil
+        ))
+        if queued.contains(.checkAckInDb(messageId: first.id)) {
+            queued = try CryptoManager.shared.handleOrchestratorEvent(.ackDbResult(messageId: first.id, isProcessed: false))
+        }
+        SessionActionExecutor.shared.execute(queued)
+        let opened = try XCTUnwrap(CryptoManager.shared.openReceiving(device: peerId))
+        XCTAssertEqual(opened.openedDevice, peerId)
+        SessionActionExecutor.shared.execute(opened.actions)
 
         let restarted = try restart()
 

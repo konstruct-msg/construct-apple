@@ -40,12 +40,3 @@ enum CryptoManagerError: Error, LocalizedError, ApplicationLayerError {
         }
     }
 }
-
-/// Result of decrypting a message at the CryptoManager level.
-/// `storageKey` is a 32-byte random key that the caller must store in `MessageKeyStore`
-/// keyed by the message's persistent ID. Once MessageKeyStore is implemented (Phase 2),
-/// callers use `storageKey` to re-encrypt `plaintext` at rest; until then it is discarded.
-struct MessageDecryptResult {
-    let plaintext: Data
-    let storageKey: Data
-}

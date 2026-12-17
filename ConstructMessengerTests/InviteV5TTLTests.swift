@@ -40,43 +40,6 @@ final class InviteV5TTLTests: XCTestCase {
         )
     }
 
-    // MARK: - The canonical string
-
-    /// Must match `InviteToken::canonical_string` in crypto-agility. Spelled out literally
-    /// rather than derived.
-    func testCanonicalEndsWithTTLThenAddress() throws {
-        XCTAssertEqual(
-            try inviteCanonical(invite: invite()),
-            "5|\(jti)|\(user)|\(dev)|konstruct.cc|\(ts)|alice|300|" + String(repeating: "ab", count: 32)
-        )
-    }
-
-    func testCanonicalKeepsTheEmptyUsernameSlot() throws {
-        let c = try inviteCanonical(invite: invite(un: nil))
-        XCTAssertTrue(c.hasPrefix("5|\(jti)|\(user)|\(dev)|konstruct.cc|\(ts)||300|"))
-    }
-
-    /// The address is signed: two invites that differ only in it sign different bytes.
-    func testTheAddressIsSigned() throws {
-        XCTAssertNotEqual(
-            try inviteCanonical(invite: invite()),
-            try inviteCanonical(invite: invite(addr: Data(repeating: 0xCD, count: 32)))
-        )
-    }
-
-    /// Every other version is refused, older and newer alike; a newer one says so.
-    func testOnlyV5ProducesACanonicalString() {
-        for v: UInt8 in [1, 2, 3, 4, 6] {
-            XCTAssertThrowsError(try inviteCanonical(invite: invite(v: v))) { error in
-                if v > 5 {
-                    guard case InviteError.NewerVersion = error else { return XCTFail("v\(v): \(error)") }
-                } else {
-                    guard case InviteError.Malformed = error else { return XCTFail("v\(v): \(error)") }
-                }
-            }
-        }
-    }
-
     // MARK: - Life
 
     /// The core's floor is the server's: below one minute is refused before it is signed.

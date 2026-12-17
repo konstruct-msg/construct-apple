@@ -559,25 +559,4 @@ class CryptoManager: @unchecked Sendable {
         }
         UserDefaults.standard.set(true, forKey: migrationKey)
     }
-
-    // MARK: - Key Diagnostics
-
-    /// Log local public key prefixes for post-mortem analysis when session init fails.
-    /// Allows comparing with what the server served to the INITIATOR.
-    func logLocalKeyDiagnostics() {
-        guard let core = orchestratorCore else { return }
-        do {
-            let fields = try core.getRegistrationBundleFields()
-            func hexPrefix(_ bytes: Data) -> String {
-                bytes.prefix(8).map { String(format: "%02x", $0) }.joined()
-            }
-            let ik = hexPrefix(fields.identityPublic)
-            let spk = hexPrefix(fields.signedPrekeyPublic)
-            let vk = hexPrefix(fields.verifyingKey)
-            Log.error("LOCAL KEY DIAGNOSTICS — identity=\(ik)… spk=\(spk)… vk=\(vk)…", category: "CryptoManager")
-        } catch {
-            Log.error("LOCAL KEY DIAGNOSTICS: export failed: \(error)", category: "CryptoManager")
-        }
-    }
-
 }

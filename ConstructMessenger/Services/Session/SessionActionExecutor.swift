@@ -134,9 +134,8 @@ final class SessionActionExecutor {
             //
             // Superseded reasoning, kept because it read like proof and no longer is: the old
             // comment said L2 must not be written for multi-chunk `.incomplete` or a restart would
-            // find "processed" with an empty reassembler. That was true until `PendingReassemblyStore`
-            // (2026-08-03) made the chunks durable; `MessageRouter` now marks intermediate envelopes
-            // at the durable put, deliberately. See decisions/durable-chunk-reassembly.
+            // find "processed" with an empty reassembler. That was true until the parts became
+            // durable (2026-08-03); `MessageRouter` marks an envelope once its part is kept.
             PersistentACKStore.shared.expectDurableWrite(messageId)
 
         case .pruneAckStore:
@@ -248,10 +247,9 @@ final class SessionActionExecutor {
             )
             PerformanceMetrics.shared.record(.ackCheckOutsideRouter, label: "session_action_executor")
 
-        // ── Decryption result (needs chunk reassembler + save) ───
         case .messageDecrypted:
-            // Requires MessageRouter.chunkReassembler + save path
-            break  // scaffold
+            // Router-bound: it holds the envelope the message is saved with.
+            break
 
         case .controlFrameDecrypted:
             // Router-bound: its handlers file by account, which only MessageRouter holds.

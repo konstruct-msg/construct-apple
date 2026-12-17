@@ -48,7 +48,7 @@ struct InviteConfig {
     /// How long a signed link stays redeemable, and the most any invite is worth: the core's
     /// `inviteLinkTtlSeconds()`, which equals construct-server's `INVITE_TTL_SECONDS`
     /// (construct-core 0.88). The version, the clock skew, the ttl floor and the id formats are
-    /// the core's too (`inviteDraft`, `inviteDecode`).
+    /// the core's too (`mintInvite`, `inviteDecode`).
     ///
     /// 2026-08-13: 300 → 43200 (12h). Five minutes worked for a QR held between two phones and
     /// could not work for a link sent through another messenger.
@@ -345,17 +345,8 @@ struct FeatureFlags {
 
 // MARK: - Chunked Delivery Configuration
 struct ChunkedDeliveryConfig {
-    static let magic: [UInt8] = [0x4B, 0x4E, 0x53, 0x54] // "KNST"
-    static let version: UInt8 = 0x01
-    // Header byte 5 was `flags` — written 0x00 and never read. It now carries the content type
-    // (values 0–26), inside the ciphertext where the server cannot read it. The version stays
-    // 0x01: no reader ever interpreted byte 5, so nothing can be confused by it.
-
-    static let headerSize = 30
-    static let maxPlaintextSize = 16 * 1024
     static let chunkPayloadSize = 3770
     static let maxChunks: UInt16 = 256
-    static let reassemblyTimeout: TimeInterval = 60
 
     static let chunkSendJitterMinMs: UInt64 = 50
     static let chunkSendJitterMaxMs: UInt64 = 200

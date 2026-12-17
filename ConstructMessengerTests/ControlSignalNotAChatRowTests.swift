@@ -22,34 +22,32 @@ import XCTest
 
 final class ControlSignalNotAChatRowTests: XCTestCase {
 
-    private func pingFrame(nonce: String = UUID().uuidString) -> Data {
-        ChunkedMessageCodec.frameWhole(
-            SessionControlCodec.encodePayload(op: .ping, nonce: nonce),
-            contentType: 25,
-            messageId: UUID()
-        )
-    }
-
-    /// The regression itself: envelope says nothing, frame says ping. Reading the envelope alone
-    /// yields no op, which is exactly how the payload reached the transcript.
-    func testPingIsRecognisableFromTheFrameWhenTheEnvelopeSaysNothing() throws {
-        let control = try XCTUnwrap(ChunkedMessageCodec.controlFrame(pingFrame()),
-                                    "a single-chunk control frame must parse")
-        XCTAssertEqual(SessionControlCodec.op(forContentType: Int(control.contentType)), .ping,
-                       "the frame carries the type now — this is the only place it can be read")
-        XCTAssertNil(SessionControlCodec.op(forContentType: 0),
-                     "the envelope is .unspecified on purpose; a site that asks only it sees an ordinary message")
-    }
-
-    /// `ready` travels the same way, and would have leaked identically.
-    func testReadyIsRecognisableFromTheFrame() throws {
-        let frame = ChunkedMessageCodec.frameWhole(
-            SessionControlCodec.encodePayload(op: .ready, nonce: "n"),
-            contentType: 26,
-            messageId: UUID()
-        )
-        let control = try XCTUnwrap(ChunkedMessageCodec.controlFrame(frame))
-        XCTAssertEqual(SessionControlCodec.op(forContentType: Int(control.contentType)), .ready)
+    /// The envelope says nothing — the point of the frame, since the server should learn nothing —
+    /// and the core still hands a ping or a ready over as a control frame, never as a message.
+    @MainActor
+    func testPingAndReadyComeAsControlFrames() throws {
+        let (writer, writerId) = try makeTestDevice()
+        let (reader, readerId) = try makeTestDevice()
+        _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
+        _ = try reader.pqxdhTestReceive(from: writer, first: try writer.encryptToWire(contactId: readerId, plaintext: Data("first".utf8)))
+        for (op, type) in [(SessionControlCodec.Op.ping, UInt8(25)), (.ready, 26)] {
+            let payload = SessionControlCodec.encodePayload(op: op, nonce: "n")
+            let frame = ChunkedMessageCodec.frameWhole(payload, contentType: type, messageId: UUID())
+            let id = UUID().uuidString
+            var actions = try reader.handleEvent(event: .messageReceived(
+                messageId: id, from: writerId, data: try writer.encryptToWire(contactId: readerId, plaintext: frame),
+                senderCertificate: nil, envelopeSession: nil
+            ))
+            if actions == [.checkAckInDb(messageId: id)] {
+                actions = try reader.handleEvent(event: .ackDbResult(messageId: id, isProcessed: false))
+            }
+            XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: actions), .controlFrameDecrypted)
+            let frames = MessageRouter.controlFrames(in: actions)
+            XCTAssertEqual(frames.map(\.contentType), [type])
+            XCTAssertEqual(frames.map(\.body), [payload])
+            XCTAssertEqual(SessionControlCodec.op(forContentType: Int(type)), op)
+        }
+        XCTAssertNil(SessionControlCodec.op(forContentType: 0), "a site that asks only the envelope sees an ordinary message")
     }
 
     /// Second line of defence. The at-rest classifier used to recognise control payloads by their

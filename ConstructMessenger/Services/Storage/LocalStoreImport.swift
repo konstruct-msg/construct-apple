@@ -8,7 +8,7 @@
 //  Every row is read from the Core Data repositories and written through the same protocols into
 //  the store, then both are read back by those protocols and compared. The history projection
 //  (CTM1) is not used: it leaves out what a device link has no use for — processed ids, server
-//  ids, chunks in flight, the invite journal — and without the processed ids an import would
+//  ids, parts in flight, the invite journal — and without the processed ids an import would
 //  process again what was already processed.
 //
 //  It runs before the network does, so nothing writes to Core Data meanwhile and nothing written
@@ -31,18 +31,27 @@ enum LocalStoreImport {
     struct Extras {
         var processedMarks: () throws -> [(messageId: String, senderId: String, at: Date)]
         var serverIds: () throws -> [(serverId: String, localId: String, at: Date)]
+        /// Waiting parts in the files older builds kept them in (`SealedPartFiles`).
+        var waitingParts: () -> [SealedPartFiles.Held]
         var ownAccountId: String?
     }
 
-    static func coreDataExtras(_ container: NSPersistentContainer, ownAccountId: String?) -> Extras {
+    static func coreDataExtras(
+        _ container: NSPersistentContainer,
+        ownAccountId: String?,
+        partFiles: SealedPartFiles = SealedPartFiles()
+    ) -> Extras {
         let processed = CoreDataProcessedMessageStore(container: container)
         let serverIds = CoreDataServerMessageIdStore(container: container)
-        return Extras(processedMarks: processed.everyMark, serverIds: serverIds.everyMapping, ownAccountId: ownAccountId)
+        return Extras(
+            processedMarks: processed.everyMark, serverIds: serverIds.everyMapping,
+            waitingParts: partFiles.parts, ownAccountId: ownAccountId
+        )
     }
 
     struct Counts: Equatable {
         var contacts = 0, peerDevices = 0, chats = 0, messages = 0, reactions = 0, calls = 0
-        var processed = 0, serverIds = 0, pendingChunks = 0, keyValues = 0, invites = 0
+        var processed = 0, serverIds = 0, waitingParts = 0, keyValues = 0, invites = 0
         var ownProfile = false
     }
 
@@ -89,7 +98,7 @@ enum LocalStoreImport {
         let store = NSPersistentContainer.defaultDirectoryURL().appendingPathComponent("ConstructMessenger.sqlite")
         let keyDatabase = MessageKeyStore.storageURL
         let leftovers = PersistenceController.sqliteFiles(of: store) + PersistenceController.sqliteFiles(of: keyDatabase)
-            + [FilePendingChunkStore.defaultRoot]
+            + [SealedPartFiles.defaultRoot]
         var removed = 0
         for url in leftovers where fm.fileExists(atPath: url.path) {
             do {
@@ -174,10 +183,15 @@ enum LocalStoreImport {
             try destination.serverMessageIds.record(serverId: mapping.serverId, localId: mapping.localId, at: mapping.at)
             counts.serverIds += 1
         }
-        for message in try source.pendingChunks.messages() {
-            for chunk in try source.pendingChunks.chunks(senderId: message.senderId, messageId: message.messageId) {
-                _ = try destination.pendingChunks.add(chunk)
-                counts.pendingChunks += 1
+        // Each with the time its message started, so the store gives it up when it would have. Not
+        // among what `verify` compares: the store does not hand a waiting part back.
+        for held in extras.waitingParts() {
+            switch try destination.messageParts.accept(senderId: held.senderId, part: held.part, receivedAt: held.receivedAt) {
+            case .waiting:
+                counts.waitingParts += 1
+            case .complete, .refused:
+                // A message whose every part was on disk was already handed over.
+                Log.error("LocalStoreImport: \(held.part.e2eMessageId.prefix(8))… part \(held.part.index) of \(held.part.total) was not waiting", category: "Storage")
             }
         }
         for key in keyValueKeys {
@@ -257,15 +271,6 @@ enum LocalStoreImport {
                      try destination.serverMessageIds.localId(forServerId: mapping.serverId))
         }
 
-        try sameSet("chunk messages", try source.pendingChunks.messages(), try destination.pendingChunks.messages(),
-                    by: { "\($0.senderId)|\($0.messageId)" })
-        for message in try source.pendingChunks.messages() {
-            let key: (PendingChunkRecord) -> String = { "\($0.chunkIndex)" }
-            try sameSet("chunks of \(message.messageId)",
-                        try source.pendingChunks.chunks(senderId: message.senderId, messageId: message.messageId).map(Self.ms),
-                        try destination.pendingChunks.chunks(senderId: message.senderId, messageId: message.messageId).map(Self.ms),
-                        by: key)
-        }
         for key in keyValueKeys {
             try same("key \(key)", try source.keyValue.get(key), try destination.keyValue.get(key))
         }
@@ -285,15 +290,6 @@ enum LocalStoreImport {
         for row in left where byKey[key(row)] != row {
             throw Failure.mismatch("\(what): \(key(row)) differs")
         }
-    }
-
-    private static func ms(_ chunk: PendingChunkRecord) -> PendingChunkRecord {
-        PendingChunkRecord(
-            senderId: chunk.senderId, messageId: chunk.messageId, chunkIndex: chunk.chunkIndex,
-            totalChunks: chunk.totalChunks, plaintextLength: chunk.plaintextLength,
-            contentType: chunk.contentType, payload: chunk.payload,
-            receivedAt: Date(unixMs: chunk.receivedAt.unixMs)
-        )
     }
 
     private static func ms(_ invite: IssuedInviteRecord) -> IssuedInviteRecord {

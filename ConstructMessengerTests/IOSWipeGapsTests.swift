@@ -34,24 +34,22 @@ final class SQLiteRecoveryFilesTests: XCTestCase {
 final class OwnershipGateServiceRowsTests: XCTestCase {
 
     private var suites: [String] = []
-    private var roots: [URL] = []
+    private var partStore: LocalStoreMessagePartStore!
 
     override func setUp() async throws {
         try await super.setUp()
         LocalRepositories.useIssuedInvitesForTesting(DefaultsIssuedInviteStore(defaults: suite()))
         LocalRepositories.useKeyValueForTesting(DefaultsKeyValueStore(defaults: suite()))
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("gate-chunks-\(UUID().uuidString)")
-        roots.append(root)
-        LocalRepositories.usePendingChunksForTesting(FilePendingChunkStore(root: root))
+        partStore = LocalStoreMessagePartStore(session: .inMemoryForTesting())
+        LocalRepositories.useMessagePartsForTesting(partStore)
     }
 
     override func tearDown() async throws {
         LocalRepositories.useIssuedInvitesForTesting(nil)
         LocalRepositories.useKeyValueForTesting(nil)
-        LocalRepositories.usePendingChunksForTesting(nil)
+        LocalRepositories.useMessagePartsForTesting(nil)
         InviteJournal.shared.reload()
         suites.forEach { UserDefaults().removePersistentDomain(forName: $0) }
-        roots.forEach { try? FileManager.default.removeItem(at: $0) }
         try await super.tearDown()
     }
 
@@ -64,24 +62,25 @@ final class OwnershipGateServiceRowsTests: XCTestCase {
     /// The gate leaves the next identity none of the last one's service rows.
     ///
     /// Mutations: drop any of the invite delete, `FanoutRetryQueue.removeAll` or
-    /// `PendingReassemblyStore.removeAll` from `forgetServiceRows` — its assertion reddens.
+    /// `MessageParts.forgetAll` from `forgetServiceRows` — its assertion reddens.
     func testTheGateForgetsTheLastIdentitysInvitesQueueAndPartialMessages() throws {
         InviteJournal.shared.reload()
         InviteJournal.shared.recordCopiedLink(jti: UUID().uuidString.lowercased(), at: Date(), ttl: 600)
         FanoutRetryQueue.shared.enqueue(baseMessageId: "m-1", recipientUserId: "account-1", senderUserId: "me", owed: ["device-1"])
-        _ = PendingReassemblyStore.shared.put(
-            senderId: "alice", messageId: UUID(), chunkIndex: 0, totalChunks: 2,
-            plaintextLength: 8, contentType: 1, payload: Data(repeating: 1, count: 4)
-        )
+        let part = messageParts(Data(repeating: 1, count: 8), size: 4)[0]
+        XCTAssertEqual(try partStore.accept(senderId: "alice", part: part, receivedAt: Date()), .waiting, "fixture")
+        // What an older build left: the import would hand it to the next identity.
+        let files = SealedPartFiles.defaultRoot
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
         XCTAssertEqual(InviteJournal.shared.live().count, 1, "fixture")
         XCTAssertEqual(FanoutRetryQueue.shared.all().count, 1, "fixture")
-        XCTAssertEqual(PendingReassemblyStore.shared.pendingCount(), 1, "fixture")
 
         AuthViewModel.forgetServiceRows()
 
         XCTAssertEqual(try LocalRepositories.issuedInvites.all(), [], "the invite rows are gone")
         XCTAssertEqual(InviteJournal.shared.live().count, 0, "and the journal holds none")
         XCTAssertEqual(FanoutRetryQueue.shared.all().count, 0, "no copy is owed for the last identity")
-        XCTAssertEqual(PendingReassemblyStore.shared.pendingCount(), 0, "no partial message of the last identity")
+        XCTAssertEqual(try partStore.giveUp(now: .distantFuture), [], "no waiting part of the last identity")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.path), "nor the files an older build kept them in")
     }
 }

@@ -28,13 +28,23 @@ extension MessageRouter {
     /// the card's intake key and address, the profile. A blocked contact's frames are dropped,
     /// as its messages are (`SECURITY[block_drop]` on the body path): the ratchet has advanced,
     /// nothing is applied.
+    ///
+    /// Inside a SENDER_SYNC the sender is our own account, and the frame is about us: it goes to
+    /// `handleOwnControlFrame`.
     func handleControlFrames(
         in actions: [CfeAction],
-        messageId: String,
+        of message: ChatMessage,
         from otherUserId: String,
         in context: NSManagedObjectContext
     ) {
+        let messageId = message.id
         defer { PersistentACKStore.shared.markProcessed(messageId, senderId: otherUserId) }
+        if message.isSenderSync {
+            for frame in Self.controlFrames(in: actions) {
+                handleOwnControlFrame(contentType: frame.contentType, body: frame.body, messageId: messageId, myUserId: otherUserId)
+            }
+            return
+        }
         if BlockedContacts.isBlocked(otherUserId) {
             Log.info("SECURITY[block_drop]: suppressed control frame \(messageId.prefix(8))… from blocked \(otherUserId.prefix(8))…", category: "MessageRouter")
             return
@@ -62,7 +72,7 @@ extension MessageRouter {
             // would never be found, and a missing credential is a token spent, not an error.
             if let card = contactCardRead(payload: body) {
                 // Our own account's card comes only inside SENDER_SYNC, opened by a session with
-                // one of our devices (`routeOpenedSenderSync`). One that reaches this path under
+                // one of our devices (`handleOwnControlFrame`). One that reaches this path under
                 // our own id is filed nowhere: as a contact's key it would be a key for writing
                 // to ourselves, and as our own it would skip the own-device check.
                 if let key = card.intakeKey, otherUserId.lowercased() != AuthSessionManager.shared.currentUserId?.lowercased() {

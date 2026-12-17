@@ -48,7 +48,6 @@ final class UnreadMessageAnswerTests: XCTestCase {
             messageId: messageId,
             from: writer.deviceId,
             data: handBuiltWirePayload(messageNumber: 5, suiteId: 4),
-            contentType: 0,
             senderCertificate: certificate,
             envelopeSession: nil
         ))

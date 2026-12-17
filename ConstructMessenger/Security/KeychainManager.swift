@@ -147,15 +147,8 @@ final class KeychainManager: Sendable {
 
     private static let legacyDeviceKeyAccounts = ["deviceSigningKey", "deviceIdentityKey"]
 
-    /// Key that encrypts half-arrived multi-chunk messages at rest (`PendingReassemblyStore`).
-    ///
-    /// `cryptoKeyAccessible` is required, not preferred: reassembly resumes during a background
-    /// push decrypt, and under `WhenUnlocked*` the key would be unreadable exactly then — the
-    /// partial message would be silently unrecoverable in the one situation the store exists for.
-    func saveReassemblyStoreKey(_ key: Data) {
-        _ = save(key, forKey: "construct.reassembly_store_key", accessible: Self.cryptoKeyAccessible)
-    }
-
+    /// The key of the files older iOS builds kept waiting parts in (`SealedPartFiles`). Read only:
+    /// nothing has written one since 2026-12-17.
     func loadReassemblyStoreKey() -> Data? {
         return load(forKey: "construct.reassembly_store_key")
     }
@@ -163,7 +156,7 @@ final class KeychainManager: Sendable {
     // MARK: - Local store key
 
     /// The key this device seals what it keeps at rest under (`LocalStoreKey`). `cryptoKeyAccessible`
-    /// for the reason the reassembly key is: message keys are written during a background push
+    /// because a message arrives while the phone is locked: message keys are written during a background push
     /// decrypt, and a store key unreadable then would leave ciphertext with no key.
     func saveLocalStoreKey(_ key: Data) -> Bool {
         save(key, forKey: LocalStoreKey.account, accessible: Self.cryptoKeyAccessible)
