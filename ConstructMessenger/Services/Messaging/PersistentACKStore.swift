@@ -147,7 +147,7 @@ final class PersistentACKStore: Sendable {
 
     /// Marks `messageId` as processed **in the cache only** (no IO).
     ///
-    /// Call this on the same thread as `decryptMessage` to close the race window with the live
+    /// Call this on the thread that decrypts, to close the race window with the live
     /// gRPC stream: the stream's `isProcessed` check consults the cache first, so this single
     /// call is enough to prevent double-decryption.
     ///

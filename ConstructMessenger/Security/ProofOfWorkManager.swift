@@ -103,20 +103,4 @@ class DeviceIDManager {
         
         return deviceID
     }
-    
-    /// Format a federated identifier
-    ///
-    /// - Parameters:
-    ///   - deviceID: Local device ID (32 hex chars)
-    ///   - serverHostname: Server hostname (e.g., "konstruct.cc")
-    /// - Returns: Federated ID (e.g., "abc123@ams.konstruct.cc")
-    static func formatFederatedID(
-        deviceID: String,
-        serverHostname: String
-    ) -> String {
-        return formatFederatedId(
-            deviceId: deviceID,
-            serverHostname: serverHostname
-        )
-    }
 }

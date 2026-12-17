@@ -22,15 +22,11 @@ final class AccountAddressTests: XCTestCase {
     /// Without an address nothing is minted: an invite naming none would leave the redeemer
     /// writing to the server-assigned id, which is what the address exists to replace.
     ///
-    /// Mutation: drop the guard in `InviteGenerator.generate` — this reddens.
+    /// Mutation: drop the guard in `InviteGenerator.mint` — this reddens.
     func testNoInviteIsMintedWithoutAnAddress() {
         let generator = InviteGenerator(accountAddress: { nil })
         XCTAssertThrowsError(
-            try generator.generate(
-                userId: "14f28d31-0000-0000-0000-000000000001",
-                deviceId: "4e1f9dbe209c1bedb33ee32dda5a28f0",
-                ttlSeconds: InviteConfig.qrTTLSeconds
-            )
+            try generator.generateLink(userId: "14f28d31-0000-0000-0000-000000000001", server: "konstruct.cc")
         ) { error in
             guard case InviteGenerationError.noAccountAddress = error else {
                 return XCTFail("expected noAccountAddress, got \(error)")
@@ -72,7 +68,7 @@ final class SealedInnerRecipientAddressTests: XCTestCase {
     func testAKnownAddressNamesTheRecipient() async throws {
         let address = Data(repeating: 0x5A, count: 32)
         let named = try await inner(address: address).recipientUserID
-        XCTAssertEqual(named, accountAddressWire(key: address))
+        XCTAssertEqual(named, "ed25519:" + String(repeating: "5a", count: 32))
     }
 
     func testAnUnknownAddressKeepsTheAccountId() async throws {

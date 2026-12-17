@@ -16,7 +16,7 @@ final class LocalStoreImportTests: XCTestCase {
     private var container: NSPersistentContainer!
     private var defaults: UserDefaults!
     private var suite: String!
-    private var chunkRoot: URL!
+    private var partFiles: SealedPartFiles!
     private var source: LocalRepositories.Backing!
     private var session: LocalStoreSession!
     private var destination: LocalRepositories.Backing!
@@ -29,7 +29,9 @@ final class LocalStoreImportTests: XCTestCase {
         container = PersistenceController(inMemory: true).container
         suite = "LocalStoreImportTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
-        chunkRoot = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        partFiles = SealedPartFiles(
+            root: FileManager.default.temporaryDirectory.appendingPathComponent(suite), key: Data(repeating: 9, count: 32)
+        )
         let contacts = CoreDataContactStore(container: container)
         source = LocalRepositories.Backing(
             peerDevices: CoreDataPeerDeviceStore(container: container),
@@ -40,7 +42,7 @@ final class LocalStoreImportTests: XCTestCase {
             reactions: CoreDataReactionStore(container: container),
             processedMessages: CoreDataProcessedMessageStore(container: container),
             calls: CoreDataCallStore(container: container),
-            pendingChunks: FilePendingChunkStore(root: chunkRoot),
+            messageParts: LocalStoreMessagePartStore.inMemory,
             keyValue: DefaultsKeyValueStore(defaults: defaults),
             issuedInvites: DefaultsIssuedInviteStore(defaults: defaults),
             notes: NoNotesStore()
@@ -51,7 +53,7 @@ final class LocalStoreImportTests: XCTestCase {
 
     override func tearDownWithError() throws {
         UserDefaults().removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: chunkRoot)
+        partFiles.removeAll()
     }
 
     private func contact(_ id: String, isContact: Bool = true) -> ContactRecord {
@@ -94,10 +96,10 @@ final class LocalStoreImportTests: XCTestCase {
         try source.calls.upsert(CallRecord(id: "call-1", peerUserId: "peer-a", peerName: "A", direction: .incoming, status: .completed, startedAt: t0, endedAt: t0.addingTimeInterval(60), durationSeconds: 60))
         _ = try source.processedMessages.markProcessed("processed-1", senderId: "peer-a", at: t0)
         try source.serverMessageIds.record(serverId: "SERVER-1", localId: "LOCAL-1", at: t0)
-        _ = try source.pendingChunks.add(PendingChunkRecord(senderId: "peer-a", messageId: "6f9619ff-8b86-d011-b42d-00cf4fc964ff", chunkIndex: 0, totalChunks: 2, plaintextLength: 8, contentType: 1, payload: Data([4, 4]), receivedAt: t0))
+        try writePartFile(waiting[0], from: "peer-a")
         try source.keyValue.put(FanoutRetryQueue.storageKey, Data("[]".utf8))
         try source.issuedInvites.record(IssuedInviteRecord(jti: "jti-1", kind: "qr", issuedAt: t0, ttlSeconds: 600, sitting: "s"))
-        return LocalStoreImport.coreDataExtras(container, ownAccountId: "me")
+        return LocalStoreImport.coreDataExtras(container, ownAccountId: "me", partFiles: partFiles)
     }
 
     func testEveryDomainArrivesAndTheStoreIsMarkedComplete() throws {
@@ -109,7 +111,7 @@ final class LocalStoreImportTests: XCTestCase {
 
         XCTAssertEqual(counts, LocalStoreImport.Counts(
             contacts: 2, peerDevices: 1, chats: 2, messages: 450, reactions: 1, calls: 1,
-            processed: 1, serverIds: 1, pendingChunks: 1, keyValues: 1, invites: 1, ownProfile: true
+            processed: 1, serverIds: 1, waitingParts: 1, keyValues: 1, invites: 1, ownProfile: true
         ))
         XCTAssertTrue(LocalStoreImport.isComplete(destination))
         XCTAssertEqual(reported.first, 0)
@@ -128,6 +130,51 @@ final class LocalStoreImportTests: XCTestCase {
         XCTAssertEqual(try destination.ownProfile.profile(accountId: "me")?.displayName, "Me")
         XCTAssertNil(try destination.contacts.contact("me"), "our own profile is not a contact in the store")
         XCTAssertNotNil(try destination.keyValue.get(FanoutRetryQueue.storageKey))
+    }
+
+    private let waiting = messageParts(Data([4, 4, 5, 5]), size: 2, id: "6f9619ff-8b86-d011-b42d-00cf4fc964ff")
+
+    /// One part as the build before 2026-12-17 left it on disk; with no `sender`, as the one before
+    /// 2026-10-11.
+    private func writePartFile(_ part: MessagePart, from sender: String?) throws {
+        let dir = partFiles.root.appendingPathComponent(try XCTUnwrap(UUID(uuidString: part.e2eMessageId)).uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let meta = SealedPartFiles.Meta(
+            totalChunks: part.total, plaintextLength: Int(part.length), contentType: part.contentType,
+            startedAt: t0.timeIntervalSince1970, senderId: sender
+        )
+        let key = try XCTUnwrap(partFiles.key)
+        try MessageStorageCrypto.encrypt(plaintext: JSONEncoder().encode(meta), key: key).write(to: dir.appendingPathComponent("meta"))
+        try MessageStorageCrypto.encrypt(plaintext: part.body, key: key).write(to: dir.appendingPathComponent("\(part.index)"))
+    }
+
+    /// A message half of which came before the update completes after it, from the same sender.
+    ///
+    /// Mutations: import the part under another id or index; import it with today's time — the
+    /// second assertion reddens, for the store keeps it a week too long.
+    func testAMessageHalfArrivedBeforeTheUpdateCompletesAfterIt() throws {
+        _ = try LocalStoreImport.run(from: source, extras: try seed(messages: 1), into: destination)
+        XCTAssertEqual(
+            try destination.messageParts.accept(senderId: "peer-a", part: waiting[1], receivedAt: t0),
+            .complete(body: Data([4, 4, 5, 5]))
+        )
+
+        let other = LocalRepositories.Backing.localStore(.inMemoryForTesting())
+        _ = try LocalStoreImport.run(from: source, extras: LocalStoreImport.coreDataExtras(container, ownAccountId: "me", partFiles: partFiles), into: other)
+        XCTAssertEqual(try other.messageParts.giveUp(now: t0.addingTimeInterval(8 * 24 * 3600)).map(\.held), [1])
+    }
+
+    /// Nobody can complete a part that names no sender, and one that does not open is no reason to
+    /// fail the import.
+    ///
+    /// Mutation: import it under an empty sender — the count is 1.
+    func testPartsThatNameNobodyOrDoNotOpenAreLeftBehind() throws {
+        try writePartFile(waiting[0], from: nil)
+        XCTAssertEqual(partFiles.parts(), [])
+        try writePartFile(waiting[0], from: "peer-a")
+        XCTAssertEqual(partFiles.parts().count, 1, "the control")
+        XCTAssertEqual(SealedPartFiles(root: partFiles.root, key: Data(repeating: 8, count: 32)).parts(), [])
+        XCTAssertEqual(SealedPartFiles(root: partFiles.root, key: nil).parts(), [])
     }
 
     /// The search index is filled from the body, as the receive path fills it.
@@ -165,7 +212,7 @@ final class LocalStoreImportTests: XCTestCase {
     /// An empty install imports nothing and is still marked — no screen on a fresh install.
     func testAnEmptySourceIsMarkedComplete() throws {
         let counts = try LocalStoreImport.run(
-            from: source, extras: LocalStoreImport.coreDataExtras(container, ownAccountId: nil), into: destination
+            from: source, extras: LocalStoreImport.coreDataExtras(container, ownAccountId: nil, partFiles: partFiles), into: destination
         )
         XCTAssertEqual(counts, LocalStoreImport.Counts())
         XCTAssertTrue(LocalStoreImport.isComplete(destination))

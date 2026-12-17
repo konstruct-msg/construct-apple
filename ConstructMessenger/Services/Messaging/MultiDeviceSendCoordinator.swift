@@ -577,8 +577,8 @@ final class MultiDeviceSendCoordinator {
     /// `plaintext` MUST be the same **wire** bytes the recipient's copies were built from
     /// (`MessageContent` / pre-KNST payload), NOT display JSON or CTM1. This coordinator
     /// applies the same KNST chunking as `ChunkedMessageSender` so large albums and voice
-    /// descriptors reassemble on the peer device. Receiving side stores CTM1 via the
-    /// normal reassembler (`storagePayload`). See local-message-payload-binary.md C1c.
+    /// descriptors come together on the peer device. Receiving side stores CTM1
+    /// (`ReceivedContent`). See local-message-payload-binary.md C1c.
     ///
     /// Receiving devices show this as an outgoing bubble (sent by the local user)
     /// in the conversation with `originalRecipientUserId`.
@@ -608,7 +608,7 @@ final class MultiDeviceSendCoordinator {
             )
             guard !otherDevices.isEmpty else { return }
 
-            // Same framing as the recipient copies so the sibling's reassembler can rebuild
+            // Same framing as the recipient copies so the sibling can rebuild
             // MessageContent → CTM1. UUID from base messageId when well-formed.
             let planId = UUID(uuidString: messageId) ?? UUID()
 

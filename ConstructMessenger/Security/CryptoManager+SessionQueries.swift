@@ -239,30 +239,4 @@ extension CryptoManager {
     func getAllSessionDeviceIds() -> [String] {
         return orchestratorCore?.getAllSessionContactIds() ?? []
     }
-
-    /// Open a receiving session from one message that does not wait in the core's queue — a
-    /// sibling's SENDER_SYNC — with the key its sender certificate names. Returns the device the
-    /// session opened with and the first message's raw bytes (KNST frame, protobuf or control
-    /// string; callers decode via `ChunkedMessageReassembler.process(data:)`).
-    func openReceiving(singleMessage message: ChatMessage) throws -> (device: String, plaintext: Data) {
-        coreLock.lock()
-        let core = orchestratorCore
-        if let core { handOverTrustedServerKeys(to: core) }
-        coreLock.unlock()
-        do {
-            return try sessionInitService.openReceiving(
-                message,
-                core: core,
-                saveSession: { [weak self] deviceId in
-                    self?.saveOpenedSession(forDevice: deviceId)
-                }
-            )
-        } catch SessionError.notAHandshakeCarrier {
-            throw SessionError.notAHandshakeCarrier
-        } catch {
-            Log.error("Receiving open of \(message.id.prefix(8))… failed: \(error)", category: "CryptoManager")
-            logLocalKeyDiagnostics()
-            throw CryptoManagerError.sessionInitializationFailed
-        }
-    }
 }

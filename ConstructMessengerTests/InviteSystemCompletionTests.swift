@@ -57,9 +57,7 @@ final class InviteSystemCompletionTests: XCTestCase {
     /// stops — visible to the user, invisible to the compiler.
     ///
     /// NOT COVERED: MultiInviteView itself. That every tap of [ещё одна] yields a
-    /// *distinct* invite rests on `UUID()` inside `InviteGenerator.generate`, which needs
-    /// a signing key from `CryptoManager.shared.orchestratorCore` and so cannot be reached
-    /// from here. On device the answer is five different `jti=` prefixes in the
+    /// *distinct* invite rests on the core's `mintInvite`, whose own tests cover it. On device the answer is five different `jti=` prefixes in the
     /// "Generated invite v4" log lines.
     func testTTLDescriptionIsNeverEmpty() {
         XCTAssertFalse(
@@ -160,7 +158,7 @@ final class InviteSystemCompletionTests: XCTestCase {
         XCTAssertFalse(wire.contains("/"))
         XCTAssertFalse(wire.contains("="))
         let decoded = try inviteParse(text: wire)
-        XCTAssertEqual(try inviteCanonical(invite: decoded), try inviteCanonical(invite: original))
+        XCTAssertEqual(decoded, original)
     }
 
     /// The base64(JSON) form belonged to v1–v3 and is gone; only the compact binary decodes.

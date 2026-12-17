@@ -554,10 +554,6 @@ final class ChatSendCoordinator {
                     guard AuthSessionManager.shared.currentUserId == currentUserId else { return }
                 }
                 Log.info("Sending message via gRPC (direct core path): \(messageId)", category: "ChatViewModel")
-                let jitterMs = SendJitter.delayMs(isHighPriority: true)
-                if jitterMs > 0 {
-                    try? await Task.sleep(for: .milliseconds(Int(jitterMs)))
-                }
                 do {
                     // One spend unit for this message to this person: it covers every copy the
                     // pipeline sends — one per device of theirs — because all of them reach one

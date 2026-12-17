@@ -25,13 +25,13 @@ enum LocalRepositories {
         let reactions: any ReactionStore
         let processedMessages: any ProcessedMessageStore
         let calls: any CallStore
-        let pendingChunks: any PendingChunkStore
+        let messageParts: any MessagePartStore
         let keyValue: any KeyValueStore
         let issuedInvites: any IssuedInviteStore
         let notes: any NotesStore
 
-        /// iOS: Core Data, and the three service stores where they have always been — sealed files
-        /// for chunks, `UserDefaults` for the key-value pairs and the invite journal.
+        /// iOS before the move: Core Data, `UserDefaults` for the key-value pairs and the invite
+        /// journal, and waiting parts in memory (`LocalStoreMessagePartStore.inMemory`).
         static func coreData(_ container: NSPersistentContainer) -> Backing {
             let contacts = CoreDataContactStore(container: container)
             return Backing(
@@ -43,7 +43,7 @@ enum LocalRepositories {
                 reactions: CoreDataReactionStore(container: container),
                 processedMessages: CoreDataProcessedMessageStore(container: container),
                 calls: CoreDataCallStore(container: container),
-                pendingChunks: FilePendingChunkStore(),
+                messageParts: LocalStoreMessagePartStore.inMemory,
                 keyValue: DefaultsKeyValueStore(),
                 issuedInvites: DefaultsIssuedInviteStore(),
                 notes: NoNotesStore()
@@ -61,7 +61,7 @@ enum LocalRepositories {
                 reactions: LocalStoreReactionStore(session: session),
                 processedMessages: LocalStoreProcessedMessageStore(session: session),
                 calls: LocalStoreCallStore(session: session),
-                pendingChunks: LocalStorePendingChunkStore(session: session),
+                messageParts: LocalStoreMessagePartStore(session: session),
                 keyValue: LocalStoreKeyValueStore(session: session),
                 issuedInvites: LocalStoreIssuedInviteStore(session: session),
                 notes: LocalStoreNotesStore(session: session)
@@ -239,7 +239,7 @@ enum LocalRepositories {
         _reactions = backing.reactions
         _processedMessages = backing.processedMessages
         _calls = backing.calls
-        _pendingChunks = backing.pendingChunks
+        _messageParts = backing.messageParts
         _keyValue = backing.keyValue
         _issuedInvites = backing.issuedInvites
         _notes = backing.notes
@@ -256,7 +256,7 @@ enum LocalRepositories {
     static var reactions: any ReactionStore { lock.withLock { _reactions } }
     static var processedMessages: any ProcessedMessageStore { lock.withLock { _processedMessages } }
     static var calls: any CallStore { lock.withLock { _calls } }
-    static var pendingChunks: any PendingChunkStore { lock.withLock { _pendingChunks } }
+    static var messageParts: any MessagePartStore { lock.withLock { _messageParts } }
     static var keyValue: any KeyValueStore { lock.withLock { _keyValue } }
     static var issuedInvites: any IssuedInviteStore { lock.withLock { _issuedInvites } }
     static var notes: any NotesStore { lock.withLock { _notes } }
@@ -270,7 +270,7 @@ enum LocalRepositories {
     nonisolated(unsafe) private static var _reactions: any ReactionStore = initial.reactions
     nonisolated(unsafe) private static var _processedMessages: any ProcessedMessageStore = initial.processedMessages
     nonisolated(unsafe) private static var _calls: any CallStore = initial.calls
-    nonisolated(unsafe) private static var _pendingChunks: any PendingChunkStore = initial.pendingChunks
+    nonisolated(unsafe) private static var _messageParts: any MessagePartStore = initial.messageParts
     nonisolated(unsafe) private static var _keyValue: any KeyValueStore = initial.keyValue
     nonisolated(unsafe) private static var _issuedInvites: any IssuedInviteStore = initial.issuedInvites
     nonisolated(unsafe) private static var _notes: any NotesStore = initial.notes
@@ -331,8 +331,8 @@ enum LocalRepositories {
         _keyValue = store ?? initial.keyValue
     }
 
-    static func usePendingChunksForTesting(_ store: (any PendingChunkStore)?) {
-        _pendingChunks = store ?? initial.pendingChunks
+    static func useMessagePartsForTesting(_ store: (any MessagePartStore)?) {
+        _messageParts = store ?? initial.messageParts
     }
 
     static func useServerMessageIdsForTesting(_ store: (any ServerMessageIdStore)?) {

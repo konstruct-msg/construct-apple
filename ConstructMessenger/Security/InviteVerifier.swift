@@ -105,7 +105,8 @@ class InviteVerifier: @unchecked Sendable {  // `usedJtis` behind `jtiLock`
         case .Expired?: return .expired
         case .DeviceMismatch?: return .deviceIdMismatch
         case .BadSignature?: return .invalidSignature
-        case .NewerVersion?, .Malformed?, nil: return .invalidEncoding
+        // `SigningFailed` is said of an invite being made, never of one being checked.
+        case .NewerVersion?, .Malformed?, .SigningFailed?, nil: return .invalidEncoding
         }
     }
 

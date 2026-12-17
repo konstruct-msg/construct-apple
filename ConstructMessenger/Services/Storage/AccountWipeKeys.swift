@@ -405,7 +405,6 @@ enum AccountWipeKeys {
         // one file and mean opposite things here, which is why the scan reads literals rather than
         // trusting a name to say what it is.
         "construct.FanoutRetryQueue",
-        "construct.PendingReassemblyStore",
         "construct.ReceiptResendThrottle",
         "construct.reassembly_store_key",
         // The file name of the encrypted local store (`LocalStoreSession`), not a defaults key. A

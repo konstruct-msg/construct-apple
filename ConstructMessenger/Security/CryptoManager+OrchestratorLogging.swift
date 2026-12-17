@@ -35,8 +35,8 @@ extension CryptoManager {
 
     func orchestratorEventSummary(_ event: CfeIncomingEvent) -> String {
         switch event {
-        case .messageReceived(let messageId, let from, let data, let contentType, let certificate, let envelopeSession):
-            return "messageReceived from=\(from.prefix(8))… msgId=\(messageId.prefix(8))… ct=\(contentType) data=\(data.count)B sealed=\(certificate != nil) envelope=\(envelopeSession != nil)"
+        case .messageReceived(let messageId, let from, let data, let certificate, let envelopeSession):
+            return "messageReceived from=\(from.prefix(8))… msgId=\(messageId.prefix(8))… data=\(data.count)B sealed=\(certificate != nil) envelope=\(envelopeSession != nil)"
         case .outgoingMessage(let contactId, let messageId, let plaintextUtf8, let contentType):
             return "outgoingMessage to=\(contactId.prefix(8))… msgId=\(messageId.prefix(8))… ct=\(contentType) plaintext=\(plaintextUtf8.count)ch"
         case .outgoingCallSignal(let contactId, let messageId, let protoBytes):

@@ -286,19 +286,8 @@ struct ContactQRCodeView: View {
             debounce: SettingsShareLayout.copyDebounce
         ) else { return }
 
-        guard let deviceId = KeychainManager.shared.loadDeviceID() else {
-            copyError = NSLocalizedString("invite_create_failed", comment: "")
-            return
-        }
         do {
-            // HTTPS share: the generator leaves the username out (see `generateDeepLink`).
-            let minted = try generator.generateDeepLink(
-                userId: userId,
-                deviceId: deviceId,
-                username: nil,
-                server: ServerConfig.inviteHost,
-                useHTTPS: true
-            )
+            let minted = try generator.generateLink(userId: userId, server: ServerConfig.inviteHost)
             PlatformClipboard.copy(minted.artifact)
             // Recorded only once the link is actually on the clipboard: a jti journalled
             // for a link the user never received is an entry they cannot account for, and
@@ -326,11 +315,6 @@ struct ContactQRCodeView: View {
             return
         }
         do {
-            let serverHostname = ServerConfig.inviteHost
-            guard let deviceId = KeychainManager.shared.loadDeviceID() else {
-                generationError = "Device ID not found"
-                return
-            }
             // Text-safe base64url(CIv1) in UTF-8 QR — AVFoundation reliably returns
             // stringValue for this. Pure byte-mode CIv1 often yields nil stringValue
             // on device (no haptic, no redeem). Scanner still dual-reads Latin-1
@@ -339,9 +323,8 @@ struct ContactQRCodeView: View {
             // in person and rotated in seconds; the HTTPS link does not carry it (TODO 95).
             let minted = try generator.generateQRBinary(
                 userId: userId,
-                deviceId: deviceId,
                 username: username.isEmpty ? nil : username,
-                server: serverHostname
+                server: ServerConfig.inviteHost
             )
             let textPayload = InviteBinaryCodec.base64URLEncode(minted.artifact)
             qrPayloadBytes = minted.artifact

@@ -65,7 +65,7 @@ final class OrchestratorActionPlanTests: XCTestCase {
     /// An ordinary message on an established session: no ACK question.
     func testPlainDecrypt_AsksNothing() {
         let plan = OrchestratorActionPlan(actions: [
-            .messageDecrypted(contactId: peer, messageId: messageId, plaintext: Data("hi".utf8)),
+            .messageDecrypted(contactId: peer, messageId: messageId, part: messageParts(Data("hi".utf8), size: 2)[0]),
             .saveToSecureStore(slot: .session(contactId: peer), data: Data(repeating: 1, count: 430)),
             .persistAck(messageId: messageId, timestamp: 1_785_615_000)
         ])
@@ -122,7 +122,7 @@ final class OrchestratorActionPlanTests: XCTestCase {
     func testFirstNamedVerdictWinsRegardlessOfChores() {
         let decrypted = OrchestratorActionPlan.routingVerdict(from: [
             .scheduleTimer(timerId: "x", delayMs: 1),
-            .messageDecrypted(contactId: peer, messageId: messageId, plaintext: Data("hi".utf8)),
+            .messageDecrypted(contactId: peer, messageId: messageId, part: messageParts(Data("hi".utf8), size: 2)[0]),
             .sendDecryptionError(contactId: peer, messageId: messageId, payload: Data([1]), enveloped: false)
         ])
         XCTAssertEqual(decrypted, .decrypted)

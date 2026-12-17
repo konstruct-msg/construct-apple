@@ -1008,7 +1008,7 @@ public func FfiConverterTypeBlockWishes_lower(_ value: BlockWishes) -> UInt64 {
 
 
 /**
- * The call this device is in (construct-rules `call_machine`): its phase, devices, held or
+ * The call this device is in (construct-rules `calls::machine`): its phase, devices, held or
  * awaited offer, media, stream and ICE-restart budgets, ended ids and deadlines. Each method
  * takes an event and the time (Unix ms) and returns what it decided; the app sends, runs WebRTC
  * and CallKit, and keeps one timer at `next_deadline`, calling `tick` when it fires.
@@ -1101,7 +1101,7 @@ public protocol CallMachineProtocol: AnyObject, Sendable {
     
 }
 /**
- * The call this device is in (construct-rules `call_machine`): its phase, devices, held or
+ * The call this device is in (construct-rules `calls::machine`): its phase, devices, held or
  * awaited offer, media, stream and ICE-restart budgets, ended ids and deadlines. Each method
  * takes an event and the time (Unix ms) and returns what it decided; the app sends, runs WebRTC
  * and CallKit, and keeps one timer at `next_deadline`, calling `tick` when it fires.
@@ -2919,9 +2919,11 @@ public func FfiConverterTypeLocalMediaReader_lower(_ value: LocalMediaReader) ->
 public protocol LocalStoreProtocol: AnyObject, Sendable {
     
     /**
-     * A redelivered chunk keeps the copy held. Returns whether it was new.
+     * Take a part `MessageDecrypted` carried, from the account `sender_id`: every part, a message
+     * sent whole included. The one place a split message is put together
+     * (construct-rules `receiving::message_parts`); what it answers is already on disk.
      */
-    func addPendingChunk(chunk: LocalPendingChunk) throws  -> Bool
+    func acceptMessagePart(senderId: String, part: MessagePart, receivedAt: Int64) throws  -> LocalPartOutcome
     
     /**
      * Every chat's messages after (`after_order_key`, `after_id`) — both null from the start — a
@@ -2980,11 +2982,22 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func chats() throws  -> [LocalChat]
     
     /**
+     * Reclaim orphan files after cancellations, sends or a process death while staging.
+     */
+    func collectPhotoFiles() throws  -> UInt64
+    
+    /**
      * Each of the two below acts only while `expected_ref` is still the one waiting, checked in
      * the same statement; false when another was announced meanwhile, or there is no such row.
      * The download finished: it becomes the avatar and the wait ends.
      */
     func completePendingAvatar(id: String, expectedRef: Data, avatar: Data) throws  -> Bool
+    
+    /**
+     * Commit the uploaded album and queue that same message. A duplicate or cancelled ACK is
+     * false. The body is CTM1 wire MessageContent with the final media reference.
+     */
+    func completePhotoUpload(id: String, body: Data, searchText: String?) throws  -> Bool
     
     func contact(id: String) throws  -> LocalContact?
     
@@ -3026,8 +3039,6 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func deleteNotes(ids: [String]) throws  -> [String]
     
-    func deletePendingChunks(senderId: String, messageId: String) throws 
-    
     func deleteReaction(targetMessageId: String, reactorUserId: String) throws 
     
     func deleteResend(messageId: String, deviceId: String) throws 
@@ -3061,8 +3072,6 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func expireReactions(cutoff: Int64) throws  -> UInt32
     
-    func forgetPendingChunksBefore(cutoff: Int64) throws  -> UInt64
-    
     func forgetProcessedBefore(cutoff: Int64) throws  -> UInt64
     
     func forgetResendsBefore(cutoff: Int64) throws  -> UInt64
@@ -3070,6 +3079,11 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func forgetServerMessageIdsBefore(cutoff: Int64) throws  -> UInt64
     
     func get(key: String) throws  -> Data?
+    
+    /**
+     * Give up the messages whose other parts did not come within seven days, and name them.
+     */
+    func giveUpMessageParts(now: Int64) throws  -> [LocalLostMessage]
     
     /**
      * An empty key pins nothing.
@@ -3117,6 +3131,11 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func issuedInvites() throws  -> [LocalIssuedInvite]
     
+    /**
+     * Read one job's original sealed bytes, or null once it was cancelled or promoted.
+     */
+    func loadPhotoUpload(id: String) throws  -> LocalPhotoUpload?
+    
     func localMessageId(serverId: String) throws  -> String?
     
     /**
@@ -3163,7 +3182,7 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func notesMedia() throws  -> [LocalNoteMedia]
     
     /**
-     * Ours in `status`, every chat, transcript order.
+     * Ours in `status`, every chat, transcript order, excluding photos still awaiting upload.
      */
     func ownMessagesInStatus(status: Int16, limit: UInt32) throws  -> [LocalMessage]
     
@@ -3176,17 +3195,10 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func peerDevices(accountId: String) throws  -> [LocalPeerDevice]
     
-    func pendingChunkCount(senderId: String, messageId: String) throws  -> UInt32
-    
     /**
-     * Every message with chunks held, by its first chunk's arrival.
+     * The jobs which still need a server upload, in transcript order.
      */
-    func pendingChunkMessages() throws  -> [LocalPendingChunkMessage]
-    
-    /**
-     * One sender's message, by chunk index.
-     */
-    func pendingChunks(senderId: String, messageId: String) throws  -> [LocalPendingChunk]
+    func pendingPhotoIds() throws  -> [String]
     
     /**
      * Oldest first.
@@ -3353,6 +3365,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func sharingWith(exceptAccount: String?) throws  -> [String]
     
     /**
+     * Seal the prepared photo and publish the job before the first upload RPC. False if its
+     * message already exists or the chat cannot send. The album template carries no key or URL.
+     */
+    func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate: Data) throws  -> Bool
+    
+    /**
      * Up to `limit` messages not indexed yet whose body may hold media (CTM1 album or message
      * content — a text among them too), oldest first: rows an older build wrote, and any a crash
      * caught between the insert and `set_message_media`.
@@ -3453,13 +3471,17 @@ public static func inMemory(key: Data)throws  -> LocalStore  {
 
     
     /**
-     * A redelivered chunk keeps the copy held. Returns whether it was new.
+     * Take a part `MessageDecrypted` carried, from the account `sender_id`: every part, a message
+     * sent whole included. The one place a split message is put together
+     * (construct-rules `receiving::message_parts`); what it answers is already on disk.
      */
-open func addPendingChunk(chunk: LocalPendingChunk)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_add_pending_chunk(
+open func acceptMessagePart(senderId: String, part: MessagePart, receivedAt: Int64)throws  -> LocalPartOutcome  {
+    return try  FfiConverterTypeLocalPartOutcome_lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_accept_message_part(
             self.uniffiCloneHandle(),
-        FfiConverterTypeLocalPendingChunk_lower(chunk),$0
+        FfiConverterString.lower(senderId),
+        FfiConverterTypeMessagePart_lower(part),
+        FfiConverterInt64.lower(receivedAt),$0
     )
 })
 }
@@ -3621,6 +3643,17 @@ open func chats()throws  -> [LocalChat]  {
 }
     
     /**
+     * Reclaim orphan files after cancellations, sends or a process death while staging.
+     */
+open func collectPhotoFiles()throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_collect_photo_files(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
      * Each of the two below acts only while `expected_ref` is still the one waiting, checked in
      * the same statement; false when another was announced meanwhile, or there is no such row.
      * The download finished: it becomes the avatar and the wait ends.
@@ -3632,6 +3665,21 @@ open func completePendingAvatar(id: String, expectedRef: Data, avatar: Data)thro
         FfiConverterString.lower(id),
         FfiConverterData.lower(expectedRef),
         FfiConverterData.lower(avatar),$0
+    )
+})
+}
+    
+    /**
+     * Commit the uploaded album and queue that same message. A duplicate or cancelled ACK is
+     * false. The body is CTM1 wire MessageContent with the final media reference.
+     */
+open func completePhotoUpload(id: String, body: Data, searchText: String?)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_complete_photo_upload(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterData.lower(body),
+        FfiConverterOptionString.lower(searchText),$0
     )
 })
 }
@@ -3748,15 +3796,6 @@ open func deleteNotes(ids: [String])throws  -> [String]  {
 })
 }
     
-open func deletePendingChunks(senderId: String, messageId: String)throws   {try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_delete_pending_chunks(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(senderId),
-        FfiConverterString.lower(messageId),$0
-    )
-}
-}
-    
 open func deleteReaction(targetMessageId: String, reactorUserId: String)throws   {try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_delete_reaction(
             self.uniffiCloneHandle(),
@@ -3854,15 +3893,6 @@ open func expireReactions(cutoff: Int64)throws  -> UInt32  {
 })
 }
     
-open func forgetPendingChunksBefore(cutoff: Int64)throws  -> UInt64  {
-    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_forget_pending_chunks_before(
-            self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(cutoff),$0
-    )
-})
-}
-    
 open func forgetProcessedBefore(cutoff: Int64)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_forget_processed_before(
@@ -3895,6 +3925,18 @@ open func get(key: String)throws  -> Data?  {
     uniffi_construct_core_fn_method_localstore_get(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),$0
+    )
+})
+}
+    
+    /**
+     * Give up the messages whose other parts did not come within seven days, and name them.
+     */
+open func giveUpMessageParts(now: Int64)throws  -> [LocalLostMessage]  {
+    return try  FfiConverterSequenceTypeLocalLostMessage.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_give_up_message_parts(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(now),$0
     )
 })
 }
@@ -4012,6 +4054,18 @@ open func issuedInvites()throws  -> [LocalIssuedInvite]  {
     return try  FfiConverterSequenceTypeLocalIssuedInvite.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_issued_invites(
             self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Read one job's original sealed bytes, or null once it was cancelled or promoted.
+     */
+open func loadPhotoUpload(id: String)throws  -> LocalPhotoUpload?  {
+    return try  FfiConverterOptionTypeLocalPhotoUpload.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_load_photo_upload(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),$0
     )
 })
 }
@@ -4147,7 +4201,7 @@ open func notesMedia()throws  -> [LocalNoteMedia]  {
 }
     
     /**
-     * Ours in `status`, every chat, transcript order.
+     * Ours in `status`, every chat, transcript order, excluding photos still awaiting upload.
      */
 open func ownMessagesInStatus(status: Int16, limit: UInt32)throws  -> [LocalMessage]  {
     return try  FfiConverterSequenceTypeLocalMessage.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
@@ -4188,36 +4242,13 @@ open func peerDevices(accountId: String)throws  -> [LocalPeerDevice]  {
 })
 }
     
-open func pendingChunkCount(senderId: String, messageId: String)throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_pending_chunk_count(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(senderId),
-        FfiConverterString.lower(messageId),$0
-    )
-})
-}
-    
     /**
-     * Every message with chunks held, by its first chunk's arrival.
+     * The jobs which still need a server upload, in transcript order.
      */
-open func pendingChunkMessages()throws  -> [LocalPendingChunkMessage]  {
-    return try  FfiConverterSequenceTypeLocalPendingChunkMessage.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_pending_chunk_messages(
+open func pendingPhotoIds()throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_pending_photo_ids(
             self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * One sender's message, by chunk index.
-     */
-open func pendingChunks(senderId: String, messageId: String)throws  -> [LocalPendingChunk]  {
-    return try  FfiConverterSequenceTypeLocalPendingChunk.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
-    uniffi_construct_core_fn_method_localstore_pending_chunks(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(senderId),
-        FfiConverterString.lower(messageId),$0
     )
 })
 }
@@ -4692,6 +4723,21 @@ open func sharingWith(exceptAccount: String?)throws  -> [String]  {
     uniffi_construct_core_fn_method_localstore_sharing_with(
             self.uniffiCloneHandle(),
         FfiConverterOptionString.lower(exceptAccount),$0
+    )
+})
+}
+    
+    /**
+     * Seal the prepared photo and publish the job before the first upload RPC. False if its
+     * message already exists or the chat cannot send. The album template carries no key or URL.
+     */
+open func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate: Data)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_stage_photo_upload(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalMessage_lower(placeholder),
+        FfiConverterData.lower(photo),
+        FfiConverterData.lower(albumTemplate),$0
     )
 })
 }
@@ -5577,7 +5623,7 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func exportOneTimePrekeys() throws  -> Data
     
     /**
-     * Export the full orchestrator coordination state (init locks, pins) as a
+     * Export the full orchestrator coordination state (identity pins, envelope book) as a
      * CFE binary blob.
      * Persist under CfeSecureStoreSlot::OrchestratorState.
      */
@@ -5708,6 +5754,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func kyberPrekeyDecapsulate(keyId: UInt32, ciphertext: Data) throws  -> Data
     
     /**
+     * A fresh invite from this device, signed. `server` may be a URL; `addr` is this account's
+     * address. `invite_encode`, `invite_text` and `invite_link` write it out.
+     */
+    func mintInvite(userId: String, server: String, addr: Data, purpose: InviteUse, nowS: Int64) throws  -> Invite
+    
+    /**
      * A fresh MLS store signing with this device's Ed25519 key.
      */
     func newMlsStore() throws  -> MlsStore
@@ -5813,8 +5865,7 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func signHybridPrekey(suiteId: UInt8, publicKey: Data) throws  -> Data
     
     /**
-     * Ed25519 over `message` with this device's signing key (device auth, invites). The same
-     * signature `sign_invite_data` / CryptoKit made from the exported key: Ed25519 is deterministic.
+     * Ed25519 over `message` with this device's signing key: device auth.
      */
     func signWithDeviceKey(message: Data) throws  -> Data
     
@@ -6066,7 +6117,7 @@ open func exportOneTimePrekeys()throws  -> Data  {
 }
     
     /**
-     * Export the full orchestrator coordination state (init locks, pins) as a
+     * Export the full orchestrator coordination state (identity pins, envelope book) as a
      * CFE binary blob.
      * Persist under CfeSecureStoreSlot::OrchestratorState.
      */
@@ -6421,6 +6472,23 @@ open func kyberPrekeyDecapsulate(keyId: UInt32, ciphertext: Data)throws  -> Data
 }
     
     /**
+     * A fresh invite from this device, signed. `server` may be a URL; `addr` is this account's
+     * address. `invite_encode`, `invite_text` and `invite_link` write it out.
+     */
+open func mintInvite(userId: String, server: String, addr: Data, purpose: InviteUse, nowS: Int64)throws  -> Invite  {
+    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_mint_invite(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(userId),
+        FfiConverterString.lower(server),
+        FfiConverterData.lower(addr),
+        FfiConverterTypeInviteUse_lower(purpose),
+        FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+    
+    /**
      * A fresh MLS store signing with this device's Ed25519 key.
      */
 open func newMlsStore()throws  -> MlsStore  {
@@ -6721,8 +6789,7 @@ open func signHybridPrekey(suiteId: UInt8, publicKey: Data)throws  -> Data  {
 }
     
     /**
-     * Ed25519 over `message` with this device's signing key (device auth, invites). The same
-     * signature `sign_invite_data` / CryptoKit made from the exported key: Ed25519 is deterministic.
+     * Ed25519 over `message` with this device's signing key: device auth.
      */
 open func signWithDeviceKey(message: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
@@ -8707,73 +8774,6 @@ public func FfiConverterTypeCallHangupRoute_lower(_ value: CallHangupRoute) -> R
 
 
 /**
- * The call this device holds when an offer arrives.
- */
-public struct CallHeldCall: Equatable, Hashable {
-    public var sameCall: Bool
-    public var direction: CallDirection
-    public var withOfferer: Bool
-    public var answered: Bool
-    public var awaitingOfferAfterAnswer: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sameCall: Bool, direction: CallDirection, withOfferer: Bool, answered: Bool, awaitingOfferAfterAnswer: Bool) {
-        self.sameCall = sameCall
-        self.direction = direction
-        self.withOfferer = withOfferer
-        self.answered = answered
-        self.awaitingOfferAfterAnswer = awaitingOfferAfterAnswer
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension CallHeldCall: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCallHeldCall: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallHeldCall {
-        return
-            try CallHeldCall(
-                sameCall: FfiConverterBool.read(from: &buf), 
-                direction: FfiConverterTypeCallDirection.read(from: &buf), 
-                withOfferer: FfiConverterBool.read(from: &buf), 
-                answered: FfiConverterBool.read(from: &buf), 
-                awaitingOfferAfterAnswer: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: CallHeldCall, into buf: inout [UInt8]) {
-        FfiConverterBool.write(value.sameCall, into: &buf)
-        FfiConverterTypeCallDirection.write(value.direction, into: &buf)
-        FfiConverterBool.write(value.withOfferer, into: &buf)
-        FfiConverterBool.write(value.answered, into: &buf)
-        FfiConverterBool.write(value.awaitingOfferAfterAnswer, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallHeldCall_lift(_ buf: RustBuffer) throws -> CallHeldCall {
-    return try FfiConverterTypeCallHeldCall.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallHeldCall_lower(_ value: CallHeldCall) -> RustBuffer {
-    return FfiConverterTypeCallHeldCall.lower(value)
-}
-
-
-/**
  * A hangup of ours: to `targets` (empty: the pinned device) on `route`.
  */
 public struct CallLocalHangup: Equatable, Hashable {
@@ -9311,58 +9311,6 @@ public func FfiConverterTypeEnvelopeOpened_lift(_ buf: RustBuffer) throws -> Env
 #endif
 public func FfiConverterTypeEnvelopeOpened_lower(_ value: EnvelopeOpened) -> RustBuffer {
     return FfiConverterTypeEnvelopeOpened.lower(value)
-}
-
-
-public struct EphemeralKeyPair: Equatable, Hashable {
-    public var secretKey: Data
-    public var publicKey: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(secretKey: Data, publicKey: Data) {
-        self.secretKey = secretKey
-        self.publicKey = publicKey
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension EphemeralKeyPair: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeEphemeralKeyPair: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EphemeralKeyPair {
-        return
-            try EphemeralKeyPair(
-                secretKey: FfiConverterData.read(from: &buf), 
-                publicKey: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: EphemeralKeyPair, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.secretKey, into: &buf)
-        FfiConverterData.write(value.publicKey, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeEphemeralKeyPair_lift(_ buf: RustBuffer) throws -> EphemeralKeyPair {
-    return try FfiConverterTypeEphemeralKeyPair.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeEphemeralKeyPair_lower(_ value: EphemeralKeyPair) -> RustBuffer {
-    return FfiConverterTypeEphemeralKeyPair.lower(value)
 }
 
 
@@ -10111,9 +10059,6 @@ public func FfiConverterTypeIntakeCard_lower(_ value: IntakeCard) -> RustBuffer 
 
 
 /**
- * A parsed KNST frame. `message_id` is the dashed lowercase UUID; `payload` is everything after
- * the header — for a control frame (`total_chunks == 1`) the body is its first
- * `plaintext_length` bytes.
  * See `seal_media`.
  * The account's intake key at a generation. `key` is 32 bytes.
  */
@@ -10229,7 +10174,7 @@ public func FfiConverterTypeIntakePublished_lower(_ value: IntakePublished) -> R
 
 
 /**
- * A contact invite, v5 (`invite_decode`). `sig` is empty in a draft.
+ * A contact invite, v5 (`invite_decode`, `OrchestratorCore.mint_invite`).
  */
 public struct Invite: Equatable, Hashable {
     public var v: UInt8
@@ -10336,74 +10281,6 @@ public func FfiConverterTypeInvite_lift(_ buf: RustBuffer) throws -> Invite {
 #endif
 public func FfiConverterTypeInvite_lower(_ value: Invite) -> RustBuffer {
     return FfiConverterTypeInvite.lower(value)
-}
-
-
-public struct KnstFrame: Equatable, Hashable {
-    public var contentType: UInt8
-    public var messageId: String
-    public var chunkIndex: UInt16
-    public var totalChunks: UInt16
-    public var plaintextLength: UInt32
-    public var payload: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(contentType: UInt8, messageId: String, chunkIndex: UInt16, totalChunks: UInt16, plaintextLength: UInt32, payload: Data) {
-        self.contentType = contentType
-        self.messageId = messageId
-        self.chunkIndex = chunkIndex
-        self.totalChunks = totalChunks
-        self.plaintextLength = plaintextLength
-        self.payload = payload
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension KnstFrame: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeKnstFrame: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KnstFrame {
-        return
-            try KnstFrame(
-                contentType: FfiConverterUInt8.read(from: &buf), 
-                messageId: FfiConverterString.read(from: &buf), 
-                chunkIndex: FfiConverterUInt16.read(from: &buf), 
-                totalChunks: FfiConverterUInt16.read(from: &buf), 
-                plaintextLength: FfiConverterUInt32.read(from: &buf), 
-                payload: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: KnstFrame, into buf: inout [UInt8]) {
-        FfiConverterUInt8.write(value.contentType, into: &buf)
-        FfiConverterString.write(value.messageId, into: &buf)
-        FfiConverterUInt16.write(value.chunkIndex, into: &buf)
-        FfiConverterUInt16.write(value.totalChunks, into: &buf)
-        FfiConverterUInt32.write(value.plaintextLength, into: &buf)
-        FfiConverterData.write(value.payload, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeKnstFrame_lift(_ buf: RustBuffer) throws -> KnstFrame {
-    return try FfiConverterTypeKnstFrame.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeKnstFrame_lower(_ value: KnstFrame) -> RustBuffer {
-    return FfiConverterTypeKnstFrame.lower(value)
 }
 
 
@@ -11194,6 +11071,69 @@ public func FfiConverterTypeLocalKvEntry_lower(_ value: LocalKvEntry) -> RustBuf
 
 
 /**
+ * A message given up for want of its other parts: the person never sees it.
+ */
+public struct LocalLostMessage: Equatable, Hashable {
+    public var senderId: String
+    public var messageId: String
+    public var held: UInt32
+    public var total: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(senderId: String, messageId: String, held: UInt32, total: UInt32) {
+        self.senderId = senderId
+        self.messageId = messageId
+        self.held = held
+        self.total = total
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalLostMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalLostMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalLostMessage {
+        return
+            try LocalLostMessage(
+                senderId: FfiConverterString.read(from: &buf), 
+                messageId: FfiConverterString.read(from: &buf), 
+                held: FfiConverterUInt32.read(from: &buf), 
+                total: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalLostMessage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.senderId, into: &buf)
+        FfiConverterString.write(value.messageId, into: &buf)
+        FfiConverterUInt32.write(value.held, into: &buf)
+        FfiConverterUInt32.write(value.total, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalLostMessage_lift(_ buf: RustBuffer) throws -> LocalLostMessage {
+    return try FfiConverterTypeLocalLostMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalLostMessage_lower(_ value: LocalLostMessage) -> RustBuffer {
+    return FfiConverterTypeLocalLostMessage.lower(value)
+}
+
+
+/**
  * One media item of a message, as the client indexes it from the descriptor it decoded.
  */
 public struct LocalMediaEntry: Equatable, Hashable {
@@ -11448,7 +11388,6 @@ public func FfiConverterTypeLocalMessage_lower(_ value: LocalMessage) -> RustBuf
 
 
 /**
- * One message with chunks held.
  * A message and what it says, for the full-text index (null for media and control).
  */
 public struct LocalMessageInsert: Equatable, Hashable {
@@ -11785,147 +11724,6 @@ public func FfiConverterTypeLocalPeerDevice_lower(_ value: LocalPeerDevice) -> R
 
 
 /**
- * One decrypted chunk of an incoming message not yet complete.
- */
-public struct LocalPendingChunk: Equatable, Hashable {
-    public var senderId: String
-    public var messageId: String
-    public var chunkIndex: UInt32
-    public var totalChunks: UInt32
-    public var plaintextLength: UInt64
-    public var contentType: UInt8
-    public var payload: Data
-    /**
-     * The envelope that carried it.
-     */
-    public var envelopeId: String?
-    public var receivedAt: Int64
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(senderId: String, messageId: String, chunkIndex: UInt32, totalChunks: UInt32, plaintextLength: UInt64, contentType: UInt8, payload: Data, 
-        /**
-         * The envelope that carried it.
-         */envelopeId: String?, receivedAt: Int64) {
-        self.senderId = senderId
-        self.messageId = messageId
-        self.chunkIndex = chunkIndex
-        self.totalChunks = totalChunks
-        self.plaintextLength = plaintextLength
-        self.contentType = contentType
-        self.payload = payload
-        self.envelopeId = envelopeId
-        self.receivedAt = receivedAt
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension LocalPendingChunk: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeLocalPendingChunk: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalPendingChunk {
-        return
-            try LocalPendingChunk(
-                senderId: FfiConverterString.read(from: &buf), 
-                messageId: FfiConverterString.read(from: &buf), 
-                chunkIndex: FfiConverterUInt32.read(from: &buf), 
-                totalChunks: FfiConverterUInt32.read(from: &buf), 
-                plaintextLength: FfiConverterUInt64.read(from: &buf), 
-                contentType: FfiConverterUInt8.read(from: &buf), 
-                payload: FfiConverterData.read(from: &buf), 
-                envelopeId: FfiConverterOptionString.read(from: &buf), 
-                receivedAt: FfiConverterInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: LocalPendingChunk, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.senderId, into: &buf)
-        FfiConverterString.write(value.messageId, into: &buf)
-        FfiConverterUInt32.write(value.chunkIndex, into: &buf)
-        FfiConverterUInt32.write(value.totalChunks, into: &buf)
-        FfiConverterUInt64.write(value.plaintextLength, into: &buf)
-        FfiConverterUInt8.write(value.contentType, into: &buf)
-        FfiConverterData.write(value.payload, into: &buf)
-        FfiConverterOptionString.write(value.envelopeId, into: &buf)
-        FfiConverterInt64.write(value.receivedAt, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLocalPendingChunk_lift(_ buf: RustBuffer) throws -> LocalPendingChunk {
-    return try FfiConverterTypeLocalPendingChunk.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLocalPendingChunk_lower(_ value: LocalPendingChunk) -> RustBuffer {
-    return FfiConverterTypeLocalPendingChunk.lower(value)
-}
-
-
-public struct LocalPendingChunkMessage: Equatable, Hashable {
-    public var senderId: String
-    public var messageId: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(senderId: String, messageId: String) {
-        self.senderId = senderId
-        self.messageId = messageId
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension LocalPendingChunkMessage: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeLocalPendingChunkMessage: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalPendingChunkMessage {
-        return
-            try LocalPendingChunkMessage(
-                senderId: FfiConverterString.read(from: &buf), 
-                messageId: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: LocalPendingChunkMessage, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.senderId, into: &buf)
-        FfiConverterString.write(value.messageId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLocalPendingChunkMessage_lift(_ buf: RustBuffer) throws -> LocalPendingChunkMessage {
-    return try FfiConverterTypeLocalPendingChunkMessage.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeLocalPendingChunkMessage_lower(_ value: LocalPendingChunkMessage) -> RustBuffer {
-    return FfiConverterTypeLocalPendingChunkMessage.lower(value)
-}
-
-
-/**
  * A message the core asked to send again to one device; `message_id` is the id the reader named.
  */
 public struct LocalPendingResend: Equatable, Hashable {
@@ -11989,6 +11787,70 @@ public func FfiConverterTypeLocalPendingResend_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeLocalPendingResend_lower(_ value: LocalPendingResend) -> RustBuffer {
     return FfiConverterTypeLocalPendingResend.lower(value)
+}
+
+
+/**
+ * One photo to upload. Its template is the serialized album without the server reference.
+ * The attachment key belongs inside the resulting end-to-end encrypted message, not UploadMedia.
+ */
+public struct LocalPhotoUpload: Equatable, Hashable {
+    public var ciphertext: Data
+    public var sha256: Data
+    public var key: Data
+    public var albumTemplate: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(ciphertext: Data, sha256: Data, key: Data, albumTemplate: Data) {
+        self.ciphertext = ciphertext
+        self.sha256 = sha256
+        self.key = key
+        self.albumTemplate = albumTemplate
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalPhotoUpload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalPhotoUpload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalPhotoUpload {
+        return
+            try LocalPhotoUpload(
+                ciphertext: FfiConverterData.read(from: &buf), 
+                sha256: FfiConverterData.read(from: &buf), 
+                key: FfiConverterData.read(from: &buf), 
+                albumTemplate: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalPhotoUpload, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.ciphertext, into: &buf)
+        FfiConverterData.write(value.sha256, into: &buf)
+        FfiConverterData.write(value.key, into: &buf)
+        FfiConverterData.write(value.albumTemplate, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalPhotoUpload_lift(_ buf: RustBuffer) throws -> LocalPhotoUpload {
+    return try FfiConverterTypeLocalPhotoUpload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalPhotoUpload_lower(_ value: LocalPhotoUpload) -> RustBuffer {
+    return FfiConverterTypeLocalPhotoUpload.lower(value)
 }
 
 
@@ -12401,6 +12263,79 @@ public func FfiConverterTypeMemberAddition_lift(_ buf: RustBuffer) throws -> Mem
 #endif
 public func FfiConverterTypeMemberAddition_lower(_ value: MemberAddition) -> RustBuffer {
     return FfiConverterTypeMemberAddition.lower(value)
+}
+
+
+/**
+ * A decrypted message body, or the share of it one frame carries. An index is inside its count,
+ * and `total` distinct parts of one message, in order, are exactly `length` bytes; parts of one
+ * message agree on every field but `index` and `body`.
+ */
+public struct MessagePart: Equatable, Hashable {
+    public var contentType: UInt8
+    public var e2eMessageId: String
+    public var index: UInt16
+    public var total: UInt16
+    public var length: UInt32
+    public var body: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(contentType: UInt8, e2eMessageId: String, index: UInt16, total: UInt16, length: UInt32, body: Data) {
+        self.contentType = contentType
+        self.e2eMessageId = e2eMessageId
+        self.index = index
+        self.total = total
+        self.length = length
+        self.body = body
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension MessagePart: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMessagePart: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MessagePart {
+        return
+            try MessagePart(
+                contentType: FfiConverterUInt8.read(from: &buf), 
+                e2eMessageId: FfiConverterString.read(from: &buf), 
+                index: FfiConverterUInt16.read(from: &buf), 
+                total: FfiConverterUInt16.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                body: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MessagePart, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.contentType, into: &buf)
+        FfiConverterString.write(value.e2eMessageId, into: &buf)
+        FfiConverterUInt16.write(value.index, into: &buf)
+        FfiConverterUInt16.write(value.total, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterData.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMessagePart_lift(_ buf: RustBuffer) throws -> MessagePart {
+    return try FfiConverterTypeMessagePart.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMessagePart_lower(_ value: MessagePart) -> RustBuffer {
+    return FfiConverterTypeMessagePart.lower(value)
 }
 
 
@@ -12985,70 +12920,6 @@ public func FfiConverterTypeReadIncoming_lift(_ buf: RustBuffer) throws -> ReadI
 #endif
 public func FfiConverterTypeReadIncoming_lower(_ value: ReadIncoming) -> RustBuffer {
     return FfiConverterTypeReadIncoming.lower(value)
-}
-
-
-/**
- * The wire-visible shape of a queued message, for `receiving_init_kind`.
- * No ciphertext: deciding whether a message *could* open a session must not require its body.
- */
-public struct ReceivingInitCarrier: Equatable, Hashable {
-    public var messageNumber: UInt32
-    public var oneTimePrekeyId: UInt32
-    public var kemCiphertextBytes: UInt32
-    public var pqMessageEpoch: UInt32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(messageNumber: UInt32, oneTimePrekeyId: UInt32, kemCiphertextBytes: UInt32, pqMessageEpoch: UInt32) {
-        self.messageNumber = messageNumber
-        self.oneTimePrekeyId = oneTimePrekeyId
-        self.kemCiphertextBytes = kemCiphertextBytes
-        self.pqMessageEpoch = pqMessageEpoch
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension ReceivingInitCarrier: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeReceivingInitCarrier: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReceivingInitCarrier {
-        return
-            try ReceivingInitCarrier(
-                messageNumber: FfiConverterUInt32.read(from: &buf), 
-                oneTimePrekeyId: FfiConverterUInt32.read(from: &buf), 
-                kemCiphertextBytes: FfiConverterUInt32.read(from: &buf), 
-                pqMessageEpoch: FfiConverterUInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: ReceivingInitCarrier, into buf: inout [UInt8]) {
-        FfiConverterUInt32.write(value.messageNumber, into: &buf)
-        FfiConverterUInt32.write(value.oneTimePrekeyId, into: &buf)
-        FfiConverterUInt32.write(value.kemCiphertextBytes, into: &buf)
-        FfiConverterUInt32.write(value.pqMessageEpoch, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeReceivingInitCarrier_lift(_ buf: RustBuffer) throws -> ReceivingInitCarrier {
-    return try FfiConverterTypeReceivingInitCarrier.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeReceivingInitCarrier_lower(_ value: ReceivingInitCarrier) -> RustBuffer {
-    return FfiConverterTypeReceivingInitCarrier.lower(value)
 }
 
 
@@ -15604,168 +15475,6 @@ public func FfiConverterTypeCallEndOutcome_lower(_ value: CallEndOutcome) -> Rus
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum CallGlare: Equatable, Hashable {
-    
-    case keepOurs
-    case yield
-
-
-
-}
-
-#if compiler(>=6)
-extension CallGlare: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCallGlare: FfiConverterRustBuffer {
-    typealias SwiftType = CallGlare
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallGlare {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .keepOurs
-        
-        case 2: return .yield
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CallGlare, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .keepOurs:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .yield:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallGlare_lift(_ buf: RustBuffer) throws -> CallGlare {
-    return try FfiConverterTypeCallGlare.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallGlare_lower(_ value: CallGlare) -> RustBuffer {
-    return FfiConverterTypeCallGlare.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum CallHangupDisposition: Equatable, Hashable {
-    
-    /**
-     * End the call; tell `release` it was taken elsewhere.
-     */
-    case end(release: [String]
-    )
-    /**
-     * Another of our devices took it: stop ringing, tell nobody, write no history.
-     */
-    case endTakenElsewhere
-    /**
-     * Only this device is busy; the call keeps ringing on `remaining`.
-     */
-    case dropDevice(remaining: [String]
-    )
-    /**
-     * Not from this call's device.
-     */
-    case ignore
-
-
-
-}
-
-#if compiler(>=6)
-extension CallHangupDisposition: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCallHangupDisposition: FfiConverterRustBuffer {
-    typealias SwiftType = CallHangupDisposition
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallHangupDisposition {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .end(release: try FfiConverterSequenceString.read(from: &buf)
-        )
-        
-        case 2: return .endTakenElsewhere
-        
-        case 3: return .dropDevice(remaining: try FfiConverterSequenceString.read(from: &buf)
-        )
-        
-        case 4: return .ignore
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CallHangupDisposition, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .end(release):
-            writeInt(&buf, Int32(1))
-            FfiConverterSequenceString.write(release, into: &buf)
-            
-        
-        case .endTakenElsewhere:
-            writeInt(&buf, Int32(2))
-        
-        
-        case let .dropDevice(remaining):
-            writeInt(&buf, Int32(3))
-            FfiConverterSequenceString.write(remaining, into: &buf)
-            
-        
-        case .ignore:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallHangupDisposition_lift(_ buf: RustBuffer) throws -> CallHangupDisposition {
-    return try FfiConverterTypeCallHangupDisposition.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallHangupDisposition_lower(_ value: CallHangupDisposition) -> RustBuffer {
-    return FfiConverterTypeCallHangupDisposition.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * `HangupReason` of signaling/webrtc.proto.
  */
@@ -16182,113 +15891,6 @@ public func FfiConverterTypeCallMachinePhase_lower(_ value: CallMachinePhase) ->
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
-public enum CallOfferAction: Equatable, Hashable {
-    
-    case ignoreEnded
-    case resumeAnswer
-    case holdUntilAnswered
-    case renegotiate
-    case ring
-    case keepOurs
-    case replaceOutgoing
-    case busy
-
-
-
-}
-
-#if compiler(>=6)
-extension CallOfferAction: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCallOfferAction: FfiConverterRustBuffer {
-    typealias SwiftType = CallOfferAction
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallOfferAction {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .ignoreEnded
-        
-        case 2: return .resumeAnswer
-        
-        case 3: return .holdUntilAnswered
-        
-        case 4: return .renegotiate
-        
-        case 5: return .ring
-        
-        case 6: return .keepOurs
-        
-        case 7: return .replaceOutgoing
-        
-        case 8: return .busy
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CallOfferAction, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .ignoreEnded:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .resumeAnswer:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .holdUntilAnswered:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .renegotiate:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .ring:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .keepOurs:
-            writeInt(&buf, Int32(6))
-        
-        
-        case .replaceOutgoing:
-            writeInt(&buf, Int32(7))
-        
-        
-        case .busy:
-            writeInt(&buf, Int32(8))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallOfferAction_lift(_ buf: RustBuffer) throws -> CallOfferAction {
-    return try FfiConverterTypeCallOfferAction.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallOfferAction_lower(_ value: CallOfferAction) -> RustBuffer {
-    return FfiConverterTypeCallOfferAction.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
 public enum CallOfferStep: Equatable, Hashable {
     
     case ignore
@@ -16665,78 +16267,6 @@ public func FfiConverterTypeCallSignalError_lower(_ value: CallSignalError) -> R
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
-public enum CallStreamClosedAction: Equatable, Hashable {
-    
-    case reconnect
-    case keepOnMessagePath
-    case endCall
-
-
-
-}
-
-#if compiler(>=6)
-extension CallStreamClosedAction: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCallStreamClosedAction: FfiConverterRustBuffer {
-    typealias SwiftType = CallStreamClosedAction
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CallStreamClosedAction {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .reconnect
-        
-        case 2: return .keepOnMessagePath
-        
-        case 3: return .endCall
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CallStreamClosedAction, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .reconnect:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .keepOnMessagePath:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .endCall:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallStreamClosedAction_lift(_ buf: RustBuffer) throws -> CallStreamClosedAction {
-    return try FfiConverterTypeCallStreamClosedAction.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCallStreamClosedAction_lower(_ value: CallStreamClosedAction) -> RustBuffer {
-    return FfiConverterTypeCallStreamClosedAction.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
 public enum CallStreamStep: Equatable, Hashable {
     
     case reconnect
@@ -16897,7 +16427,12 @@ public func FfiConverterTypeCertificateVerdict_lower(_ value: CertificateVerdict
 
 public enum CfeAction: Equatable, Hashable {
     
-    case messageDecrypted(contactId: String, messageId: String, plaintext: Data
+    /**
+     * A message, or one part of a split one; `message_id` is the envelope's. The core has read and
+     * checked the KNST frame, so there is no header to parse; a plaintext that is no frame is
+     * `MalformedDropped`.
+     */
+    case messageDecrypted(contactId: String, messageId: String, part: MessagePart
     )
     /**
      * Open a new session with `contact_id` — a device — as INITIATOR over the one held: fetch
@@ -17021,7 +16556,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .messageDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), plaintext: try FfiConverterData.read(from: &buf)
+        case 1: return .messageDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), part: try FfiConverterTypeMessagePart.read(from: &buf)
         )
         
         case 2: return .openSession(contactId: try FfiConverterString.read(from: &buf)
@@ -17101,11 +16636,11 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .messageDecrypted(contactId,messageId,plaintext):
+        case let .messageDecrypted(contactId,messageId,part):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
-            FfiConverterData.write(plaintext, into: &buf)
+            FfiConverterTypeMessagePart.write(part, into: &buf)
             
         
         case let .openSession(contactId):
@@ -17271,11 +16806,16 @@ public func FfiConverterTypeCfeAction_lower(_ value: CfeAction) -> RustBuffer {
 public enum CfeIncomingEvent: Equatable, Hashable {
     
     /**
+     * The message's type is read from its frame after decryption, never from the envelope.
      * `envelope_session`: the session whose envelope the message came in (`open_envelope`),
      * set instead of `sender_certificate`.
      */
-    case messageReceived(messageId: String, from: String, data: Data, contentType: UInt8, senderCertificate: SenderCertificate?, envelopeSession: String?
+    case messageReceived(messageId: String, from: String, data: Data, senderCertificate: SenderCertificate?, envelopeSession: String?
     )
+    /**
+     * `plaintext` and `proto_bytes` are whole KNST frames (`knst_encode_chunks`, `knst_frame_whole`):
+     * a receiver drops anything else.
+     */
     case outgoingMessage(contactId: String, messageId: String, plaintext: Data, contentType: UInt8
     )
     case outgoingCallSignal(contactId: String, messageId: String, protoBytes: Data
@@ -17346,7 +16886,7 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .messageReceived(messageId: try FfiConverterString.read(from: &buf), from: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), senderCertificate: try FfiConverterOptionTypeSenderCertificate.read(from: &buf), envelopeSession: try FfiConverterOptionString.read(from: &buf)
+        case 1: return .messageReceived(messageId: try FfiConverterString.read(from: &buf), from: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf), senderCertificate: try FfiConverterOptionTypeSenderCertificate.read(from: &buf), envelopeSession: try FfiConverterOptionString.read(from: &buf)
         )
         
         case 2: return .outgoingMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), plaintext: try FfiConverterData.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
@@ -17394,12 +16934,11 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .messageReceived(messageId,from,data,contentType,senderCertificate,envelopeSession):
+        case let .messageReceived(messageId,from,data,senderCertificate,envelopeSession):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(from, into: &buf)
             FfiConverterData.write(data, into: &buf)
-            FfiConverterUInt8.write(contentType, into: &buf)
             FfiConverterOptionTypeSenderCertificate.write(senderCertificate, into: &buf)
             FfiConverterOptionString.write(envelopeSession, into: &buf)
             
@@ -19689,6 +19228,11 @@ public enum InviteError: Swift.Error, Equatable, Hashable, Foundation.LocalizedE
     
     case BadSignature(message: String)
     
+    /**
+     * This device could not sign its own invite.
+     */
+    case SigningFailed(message: String)
+    
 
     
 
@@ -19736,6 +19280,10 @@ public struct FfiConverterTypeInviteError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
+        case 6: return .SigningFailed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -19757,6 +19305,8 @@ public struct FfiConverterTypeInviteError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
         case .BadSignature(_ /* message is ignored*/):
             writeInt(&buf, Int32(5))
+        case .SigningFailed(_ /* message is ignored*/):
+            writeInt(&buf, Int32(6))
 
         
         }
@@ -19777,6 +19327,83 @@ public func FfiConverterTypeInviteError_lift(_ buf: RustBuffer) throws -> Invite
 public func FfiConverterTypeInviteError_lower(_ value: InviteError) -> RustBuffer {
     return FfiConverterTypeInviteError.lower(value)
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What an invite is minted for: how long it lives and whether it names its issuer.
+ */
+
+public enum InviteUse: Equatable, Hashable {
+    
+    /**
+     * Shown on a screen: five minutes, with the username, so the new contact sees who it added.
+     */
+    case qr(username: String?
+    )
+    /**
+     * Sent through other messengers, which keep the links they carry: twelve hours, no username.
+     */
+    case link
+
+
+
+}
+
+#if compiler(>=6)
+extension InviteUse: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInviteUse: FfiConverterRustBuffer {
+    typealias SwiftType = InviteUse
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InviteUse {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .qr(username: try FfiConverterOptionString.read(from: &buf)
+        )
+        
+        case 2: return .link
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: InviteUse, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .qr(username):
+            writeInt(&buf, Int32(1))
+            FfiConverterOptionString.write(username, into: &buf)
+            
+        
+        case .link:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteUse_lift(_ buf: RustBuffer) throws -> InviteUse {
+    return try FfiConverterTypeInviteUse.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteUse_lower(_ value: InviteUse) -> RustBuffer {
+    return FfiConverterTypeInviteUse.lower(value)
+}
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -20106,6 +19733,93 @@ public func FfiConverterTypeLocalMediaKind_lift(_ buf: RustBuffer) throws -> Loc
 #endif
 public func FfiConverterTypeLocalMediaKind_lower(_ value: LocalMediaKind) -> RustBuffer {
     return FfiConverterTypeLocalMediaKind.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What became of a message part. In every case its envelope is done with: mark it processed.
+ */
+
+public enum LocalPartOutcome: Equatable, Hashable {
+    
+    /**
+     * The message is here, whole.
+     */
+    case complete(body: Data
+    )
+    /**
+     * Kept; others are still to come.
+     */
+    case waiting
+    /**
+     * Damaged. Nothing of it is kept.
+     */
+    case refused
+
+
+
+}
+
+#if compiler(>=6)
+extension LocalPartOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalPartOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = LocalPartOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalPartOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .complete(body: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .waiting
+        
+        case 3: return .refused
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LocalPartOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .complete(body):
+            writeInt(&buf, Int32(1))
+            FfiConverterData.write(body, into: &buf)
+            
+        
+        case .waiting:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .refused:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalPartOutcome_lift(_ buf: RustBuffer) throws -> LocalPartOutcome {
+    return try FfiConverterTypeLocalPartOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalPartOutcome_lower(_ value: LocalPartOutcome) -> RustBuffer {
+    return FfiConverterTypeLocalPartOutcome.lower(value)
 }
 
 
@@ -24063,30 +23777,6 @@ fileprivate struct FfiConverterOptionTypeCallFailureHangup: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeCallHeldCall: FfiConverterRustBuffer {
-    typealias SwiftType = CallHeldCall?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeCallHeldCall.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeCallHeldCall.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeCallLocalHangup: FfiConverterRustBuffer {
     typealias SwiftType = CallLocalHangup?
 
@@ -24247,30 +23937,6 @@ fileprivate struct FfiConverterOptionTypeIntakePublished: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeIntakePublished.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeKnstFrame: FfiConverterRustBuffer {
-    typealias SwiftType = KnstFrame?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeKnstFrame.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeKnstFrame.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -24487,6 +24153,30 @@ fileprivate struct FfiConverterOptionTypeLocalPeerDevice: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeLocalPeerDevice.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeLocalPhotoUpload: FfiConverterRustBuffer {
+    typealias SwiftType = LocalPhotoUpload?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLocalPhotoUpload.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLocalPhotoUpload.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -25495,6 +25185,31 @@ fileprivate struct FfiConverterSequenceTypeLocalKvEntry: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLocalLostMessage: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalLostMessage]
+
+    public static func write(_ value: [LocalLostMessage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLocalLostMessage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalLostMessage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalLostMessage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLocalLostMessage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLocalMediaEntry: FfiConverterRustBuffer {
     typealias SwiftType = [LocalMediaEntry]
 
@@ -25662,56 +25377,6 @@ fileprivate struct FfiConverterSequenceTypeLocalPeerDevice: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLocalPeerDevice.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeLocalPendingChunk: FfiConverterRustBuffer {
-    typealias SwiftType = [LocalPendingChunk]
-
-    public static func write(_ value: [LocalPendingChunk], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeLocalPendingChunk.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalPendingChunk] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [LocalPendingChunk]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeLocalPendingChunk.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeLocalPendingChunkMessage: FfiConverterRustBuffer {
-    typealias SwiftType = [LocalPendingChunkMessage]
-
-    public static func write(_ value: [LocalPendingChunkMessage], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeLocalPendingChunkMessage.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalPendingChunkMessage] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [LocalPendingChunkMessage]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeLocalPendingChunkMessage.read(from: &buf))
         }
         return seq
     }
@@ -26169,24 +25834,15 @@ public func accountAddressPin(held: Data?, incoming: Data, source: AddressSource
 })
 }
 /**
- * What names `account_id` as a recipient: its address when known, the id otherwise.
+ * Account addresses (construct-rules `account_address`;
+ * decisions/invite-carries-the-account-address.md). What names `account_id` as a recipient:
+ * its address as `ed25519:<hex>` when known, the id otherwise.
  */
 public func accountAddressRecipient(accountId: String, address: Data?) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_construct_core_fn_func_account_address_recipient(
         FfiConverterString.lower(accountId),
         FfiConverterOptionData.lower(address),$0
-    )
-})
-}
-/**
- * Account addresses (construct-rules `account_address`;
- * decisions/invite-carries-the-account-address.md). `ed25519:<hex>`; null unless 32 bytes.
- */
-public func accountAddressWire(key: Data) -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_account_address_wire(
-        FfiConverterData.lower(key),$0
     )
 })
 }
@@ -26260,17 +25916,6 @@ public func callAdmits(device: String, chosen: String?) -> Bool  {
 })
 }
 /**
- * Whole seconds from the answer to the end; 0 if nobody answered.
- */
-public func callDurationSeconds(answeredAtMs: Int64?, endedAtMs: Int64) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_duration_seconds(
-        FfiConverterOptionInt64.lower(answeredAtMs),
-        FfiConverterInt64.lower(endedAtMs),$0
-    )
-})
-}
-/**
  * How an ended call reads on its screen.
  */
 public func callEndOutcome(cause: CallEndCause, connectedSeconds: UInt32?) -> CallEndOutcome  {
@@ -26278,17 +25923,6 @@ public func callEndOutcome(cause: CallEndCause, connectedSeconds: UInt32?) -> Ca
     uniffi_construct_core_fn_func_call_end_outcome(
         FfiConverterTypeCallEndCause_lower(cause),
         FfiConverterOptionUInt32.lower(connectedSeconds),$0
-    )
-})
-}
-/**
- * Both dialled each other: the greater account id by its bytes keeps its call.
- */
-public func callGlare(myUserId: String, peerUserId: String) -> CallGlare  {
-    return try!  FfiConverterTypeCallGlare_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_glare(
-        FfiConverterString.lower(myUserId),
-        FfiConverterString.lower(peerUserId),$0
     )
 })
 }
@@ -26323,29 +25957,6 @@ public func callHangupRoute(side: CallHangupSide, reason: CallHangupReason) -> C
 })
 }
 /**
- * The history row's status; none for a call taken on another of our devices.
- */
-public func callHistoryStatus(direction: CallDirection, cause: CallEndCause, answered: Bool) -> CallHistoryStatus?  {
-    return try!  FfiConverterOptionTypeCallHistoryStatus.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_history_status(
-        FfiConverterTypeCallDirection_lower(direction),
-        FfiConverterTypeCallEndCause_lower(cause),
-        FfiConverterBool.lower(answered),$0
-    )
-})
-}
-/**
- * Our own hangup's reason: declined for an incoming call still ringing, normal otherwise.
- */
-public func callLocalHangupReason(direction: CallDirection, stillRinging: Bool) -> CallHangupReason  {
-    return try!  FfiConverterTypeCallHangupReason_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_local_hangup_reason(
-        FfiConverterTypeCallDirection_lower(direction),
-        FfiConverterBool.lower(stillRinging),$0
-    )
-})
-}
-/**
  * The devices an offer rings: planned ones with a session, in plan order, each once; else the
  * pinned one.
  */
@@ -26355,57 +25966,6 @@ public func callOfferDevices(planned: [String], withSession: [String], pinned: S
         FfiConverterSequenceString.lower(planned),
         FfiConverterSequenceString.lower(withSession),
         FfiConverterOptionString.lower(pinned),$0
-    )
-})
-}
-/**
- * An answer to our outgoing call: the first wins and releases the rest; a later one is released.
- */
-public func callOnAnswer(device: String, chosen: String?, offered: [String]) -> CallAnswerDisposition  {
-    return try!  FfiConverterTypeCallAnswerDisposition_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_on_answer(
-        FfiConverterString.lower(device),
-        FfiConverterOptionString.lower(chosen),
-        FfiConverterSequenceString.lower(offered),$0
-    )
-})
-}
-/**
- * A hangup or busy from one of the peer's devices.
- */
-public func callOnHangup(device: String, reason: CallHangupReason, chosen: String?, offered: [String]) -> CallHangupDisposition  {
-    return try!  FfiConverterTypeCallHangupDisposition_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_on_hangup(
-        FfiConverterString.lower(device),
-        FfiConverterTypeCallHangupReason_lower(reason),
-        FfiConverterOptionString.lower(chosen),
-        FfiConverterSequenceString.lower(offered),$0
-    )
-})
-}
-/**
- * What an arriving offer means: ring, wait for consent, resume an answer, renegotiate, glare
- * or busy (construct-rules `calls::on_offer`; `held` none for no call or one that is over).
- */
-public func callOnOffer(recentlyEnded: Bool, held: CallHeldCall?, myUserId: String, offererUserId: String) -> CallOfferAction  {
-    return try!  FfiConverterTypeCallOfferAction_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_on_offer(
-        FfiConverterBool.lower(recentlyEnded),
-        FfiConverterOptionTypeCallHeldCall.lower(held),
-        FfiConverterString.lower(myUserId),
-        FfiConverterString.lower(offererUserId),$0
-    )
-})
-}
-/**
- * What the signalling stream closing means for the call.
- */
-public func callOnStreamClosed(canReconnect: Bool, mediaConnected: Bool, awaitingOfferAfterAnswer: Bool) -> CallStreamClosedAction  {
-    return try!  FfiConverterTypeCallStreamClosedAction_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_call_on_stream_closed(
-        FfiConverterBool.lower(canReconnect),
-        FfiConverterBool.lower(mediaConnected),
-        FfiConverterBool.lower(awaitingOfferAfterAnswer),$0
     )
 })
 }
@@ -26449,7 +26009,7 @@ public func callSignalTargets(chosen: String?, offered: [String], pinned: String
 })
 }
 /**
- * The call timings the call machine keeps (construct-rules `call_machine::timing`).
+ * The call timings the call machine keeps (construct-rules `calls::machine::timing`).
  */
 public func callTimings() -> CallTimings  {
     return try!  FfiConverterTypeCallTimings_lift(try! rustCall() {
@@ -26514,8 +26074,7 @@ public func createCryptoCoreFromKeys(keys: Data)throws  -> ClassicCryptoCore  {
 })
 }
 /**
- * Create an OrchestratorCore from CFE binary or legacy JSON key bytes.
- * Accepts both formats — Rust handles detection and migration internally.
+ * Create an OrchestratorCore from the device keys' CFE record.
  */
 public func createOrchestratorCoreFromKeys(keysData: Data, myUserId: String)throws  -> OrchestratorCore  {
     return try  FfiConverterTypeOrchestratorCore_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
@@ -26630,26 +26189,6 @@ public func fanoutRetryBaseBackoffMs() -> Int64  {
 public func fanoutRetryMaxAttempts() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_func_fanout_retry_max_attempts($0
-    )
-})
-}
-public func formatFederatedId(deviceId: String, serverHostname: String) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_format_federated_id(
-        FfiConverterString.lower(deviceId),
-        FfiConverterString.lower(serverHostname),$0
-    )
-})
-}
-public func generateEphemeralKeypair()throws  -> EphemeralKeyPair  {
-    return try  FfiConverterTypeEphemeralKeyPair_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_generate_ephemeral_keypair($0
-    )
-})
-}
-public func generateIntakeKey() -> Data  {
-    return try!  FfiConverterData.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_generate_intake_key($0
     )
 })
 }
@@ -27069,16 +26608,6 @@ public func intakeWindow(current: UInt64) -> [UInt64]  {
 })
 }
 /**
- * The string the issuing device signs.
- */
-public func inviteCanonical(invite: Invite)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
-    uniffi_construct_core_fn_func_invite_canonical(
-        FfiConverterTypeInvite_lower(invite),$0
-    )
-})
-}
-/**
  * Not minted ahead of the skew, not expired.
  */
 public func inviteCheckTime(invite: Invite, nowS: Int64)throws   {try rustCallWithError(FfiConverterTypeInviteError_lift) {
@@ -27097,23 +26626,6 @@ public func inviteDecode(data: Data)throws  -> Invite  {
     return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
     uniffi_construct_core_fn_func_invite_decode(
         FfiConverterData.lower(data),$0
-    )
-})
-}
-/**
- * An unsigned invite from this device with a fresh `jti`. Sign `invite_canonical` with
- * `OrchestratorCore.sign_with_device_key`, then `invite_signed`.
- */
-public func inviteDraft(userId: String, deviceId: String, server: String, username: String?, ttl: UInt32, addr: Data, nowS: Int64)throws  -> Invite  {
-    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
-    uniffi_construct_core_fn_func_invite_draft(
-        FfiConverterString.lower(userId),
-        FfiConverterString.lower(deviceId),
-        FfiConverterString.lower(server),
-        FfiConverterOptionString.lower(username),
-        FfiConverterUInt32.lower(ttl),
-        FfiConverterData.lower(addr),
-        FfiConverterInt64.lower(nowS),$0
     )
 })
 }
@@ -27181,18 +26693,6 @@ public func inviteParse(text: String)throws  -> Invite  {
 public func inviteQrTtlSeconds() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_func_invite_qr_ttl_seconds($0
-    )
-})
-}
-/**
- * The draft with `signature`, once it verifies under `verifying_key`.
- */
-public func inviteSigned(draft: Invite, signature: Data, verifyingKey: Data)throws  -> Invite  {
-    return try  FfiConverterTypeInvite_lift(try rustCallWithError(FfiConverterTypeInviteError_lift) {
-    uniffi_construct_core_fn_func_invite_signed(
-        FfiConverterTypeInvite_lower(draft),
-        FfiConverterData.lower(signature),
-        FfiConverterData.lower(verifyingKey),$0
     )
 })
 }
@@ -27269,16 +26769,6 @@ public func knstFrameWhole(payload: Data, contentType: UInt8, messageId: String)
         FfiConverterData.lower(payload),
         FfiConverterUInt8.lower(contentType),
         FfiConverterString.lower(messageId),$0
-    )
-})
-}
-/**
- * The header and payload of a frame; null when `frame` is not one (magic, version, length).
- */
-public func knstParse(frame: Data) -> KnstFrame?  {
-    return try!  FfiConverterOptionTypeKnstFrame.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_knst_parse(
-        FfiConverterData.lower(frame),$0
     )
 })
 }
@@ -27521,15 +27011,6 @@ public func ppVerifyDleq(blinded: [Data], evaluated: [Data], proof: Data, issuer
 })
 }
 /**
- * The depth the wallet is filled toward.
- */
-public func privacyPassBank() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_privacy_pass_bank($0
-    )
-})
-}
-/**
  * Points to ask for, holding `balance`: a batch, or the room below the bank; never zero.
  */
 public func privacyPassBatchSize(balance: UInt32) -> UInt32  {
@@ -27753,26 +27234,6 @@ public func readUnreadLeft(unread: UInt32, incoming: [ReadIncoming], boundary: R
         FfiConverterUInt32.lower(unread),
         FfiConverterSequenceTypeReadIncoming.lower(incoming),
         FfiConverterTypeReadBoundary_lower(boundary),$0
-    )
-})
-}
-/**
- * Classify a message: can it open a receiving session? One rule, one implementation —
- * every client asks rather than reimplements. A handshake header (the KEM ciphertext) opens
- * at any message number.
- */
-public func receivingInitKind(carrier: ReceivingInitCarrier) -> ReceivingInitKind  {
-    return try!  FfiConverterTypeReceivingInitKind_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_receiving_init_kind(
-        FfiConverterTypeReceivingInitCarrier_lower(carrier),$0
-    )
-})
-}
-public func recommendedSendDelayMs(isHighPriority: Bool, batteryLevel: Float) -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_recommended_send_delay_ms(
-        FfiConverterBool.lower(isHighPriority),
-        FfiConverterFloat.lower(batteryLevel),$0
     )
 })
 }
@@ -28121,15 +27582,6 @@ public func validateMnemonic(mnemonic: String) -> Bool  {
     )
 })
 }
-public func verifyInviteSignature(data: String, signature: Data, verifyingKey: Data)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_verify_invite_signature(
-        FfiConverterString.lower(data),
-        FfiConverterData.lower(signature),
-        FfiConverterData.lower(verifyingKey),$0
-    )
-})
-}
 public func verifyPow(challenge: String, solution: PowSolution, requiredDifficulty: UInt32) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_construct_core_fn_func_verify_pow(
@@ -28199,9 +27651,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_account_address_recipient() != 8635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_account_address_wire() != 39882) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_address_pin_is_security_event() != 26228) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28223,13 +27672,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_call_admits() != 33031) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_call_duration_seconds() != 6083) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_call_end_outcome() != 59643) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_glare() != 17513) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_call_hangup_reason_from_wire() != 57402) {
@@ -28241,25 +27684,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_call_hangup_route() != 12811) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_call_history_status() != 36393) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_local_hangup_reason() != 37151) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_call_offer_devices() != 39220) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_on_answer() != 53719) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_on_hangup() != 58669) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_on_offer() != 34755) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_call_on_stream_closed() != 43170) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_call_outcome_wants_attention() != 65524) {
@@ -28329,15 +27754,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_fanout_retry_max_attempts() != 42892) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_format_federated_id() != 19004) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_generate_ephemeral_keypair() != 59553) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_generate_intake_key() != 16021) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_generate_mnemonic() != 45721) {
@@ -28469,16 +27885,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_intake_window() != 49655) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_invite_canonical() != 8037) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_invite_check_time() != 187) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_invite_decode() != 2390) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_invite_draft() != 64335) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_invite_effective_ttl() != 42815) {
@@ -28502,9 +27912,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_invite_qr_ttl_seconds() != 7739) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_invite_signed() != 26460) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_invite_text() != 64429) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28521,9 +27928,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_knst_frame_whole() != 59193) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_knst_parse() != 40094) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_local_media_path() != 30306) {
@@ -28586,9 +27990,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_pp_verify_dleq() != 53114) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_privacy_pass_bank() != 12910) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_privacy_pass_batch_size() != 14594) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28647,12 +28048,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_read_unread_left() != 1806) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_receiving_init_kind() != 46602) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_recommended_send_delay_ms() != 24315) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_recovery_public_key() != 59962) {
@@ -28743,9 +28138,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_validate_mnemonic() != 51524) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_verify_invite_signature() != 50101) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_verify_pow() != 44600) {
@@ -28994,7 +28386,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localmediareader_next_chunk() != 30073) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_localstore_add_pending_chunk() != 42119) {
+    if (uniffi_construct_core_checksum_method_localstore_accept_message_part() != 53532) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_all_messages_after() != 48577) {
@@ -29036,7 +28428,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_chats() != 2703) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_collect_photo_files() != 19363) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_complete_pending_avatar() != 13444) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_complete_photo_upload() != 2513) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_contact() != 43265) {
@@ -29072,9 +28470,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_delete_notes() != 28854) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_localstore_delete_pending_chunks() != 19253) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_localstore_delete_reaction() != 1671) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29099,9 +28494,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_expire_reactions() != 1251) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_localstore_forget_pending_chunks_before() != 26227) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_localstore_forget_processed_before() != 4143) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29112,6 +28504,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_get() != 50579) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_give_up_message_parts() != 15257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_identity_key_pins() != 6243) {
@@ -29142,6 +28537,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_issued_invites() != 39927) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_load_photo_upload() != 27076) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_local_message_id() != 42048) {
@@ -29189,13 +28587,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_peer_devices() != 14816) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_localstore_pending_chunk_count() != 56798) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_localstore_pending_chunk_messages() != 17861) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_localstore_pending_chunks() != 22010) {
+    if (uniffi_construct_core_checksum_method_localstore_pending_photo_ids() != 36930) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_pending_resends() != 27270) {
@@ -29316,6 +28708,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_sharing_with() != 44917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_stage_photo_upload() != 3206) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_unindexed_media_messages() != 54505) {
@@ -29529,6 +28924,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_kyber_prekey_decapsulate() != 28414) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_mint_invite() != 27883) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_new_mls_store() != 46483) {

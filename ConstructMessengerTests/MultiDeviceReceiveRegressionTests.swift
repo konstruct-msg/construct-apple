@@ -105,32 +105,13 @@ final class MultiDeviceReceiveRegressionTests: XCTestCase {
         XCTAssertNil(SessionAddressing.identityKey(ofDevice: ""))
     }
 
-    // MARK: - A SENDER_SYNC is deduplicated by the router, not inside the decrypt
+    // MARK: - Who answers "handled before?"
 
-    /// `routeIncomingMessage` claims a SENDER_SYNC as processed **before** calling its handler, to
-    /// close the redelivery window. On 2026-08-27 a guard inside `decryptMessage` then refused the
-    /// handler on the strength of that claim and every copy after the first was lost. The guard is
-    /// gone (todo/252); the claim stays, and the router is where a redelivered copy stops.
-    ///
-    /// Mutation: drop the guard on `isDeduplicatedHere` in the router — the second assertion
-    /// reddens; reintroduce a processed check in `decryptMessage` — the third reddens.
-    func testACopyIsClaimedByTheRouterAndNotRefusedByTheDecrypt() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let router = try String(contentsOf: root.appendingPathComponent("ConstructMessenger/Services/Messaging/MessageRouter.swift"), encoding: .utf8)
-        let crypto = try String(contentsOf: root.appendingPathComponent("ConstructMessenger/Security/CryptoManager+MessageCrypto.swift"), encoding: .utf8)
-        XCTAssertTrue(
-            router.contains("if message.isSenderSync {\n            PersistentACKStore.shared.markProcessed("),
-            "the pre-claim must stay: it is what dedups the server's second delivery"
-        )
-        XCTAssertTrue(router.contains("if Self.isDeduplicatedHere(message), PersistentACKStore.shared.isProcessed(message.id) {"))
-        XCTAssertFalse(crypto.contains("PersistentACKStore.shared.isProcessed"), "the decrypt asks no duplicate question")
-    }
-
-    /// Exactly the two carriers the core's router does not read are deduplicated here; an
-    /// ordinary message is not, whether it opens a session or follows one. Real wire payloads, so
-    /// the second carries message number 1.
-    /// Mutation: add ordinary messages to the set by any property — this reddens.
-    func testOnlyTheCarriersTheCoreDoesNotRouteAreDeduplicatedHere() throws {
+    /// Exactly the one carrier the core's router does not read is deduplicated here; a copy from a
+    /// sibling and an ordinary message are not, whether they open a session or follow one. Real
+    /// wire payloads, so the second carries message number 1.
+    /// Mutation: add any other carrier to the set — this reddens.
+    func testOnlyTheCarrierTheCoreDoesNotRouteIsDeduplicatedHere() throws {
         let (writer, _) = try makeTestDevice()
         let (reader, readerId) = try makeTestDevice()
         _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
@@ -141,7 +122,7 @@ final class MultiDeviceReceiveRegressionTests: XCTestCase {
         }
         XCTAssertEqual(message(.e2EeSignal, second).messageNumber, 1, "premise: a message past the first")
 
-        XCTAssertTrue(MessageRouter.isDeduplicatedHere(message(.senderSync)))
+        XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.senderSync)))
         XCTAssertTrue(MessageRouter.isDeduplicatedHere(message(.decryptionError)))
         XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.e2EeSignal, first)))
         XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.e2EeSignal, second)))

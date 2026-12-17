@@ -204,8 +204,10 @@ private struct MyQRTab: View {
 
     @State private var qrImage: NSImage? = nil
     @State private var errorMessage: String? = nil
-    @State private var timeRemaining: TimeInterval = InviteConfig.ttlSeconds
+    @State private var timeRemaining: TimeInterval = 0
     @State private var generatedAt: Date? = nil
+    /// How long the code on screen lives, as it was minted.
+    @State private var lifetime: TimeInterval = 0
 
     /// Links minted by the copy button in this sitting; tap two reads differently from tap one
     /// only because this number moved (same rule as iOS `ContactQRCodeView`).
@@ -257,7 +259,7 @@ private struct MyQRTab: View {
                 }
                 .font(CTFont.caption)
                 .foregroundStyle(timeRemaining < 60 ? Color.CT.danger : Color.CT.textDim)
-            } else {
+            } else if qrImage != nil || errorMessage != nil {
                 Button(NSLocalizedString("qr_new_code", comment: "")) { generate() }
                     .buttonStyle(.plain)
                     .font(CTFont.body)
@@ -291,7 +293,7 @@ private struct MyQRTab: View {
         .onAppear { generate() }
         .onReceive(timer) { _ in
             guard let at = generatedAt else { return }
-            timeRemaining = max(InviteConfig.ttlSeconds - Date().timeIntervalSince(at), 0)
+            timeRemaining = max(lifetime - Date().timeIntervalSince(at), 0)
             // Self-refreshing jti while the QR is on-screen (screenshot resistance).
             if errorMessage == nil,
                qrImage != nil,
@@ -336,20 +338,12 @@ private struct MyQRTab: View {
             debounce: SettingsShareLayout.copyDebounce
         ) else { return }
 
-        guard let userId = authViewModel.currentUserId,
-              let deviceId = KeychainManager.shared.loadDeviceID() else {
+        guard let userId = authViewModel.currentUserId else {
             copyError = NSLocalizedString("invite_create_failed", comment: "")
             return
         }
         do {
-            // HTTPS share: the generator leaves the username out.
-            let minted = try generator.generateDeepLink(
-                userId: userId,
-                deviceId: deviceId,
-                username: nil,
-                server: ServerConfig.inviteHost,
-                useHTTPS: true
-            )
+            let minted = try generator.generateLink(userId: userId, server: ServerConfig.inviteHost)
             PlatformClipboard.copy(minted.artifact)
             lastCopyAt = Date()
             copyError = nil
@@ -369,8 +363,7 @@ private struct MyQRTab: View {
 
     @MainActor
     private func generateAsync() async {
-        guard let userId = authViewModel.currentUserId,
-              let deviceId = KeychainManager.shared.loadDeviceID() else {
+        guard let userId = authViewModel.currentUserId else {
             errorMessage = NSLocalizedString("desktop_add_device_unregistered", comment: "")
             return
         }
@@ -384,14 +377,14 @@ private struct MyQRTab: View {
             // on the phone either. Wire both together or neither.
             let minted = try generator.generateQRBinary(
                 userId: userId,
-                deviceId: deviceId,
                 username: nil,
                 server: ServerConfig.inviteHost
             )
             let textPayload = InviteBinaryCodec.base64URLEncode(minted.artifact)
             qrImage = QRCodeGenerator.generate(from: textPayload) ?? makeQRImage(from: Data(textPayload.utf8))
             generatedAt = Date()
-            timeRemaining = InviteConfig.ttlSeconds
+            lifetime = TimeInterval(minted.ttl)
+            timeRemaining = lifetime
         } catch {
             Log.error("DesktopAddContact: QR invite generation failed: \(error)", category: "Invite")
             errorMessage = NSLocalizedString("desktop_add_qr_failed", comment: "")

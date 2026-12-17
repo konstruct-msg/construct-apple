@@ -850,9 +850,9 @@ uint64_t uniffi_construct_core_fn_constructor_localstore_in_memory(RustBuffer ke
 uint64_t uniffi_construct_core_fn_constructor_localstore_new(RustBuffer path, RustBuffer key, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ADD_PENDING_CHUNK
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ADD_PENDING_CHUNK
-int8_t uniffi_construct_core_fn_method_localstore_add_pending_chunk(uint64_t ptr, RustBuffer chunk, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ACCEPT_MESSAGE_PART
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ACCEPT_MESSAGE_PART
+RustBuffer uniffi_construct_core_fn_method_localstore_accept_message_part(uint64_t ptr, RustBuffer sender_id, RustBuffer part, int64_t received_at, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ALL_MESSAGES_AFTER
@@ -920,9 +920,19 @@ uint64_t uniffi_construct_core_fn_method_localstore_chat_message_count(uint64_t 
 RustBuffer uniffi_construct_core_fn_method_localstore_chats(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COLLECT_PHOTO_FILES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COLLECT_PHOTO_FILES
+uint64_t uniffi_construct_core_fn_method_localstore_collect_photo_files(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COMPLETE_PENDING_AVATAR
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COMPLETE_PENDING_AVATAR
 int8_t uniffi_construct_core_fn_method_localstore_complete_pending_avatar(uint64_t ptr, RustBuffer id, RustBuffer expected_ref, RustBuffer avatar, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COMPLETE_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_COMPLETE_PHOTO_UPLOAD
+int8_t uniffi_construct_core_fn_method_localstore_complete_photo_upload(uint64_t ptr, RustBuffer id, RustBuffer body, RustBuffer search_text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_CONTACT
@@ -980,11 +990,6 @@ void uniffi_construct_core_fn_method_localstore_delete_message(uint64_t ptr, Rus
 RustBuffer uniffi_construct_core_fn_method_localstore_delete_notes(uint64_t ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_DELETE_PENDING_CHUNKS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_DELETE_PENDING_CHUNKS
-void uniffi_construct_core_fn_method_localstore_delete_pending_chunks(uint64_t ptr, RustBuffer sender_id, RustBuffer message_id, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_DELETE_REACTION
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_DELETE_REACTION
 void uniffi_construct_core_fn_method_localstore_delete_reaction(uint64_t ptr, RustBuffer target_message_id, RustBuffer reactor_user_id, RustCallStatus *_Nonnull out_status
@@ -1025,11 +1030,6 @@ RustBuffer uniffi_construct_core_fn_method_localstore_every_contact(uint64_t ptr
 uint32_t uniffi_construct_core_fn_method_localstore_expire_reactions(uint64_t ptr, int64_t cutoff, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PENDING_CHUNKS_BEFORE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PENDING_CHUNKS_BEFORE
-uint64_t uniffi_construct_core_fn_method_localstore_forget_pending_chunks_before(uint64_t ptr, int64_t cutoff, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 uint64_t uniffi_construct_core_fn_method_localstore_forget_processed_before(uint64_t ptr, int64_t cutoff, RustCallStatus *_Nonnull out_status
@@ -1048,6 +1048,11 @@ uint64_t uniffi_construct_core_fn_method_localstore_forget_server_message_ids_be
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_GET
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_GET
 RustBuffer uniffi_construct_core_fn_method_localstore_get(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
+RustBuffer uniffi_construct_core_fn_method_localstore_give_up_message_parts(uint64_t ptr, int64_t now, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
@@ -1098,6 +1103,11 @@ int8_t uniffi_construct_core_fn_method_localstore_is_processed(uint64_t ptr, Rus
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ISSUED_INVITES
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_ISSUED_INVITES
 RustBuffer uniffi_construct_core_fn_method_localstore_issued_invites(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_LOAD_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_LOAD_PHOTO_UPLOAD
+RustBuffer uniffi_construct_core_fn_method_localstore_load_photo_upload(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_LOCAL_MESSAGE_ID
@@ -1175,19 +1185,9 @@ RustBuffer uniffi_construct_core_fn_method_localstore_peer_device(uint64_t ptr, 
 RustBuffer uniffi_construct_core_fn_method_localstore_peer_devices(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNK_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNK_COUNT
-uint32_t uniffi_construct_core_fn_method_localstore_pending_chunk_count(uint64_t ptr, RustBuffer sender_id, RustBuffer message_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNK_MESSAGES
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNK_MESSAGES
-RustBuffer uniffi_construct_core_fn_method_localstore_pending_chunk_messages(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNKS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_CHUNKS
-RustBuffer uniffi_construct_core_fn_method_localstore_pending_chunks(uint64_t ptr, RustBuffer sender_id, RustBuffer message_id, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_PHOTO_IDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_PHOTO_IDS
+RustBuffer uniffi_construct_core_fn_method_localstore_pending_photo_ids(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_PENDING_RESENDS
@@ -1388,6 +1388,11 @@ int8_t uniffi_construct_core_fn_method_localstore_set_unread(uint64_t ptr, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SHARING_WITH
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SHARING_WITH
 RustBuffer uniffi_construct_core_fn_method_localstore_sharing_with(uint64_t ptr, RustBuffer except_account, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_STAGE_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_STAGE_PHOTO_UPLOAD
+int8_t uniffi_construct_core_fn_method_localstore_stage_photo_upload(uint64_t ptr, RustBuffer placeholder, RustBuffer photo, RustBuffer album_template, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_UNINDEXED_MEDIA_MESSAGES
@@ -1799,6 +1804,11 @@ uint32_t uniffi_construct_core_fn_method_orchestratorcore_kyber_one_time_prekey_
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_ORCHESTRATORCORE_KYBER_PREKEY_DECAPSULATE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_ORCHESTRATORCORE_KYBER_PREKEY_DECAPSULATE
 RustBuffer uniffi_construct_core_fn_method_orchestratorcore_kyber_prekey_decapsulate(uint64_t ptr, uint32_t key_id, RustBuffer ciphertext, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_ORCHESTRATORCORE_MINT_INVITE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_ORCHESTRATORCORE_MINT_INVITE
+RustBuffer uniffi_construct_core_fn_method_orchestratorcore_mint_invite(uint64_t ptr, RustBuffer user_id, RustBuffer server, RustBuffer addr, RustBuffer purpose, int64_t now_s, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_ORCHESTRATORCORE_NEW_MLS_STORE
@@ -2297,11 +2307,6 @@ RustBuffer uniffi_construct_core_fn_func_account_address_pin(RustBuffer held, Ru
 RustBuffer uniffi_construct_core_fn_func_account_address_recipient(RustBuffer account_id, RustBuffer address, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_WIRE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ACCOUNT_ADDRESS_WIRE
-RustBuffer uniffi_construct_core_fn_func_account_address_wire(RustBuffer key, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
 int8_t uniffi_construct_core_fn_func_address_pin_is_security_event(RustBuffer pin, RustCallStatus *_Nonnull out_status
@@ -2337,19 +2342,9 @@ RustBuffer uniffi_construct_core_fn_func_block_sync_disposition(RustBuffer failu
 int8_t uniffi_construct_core_fn_func_call_admits(RustBuffer device, RustBuffer chosen, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_DURATION_SECONDS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_DURATION_SECONDS
-uint32_t uniffi_construct_core_fn_func_call_duration_seconds(RustBuffer answered_at_ms, int64_t ended_at_ms, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_END_OUTCOME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_END_OUTCOME
 RustBuffer uniffi_construct_core_fn_func_call_end_outcome(RustBuffer cause, RustBuffer connected_seconds, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_GLARE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_GLARE
-RustBuffer uniffi_construct_core_fn_func_call_glare(RustBuffer my_user_id, RustBuffer peer_user_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_HANGUP_REASON_FROM_WIRE
@@ -2367,39 +2362,9 @@ int32_t uniffi_construct_core_fn_func_call_hangup_reason_wire(RustBuffer reason,
 RustBuffer uniffi_construct_core_fn_func_call_hangup_route(RustBuffer side, RustBuffer reason, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_HISTORY_STATUS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_HISTORY_STATUS
-RustBuffer uniffi_construct_core_fn_func_call_history_status(RustBuffer direction, RustBuffer cause, int8_t answered, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_LOCAL_HANGUP_REASON
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_LOCAL_HANGUP_REASON
-RustBuffer uniffi_construct_core_fn_func_call_local_hangup_reason(RustBuffer direction, int8_t still_ringing, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_OFFER_DEVICES
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_OFFER_DEVICES
 RustBuffer uniffi_construct_core_fn_func_call_offer_devices(RustBuffer planned, RustBuffer with_session, RustBuffer pinned, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_ANSWER
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_ANSWER
-RustBuffer uniffi_construct_core_fn_func_call_on_answer(RustBuffer device, RustBuffer chosen, RustBuffer offered, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_HANGUP
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_HANGUP
-RustBuffer uniffi_construct_core_fn_func_call_on_hangup(RustBuffer device, RustBuffer reason, RustBuffer chosen, RustBuffer offered, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_OFFER
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_OFFER
-RustBuffer uniffi_construct_core_fn_func_call_on_offer(int8_t recently_ended, RustBuffer held, RustBuffer my_user_id, RustBuffer offerer_user_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_STREAM_CLOSED
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_ON_STREAM_CLOSED
-RustBuffer uniffi_construct_core_fn_func_call_on_stream_closed(int8_t can_reconnect, int8_t media_connected, int8_t awaiting_offer_after_answer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_OUTCOME_WANTS_ATTENTION
@@ -2518,23 +2483,6 @@ int64_t uniffi_construct_core_fn_func_fanout_retry_base_backoff_ms(RustCallStatu
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FANOUT_RETRY_MAX_ATTEMPTS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FANOUT_RETRY_MAX_ATTEMPTS
 uint32_t uniffi_construct_core_fn_func_fanout_retry_max_attempts(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FORMAT_FEDERATED_ID
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FORMAT_FEDERATED_ID
-RustBuffer uniffi_construct_core_fn_func_format_federated_id(RustBuffer device_id, RustBuffer server_hostname, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_EPHEMERAL_KEYPAIR
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_EPHEMERAL_KEYPAIR
-RustBuffer uniffi_construct_core_fn_func_generate_ephemeral_keypair(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_INTAKE_KEY
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_INTAKE_KEY
-RustBuffer uniffi_construct_core_fn_func_generate_intake_key(RustCallStatus *_Nonnull out_status
     
 );
 #endif
@@ -2758,11 +2706,6 @@ int8_t uniffi_construct_core_fn_func_intake_verdict_suspends_key(int32_t verdict
 RustBuffer uniffi_construct_core_fn_func_intake_window(uint64_t current, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CANONICAL
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CANONICAL
-RustBuffer uniffi_construct_core_fn_func_invite_canonical(RustBuffer invite, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CHECK_TIME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_CHECK_TIME
 void uniffi_construct_core_fn_func_invite_check_time(RustBuffer invite, int64_t now_s, RustCallStatus *_Nonnull out_status
@@ -2771,11 +2714,6 @@ void uniffi_construct_core_fn_func_invite_check_time(RustBuffer invite, int64_t 
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DECODE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DECODE
 RustBuffer uniffi_construct_core_fn_func_invite_decode(RustBuffer data, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_DRAFT
-RustBuffer uniffi_construct_core_fn_func_invite_draft(RustBuffer user_id, RustBuffer device_id, RustBuffer server, RustBuffer username, uint32_t ttl, RustBuffer addr, int64_t now_s, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_EFFECTIVE_TTL
@@ -2815,11 +2753,6 @@ uint32_t uniffi_construct_core_fn_func_invite_qr_ttl_seconds(RustCallStatus *_No
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_SIGNED
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_SIGNED
-RustBuffer uniffi_construct_core_fn_func_invite_signed(RustBuffer draft, RustBuffer signature, RustBuffer verifying_key, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_INVITE_TEXT
 RustBuffer uniffi_construct_core_fn_func_invite_text(RustBuffer invite, RustCallStatus *_Nonnull out_status
@@ -2848,11 +2781,6 @@ RustBuffer uniffi_construct_core_fn_func_knst_encode_chunks(RustBuffer payload, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_KNST_FRAME_WHOLE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_KNST_FRAME_WHOLE
 RustBuffer uniffi_construct_core_fn_func_knst_frame_whole(RustBuffer payload, uint8_t content_type, RustBuffer message_id, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_KNST_PARSE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_KNST_PARSE
-RustBuffer uniffi_construct_core_fn_func_knst_parse(RustBuffer frame, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_LOCAL_MEDIA_PATH
@@ -2958,12 +2886,6 @@ int8_t uniffi_construct_core_fn_func_pp_verify_client(RustBuffer evaluated_bytes
 int8_t uniffi_construct_core_fn_func_pp_verify_dleq(RustBuffer blinded, RustBuffer evaluated, RustBuffer proof, RustBuffer issuer_public, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PRIVACY_PASS_BANK
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PRIVACY_PASS_BANK
-uint32_t uniffi_construct_core_fn_func_privacy_pass_bank(RustCallStatus *_Nonnull out_status
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PRIVACY_PASS_BATCH_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PRIVACY_PASS_BATCH_SIZE
 uint32_t uniffi_construct_core_fn_func_privacy_pass_batch_size(uint32_t balance, RustCallStatus *_Nonnull out_status
@@ -3064,16 +2986,6 @@ RustBuffer uniffi_construct_core_fn_func_read_device_link_qr(RustBuffer text, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_READ_UNREAD_LEFT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_READ_UNREAD_LEFT
 uint32_t uniffi_construct_core_fn_func_read_unread_left(uint32_t unread, RustBuffer incoming, RustBuffer boundary, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_RECEIVING_INIT_KIND
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_RECEIVING_INIT_KIND
-RustBuffer uniffi_construct_core_fn_func_receiving_init_kind(RustBuffer carrier, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_RECOMMENDED_SEND_DELAY_MS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_RECOMMENDED_SEND_DELAY_MS
-uint64_t uniffi_construct_core_fn_func_recommended_send_delay_ms(int8_t is_high_priority, float battery_level, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_RECOVERY_PUBLIC_KEY
@@ -3227,11 +3139,6 @@ RustBuffer uniffi_construct_core_fn_func_transcript_server_time_ms(RustBuffer ke
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_VALIDATE_MNEMONIC
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_VALIDATE_MNEMONIC
 int8_t uniffi_construct_core_fn_func_validate_mnemonic(RustBuffer mnemonic, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_VERIFY_INVITE_SIGNATURE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_VERIFY_INVITE_SIGNATURE
-int8_t uniffi_construct_core_fn_func_verify_invite_signature(RustBuffer data, RustBuffer signature, RustBuffer verifying_key, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_VERIFY_POW
@@ -3557,12 +3464,6 @@ uint16_t uniffi_construct_core_checksum_func_account_address_recipient(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_WIRE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ACCOUNT_ADDRESS_WIRE
-uint16_t uniffi_construct_core_checksum_func_account_address_wire(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_ADDRESS_PIN_IS_SECURITY_EVENT
 uint16_t uniffi_construct_core_checksum_func_address_pin_is_security_event(void
@@ -3605,21 +3506,9 @@ uint16_t uniffi_construct_core_checksum_func_call_admits(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_DURATION_SECONDS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_DURATION_SECONDS
-uint16_t uniffi_construct_core_checksum_func_call_duration_seconds(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_END_OUTCOME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_END_OUTCOME
 uint16_t uniffi_construct_core_checksum_func_call_end_outcome(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_GLARE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_GLARE
-uint16_t uniffi_construct_core_checksum_func_call_glare(void
     
 );
 #endif
@@ -3641,45 +3530,9 @@ uint16_t uniffi_construct_core_checksum_func_call_hangup_route(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_HISTORY_STATUS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_HISTORY_STATUS
-uint16_t uniffi_construct_core_checksum_func_call_history_status(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_LOCAL_HANGUP_REASON
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_LOCAL_HANGUP_REASON
-uint16_t uniffi_construct_core_checksum_func_call_local_hangup_reason(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_OFFER_DEVICES
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_OFFER_DEVICES
 uint16_t uniffi_construct_core_checksum_func_call_offer_devices(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_ANSWER
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_ANSWER
-uint16_t uniffi_construct_core_checksum_func_call_on_answer(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_HANGUP
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_HANGUP
-uint16_t uniffi_construct_core_checksum_func_call_on_hangup(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_OFFER
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_OFFER
-uint16_t uniffi_construct_core_checksum_func_call_on_offer(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_STREAM_CLOSED
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_ON_STREAM_CLOSED
-uint16_t uniffi_construct_core_checksum_func_call_on_stream_closed(void
     
 );
 #endif
@@ -3818,24 +3671,6 @@ uint16_t uniffi_construct_core_checksum_func_fanout_retry_base_backoff_ms(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FANOUT_RETRY_MAX_ATTEMPTS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FANOUT_RETRY_MAX_ATTEMPTS
 uint16_t uniffi_construct_core_checksum_func_fanout_retry_max_attempts(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FORMAT_FEDERATED_ID
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FORMAT_FEDERATED_ID
-uint16_t uniffi_construct_core_checksum_func_format_federated_id(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_EPHEMERAL_KEYPAIR
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_EPHEMERAL_KEYPAIR
-uint16_t uniffi_construct_core_checksum_func_generate_ephemeral_keypair(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_INTAKE_KEY
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_INTAKE_KEY
-uint16_t uniffi_construct_core_checksum_func_generate_intake_key(void
     
 );
 #endif
@@ -4097,12 +3932,6 @@ uint16_t uniffi_construct_core_checksum_func_intake_window(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CANONICAL
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CANONICAL
-uint16_t uniffi_construct_core_checksum_func_invite_canonical(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CHECK_TIME
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_CHECK_TIME
 uint16_t uniffi_construct_core_checksum_func_invite_check_time(void
@@ -4112,12 +3941,6 @@ uint16_t uniffi_construct_core_checksum_func_invite_check_time(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DECODE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DECODE
 uint16_t uniffi_construct_core_checksum_func_invite_decode(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DRAFT
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_DRAFT
-uint16_t uniffi_construct_core_checksum_func_invite_draft(void
     
 );
 #endif
@@ -4163,12 +3986,6 @@ uint16_t uniffi_construct_core_checksum_func_invite_qr_ttl_seconds(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_SIGNED
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_SIGNED
-uint16_t uniffi_construct_core_checksum_func_invite_signed(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_INVITE_TEXT
 uint16_t uniffi_construct_core_checksum_func_invite_text(void
@@ -4202,12 +4019,6 @@ uint16_t uniffi_construct_core_checksum_func_knst_encode_chunks(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_KNST_FRAME_WHOLE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_KNST_FRAME_WHOLE
 uint16_t uniffi_construct_core_checksum_func_knst_frame_whole(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_KNST_PARSE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_KNST_PARSE
-uint16_t uniffi_construct_core_checksum_func_knst_parse(void
     
 );
 #endif
@@ -4331,12 +4142,6 @@ uint16_t uniffi_construct_core_checksum_func_pp_verify_dleq(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PRIVACY_PASS_BANK
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PRIVACY_PASS_BANK
-uint16_t uniffi_construct_core_checksum_func_privacy_pass_bank(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PRIVACY_PASS_BATCH_SIZE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PRIVACY_PASS_BATCH_SIZE
 uint16_t uniffi_construct_core_checksum_func_privacy_pass_batch_size(void
@@ -4454,18 +4259,6 @@ uint16_t uniffi_construct_core_checksum_func_read_device_link_qr(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_READ_UNREAD_LEFT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_READ_UNREAD_LEFT
 uint16_t uniffi_construct_core_checksum_func_read_unread_left(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_RECEIVING_INIT_KIND
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_RECEIVING_INIT_KIND
-uint16_t uniffi_construct_core_checksum_func_receiving_init_kind(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_RECOMMENDED_SEND_DELAY_MS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_RECOMMENDED_SEND_DELAY_MS
-uint16_t uniffi_construct_core_checksum_func_recommended_send_delay_ms(void
     
 );
 #endif
@@ -4646,12 +4439,6 @@ uint16_t uniffi_construct_core_checksum_func_transcript_server_time_ms(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_VALIDATE_MNEMONIC
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_VALIDATE_MNEMONIC
 uint16_t uniffi_construct_core_checksum_func_validate_mnemonic(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_VERIFY_INVITE_SIGNATURE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_VERIFY_INVITE_SIGNATURE
-uint16_t uniffi_construct_core_checksum_func_verify_invite_signature(void
     
 );
 #endif
@@ -5147,9 +4934,9 @@ uint16_t uniffi_construct_core_checksum_method_localmediareader_next_chunk(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ADD_PENDING_CHUNK
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ADD_PENDING_CHUNK
-uint16_t uniffi_construct_core_checksum_method_localstore_add_pending_chunk(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ACCEPT_MESSAGE_PART
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ACCEPT_MESSAGE_PART
+uint16_t uniffi_construct_core_checksum_method_localstore_accept_message_part(void
     
 );
 #endif
@@ -5231,9 +5018,21 @@ uint16_t uniffi_construct_core_checksum_method_localstore_chats(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COLLECT_PHOTO_FILES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COLLECT_PHOTO_FILES
+uint16_t uniffi_construct_core_checksum_method_localstore_collect_photo_files(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COMPLETE_PENDING_AVATAR
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COMPLETE_PENDING_AVATAR
 uint16_t uniffi_construct_core_checksum_method_localstore_complete_pending_avatar(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COMPLETE_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_COMPLETE_PHOTO_UPLOAD
+uint16_t uniffi_construct_core_checksum_method_localstore_complete_photo_upload(void
     
 );
 #endif
@@ -5303,12 +5102,6 @@ uint16_t uniffi_construct_core_checksum_method_localstore_delete_notes(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_DELETE_PENDING_CHUNKS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_DELETE_PENDING_CHUNKS
-uint16_t uniffi_construct_core_checksum_method_localstore_delete_pending_chunks(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_DELETE_REACTION
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_DELETE_REACTION
 uint16_t uniffi_construct_core_checksum_method_localstore_delete_reaction(void
@@ -5357,12 +5150,6 @@ uint16_t uniffi_construct_core_checksum_method_localstore_expire_reactions(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PENDING_CHUNKS_BEFORE
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PENDING_CHUNKS_BEFORE
-uint16_t uniffi_construct_core_checksum_method_localstore_forget_pending_chunks_before(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 uint16_t uniffi_construct_core_checksum_method_localstore_forget_processed_before(void
@@ -5384,6 +5171,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_forget_server_message_
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GET
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GET
 uint16_t uniffi_construct_core_checksum_method_localstore_get(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
+uint16_t uniffi_construct_core_checksum_method_localstore_give_up_message_parts(void
     
 );
 #endif
@@ -5444,6 +5237,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_is_processed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ISSUED_INVITES
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_ISSUED_INVITES
 uint16_t uniffi_construct_core_checksum_method_localstore_issued_invites(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_LOAD_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_LOAD_PHOTO_UPLOAD
+uint16_t uniffi_construct_core_checksum_method_localstore_load_photo_upload(void
     
 );
 #endif
@@ -5537,21 +5336,9 @@ uint16_t uniffi_construct_core_checksum_method_localstore_peer_devices(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNK_COUNT
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNK_COUNT
-uint16_t uniffi_construct_core_checksum_method_localstore_pending_chunk_count(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNK_MESSAGES
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNK_MESSAGES
-uint16_t uniffi_construct_core_checksum_method_localstore_pending_chunk_messages(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNKS
-#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_CHUNKS
-uint16_t uniffi_construct_core_checksum_method_localstore_pending_chunks(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_PHOTO_IDS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_PENDING_PHOTO_IDS
+uint16_t uniffi_construct_core_checksum_method_localstore_pending_photo_ids(void
     
 );
 #endif
@@ -5792,6 +5579,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_set_unread(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SHARING_WITH
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SHARING_WITH
 uint16_t uniffi_construct_core_checksum_method_localstore_sharing_with(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_STAGE_PHOTO_UPLOAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_STAGE_PHOTO_UPLOAD
+uint16_t uniffi_construct_core_checksum_method_localstore_stage_photo_upload(void
     
 );
 #endif
@@ -6218,6 +6011,12 @@ uint16_t uniffi_construct_core_checksum_method_orchestratorcore_kyber_one_time_p
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ORCHESTRATORCORE_KYBER_PREKEY_DECAPSULATE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ORCHESTRATORCORE_KYBER_PREKEY_DECAPSULATE
 uint16_t uniffi_construct_core_checksum_method_orchestratorcore_kyber_prekey_decapsulate(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ORCHESTRATORCORE_MINT_INVITE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_ORCHESTRATORCORE_MINT_INVITE
+uint16_t uniffi_construct_core_checksum_method_orchestratorcore_mint_invite(void
     
 );
 #endif

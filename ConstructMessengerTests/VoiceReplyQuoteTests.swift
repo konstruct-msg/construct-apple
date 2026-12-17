@@ -22,14 +22,13 @@ final class VoiceReplyQuoteTests: XCTestCase {
     private func assembled(_ content: Shared_Proto_Messaging_V1_MessageContent)
         -> (String, Shared_Proto_Messaging_V1_QuotedMessage?)?
     {
-        guard case .assembled(let text, let quoted, _, _, _) = ChunkedMessageReassembler.shared
-            .decodeAssembled(try! content.serializedData(), e2eMessageId: nil)
+        guard case .message(let text, let quoted, _, _) = ReceivedContent.decode(try! content.serializedData())
         else { return nil }
         return (text, quoted)
     }
 
-    /// Mutation: drop `v.quoted = quoted` in the codec, or read `nil` for `.voice` in the
-    /// reassembler — the quote is gone on arrival.
+    /// Mutation: drop `v.quoted = quoted` in the codec, or read `nil` for `.voice` in
+    /// `ReceivedContent` — the quote is gone on arrival.
     func testAVoiceReplyArrivesWithItsQuote() throws {
         var quoted = Shared_Proto_Messaging_V1_QuotedMessage()
         quoted.messageID = "8a0c1f6e-0000-0000-0000-000000000002"

@@ -32,7 +32,6 @@ final class MessageRouter {
         self.viewContext = context
     }
 
-    let chunkReassembler = ChunkedMessageReassembler.shared
     private var processingMessageIds: Set<String> = []
 
     /// Envelopes of the messages the core is holding in **its** queue (`messageQueuedPendingInit`),
@@ -41,7 +40,7 @@ final class MessageRouter {
     /// The core owns that queue: which messages wait, in what order, and when they are opened
     /// (`SessionInitCompleted`, `NetworkReconnected`). What it cannot own is the envelope — the
     /// account, the conversation, the server order key — because none of that crosses the seam;
-    /// its drain answers with `messageDecrypted(contact, messageId, plaintext)` and nothing else.
+    /// its drain answers with `messageDecrypted(contact, messageId, part)` and nothing else.
     /// Until 2026-09-26 this router kept no envelope, so a message the core opened in a drain had
     /// nowhere to be saved: it was thrown away with the rest of the answer, and the redelivery
     /// that followed found its key already used — a duplicate. This is the platform's half of
@@ -125,7 +124,7 @@ final class MessageRouter {
         for action in actions {
             guard case .callSignalDecrypted(_, let messageId, _) = action,
                   let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
-            Self.dispatchCallSignals(in: [action], from: held.otherUserId)
+            dispatchCallSignals(in: [action], of: held.message, from: held.otherUserId)
             PersistentACKStore.shared.markProcessed(messageId, senderId: held.otherUserId)
             _ = PersistentACKStore.shared.settleDurableWrite(messageId)
             StreamCursorTracker.shared.resolve(messageId: messageId)
@@ -134,7 +133,7 @@ final class MessageRouter {
         for action in actions {
             guard case .controlFrameDecrypted(_, let messageId, _, _) = action,
                   let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
-            handleControlFrames(in: [action], messageId: messageId, from: held.otherUserId, in: context)
+            handleControlFrames(in: [action], of: held.message, from: held.otherUserId, in: context)
             _ = PersistentACKStore.shared.settleDurableWrite(messageId)
             StreamCursorTracker.shared.resolve(messageId: messageId)
         }
@@ -142,8 +141,9 @@ final class MessageRouter {
             guard case .messageDecrypted(_, let messageId, _) = action,
                   let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
             do {
-                try Self.ensureContact(held.otherUserId)
-                _ = executeRustActions([action], for: held.message, otherUserId: held.otherUserId, in: context)
+                // A copy of our own message comes from our own account, which is no contact of ours.
+                if !held.message.isSenderSync { try Self.ensureContact(held.otherUserId) }
+                executeRustActions([action], for: held.message, otherUserId: held.otherUserId, in: context)
                 if PersistentACKStore.shared.settleDurableWrite(messageId) {
                     Log.error(
                         "PersistAck unmet for \(messageId.prefix(8))… after a core drain (\(site)) — saved, but nothing durable remembers handling it",
@@ -176,8 +176,12 @@ final class MessageRouter {
         }
     }
 
-    private static func dispatchCallSignals(in actions: [CfeAction], from account: String) {
-        for (device, bytes) in callSignals(in: actions) {
+    private func dispatchCallSignals(in actions: [CfeAction], of message: ChatMessage, from account: String) {
+        guard !message.isSenderSync else {
+            Log.error("SENDER_SYNC: \(message.id.prefix(8))… carries a call signal — dropped", category: "MessageRouter")
+            return
+        }
+        for (device, bytes) in Self.callSignals(in: actions) {
             if let signal = CallManager.decodeSignalProto(from: bytes) {
                 CallManager.shared.handleCallSignalProto(from: account, device: device, signal: signal)
             } else {
@@ -226,7 +230,12 @@ final class MessageRouter {
     /// let the stream cursor past them. Never persisted, so nothing else would ever resolve them.
     func releaseCoreQueued(_ messageIds: [String]) {
         for id in messageIds {
-            coreQueuedEnvelopes.removeValue(forKey: id)
+            if let held = coreQueuedEnvelopes.removeValue(forKey: id), held.message.isSenderSync {
+                // Say so: a copy that leaves no trace is indistinguishable from one that never
+                // arrived.
+                Log.error("SENDER_SYNC: \(id.prefix(8))… opened no session — dropped", category: "MessageRouter")
+                PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_own_device_session")
+            }
             StreamCursorTracker.shared.resolve(messageId: id)
         }
     }
@@ -276,11 +285,10 @@ final class MessageRouter {
         }
     }
 
-    /// The carriers the core's router never reads, so their "handled before?" is asked here: a
-    /// SENDER_SYNC (opened directly) and a DECRYPTION_ERROR (its own event). Everything else is the
-    /// core's `Duplicate`.
+    /// The carrier the core's router never reads, so its "handled before?" is asked here: a
+    /// DECRYPTION_ERROR is its own event. Everything else is the core's `Duplicate`.
     nonisolated static func isDeduplicatedHere(_ message: ChatMessage) -> Bool {
-        message.isSenderSync || message.isDecryptionError
+        message.isDecryptionError
     }
 
     private func beginProcessing(_ messageId: String) -> Bool {
@@ -560,9 +568,9 @@ final class MessageRouter {
         #endif
         
         // 1. Whether a message was handled before is the core's answer for everything its router
-        //    reads: the ACK cache in front of the durable table, `Duplicate` below. Two carriers do
-        //    not go through that router — a SENDER_SYNC is opened directly (`openSenderSync`), a
-        //    DECRYPTION_ERROR is its own event — so for them the question is asked here.
+        //    reads: the ACK cache in front of the durable table, `Duplicate` below. One carrier does
+        //    not go through that router — a DECRYPTION_ERROR is its own event — so for it the
+        //    question is asked here.
         //
         //    Until 2026-11-08 it was asked here for every message, ahead of the core, with an
         //    "orphaned init" exception that re-processed a handshake when no session was held and
@@ -575,22 +583,31 @@ final class MessageRouter {
             return
         }
 
-        // 2. SENDER_SYNC — copy of own outgoing message from another device.
-        //    Route separately: decrypt with per-device session, save as outgoing in the
-        //    conversation with the original partner (extracted from conversationId).
+        // 2. SENDER_SYNC — a copy of our own outgoing message, from another device of ours. The core
+        //    opens it like any message; which device it may name and where it is filed are its own.
         if message.isSenderSync {
-            PersistentACKStore.shared.markProcessed(message.id, senderId: message.from)
-            handleSenderSync(message, in: context)
+            streamOutcome = handleSenderSync(message, in: context)
+            return
+        }
+
+        //    A sibling could not read a copy we sent it: ours to answer, though from and to are
+        //    both us. Before the reflection guard, which would drop it: until we hear it, every later
+        //    copy goes out on a state the sibling does not hold.
+        if message.isDecryptionError, Self.isFromAnotherOwnDevice(
+            message, ourAccountId: currentUserId, ourDeviceId: AuthSessionManager.shared.currentDeviceId
+        ) {
+            receiveDecryptionError(message, from: currentUserId)
             return
         }
 
         // 2a. Own-account traffic that is *not* a SENDER_SYNC.
         //
-        // Every own-device copy is addressed `from == to == us`, and step 2 is the only thing that
-        // legitimately arrives in that shape. Anything else self-addressed is one of our own sends
-        // handed straight back by the server's per-device fan-out — most often a delivery receipt,
-        // whose real content type rides inside the KNST frame, so the outer envelope reads
-        // DIRECT_MESSAGE and nothing above this point can tell it from a message by a contact.
+        // Every own-device copy is addressed `from == to == us`, and only a copy and a sibling's
+        // error (both above) legitimately arrive in that shape. Anything else self-addressed is one
+        // of our own sends handed straight back by the server's per-device fan-out — most often a
+        // delivery receipt, whose real content type rides inside the KNST frame, so the outer
+        // envelope reads DIRECT_MESSAGE and nothing above this point can tell it from a message by
+        // a contact.
         //
         // Without this guard `otherUserId` — `from == me ? to : from` — answers **me**, and the
         // whole path below treats us as the person on the other side. On the three-device stand
@@ -630,13 +647,7 @@ final class MessageRouter {
         //     it and decides — retire our current state when it names that state, resend the
         //     named message once — and nothing here second-guesses it.
         if message.isDecryptionError {
-            PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-            delegate?.messageRouter(
-                self,
-                receivedDecryptionError: PeerAddress(account: otherUserId, device: message.senderDeviceId),
-                payload: message.rawPayload,
-                opened: message.envelopeSession != nil
-            )
+            receiveDecryptionError(message, from: otherUserId)
             return
         }
 
@@ -751,6 +762,29 @@ final class MessageRouter {
             // `.messageQueuedPendingInit` behind an open already under way), handled below.
         }
 
+        // One session reads this: the one the message names. The sender certificate or the
+        // session envelope names the writing device on every sealed delivery, so there is nothing
+        // to search. Until 2026-10-04 an unnamed message was tried against each of the peer's
+        // device sessions in an order the core planned (`plan_receiving_decrypt`, removed in core
+        // 0.34.0); only an unsealed message from a peer — TUI, a DEBUG build with sealing off —
+        // still names nobody, and it goes to the pinned device alone. With no session the core
+        // queues it under the named device (`preflightWithoutSession` refused it otherwise).
+        guard let device = sessionOwner else {
+            Log.error("\(message.id.prefix(8))… from \(otherUserId.prefix(8))… names no device and none is pinned — skipping", category: "MessageRouter")
+            return
+        }
+        streamOutcome = openThroughCore(message, otherUserId: otherUserId, device: device, in: context)
+    }
+
+    /// Give the core one message under `device`, and carry out what it decides. The same for a
+    /// contact's message and for a copy from another device of ours (`handleSenderSync`), whose
+    /// `otherUserId` is our own account. Returns what the stream cursor does with it.
+    func openThroughCore(
+        _ message: ChatMessage,
+        otherUserId: String,
+        device: String,
+        in context: NSManagedObjectContext
+    ) -> StreamCursorTracker.Outcome {
         // Rust orchestrator is the SINGLE decrypt path — no Swift fallback.
         // Изъян 4: If orchestratorCore is nil (e.g. Keychain locked after reboot),
         // attempt a one-shot reload before giving up.
@@ -762,22 +796,9 @@ final class MessageRouter {
             Log.error("OrchestratorCore still nil after reload — holding \(message.id.prefix(8))… from \(otherUserId.prefix(8))… for redelivery", category: "MessageRouter")
             // Transient (Keychain locked / core not loaded): don't advance — let the server
             // re-deliver after the core recovers rather than acking an unprocessed message.
-            streamOutcome = .deferred
-            return
+            return .deferred
         }
-        // One session reads this: the one the message names. The sender certificate or the
-        // session envelope names the writing device on every sealed delivery, so there is nothing
-        // to search. Until 2026-10-04 an unnamed message was tried against each of the peer's
-        // device sessions in an order the core planned (`plan_receiving_decrypt`, removed in core
-        // 0.34.0); only an unsealed message from a peer — TUI, a DEBUG build with sealing off —
-        // still names nobody, and it goes to the pinned device alone. With no session the core
-        // queues it under the named device (`preflightWithoutSession` refused it otherwise).
-        guard let device = sessionOwner,
-              let event = buildIncomingEvent(message: message, otherUserId: otherUserId, asDevice: device)
-        else {
-            Log.error("Cannot build incoming event for \(message.id.prefix(8))… — skipping", category: "MessageRouter")
-            return
-        }
+        guard let event = buildIncomingEvent(message: message, device: device) else { return .durable }
         var actions: [CfeAction]
         do {
             PerformanceMetrics.shared.messageDecryptStart(messageId: message.id)
@@ -790,7 +811,7 @@ final class MessageRouter {
             // Core Data validation errors). A throw is the core refusing the event, not a
             // session failing to read it, so there is no state to name in a decryption error.
             PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-            return
+            return .durable
         }
 
         // The action list is a set, not a single verdict — read it by name, never by position or
@@ -808,7 +829,7 @@ final class MessageRouter {
                 followup = try CryptoManager.shared.handleOrchestratorEvent(ackResult, tag: "ack_db_result")
             } catch {
                 Log.error("ACK DB result follow-up failed for \(ackMsgId.prefix(8))…: \(error)", category: "MessageRouter")
-                return
+                return .durable
             }
 
             // An empty follow-up is a VERDICT, not a missing answer. The core maps
@@ -835,16 +856,13 @@ final class MessageRouter {
                     label: "msgNum=\(message.messageNumber)"
                 )
                 resendReceiptForDuplicate(message.id, to: otherUserId, in: context)
-                return
+                return .durable
 
             case .droppedPendingRedelivery:
                 // Since the core change of 2026-08-07 the two causes this was written for — the
                 // init lock and the END_SESSION cooldown — no longer answer with an empty list:
                 // the first returns `messageQueuedPendingInit`, the second is gone with END_SESSION
                 // (2026-09-27). The branch stays because a *new* empty verdict must not be silent.
-                // `streamOutcome` is deliberately left `.durable` — see the metric doc; changing
-                // the cursor policy before we know this ever fires would make a zero unreadable
-                // ("never happens" vs "we stopped counting it").
                 Log.error(
                     "ACK DB check resumed with no routing decision for \(ackMsgId.prefix(8))… msgNum=\(message.messageNumber) — core returned no actions although we answered not-processed (init lock or END_SESSION cooldown); holding the cursor for redelivery",
                     category: "MessageRouter"
@@ -865,19 +883,17 @@ final class MessageRouter {
                 // are released by the same paths that end a re-establishment. A permanent stall
                 // would need the core to hold the init lock forever, which is its own bug and would
                 // now be visible as a stuck watermark rather than as vanished messages.
-                streamOutcome = .deferred
-                return
+                return .deferred
             }
         }
 
         switch OrchestratorActionPlan.routingVerdict(from: actions) {
         case .decrypted:
-            // Disposition is observed for metrics/signals only. Incomplete multi-chunk must
-            // NOT hold the stream watermark (one partial media message would stall every
-            // later cursor for the device). Reassembly that never completes is reported by
-            // `.chunkReassemblyExpired`; durable reassembly is the real fix.
-            _ = executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
-            return
+            // A part that waits for others does not hold the stream watermark: it is kept by the
+            // store, and one partial media message would stall every later cursor for the device.
+            // One that never completes is reported by `.chunkReassemblyExpired`.
+            executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
+            return .durable
         case .callSignalDecrypted:
             // A call signal, named by the core — by the envelope's type or, since core 0.29, by
             // the KNST frame's (every sealed one).
@@ -886,26 +902,30 @@ final class MessageRouter {
             // gate (blocked, callable contact) reads an account — handed the device id it dropped
             // every signal (2026-10-02, after core 0.29). Recorded as processed: the core asked
             // for a durable record, and this path wrote none until 0.29 sent every signal here.
-            _ = executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
-            Self.dispatchCallSignals(in: actions, from: otherUserId)
+            executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
+            dispatchCallSignals(in: actions, of: message, from: otherUserId)
             PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-            return
+            return .durable
         case .controlFrameDecrypted:
             // A receipt, a card, a profile, a heartbeat — named by the core from the KNST frame
             // (core 0.30). Never a transcript row.
-            _ = executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
-            handleControlFrames(in: actions, messageId: message.id, from: otherUserId, in: context)
-            return
+            executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
+            handleControlFrames(in: actions, of: message, from: otherUserId, in: context)
+            return .durable
         case .unreadable:
             // Nothing held for the device reads it and it carries no handshake. The core recorded
             // it and built the decryption error to its writer (sealed messages); executing the
             // actions sends it. The writer resends the message on the state it opens next, so the
             // cursor moves past this copy.
             Log.info("SESSION_STATE[unreadable]: \(message.id.prefix(8))… from \(otherUserId.prefix(8))… msgNum=\(message.messageNumber) — the writer is told", category: "SessionInit")
-            PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: "unreadable")
+            if message.isSenderSync {
+                PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_session_and_not_first")
+            } else {
+                PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: "unreadable")
+            }
             SessionActionExecutor.shared.execute(actions)
             PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-            return
+            return .durable
         case .openReceiving(let lostDevice):
             // The core queued this message under `lostDevice` — the device the sender certificate
             // named, or the pinned one — and granted the open. First contact and a new state over
@@ -921,8 +941,7 @@ final class MessageRouter {
                 for: message
             )
             // Held in the core until the open drains it or drops it — hold the cursor.
-            streamOutcome = .deferred
-            return
+            return .deferred
         case .duplicate:
             // Handled before: in the core's ACK cache, in our DB, or — since the ratchet names
             // it — a position whose key a first-message init or an earlier copy already used.
@@ -936,7 +955,7 @@ final class MessageRouter {
                 category: "MessageRouter"
             )
             resendReceiptForDuplicate(message.id, to: otherUserId, in: context)
-            return
+            return .durable
         case .malformed:
             // Can never open: decrypt uses the parser that just refused it. Recorded and passed,
             // like a duplicate; nothing is answered — there is no state in it to name. The
@@ -947,7 +966,7 @@ final class MessageRouter {
                 "Malformed payload named by the core — \(message.id.prefix(8))…, recorded and dropped",
                 category: "MessageRouter"
             )
-            return
+            return .durable
         case .messageQueuedPendingInit(let contactId, let queuedCount):
             // Held inside the core, drained on SessionInitCompleted or NetworkReconnected. The
             // watermark must not move past a message the core has not finished with, and the
@@ -958,8 +977,7 @@ final class MessageRouter {
                 "SESSION_STATE[queued_in_core]: \(message.id.prefix(8))… held behind session init for \(contactId.prefix(8))… (\(queuedCount) waiting)",
                 category: "SessionInit"
             )
-            streamOutcome = .deferred
-            return
+            return .deferred
         case .none:
             break
         }
@@ -1017,7 +1035,7 @@ final class MessageRouter {
             )
         }
         PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: "fallthrough")
-        return
+        return .durable
     }
 
     // MARK: - Rust Orchestrator Routing (M5)
@@ -1043,11 +1061,11 @@ final class MessageRouter {
     }
 
     /// Build a typed `CfeIncomingEvent.messageReceived` from a server message.
-    private func buildIncomingEvent(
-        message: ChatMessage,
-        otherUserId: String,
-        asDevice: String? = nil
-    ) -> CfeIncomingEvent? {
+    ///
+    /// Seam: the orchestrator keeps the session under the sender's device id, so the caller names
+    /// the device; everything above it — the transcript, the conversation, the contact row — is by
+    /// account.
+    private func buildIncomingEvent(message: ChatMessage, device: String) -> CfeIncomingEvent? {
         assertNotControlCarrier(message, path: "buildIncomingEvent")
         // A message without its wire payload cannot be decrypted: the core reads everything from
         // it. There was a fallback here that rebuilt a payload as JSON — ciphertext and keys as
@@ -1058,54 +1076,35 @@ final class MessageRouter {
             return nil
         }
 
-        // Seam: the orchestrator keeps the session under the sender's device id. `otherUserId` is
-        // an account id everywhere above this line — the transcript, the conversation, the
-        // contact row — and stays one; only what crosses into the core is translated.
-        //
-        // Which device is now the caller's to decide, because an account has several and only
-        // decryption can say which one sent this. `pinnedDevice(ofPeer:)` remains the answer when
-        // the caller has nothing better — that is the single-device case, unchanged.
-        guard let contactId = asDevice ?? SessionAddressing.pinnedDevice(ofPeer: otherUserId) else {
-            Log.error("buildIncomingEvent: cannot name a device for \(otherUserId.prefix(8))… — no pinned identity key", category: "MessageRouter")
-            return nil
-        }
         return .messageReceived(
             messageId: message.id,
-            from: contactId,
+            from: device,
             data: message.rawPayload,
-            contentType: message.contentType,
             senderCertificate: message.senderCertificate,
             envelopeSession: message.envelopeSession
         )
     }
 
-    /// What `executeRustActions` did with the decrypted body — feeds stream-cursor disposition.
-    private enum DecryptBodyDisposition {
-        /// Fully handled (or terminal drop) for this envelope.
-        case terminal
-        /// Multi-chunk reassembly still waiting — hold stream cursor; do not pretend durable.
-        case incompleteReassembly
-    }
-
     /// Execute typed actions returned by `OrchestratorCore.handleEvent`.
-    @discardableResult
     private func executeRustActions(
         _ actions: [CfeAction],
         for message: ChatMessage,
         otherUserId: String,
         in context: NSManagedObjectContext
-    ) -> DecryptBodyDisposition {
+    ) {
         // Hand off all stateless actions (storage, ACK, timers, heartbeat, call dispatch, etc.)
         // to the centralised executor. Its switch is exhaustive — a new Rust action will
         // refuse to compile until SessionActionExecutor handles it.
         SessionActionExecutor.shared.execute(actions)
 
-        var disposition: DecryptBodyDisposition = .terminal
-
-        // Router-state-bound actions: only .messageDecrypted needs chunkReassembler,
-        // message, context, and delegate. Handled inline.
+        // Router-bound: only `.messageDecrypted` needs the envelope, the context and the delegate.
         for action in actions {
-            if case .messageDecrypted(_, _, let plaintext) = action {
+            if case .messageDecrypted(_, _, let part) = action {
+                if message.isSenderSync {
+                    receiveSenderSync(part, of: message, in: context)
+                    continue
+                }
+
                 // The action names the peer by device, because that is what the core keeps the
                 // session under. Everything downstream of here — the transcript, the chat row,
                 // the receipt, the intake key — is keyed by account, and this function was called
@@ -1141,47 +1140,48 @@ final class MessageRouter {
 
                 // ── A control frame is the core's to name ─────────────────────────────────
                 // Call signal (12), heartbeat (13), receipt (14), ping/ready (25/26), contact card
-                // (27) and profile (29) carry their type in KNST byte 5, inside the ciphertext —
-                // the server sees a generic envelope. Since core 0.30 the core reads the frame and
-                // hands each over as `callSignalDecrypted` / `controlFrameDecrypted`, so a decrypted
-                // message never carries one here. If one does, the core and this app disagree
-                // about the frame: say so and drop it — a control payload must never become a
-                // transcript row. decisions/sealed-content-type-inside-the-plaintext-frame.md
-                if let control = ChunkedMessageCodec.controlFrame(plaintext),
-                   ContentTypeRouting.disposition(forFrameContentType: control.contentType) == .silentControl {
-                    Log.error("Control frame ct=\(control.contentType) from \(otherUserId.prefix(8))… reached the body path — the core should have named it", category: "MessageRouter")
+                // (27) and profile (29) carry their type inside the ciphertext; the server sees a
+                // generic envelope. The core hands a whole one over as `callSignalDecrypted` /
+                // `controlFrameDecrypted`. One that arrives here is a piece of a control frame cut
+                // in several, which no sender makes: dropped before it is kept, because a control
+                // payload must never become a transcript row.
+                // decisions/sealed-content-type-inside-the-plaintext-frame.md
+                switch ContentTypeRouting.disposition(forFrameContentType: part.contentType) {
+                case .silentControl:
+                    Log.error("Control frame ct=\(part.contentType) from \(otherUserId.prefix(8))… in \(part.total) parts — dropped", category: "MessageRouter")
                     PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
                     continue
-                }
-                if let control = ChunkedMessageCodec.controlFrame(plaintext),
-                   ContentTypeRouting.disposition(forFrameContentType: control.contentType) == .notCarried {
-                    // A peer speaking a dialect we do not have. Fall through to the body pipeline
-                    // rather than dropping it silently.
-                    //
-                    // Was `!= 0, != 1` — "known" spelled as two literals, which quietly counted
-                    // SENDER_SYNC and every type handled above as unknown. The vectors name the
-                    // set no producer frames, so this now logs exactly that.
-                    Log.info("Unknown framed content type \(control.contentType) from \(otherUserId.prefix(8))… — treating as a message body", category: "MessageRouter")
+                case .notCarried:
+                    // A peer speaking a dialect we do not have: read as a body rather than dropped
+                    // silently.
+                    Log.info("Unknown framed content type \(part.contentType) from \(otherUserId.prefix(8))… — treating as a message body", category: "MessageRouter")
+                case .transcriptIncoming, .transcriptOwnDevice:
+                    break
                 }
 
-                switch chunkReassembler.process(data: plaintext, senderId: otherUserId) {
-                case .assembled(let text, let quoted, let e2eMessageId, let mediaAlbum, let storagePayload):
+                let body: Data
+                do {
+                    // Nil is the normal state of a large message: every part but the last. The
+                    // envelope is done with, because the store has the part; a message whose other
+                    // parts never come is reported by `MessageParts`.
+                    guard let whole = try MessageParts.shared.accept(senderId: otherUserId, part: part) else {
+                        PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
+                        continue
+                    }
+                    body = whole
+                } catch {
+                    Log.error("\(message.id.prefix(8))… not kept: \(error)", category: "MessageRouter")
+                    continue
+                }
+
+                switch ReceivedContent.decode(body) {
+                case .message(let text, let quoted, let mediaAlbum, let storagePayload):
                     handleResolvedMessage(
                         text,
                         quotedMessage: quoted,
                         mediaAlbum: mediaAlbum,
                         storagePayload: storagePayload,
-                        e2eMessageId: e2eMessageId,
-                        for: message,
-                        from: otherUserId,
-                        in: context
-                    )
-                case .legacy(let text):
-                    handleResolvedMessage(
-                        text,
-                        quotedMessage: nil,
-                        mediaAlbum: nil,
-                        e2eMessageId: nil,
+                        e2eMessageId: part.rowId,
                         for: message,
                         from: otherUserId,
                         in: context
@@ -1197,49 +1197,24 @@ final class MessageRouter {
                         envelopeId: message.id,
                         in: context
                     )
-                    continue
                 case .edit(let targetMessageID, let newText, _):
-                    // Modern edit from MessageContent.edit (newText carries caption for media too).
-                    // Scoped to the author: a peer may only edit messages it sent us.
+                    // newText carries the caption for media too. Scoped to the author: a peer may
+                    // only edit messages it sent us.
                     // Future: if newMedia populated, convert via MediaWireCodec + album wrapper.
                     IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: otherUserId, carrier: "peer")
                     PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
-                case .incomplete:
-                    // Every chunk but the last lands here — the normal state of a large message,
-                    // not a failure. The alarm for a genuine loss lives where the loss is
-                    // (`PendingReassemblyStore.sweepExpired`), so this is DEBUG.
-                    //
-                    // The L2 mark is the point of this branch. Its bytes are on disk before
-                    // `process` returned, so this envelope is genuinely handled and must be
-                    // recorded as such. Leaving intermediate envelopes unmarked is what let the
-                    // same ids come back through redelivery over and over — the client re-ran the
-                    // whole path, the core answered "duplicate" with an empty action list, and the
-                    // fallthrough below claimed "ACKing as delivered" while ACKing nothing.
-                    //
-                    // Safe only because the store is durable: marking an envelope processed while
-                    // its bytes lived in process memory would have turned a redelivery storm into
-                    // permanent loss on the next restart, which is why this could not be done as
-                    // the "quick anti-loop fix" ahead of the store.
-                    Log.debug(
-                        "Chunk \(message.id.prefix(8))… from \(otherUserId.prefix(8))… — stored, awaiting more",
-                        category: "MessageRouter"
-                    )
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    disposition = .incompleteReassembly
                 case .invalid(let reason):
-                    Log.error("Invalid chunked message: \(reason)", category: "MessageRouter")
-                    PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: "invalid_chunk")
+                    Log.error("Message \(message.id.prefix(8))… from \(otherUserId.prefix(8))… is not readable: \(reason)", category: "MessageRouter")
+                    PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: "invalid_content")
+                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
                 }
             }
         }
-        return disposition
     }
-
 
     /// `MessageContent.reaction` is metadata on the target, never a transcript row.
     /// Apply then ACK. An invalid payload is still ACKed so it cannot redeliver
-    /// through `decodeAssembled`'s empty-text fallback.
+    /// as a message.
     private func handleIncomingReaction(
         targetMessageID: String,
         emoji: String,
@@ -1428,6 +1403,24 @@ final class MessageRouter {
     
     // MARK: - Decryption errors (decisions/sessions-renew-by-sending.md, variant B)
 
+    /// Whether a self-addressed message was written by another device of ours rather than handed
+    /// back to us by the fan-out. The sender certificate names the device.
+    nonisolated static func isFromAnotherOwnDevice(
+        _ message: ChatMessage, ourAccountId: String, ourDeviceId: String?
+    ) -> Bool {
+        message.from == ourAccountId && !message.senderDeviceId.isEmpty && message.senderDeviceId != ourDeviceId
+    }
+
+    private func receiveDecryptionError(_ message: ChatMessage, from account: String) {
+        PersistentACKStore.shared.markProcessed(message.id, senderId: account)
+        delegate?.messageRouter(
+            self,
+            receivedDecryptionError: PeerAddress(account: account, device: message.senderDeviceId),
+            payload: message.rawPayload,
+            opened: message.envelopeSession != nil
+        )
+    }
+
     /// Hand a message we will not otherwise route to the core for the one answer it gives a
     /// message no state reads: a decryption error to its writer. No chat is created and nothing is
     /// saved — the message is only answered. Needs the device its certificate names; an unsealed
@@ -1435,7 +1428,7 @@ final class MessageRouter {
     private func answerWithDecryptionError(_ message: ChatMessage, from userId: String, in context: NSManagedObjectContext) {
         let device = message.senderDeviceId
         guard !device.isEmpty,
-              let event = buildIncomingEvent(message: message, otherUserId: userId, asDevice: device) else {
+              let event = buildIncomingEvent(message: message, device: device) else {
             PersistentACKStore.shared.markProcessed(message.id, senderId: userId)
             return
         }
@@ -1475,7 +1468,7 @@ final class MessageRouter {
         e2eMessageId: String? = nil,
         in context: NSManagedObjectContext
     ) throws -> String {
-        // Prefer reassembler CTM1 (messageContent / mediaAlbum); fall back to album encode or UTF-8.
+        // Prefer the decoded CTM1 (messageContent / mediaAlbum); fall back to album encode or UTF-8.
         let storagePayload: Data = {
             if let incomingStorage, !incomingStorage.isEmpty {
                 return incomingStorage
