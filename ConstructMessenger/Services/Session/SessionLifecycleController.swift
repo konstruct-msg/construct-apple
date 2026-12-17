@@ -23,7 +23,7 @@ final class SessionLifecycleController {
         coordinator.setContext(context)
     }
 
-    var onE2EDeliveryReceiptDecrypted: (([String]) -> Void)? {
+    var onE2EDeliveryReceiptDecrypted: (([String], _ peerId: String) -> Void)? {
         didSet {
             coordinator.onE2EDeliveryReceiptDecrypted = onE2EDeliveryReceiptDecrypted
         }

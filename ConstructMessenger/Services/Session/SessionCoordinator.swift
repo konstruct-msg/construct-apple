@@ -30,7 +30,7 @@ final class SessionCoordinator: MessageRouterDelegate {
     // MARK: - State
 
     /// Forwarded to ChatsViewModel — fires when an E2E-encrypted delivery receipt is decrypted.
-    var onE2EDeliveryReceiptDecrypted: (([String]) -> Void)?
+    var onE2EDeliveryReceiptDecrypted: (([String], _ peerId: String) -> Void)?
 
 
     /// Formal session state machine for each peer **device**, backed by the pure `SessionReducer`.
@@ -362,8 +362,8 @@ final class SessionCoordinator: MessageRouterDelegate {
         SessionActionExecutor.shared.execute(actions)
     }
 
-    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String]) {
-        onE2EDeliveryReceiptDecrypted?(messageIds)
+    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {
+        onE2EDeliveryReceiptDecrypted?(messageIds, peerId)
     }
 
     // MARK: - RECEIVER session init

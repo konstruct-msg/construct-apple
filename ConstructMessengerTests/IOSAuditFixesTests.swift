@@ -194,6 +194,7 @@ private struct RefusingMessageStore: MessageStore {
     func edit(_ id: String, body: Data, searchText: String?, editedAt: Date) throws -> Bool { throw Refused() }
     func setBody(_ id: String, body: Data, searchText: String?) throws -> Bool { throw Refused() }
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool { throw Refused() }
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] { throw Refused() }
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? { throw Refused() }
     func setRetryCount(_ id: String, _ count: Int16) throws -> Bool { throw Refused() }
     func incrementRetryCount(_ id: String) throws -> Int16? { throw Refused() }

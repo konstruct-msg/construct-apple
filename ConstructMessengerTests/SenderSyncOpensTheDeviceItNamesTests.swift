@@ -19,7 +19,7 @@ private final class RecordingDelegate: MessageRouterDelegate {
     private(set) var errors: [PeerAddress] = []
     func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) { errors.append(peer) }
     func messageRouter(_ router: MessageRouter, canOpenReceiving peer: PeerAddress, for message: ChatMessage) { opens.append(peer) }
-    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String]) {}
+    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {}
     func messageRouter(_ router: MessageRouter, needsUsernameUpdate peer: PeerAddress) {}
 }
 

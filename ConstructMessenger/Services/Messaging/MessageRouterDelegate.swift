@@ -54,8 +54,9 @@ protocol MessageRouterDelegate: AnyObject {
     // sealed sender withholds. Receipts are now E2E-only and sent from `MessageRouter`
     // directly — see `sendDeliveryReceipt` there for the rule about when one is truthful.
 
-    /// An E2E-encrypted delivery receipt was decrypted — `messageIds` are confirmed delivered.
-    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String])
+    /// An E2E-encrypted delivery receipt was decrypted — `messageIds` are confirmed delivered by
+    /// the account `peerId`.
+    func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String)
 
     // MARK: - Contact metadata
 

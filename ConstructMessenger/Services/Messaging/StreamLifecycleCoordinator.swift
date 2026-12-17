@@ -537,7 +537,8 @@ final class StreamLifecycleCoordinator {
     /// 2026-08-02, and a peer three weeks stale is a different thing from a receipt no peer wrote.
     private func handleDeliveryReceipts(
         _ messageIds: [String],
-        from source: DeliveryStatusTransition.ReceiptSource
+        from source: DeliveryStatusTransition.ReceiptSource,
+        of peerId: String?
     ) {
         guard DeliveryStatusTransition.marksDelivered(source) else {
             Log.error(
@@ -546,30 +547,17 @@ final class StreamLifecycleCoordinator {
             )
             return
         }
-        guard viewContext != nil else { return }
+        guard viewContext != nil, let peerId else { return }
         // Identity for an E2E receipt: the peer names our message by the canonical id it was sent
         // under. Kept as a normalisation rather than dropped — `localId(for:)` returns its input
         // when unmapped, so it costs a dictionary lookup and covers the case where that stops being
         // true, which is not a case anything would notice failing.
         let localIds = messageIds.map { ServerMessageIdMap.shared.localId(for: $0) }
-        Self.markDelivered(localIds, in: LocalRepositories.messages)
-    }
-
-    /// The peer has these messages of ours. Through the repository (messages B2); the store's
-    /// rule lets `.delivered` over anything.
-    static func markDelivered(_ localIds: [String], in store: any MessageStore) {
-        for messageId in localIds {
-            guard let message = try? store.message(messageId), message.isSentByMe else { continue }
-            // Before the status check: a repeated receipt also settles a row left pending.
-            _ = try? store.settleOrder(of: message)
-            guard message.deliveryStatus != .delivered else { continue }
-            let prev = message.deliveryStatus
-            _ = try? store.setDeliveryStatus(message.id, .delivered)
-            if prev == .failed {
-                Log.error("Receipt: corrected false-failed message \(messageId) → .delivered", category: "MessageStream")
-            } else {
-                Log.info("Receipt: message \(messageId) marked delivered (was \(prev))", category: "MessageStream")
-            }
+        do {
+            let changed = try LocalRepositories.messages.recordDeliveryReceipt(of: peerId, for: localIds, at: Date())
+            Log.info("Receipt: \(localIds.count) named, \(changed.count) marked delivered", category: "MessageStream")
+        } catch {
+            Log.error("Receipt of \(localIds.count) message(s) not recorded: \(error)", category: "MessageStream")
         }
     }
 
@@ -617,7 +605,7 @@ final class StreamLifecycleCoordinator {
 
     private func wireStreamCallbacks() {
         streamManager.onDeliveryReceipt = { [weak self] messageIds in
-            self?.handleDeliveryReceipts(messageIds, from: .relayedStream)
+            self?.handleDeliveryReceipts(messageIds, from: .relayedStream, of: nil)
         }
         streamManager.onKeySyncReceived = { [weak self] userId in
             self?.sessionCoordinator.handleKeySyncRequest(for: userId)
@@ -626,8 +614,8 @@ final class StreamLifecycleCoordinator {
             self?.sessionCoordinator.networkReconnected()
             MessageQueueManager.shared.pathIsBack()
         }
-        sessionCoordinator.onE2EDeliveryReceiptDecrypted = { [weak self] messageIds in
-            self?.handleDeliveryReceipts(messageIds, from: .peerE2E)
+        sessionCoordinator.onE2EDeliveryReceiptDecrypted = { [weak self] messageIds, peerId in
+            self?.handleDeliveryReceipts(messageIds, from: .peerE2E, of: peerId)
         }
     }
 }

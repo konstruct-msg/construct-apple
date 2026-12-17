@@ -172,7 +172,8 @@ final class OutboundMessagePipeline {
             targets = try await recipientTargets(for: recipientId, stealthOn: stealthOn)
         }
         if kind == .control {
-            targets = targets.filter { CryptoManager.shared.hasSession(for: $0.deviceId) }
+            let reachable = Set(CryptoManager.shared.planControl(deviceIds: targets.map(\.deviceId)))
+            targets = targets.filter { reachable.contains($0.deviceId) }
             guard !targets.isEmpty else {
                 Log.debug("Outbound: control \(baseMessageId.prefix(8))… to \(recipientId.prefix(8))… — no device with a session", category: "Outbound")
                 return RecipientSendReport(copies: [], status: SendMessageResponse(messageId: baseMessageId, status: "sent"), owed: [])

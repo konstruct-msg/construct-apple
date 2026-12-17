@@ -149,6 +149,15 @@ protocol MessageStore: Sendable {
     /// (`DeliveryStatusTransition`); false when refused, unchanged, or no such message.
     @discardableResult func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool
 
+    /// The end-to-end receipt of account `peerId` for `messageIds`: our messages to them become
+    /// delivered, and one still waiting for its place in the order takes its own time. The ids that
+    /// changed. `LocalStore` also holds a receipt that came before its message — another device of
+    /// ours wrote it, and its copy is on the way — until the message is inserted
+    /// (`record_delivery_receipt`); Core Data drops it, as it always did.
+    @discardableResult func recordDeliveryReceipt(
+        of peerId: String, for messageIds: [String], at receivedAt: Date
+    ) throws -> [String]
+
     /// The session the message was encrypted under was archived: keep, queue again, or fail once
     /// `maxRetries` is spent — the one write allowed to lower `.sent`. `nil`: no such message.
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome?
@@ -371,6 +380,18 @@ final class CoreDataMessageStore: MessageStore, @unchecked Sendable {
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool {
         // The guarded setter applies `DeliveryStatusTransition`; a refused write changes nothing.
         try update(id) { $0.deliveryStatus = status }
+    }
+
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        var changed: [String] = []
+        for id in messageIds {
+            guard let message = try message(id), message.isSentByMe else { continue }
+            // Apart from the status: a repeated receipt also settles a row left pending.
+            let settled = try settleOrder(of: message)
+            let delivered = try message.deliveryStatus != .delivered && setDeliveryStatus(message.id, .delivered)
+            if settled || delivered { changed.append(message.id) }
+        }
+        return changed
     }
 
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {
@@ -599,6 +620,10 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
 
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool {
         try store.setDeliveryStatus(id: id.lowercased(), status: status.rawValue)
+    }
+
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        try store.recordDeliveryReceipt(peerId: peerId, messageIds: messageIds, receivedAt: receivedAt.unixMs)
     }
 
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {

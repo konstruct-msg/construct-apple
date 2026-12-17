@@ -105,6 +105,26 @@ class MessageStoreTests: XCTestCase {
         XCTAssertFalse(try store.setDeliveryStatus("nothing", .sent))
     }
 
+    /// The peer's receipt: ours is delivered, under any case of its id, and one whose send was never
+    /// acknowledged leaves the bottom of the chat for its own time. What they sent us is not
+    /// touched. Mutations: drop `isSentByMe`; drop `settleOrder`.
+    func testAReceiptDeliversOursAndPlacesAPendingOne() throws {
+        let pending = ServerMessageOrder.pending(localMessageId: "m1", composedAt: Date(timeIntervalSince1970: 0))
+        try store.insert(record("m1", key: pending), searchText: nil)
+        try store.insert(record("m2", key: "k2", mine: false), searchText: nil)
+
+        let changed = try store.recordDeliveryReceipt(of: "peer", for: ["M1", "m2"], at: Date())
+
+        XCTAssertEqual(changed, ["m1"])
+        XCTAssertEqual(try store.message("m1")?.deliveryStatus, .delivered)
+        XCTAssertEqual(
+            try store.message("m1")?.orderKey,
+            ServerMessageOrder.local(timestamp: Date(timeIntervalSince1970: 1_000), messageId: "m1")
+        )
+        XCTAssertEqual(try store.message("m2")?.deliveryStatus, .sending)
+        XCTAssertEqual(try store.recordDeliveryReceipt(of: "peer", for: ["m1"], at: Date()), [], "said once")
+    }
+
     /// Keep the confirmed, queue the rest while attempts last, give up after. Mutation: apply
     /// `.resend` to a delivered message.
     func testASessionArchiveKeepsTheConfirmedAndRequeuesTheRest() throws {
@@ -279,6 +299,36 @@ final class LocalStoreMessageStoreTests: MessageStoreTests {
         let session = LocalStoreSession.inMemoryForTesting()
         return (LocalStoreMessageStore(session: session), LocalStoreChatStore(session: session),
                 LocalStoreContactStore(session: session))
+    }
+
+    /// Another device of ours wrote it: the receipt and our copy come from different senders, and
+    /// the receipt may be first. On the stand of 2026-12-17 it came between two parts of the copy,
+    /// and the message stayed "sent" for good (todo 422). Another person's receipt waits for nothing
+    /// of theirs. Mutations: pass no ids; pass another account.
+    func testAReceiptAheadOfItsMessageWaitsForIt() throws {
+        let session = LocalStoreSession.inMemoryForTesting()
+        let contacts = LocalStoreContactStore(session: session)
+        try contacts.insert(.new(id: "peer", isContact: true, addedAt: nil))
+        let chat = try LocalStoreChatStore(session: session).openChat(withPeer: "peer").chat.id
+        let store = LocalStoreMessageStore(session: session)
+        func copy(_ id: String) -> MessageRecord {
+            MessageRecord(
+                id: id, chatId: chat, fromUserId: "me", toUserId: "peer", isSentByMe: true,
+                timestamp: Date(timeIntervalSince1970: 1_000), orderKey: "k-\(id)", body: Data("text".utf8),
+                contentType: .regular, deliveryStatus: .sent, retryCount: 0, suiteId: 4, isEdited: false,
+                editedAt: nil, replyToMessageId: nil, replyQuote: nil, transcript: nil,
+                transcriptLanguage: nil, transcriptGeneratedAt: nil
+            )
+        }
+        let theirs = "6822f099-b9cc-404b-bff8-750b553f1c5d", other = "7822f099-b9cc-404b-bff8-750b553f1c5d"
+
+        XCTAssertEqual(try store.recordDeliveryReceipt(of: "peer", for: [theirs.uppercased()], at: Date()), [])
+        XCTAssertEqual(try store.recordDeliveryReceipt(of: "someone-else", for: [other], at: Date()), [])
+        try store.insert(copy(theirs), searchText: nil)
+        try store.insert(copy(other), searchText: nil)
+
+        XCTAssertEqual(try store.message(theirs)?.deliveryStatus, .delivered)
+        XCTAssertEqual(try store.message(other)?.deliveryStatus, .sent)
     }
 }
 
