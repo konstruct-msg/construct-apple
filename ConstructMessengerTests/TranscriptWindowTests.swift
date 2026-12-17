@@ -291,6 +291,9 @@ private final class CountingMessageStore: MessageStore, @unchecked Sendable {
     }
     func setBody(_ id: String, body: Data, searchText: String?) throws -> Bool { try base.setBody(id, body: body, searchText: searchText) }
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool { try base.setDeliveryStatus(id, status) }
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        try base.recordDeliveryReceipt(of: peerId, for: messageIds, at: receivedAt)
+    }
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {
         try base.applySessionArchive(id, maxRetries: maxRetries)
     }

@@ -3230,6 +3230,13 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func reactionsInChat(chatId: String) throws  -> [LocalReaction]
     
     /**
+     * The peer's end-to-end receipt (type 14): `peer_id` is the account it came from. Our messages
+     * to them become delivered; one not here yet, written on another device of ours, goes in
+     * delivered when its copy is inserted. Returns the rows that changed. Since 0.104.
+     */
+    func recordDeliveryReceipt(peerId: String, messageIds: [String], receivedAt: Int64) throws  -> [String]
+    
+    /**
      * Insert, or replace the row of its jti.
      */
     func recordIssuedInvite(invite: LocalIssuedInvite) throws 
@@ -4327,6 +4334,22 @@ open func reactionsInChat(chatId: String)throws  -> [LocalReaction]  {
     uniffi_construct_core_fn_method_localstore_reactions_in_chat(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chatId),$0
+    )
+})
+}
+    
+    /**
+     * The peer's end-to-end receipt (type 14): `peer_id` is the account it came from. Our messages
+     * to them become delivered; one not here yet, written on another device of ours, goes in
+     * delivered when its copy is inserted. Returns the rows that changed. Since 0.104.
+     */
+open func recordDeliveryReceipt(peerId: String, messageIds: [String], receivedAt: Int64)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_record_delivery_receipt(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),
+        FfiConverterSequenceString.lower(messageIds),
+        FfiConverterInt64.lower(receivedAt),$0
     )
 })
 }
@@ -5799,6 +5822,8 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func pendingMessageCount(contactId: String)  -> UInt32
     
+    func planControl(deviceIds: [String])  -> [String]
+    
     func prekeysAvailableCount()  -> UInt32
     
     /**
@@ -6592,6 +6617,15 @@ open func pendingMessageCount(contactId: String) -> UInt32  {
     uniffi_construct_core_fn_method_orchestratorcore_pending_message_count(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(contactId),$0
+    )
+})
+}
+    
+open func planControl(deviceIds: [String]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_plan_control(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(deviceIds),$0
     )
 })
 }
@@ -28611,6 +28645,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_reactions_in_chat() != 41794) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_record_delivery_receipt() != 60816) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_record_issued_invite() != 58843) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28957,6 +28994,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_pending_message_count() != 2235) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_plan_control() != 985) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_prekeys_available_count() != 33104) {

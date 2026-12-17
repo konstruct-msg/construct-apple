@@ -33,23 +33,23 @@ final class PendingOrderSettlesTests: XCTestCase {
         try context.save()
     }
 
-    /// Mutation: drop the `settleOrder` call from `markDelivered` — this reddens.
+    /// Mutation: drop the `settleOrder` call from `recordDeliveryReceipt` — this reddens.
     func testAReceiptPutsAMessageLeftPendingAtItsOwnTime() throws {
         let mine = try add(sentByMe: true, at: 1_000, key: { ServerMessageOrder.pending(localMessageId: $0, composedAt: Date(timeIntervalSince1970: 0)) }, status: .sending)
         let theirs = try add(sentByMe: false, at: 2_000, key: { ServerMessageOrder.local(timestamp: Date(timeIntervalSince1970: 2_000), messageId: $0) })
         XCTAssertEqual(try newest(), mine, "fixture: the pending row starts below the later one")
 
-        StreamLifecycleCoordinator.markDelivered([mine], in: store)
+        try store.recordDeliveryReceipt(of: "annie", for: [mine], at: Date())
 
         XCTAssertEqual(try newest(), theirs, "the later message is the newest once ours is settled")
         XCTAssertEqual(try store.message(mine)?.deliveryStatus, .delivered)
     }
 
-    /// Mutation: move the `settleOrder` call below the `!= .delivered` guard — this reddens. A row
+    /// Mutation: settle only a row whose status changes — this reddens. A row
     /// already delivered and stuck is what the screenshot showed; the next receipt for it repairs it.
     func testARepeatedReceiptAlsoSettlesIt() throws {
         let mine = try add(sentByMe: true, at: 1_000, key: { ServerMessageOrder.pending(localMessageId: $0, composedAt: Date(timeIntervalSince1970: 0)) }, status: .delivered)
-        StreamLifecycleCoordinator.markDelivered([mine], in: store)
+        try store.recordDeliveryReceipt(of: "annie", for: [mine], at: Date())
         XCTAssertFalse(ServerMessageOrder.isPending(try XCTUnwrap(store.message(mine)).orderKey))
     }
 
@@ -58,7 +58,7 @@ final class PendingOrderSettlesTests: XCTestCase {
     func testAReceiptLeavesTheServersKeyAlone() throws {
         let serverKey = try XCTUnwrap(ServerMessageOrder.key(serverTimestampMilliseconds: 5_000_000, sequence: 3))
         let mine = try add(sentByMe: true, at: 1_000, key: { _ in serverKey }, status: .sent)
-        StreamLifecycleCoordinator.markDelivered([mine], in: store)
+        try store.recordDeliveryReceipt(of: "annie", for: [mine], at: Date())
         XCTAssertEqual(try store.message(mine)?.orderKey, serverKey)
     }
 

@@ -34,6 +34,12 @@ extension CryptoManager {
         return orchestratorCore?.hasSession(contactId: contactId) ?? false
     }
 
+    /// Which of one person's devices a frame that opens no session goes to (a delivery receipt,
+    /// our contact card) — the core's `plan_control`. Pass the whole set, never one device of it.
+    func planControl(deviceIds: [String]) -> [String] {
+        orchestratorCore?.planControl(deviceIds: deviceIds.compactMap { SessionAddressing.asDevice($0) }) ?? []
+    }
+
     /// Whether we hold a live ratchet with **any** device of a person.
     ///
     /// The account-shaped question, and the one every "is this chat ready", "may I encrypt",

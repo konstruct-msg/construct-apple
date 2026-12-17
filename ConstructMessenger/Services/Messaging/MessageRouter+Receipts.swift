@@ -46,7 +46,7 @@ extension MessageRouter {
         }
 
         Log.info("E2E receipt: \(ids.count) message(s) confirmed by \(otherUserId.prefix(8))…", category: "MessageRouter")
-        delegate?.messageRouter(self, didDecryptDeliveryReceipt: ids)
+        delegate?.messageRouter(self, didDecryptDeliveryReceipt: ids, of: otherUserId)
     }
 
     /// Parse binary proto delivery receipt: `Shared_Proto_Signaling_V1_DeliveryReceipt`
