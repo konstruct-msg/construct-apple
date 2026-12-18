@@ -51,7 +51,8 @@ final class ControlFrameRoutingTests: XCTestCase {
         contact.isBlocked = true
         try context.save()
         MessageRouter().handleOpened(try profileFrame("Alice One", editedAt: 10))
-        XCTAssertEqual(contact.displayName, "Mystic Parrot")
+        // Read from the store: the object this test holds does not see the router's write.
+        XCTAssertEqual(try LocalRepositories.contacts.contact(contact.id)?.displayName, "Mystic Parrot")
     }
 
     /// The executor hands it to the router whatever event it answered. Mutation: leave the case out

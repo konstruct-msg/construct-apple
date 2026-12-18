@@ -41,9 +41,11 @@ final class MessagesThatWaitedTests: XCTestCase {
 
         LocalRepositories.useLocalStoreForTesting(.inMemoryForTesting())
         router = MessageRouter()
+        StreamCursorTracker.shared.reset()
     }
 
     override func tearDown() async throws {
+        StreamCursorTracker.shared.reset()
         CryptoManager.shared.orchestratorCore = coreBefore
         UserDefaults.standard.set(savedKey, forKey: VeilCertFetcher.cachedBundleSigningKeyKey)
         LocalRepositories.useLocalStoreForTesting(nil)
@@ -54,7 +56,10 @@ final class MessagesThatWaitedTests: XCTestCase {
     /// Three messages from a device we have no session with: the first opens it, the other two
     /// wait in the core's queue, and no redelivery follows. All three are read and saved.
     ///
-    /// Mutation: hand `onOpened` the first opened message of an answer only — two rows are missing.
+    /// The stream goes on past them too: it holds at the first message nobody reported.
+    ///
+    /// Mutations: hand `onOpened` the first opened message of an answer only — two rows are missing;
+    /// drop `resolve` in the executor — three messages hold the stream.
     func testMessagesThatWaitedForTheSessionAreSavedWhenItOpens() throws {
         let (writer, writerId) = try makeTestDevice()
         _ = try writer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
@@ -66,6 +71,7 @@ final class MessagesThatWaitedTests: XCTestCase {
         for text in ["one", "two", "three"] {
             let (id, wire) = try chatMessage(text, from: writer, to: mineId)
             ids.append(id)
+            StreamCursorTracker.shared.track(messageId: id, cursor: "cursor-\(text)")
             router.routeIncomingMessage(ChatMessage(
                 id: id, from: contactAccount, to: me, timestamp: UInt64(Date().timeIntervalSince1970),
                 senderDeviceId: writerId, senderCertificate: certificate, rawPayload: wire
@@ -73,6 +79,7 @@ final class MessagesThatWaitedTests: XCTestCase {
         }
         XCTAssertEqual(CryptoManager.shared.pendingMessageCount(forDevice: writerId), 3,
                        "the fixture: all three wait for the session")
+        XCTAssertEqual(StreamCursorTracker.shared.inFlightCount, 3, "the fixture: the stream holds at them")
 
         // What SessionCoordinator.openReceiving does with the core's answer.
         let opened = try CryptoManager.shared.openReceiving(device: writerId)
@@ -82,6 +89,7 @@ final class MessagesThatWaitedTests: XCTestCase {
         let saved = try ids.map { try LocalRepositories.messages.message($0).map { LocalMessagePayload.decode($0.body).plainText } }
         XCTAssertEqual(saved, ["one", "two", "three"], "every message that waited is read")
         XCTAssertEqual(CryptoManager.shared.pendingMessageCount(forDevice: writerId), 0)
+        XCTAssertEqual(StreamCursorTracker.shared.inFlightCount, 0, "the stream goes on past them")
     }
 
     /// A text message as the app sends it: `MessageContent` in one KNST frame, encrypted by the
