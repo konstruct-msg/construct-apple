@@ -98,7 +98,7 @@ final class MessageRouter {
         }
         for messageId in duplicates {
             guard let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
-            resendReceiptForDuplicate(messageId, to: held.otherUserId, in: context)
+            settleDuplicate(messageId, from: held.otherUserId, in: context)
             StreamCursorTracker.shared.resolve(messageId: messageId)
         }
         for messageId in answered.undecided {
@@ -279,6 +279,28 @@ final class MessageRouter {
         receiptStillThrottled: Bool
     ) -> Bool {
         isProcessed && receiptStillThrottled
+    }
+
+    /// The core named `messageId` a duplicate: record it, and answer it only if we handled it.
+    ///
+    /// A key spent with no mark of ours is the sign of a message lost between the two (todo 428,
+    /// `decisions/opened-message-is-stored-before-its-key-is-spent.md`): the core's session was
+    /// saved, the row was not. "Delivered" would hide that from the sender, so no receipt goes. A
+    /// sign, not a proof: a crash after the row and before the mark looks the same, and so does one
+    /// payload under two envelope ids. The log line is the counter a release build keeps.
+    private func settleDuplicate(_ messageId: String, from otherUserId: String, in context: NSManagedObjectContext) {
+        // Asked before the mark below, which would answer for us.
+        let handled = PersistentACKStore.shared.isProcessedDurably(messageId)
+        PersistentACKStore.shared.markProcessed(messageId, senderId: otherUserId)
+        guard handled else {
+            Log.error(
+                "DUPLICATE_WITHOUT_MARK \(messageId.prefix(8))… — its key is spent and nothing records it handled: possibly lost, no receipt",
+                category: "MessageRouter"
+            )
+            PerformanceMetrics.shared.record(.duplicateWithoutMark, label: String(messageId.prefix(8)))
+            return
+        }
+        resendReceiptForDuplicate(messageId, to: otherUserId, in: context)
     }
 
     /// A message the peer is still redelivering is already in the transcript, and re-sending the
@@ -964,12 +986,11 @@ final class MessageRouter {
             // moves past it (`.durable`). Held, it would come back as this same duplicate on
             // every redelivery.
             SessionActionExecutor.shared.execute(actions)
-            PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
             Log.debug(
                 "Duplicate named by the core — \(message.id.prefix(8))… msgNum=\(message.messageNumber), recorded and dropped",
                 category: "MessageRouter"
             )
-            resendReceiptForDuplicate(message.id, to: otherUserId, in: context)
+            settleDuplicate(message.id, from: otherUserId, in: context)
             return .durable
         case .malformed:
             // Can never open: decrypt uses the parser that just refused it. Recorded and passed,
