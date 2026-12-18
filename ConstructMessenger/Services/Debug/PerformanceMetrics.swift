@@ -183,6 +183,11 @@ enum MetricEvent: String {
     /// the same inversion `chunkReassemblyExpired` corrected. `label` = `msgNum=<n>`.
     case persistAckWithoutDurableWrite = "persist_ack_without_durable_write"
 
+    /// The core named a message a duplicate and no durable mark says we handled it: the sign of a
+    /// message lost between its key and its row (todo 428). `label` = message id prefix. The
+    /// `DUPLICATE_WITHOUT_MARK` log line counts the same in a release build, where metrics are off.
+    case duplicateWithoutMark = "duplicate_without_mark"
+
     /// An incoming message the ratchet could not read was held behind the tie-break confirm gate
     /// instead of being answered — a decrypt failure (`dr_fail_pending_confirm`) or a heal request
     /// (`heal_pending_confirm`) arriving while our own SESSION_RESET_INIT is unacked. Benign and

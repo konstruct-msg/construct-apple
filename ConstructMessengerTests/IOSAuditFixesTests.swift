@@ -179,7 +179,7 @@ private struct FailingProcessedMessageStore: ProcessedMessageStore {
 }
 
 /// A message store that holds nothing and takes no write.
-private struct RefusingMessageStore: MessageStore {
+struct RefusingMessageStore: MessageStore {
     struct Refused: Error {}
     func message(_ id: String) throws -> MessageRecord? { nil }
     func messages(inChat chatId: String, before: (orderKey: String, id: String)?, limit: Int) throws -> [MessageRecord] { [] }
