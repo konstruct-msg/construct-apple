@@ -16,6 +16,10 @@
 //  new content type here — and a type this client has not learned reddens the first test below
 //  rather than arriving as a payload nobody classifies.
 //
+//  What byte 5 means — message, which control frame, or a part to drop — is the core's since 0.107
+//  (`ControlType`, todo 427) and checked against the same table there; what is left here is the
+//  outer envelope: routing kind, session control ops, what a sealed envelope may declare.
+//
 //  See decisions/wire-format-one-authority.md.
 //
 
@@ -27,19 +31,14 @@ final class ContentTypeConformanceTests: XCTestCase {
     private struct Row: Decodable {
         let value: Int
         let name: String
-        let knstByte5: Bool
-        let disposition: String
         let routingKind: String
         let sessionControlOp: String?
-        let framedSideChannel: String?
         let sealedInnerContentType: Bool
 
         enum CodingKeys: String, CodingKey {
-            case value, name, disposition
-            case knstByte5 = "knst_byte5"
+            case value, name
             case routingKind = "routing_kind"
             case sessionControlOp = "session_control_op"
-            case framedSideChannel = "framed_side_channel"
             case sealedInnerContentType = "sealed_inner_content_type"
         }
     }
@@ -63,25 +62,6 @@ final class ContentTypeConformanceTests: XCTestCase {
         // whole exercise exists to avoid.
         XCTAssertGreaterThan(rows.count, 10, "vectors look truncated — every assertion would pass")
         return rows
-    }
-
-    // MARK: - Disposition
-
-    /// The one classification both clients own: what happens to the payload behind byte 5.
-    ///
-    /// Mutation: fold 13 into `.transcriptIncoming` — heartbeats become bubbles, this reddens.
-    func testDispositionMatchesTheCrossClientVectors() throws {
-        for row in try loadVectors() {
-            let expected = try XCTUnwrap(
-                FrameDisposition(rawValue: row.disposition),
-                "\(row.name): vectors carry disposition '\(row.disposition)' which this client has no case for"
-            )
-            XCTAssertEqual(
-                ContentTypeRouting.disposition(forFrameContentType: UInt8(row.value)),
-                expected,
-                "\(row.name) = \(row.value): this client and the vectors disagree about what it means"
-            )
-        }
     }
 
     // MARK: - Routing kind
@@ -118,20 +98,6 @@ final class ContentTypeConformanceTests: XCTestCase {
                 actual,
                 row.sessionControlOp,
                 "\(row.name) = \(row.value): session control op"
-            )
-        }
-    }
-
-    // MARK: - Framed side channels
-
-    /// Which framed payloads have a handler. `nil` here and a handler in `MessageRouter` would be
-    /// a payload that is acknowledged and dropped.
-    func testFramedSideChannelsMatchTheVectors() throws {
-        for row in try loadVectors() {
-            XCTAssertEqual(
-                ContentTypeRouting.framedSideChannel(for: UInt8(row.value))?.rawValue,
-                row.framedSideChannel,
-                "\(row.name) = \(row.value): framed side channel"
             )
         }
     }

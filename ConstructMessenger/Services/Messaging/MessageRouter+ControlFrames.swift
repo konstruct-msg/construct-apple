@@ -11,11 +11,11 @@ import SwiftProtobuf
 
 @MainActor
 extension MessageRouter {
-    /// The control frames in `actions`, as `(contentType, body)` — what the core named after
-    /// reading byte 5 of the KNST frame (core 0.30).
-    static func controlFrames(in actions: [CfeAction]) -> [(contentType: UInt8, body: Data)] {
+    /// The control frames in `actions`, as `(control, body)` — what the core named after reading
+    /// byte 5 of the KNST frame (core 0.30; by `ControlType` since 0.107, not by number).
+    static func controlFrames(in actions: [CfeAction]) -> [(control: ControlType, body: Data)] {
         actions.compactMap { action in
-            if case .controlFrameDecrypted(_, _, let contentType, let body) = action { return (contentType, body) }
+            if case .controlFrameDecrypted(_, _, let control, let body) = action { return (control, body) }
             return nil
         }
     }
@@ -41,7 +41,7 @@ extension MessageRouter {
         defer { PersistentACKStore.shared.markProcessed(messageId, senderId: otherUserId) }
         if message.isSenderSync {
             for frame in Self.controlFrames(in: actions) {
-                handleOwnControlFrame(contentType: frame.contentType, body: frame.body, messageId: messageId, myUserId: otherUserId)
+                handleOwnControlFrame(frame.control, body: frame.body, messageId: messageId, myUserId: otherUserId)
             }
             return
         }
@@ -50,18 +50,19 @@ extension MessageRouter {
             return
         }
         for frame in Self.controlFrames(in: actions) {
-            handleControlFrame(contentType: frame.contentType, body: frame.body, messageId: messageId, from: otherUserId, in: context)
+            handleControlFrame(frame.control, body: frame.body, messageId: messageId, from: otherUserId, in: context)
         }
     }
 
     private func handleControlFrame(
-        contentType: UInt8,
+        _ control: ControlType,
         body: Data,
         messageId: String,
         from otherUserId: String,
         in context: NSManagedObjectContext
     ) {
-        switch ContentTypeRouting.framedSideChannel(for: contentType) {
+        // Every type the core names has its case: a new one does not build until it is given one.
+        switch control {
         case .deliveryReceipt:
             handleIncomingE2EDeliveryReceipt(body, messageId: messageId, from: otherUserId, in: context)
         case .contactCard:
@@ -101,22 +102,17 @@ extension MessageRouter {
                 applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: false)
             }
             Log.error("SECURITY[read_sync_from_contact]: read markers from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
-        case .callSignal:
-            // The core hands a call signal over as `callSignalDecrypted`, never as a control frame.
-            Log.error("Call signal from \(otherUserId.prefix(8))… arrived as a control frame — dropped", category: "MessageRouter")
-        case nil:
-            switch contentType {
-            case WireMessageKind.heartbeatContentType:
-                // A liveness probe: decrypting it exercised the ratchet, which was the point.
-                Log.debug("Heartbeat received from \(otherUserId.prefix(8))… — session healthy", category: "MessageRouter")
-            case Shared_Proto_Core_V1_ContentType.sessionPing.byte, Shared_Proto_Core_V1_ContentType.sessionReady.byte:
-                // Ping / ready from a build before 2026-09-27: they closed a confirm window that
-                // no longer exists.
-                // Receive guard until `RetiredSessionControl.removeAfter`.
-                Log.info("Session control ct=\(contentType) from \(otherUserId.prefix(8))… discarded — nothing waits for it", category: "MessageRouter")
-            default:
-                Log.error("Control frame ct=\(contentType) from \(otherUserId.prefix(8))… has no handler — dropped", category: "MessageRouter")
-            }
+        case .heartbeat:
+            // A liveness probe: decrypting it exercised the ratchet, which was the point.
+            Log.debug("Heartbeat received from \(otherUserId.prefix(8))… — session healthy", category: "MessageRouter")
+        case .sessionPing, .sessionReady:
+            // Ping / ready from a build before 2026-09-27: they closed a confirm window that
+            // no longer exists.
+            // Receive guard until `RetiredSessionControl.removeAfter`.
+            Log.info("Session control \(control) from \(otherUserId.prefix(8))… discarded — nothing waits for it", category: "MessageRouter")
+        case .unknown(let number):
+            // From a newer version: this one has nothing to do with it.
+            Log.info("Control frame ct=\(number) from \(otherUserId.prefix(8))… unknown to this version — dropped", category: "MessageRouter")
         }
     }
 
