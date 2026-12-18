@@ -154,6 +154,9 @@ enum AccountWipeKeys {
         // whoever signed in next.
         "construct.fanoutRetryQueue.v1",
         "construct.fanoutRetryQueue.v2",
+        // Delivery receipts this account owes (`DeliveryReceiptBatcher`): ids of messages and the
+        // people who wrote them. Sent after a re-registration they would go as whoever signed in.
+        "construct.owedReceipts.v1",
         // The invites this account minted (`IssuedInviteStore`). Left behind, the next account's
         // Settings would list codes it never issued and offer to revoke them — under a token that
         // is not theirs. `invite_journal_v1` is where they were kept until 2026-10-11, never in

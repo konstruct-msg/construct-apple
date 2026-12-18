@@ -291,10 +291,9 @@ final class OutboundSessionService {
     /// Hands the id to `DeliveryReceiptBatcher`; the seal key is each device's own, resolved by
     /// the pipeline at send time. Fail-closed under stealth: dropped, never sent identified.
     ///
-    /// The send is **not** immediate. Ids owed to the same contact inside the batcher's window
-    /// leave as one receipt, which is what the `messageIds` list in the proto was always for. Under
-    /// a redelivery replay that is the difference between one encrypt+ratchet+RPC and several
-    /// hundred; a checkmark arriving half a second later is not the difference between anything.
+    /// The send is **not** immediate. The core's rule (`OwedReceiptsState`) names many ids in one
+    /// receipt, which is what the `messageIds` list in the proto was always for, and says when it
+    /// leaves; a refused one goes again to the devices that missed it.
     static func sendDeliveryReceipt(
         for messageIds: [String],
         to contactId: String,
@@ -324,12 +323,10 @@ final class OutboundSessionService {
         // re-establish for a peer named "".
         guard !contactId.isEmpty else { return }
         Task { @MainActor in
-            // Turned off in Security: nothing is owed. The contact card below is not a receipt and
-            // still goes — without it their envelopes to us keep buying tokens.
-            if DeliveryReceiptPreference.sends {
-                for messageId in messageIds {
-                    DeliveryReceiptBatcher.shared.enqueue(messageId: messageId, to: contactId)
-                }
+            // Turned off in Security: nothing is owed (`owe` asks). The contact card below is not a
+            // receipt and still goes — without it their envelopes to us keep buying tokens.
+            for messageId in messageIds {
+                DeliveryReceiptBatcher.shared.owe(messageId: messageId, to: contactId)
             }
             // We heard from them: hand them our card if a device of theirs still lacks it. Here
             // and not on every incoming envelope, because this is the one place that means "a
@@ -448,11 +445,17 @@ final class OutboundSessionService {
     /// same id — and a checkmark that lands on one device only is what a two-device sender saw
     /// until 2026-09-22: the row on their iPad never moved. Best-effort, as before: a device
     /// without a session is not opened for a receipt.
+    ///
+    /// To `onlyDevices` when an earlier attempt reached the others. Answers with the devices that
+    /// did not take it and could still: they are owed it (`DeliveryReceiptBatcher`). A receipt
+    /// that cannot be sealed, or a device without a session, is not owed — it is dropped, as before.
+    @discardableResult
     func sendEncryptedDeliveryReceipt(
         messageIds: [String],
-        to contactId: String
-    ) async {
-        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return }
+        to contactId: String,
+        onlyDevices: [String] = []
+    ) async -> [String] {
+        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return [] }
         let receiptId = UUID().uuidString.lowercased()
 
         // Build binary proto payload: Shared_Proto_Signaling_V1_DeliveryReceipt
@@ -467,7 +470,7 @@ final class OutboundSessionService {
 
         guard let payloadData = try? receipt.serializedData() else {
             Log.error("E2E receipt: failed to serialize proto", category: "OutboundSession")
-            return
+            return []
         }
 
         do {
@@ -486,20 +489,27 @@ final class OutboundSessionService {
                 senderId: myId,
                 recipientId: contactId,
                 timestamp: UInt64(Date().timeIntervalSince1970),
-                kind: .control
+                kind: .control,
+                onlyDevices: onlyDevices.isEmpty ? nil : onlyDevices
             )
             if report.copies.isEmpty {
                 Log.debug("E2E receipt skip — no session for \(contactId.prefix(8))…", category: "OutboundSession")
             } else {
                 Log.info("E2E receipt sent: \(messageIds.count) msg(s) → \(contactId.prefix(8))… on \(report.accepted.count)/\(report.copies.count) device(s)", category: "OutboundSession")
             }
+            return report.owed
         } catch let blocked as StealthDowngradeBlocked {
             Log.error("E2E receipt: cannot seal — DROPPED, sender not revealed → \(contactId.prefix(8))… (\(blocked.reason))", category: "OutboundSession")
             PerformanceMetrics.shared.record(.stealthSealFailure, label: "receipt-dropped")
             // No device to seal to → nudge bundle/session so a later receipt can seal.
             SessionLifecycleController.shared.reestablishSessionForQueuedOutbound(to: contactId)
+            return []
         } catch {
-            Log.error("E2E receipt failed to \(contactId.prefix(8))…: \(error.localizedDescription)", category: "OutboundSession")
+            // Every copy failed the same way (the server's limit, the transport): each device it
+            // was for is owed it still. One without a session was not one of them.
+            let owed = onlyDevices.isEmpty ? Self.sessionDevices(of: contactId) : onlyDevices
+            Log.error("E2E receipt failed to \(contactId.prefix(8))…: \(error.localizedDescription) — \(owed.count) device(s) owed", category: "OutboundSession")
+            return owed
         }
     }
 

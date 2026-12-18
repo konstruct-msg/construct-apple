@@ -43,8 +43,8 @@ final class DeliveryReceiptPreferenceTests: XCTestCase {
         XCTAssertFalse(DeliveryReceiptPreference.sends)
     }
 
-    /// Mutation: drop the `DeliveryReceiptPreference.sends` check in `sendDeliveryReceipt` — this
-    /// reddens on the second half; the first half proves the same call still enqueues when on.
+    /// Mutation: drop the `enabled()` check in `DeliveryReceiptBatcher.owe` — this reddens on the
+    /// second half; the first half proves the same call still owes it when on.
     func testTurnedOffNothingIsEnqueued() async {
         let batcher = DeliveryReceiptBatcher.shared
 
@@ -52,16 +52,19 @@ final class DeliveryReceiptPreferenceTests: XCTestCase {
         OutboundSessionService.sendDeliveryReceipt(
             for: ["6f1e3c2a-0000-4000-8000-000000000011"], to: peerAccount, in: context
         )
-        await settle { batcher.pendingCountForTesting == 1 }
-        XCTAssertEqual(batcher.pendingCountForTesting, 1, "on: the receipt is owed and enqueued")
+        await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
+        XCTAssertEqual(
+            batcher.owedIdsForTesting(to: peerAccount), ["6f1e3c2a-0000-4000-8000-000000000011"],
+            "on: the receipt is owed"
+        )
 
         batcher.discardForTesting()
         UserDefaults.standard.set(false, forKey: DeliveryReceiptPreference.key)
         OutboundSessionService.sendDeliveryReceipt(
             for: ["6f1e3c2a-0000-4000-8000-000000000012"], to: peerAccount, in: context
         )
-        await settle { batcher.pendingCountForTesting > 0 }
-        XCTAssertEqual(batcher.pendingCountForTesting, 0, "off: nothing leaves for the sender")
+        await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
+        XCTAssertEqual(batcher.owedIdsForTesting(to: peerAccount), [], "off: nothing leaves for the sender")
     }
 
     /// `sendDeliveryReceipt` hops to the main actor to enqueue. Yield until the condition holds or

@@ -6899,6 +6899,251 @@ public func FfiConverterTypeOrchestratorCore_lower(_ value: OrchestratorCore) ->
 
 
 /**
+ * The delivery receipts this device owes: which messages one receipt names, when it leaves, and
+ * when one the server refused goes again (construct-rules `owed_receipts`). The platform keeps
+ * `to_bytes` after every change, wakes at `next_due`, sends what `take_due` gives and answers with
+ * `settled`. `grid_phase_ms` is given on a path someone may be watching (VEIL), drawn at random
+ * once per launch; null on the direct path. Since 0.105.
+ */
+public protocol OwedReceiptsStateProtocol: AnyObject, Sendable {
+    
+    func isEmpty()  -> Bool
+    
+    /**
+     * When to call `take_due` next; null when nothing is owed.
+     */
+    func nextDue(nowMs: Int64, gridPhaseMs: Int64?)  -> Int64?
+    
+    /**
+     * A message of account `peer_id` is in the transcript. False: its receipt is already on the way.
+     */
+    func owe(peerId: String, messageId: String, nowMs: Int64)  -> Bool
+    
+    /**
+     * It was sent; `missed_devices` did not take it and get it again later. Empty: nobody missed
+     * it, or it is not to be sent at all (receipts switched off, the person blocked since).
+     */
+    func settled(id: UInt64, missedDevices: [String]) 
+    
+    /**
+     * The receipts to send now. One never `settled` comes back when its wait is over.
+     */
+    func takeDue(nowMs: Int64, gridPhaseMs: Int64?)  -> [OwedReceipt]
+    
+    /**
+     * The receipts to send beside a message the person is sending to `peer_id` right now.
+     */
+    func takeFor(peerId: String, nowMs: Int64)  -> [OwedReceipt]
+    
+    func toBytes() throws  -> Data
+    
+}
+/**
+ * The delivery receipts this device owes: which messages one receipt names, when it leaves, and
+ * when one the server refused goes again (construct-rules `owed_receipts`). The platform keeps
+ * `to_bytes` after every change, wakes at `next_due`, sends what `take_due` gives and answers with
+ * `settled`. `grid_phase_ms` is given on a path someone may be watching (VEIL), drawn at random
+ * once per launch; null on the direct path. Since 0.105.
+ */
+open class OwedReceiptsState: OwedReceiptsStateProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_owedreceiptsstate(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_owedreceiptsstate_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_owedreceiptsstate(handle, $0) }
+    }
+
+    
+    /**
+     * As they were kept. Bytes that are not owed receipts start it empty (the reason is logged).
+     */
+public static func fromBytes(kept: Data) -> OwedReceiptsState  {
+    return try!  FfiConverterTypeOwedReceiptsState_lift(try! rustCall() {
+    uniffi_construct_core_fn_constructor_owedreceiptsstate_from_bytes(
+        FfiConverterData.lower(kept),$0
+    )
+})
+}
+    
+
+    
+open func isEmpty() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_is_empty(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * When to call `take_due` next; null when nothing is owed.
+     */
+open func nextDue(nowMs: Int64, gridPhaseMs: Int64?) -> Int64?  {
+    return try!  FfiConverterOptionInt64.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_next_due(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterOptionInt64.lower(gridPhaseMs),$0
+    )
+})
+}
+    
+    /**
+     * A message of account `peer_id` is in the transcript. False: its receipt is already on the way.
+     */
+open func owe(peerId: String, messageId: String, nowMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_owe(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),
+        FfiConverterString.lower(messageId),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+    /**
+     * It was sent; `missed_devices` did not take it and get it again later. Empty: nobody missed
+     * it, or it is not to be sent at all (receipts switched off, the person blocked since).
+     */
+open func settled(id: UInt64, missedDevices: [String])  {try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_settled(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),
+        FfiConverterSequenceString.lower(missedDevices),$0
+    )
+}
+}
+    
+    /**
+     * The receipts to send now. One never `settled` comes back when its wait is over.
+     */
+open func takeDue(nowMs: Int64, gridPhaseMs: Int64?) -> [OwedReceipt]  {
+    return try!  FfiConverterSequenceTypeOwedReceipt.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_take_due(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterOptionInt64.lower(gridPhaseMs),$0
+    )
+})
+}
+    
+    /**
+     * The receipts to send beside a message the person is sending to `peer_id` right now.
+     */
+open func takeFor(peerId: String, nowMs: Int64) -> [OwedReceipt]  {
+    return try!  FfiConverterSequenceTypeOwedReceipt.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_owedreceiptsstate_take_for(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+open func toBytes()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_owedreceiptsstate_to_bytes(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwedReceiptsState: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = OwedReceiptsState
+
+    public static func lift(_ handle: UInt64) throws -> OwedReceiptsState {
+        return OwedReceiptsState(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: OwedReceiptsState) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwedReceiptsState {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: OwedReceiptsState, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwedReceiptsState_lift(_ handle: UInt64) throws -> OwedReceiptsState {
+    return try FfiConverterTypeOwedReceiptsState.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwedReceiptsState_lower(_ value: OwedReceiptsState) -> UInt64 {
+    return FfiConverterTypeOwedReceiptsState.lower(value)
+}
+
+
+
+
+
+
+/**
  * What a client keeps of read sync, per partner (lowercased): how far the account has read, the
  * newest incoming seen, and markers not yet sent to our other devices. Persist `to_bytes` after
  * every change.
@@ -12558,6 +12803,71 @@ public func FfiConverterTypeOwedCopy_lift(_ buf: RustBuffer) throws -> OwedCopy 
 #endif
 public func FfiConverterTypeOwedCopy_lower(_ value: OwedCopy) -> RustBuffer {
     return FfiConverterTypeOwedCopy.lower(value)
+}
+
+
+/**
+ * One delivery receipt to send: to account `peer_id`, naming `message_ids`. `only_devices` empty
+ * means every device `plan_control` names; otherwise the ones an earlier attempt missed. `id` is
+ * what `settled` names it by.
+ */
+public struct OwedReceipt: Equatable, Hashable {
+    public var id: UInt64
+    public var peerId: String
+    public var messageIds: [String]
+    public var onlyDevices: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt64, peerId: String, messageIds: [String], onlyDevices: [String]) {
+        self.id = id
+        self.peerId = peerId
+        self.messageIds = messageIds
+        self.onlyDevices = onlyDevices
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension OwedReceipt: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwedReceipt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwedReceipt {
+        return
+            try OwedReceipt(
+                id: FfiConverterUInt64.read(from: &buf), 
+                peerId: FfiConverterString.read(from: &buf), 
+                messageIds: FfiConverterSequenceString.read(from: &buf), 
+                onlyDevices: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OwedReceipt, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.peerId, into: &buf)
+        FfiConverterSequenceString.write(value.messageIds, into: &buf)
+        FfiConverterSequenceString.write(value.onlyDevices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwedReceipt_lift(_ buf: RustBuffer) throws -> OwedReceipt {
+    return try FfiConverterTypeOwedReceipt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwedReceipt_lower(_ value: OwedReceipt) -> RustBuffer {
+    return FfiConverterTypeOwedReceipt.lower(value)
 }
 
 
@@ -25569,6 +25879,31 @@ fileprivate struct FfiConverterSequenceTypeOwedCopy: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOwedReceipt: FfiConverterRustBuffer {
+    typealias SwiftType = [OwedReceipt]
+
+    public static func write(_ value: [OwedReceipt], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOwedReceipt.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OwedReceipt] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OwedReceipt]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOwedReceipt.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePartnerBoundary: FfiConverterRustBuffer {
     typealias SwiftType = [PartnerBoundary]
 
@@ -29059,6 +29394,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_verify_kt_proofs() != 62141) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_is_empty() != 27313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_next_due() != 54276) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_owe() != 36830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_settled() != 26909) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_take_due() != 60753) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_take_for() != 21299) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_owedreceiptsstate_to_bytes() != 30131) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_readmarkerstate_advance() != 27828) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29207,6 +29563,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_notificationpeek_new() != 3700) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_owedreceiptsstate_from_bytes() != 51561) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_owedreceiptsstate_new() != 55854) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_readmarkerstate_from_bytes() != 41859) {
