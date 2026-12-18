@@ -51,9 +51,10 @@ enum AlertDecision: Equatable {
 }
 
 /// What the system is handed for a decision. Dropping a frame-only alert needs Apple's filtering
-/// entitlement (`KonstructFiltersAlerts`); until it is granted the alert is kept but made passive —
-/// it goes to Notification Center without a sound, a vibration or a lit screen, and the app
-/// withdraws it on its next wake. The server sends the same push either way and learns nothing.
+/// entitlement, granted 2026-12-18 and declared by `KonstructFiltersAlerts` in the extension's
+/// Info.plist; a build without it keeps the alert but makes it passive — it goes to Notification
+/// Center without a sound, a vibration or a lit screen, and the app withdraws it on its next wake.
+/// The server sends the same push either way and learns nothing.
 enum AlertPresentation: Equatable {
     /// The alert as the server sent it.
     case asIs

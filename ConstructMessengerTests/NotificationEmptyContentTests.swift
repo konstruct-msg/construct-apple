@@ -33,4 +33,25 @@ final class NotificationEmptyContentTests: XCTestCase {
             XCTAssertTrue(caseLine.contains("case .dropped:"), "empty content without the entitlement is shown by iOS 27")
         }
     }
+
+    /// The flag the extension reads and the entitlement it is signed with say one thing twice (an
+    /// extension cannot read its own entitlements at run time). Apart, the extension hands iOS
+    /// empty content it is not entitled to hide, and testers get notifications with no message.
+    ///
+    /// Mutation: set `KonstructFiltersAlerts` without the entitlement, or the other way — this
+    /// reddens.
+    func testTheFlagAndTheEntitlementAgree() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("ConstructNotifications")
+        func plist(_ name: String) throws -> [String: Any] {
+            let data = try Data(contentsOf: dir.appendingPathComponent(name))
+            return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        }
+        let flag = try plist("Info.plist")["KonstructFiltersAlerts"] as? Bool ?? false
+        let entitled = try plist("ConstructNotifications.entitlements")[
+            "com.apple.developer.usernotifications.filtering"
+        ] as? Bool ?? false
+        XCTAssertEqual(flag, entitled, "KonstructFiltersAlerts must say what the entitlement says")
+        XCTAssertTrue(entitled, "granted 2026-12-18 (todo 124): frame-only alerts are dropped")
+    }
 }
