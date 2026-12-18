@@ -868,6 +868,7 @@
 "call_missed" = "Manqué";
 "call_declined" = "Refusé";
 /* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "Message d’une version plus récente de Konstruct. Mettez l’application à jour pour le voir.";
 "call_row_missed" = "Appel manqué";
 "call_row_unanswered" = "Pas de réponse";
 "call_row_declined" = "Appel refusé";

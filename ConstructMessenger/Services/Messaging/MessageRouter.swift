@@ -111,7 +111,7 @@ final class MessageRouter {
         SessionActionExecutor.shared.executeOffRouter(actions, site: site) { [coreQueuedEnvelopes] action in
             switch action {
             case .messageDecrypted(_, let messageId, _), .callSignalDecrypted(_, let messageId, _),
-                 .controlFrameDecrypted(_, let messageId, _, _):
+                 .controlFrameDecrypted(_, let messageId, _, _), .unsupportedMessage(_, let messageId, _, _):
                 return coreQueuedEnvelopes[messageId] != nil
             default:
                 return false
@@ -134,6 +134,15 @@ final class MessageRouter {
             guard case .controlFrameDecrypted(_, let messageId, _, _) = action,
                   let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
             handleControlFrames(in: [action], of: held.message, from: held.otherUserId, in: context)
+            _ = PersistentACKStore.shared.settleDurableWrite(messageId)
+            StreamCursorTracker.shared.resolve(messageId: messageId)
+        }
+        // A message the drain opened that this version cannot show: its placeholder, as on the live route.
+        for action in actions {
+            guard case .unsupportedMessage(_, let messageId, let e2eMessageId, let contentType) = action,
+                  let held = coreQueuedEnvelopes.removeValue(forKey: messageId) else { continue }
+            writeUnsupportedMessage(e2eMessageId, contentType: contentType, of: held.message, from: held.otherUserId, in: context)
+            PersistentACKStore.shared.markProcessed(messageId, senderId: held.otherUserId)
             _ = PersistentACKStore.shared.settleDurableWrite(messageId)
             StreamCursorTracker.shared.resolve(messageId: messageId)
         }
@@ -912,6 +921,12 @@ final class MessageRouter {
             executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
             handleControlFrames(in: actions, of: message, from: otherUserId, in: context)
             return .durable
+        case .unsupported(let e2eMessageId, let contentType):
+            // A type this version does not know (core 0.106): a row saying so, never its bytes.
+            executeRustActions(actions, for: message, otherUserId: otherUserId, in: context)
+            writeUnsupportedMessage(e2eMessageId, contentType: contentType, of: message, from: otherUserId, in: context)
+            PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
+            return .durable
         case .unreadable:
             // Nothing held for the device reads it and it carries no handshake. The core recorded
             // it and built the decryption error to its writer (sealed messages); executing the
@@ -1152,9 +1167,12 @@ final class MessageRouter {
                     PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
                     continue
                 case .notCarried:
-                    // A peer speaking a dialect we do not have: read as a body rather than dropped
-                    // silently.
-                    Log.info("Unknown framed content type \(part.contentType) from \(otherUserId.prefix(8))… — treating as a message body", category: "MessageRouter")
+                    // A type no producer frames. Since core 0.106 the core names one it does not know
+                    // (`unsupportedMessage`) and never hands it over as a part; one here means the core
+                    // and this table disagree. Never read as text (todo 427).
+                    Log.error("Framed content type \(part.contentType) from \(otherUserId.prefix(8))… reached the message path — dropped", category: "MessageRouter")
+                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
+                    continue
                 case .transcriptIncoming, .transcriptOwnDevice:
                     break
                 }
@@ -1247,6 +1265,53 @@ final class MessageRouter {
             )
         }
         PersistentACKStore.shared.markProcessed(envelopeId, senderId: otherUserId)
+    }
+
+    /// The placeholder for a message `otherUserId` wrote in a type this version does not know: one
+    /// row per message, counted unread like a message, and receipted — it did arrive. A blocked
+    /// sender's is dropped as their messages are. One from our own other device names no chat to
+    /// stand in (the partner is inside the body the core does not hand over): logged and dropped.
+    private func writeUnsupportedMessage(
+        _ e2eMessageId: String,
+        contentType: UInt8,
+        of message: ChatMessage,
+        from otherUserId: String,
+        in context: NSManagedObjectContext
+    ) {
+        let what = "message \(e2eMessageId.prefix(8))… of type \(contentType) from \(otherUserId.prefix(8))…"
+        if message.isSenderSync {
+            Log.info("Own-device copy of a \(what) this version cannot show — no chat to place it in, dropped", category: "MessageRouter")
+            return
+        }
+        if BlockedContacts.isBlocked(otherUserId) {
+            Log.info("SECURITY[block_drop]: suppressed \(what)", category: "MessageRouter")
+            return
+        }
+        let rowId = Self.incomingRowId(e2eMessageId: e2eMessageId, wireMessageId: message.id)
+        let timestamp = Date.fromRemoteTimestamp(message.timestamp)
+        do {
+            let chatId = try Self.chatId(forPeer: otherUserId)
+            let row = UnsupportedMessageRow.row(
+                id: rowId, chatId: chatId, peerId: message.from, ownUserId: message.to,
+                timestamp: timestamp, orderKey: message.serverOrderKey
+            )
+            guard try UnsupportedMessageRow.write(row) else { return }
+            MessagePersistenceService.refreshPreview(ofChat: chatId)
+            let attention = IncomingAttention.decide(
+                chatVisible: InAppNotificationService.isChatVisible(chatId),
+                readElsewhere: ReadBoundaries.shared.covers(
+                    otherUserId, ReadSync.Boundary(sentAtMs: UInt64(timestamp.timeIntervalSince1970 * 1000), messageId: rowId)
+                )
+            )
+            if attention.countsAsUnread {
+                MessagePersistenceService.incrementUnread(ofChat: chatId)
+            }
+            Log.info("A \(what) this version cannot show — placeholder written", category: "MessageRouter")
+        } catch {
+            Log.error("Placeholder for \(what) not written: \(error)", category: "MessageRouter")
+            return
+        }
+        OutboundSessionService.sendDeliveryReceipt(for: [rowId], to: otherUserId, in: context)
     }
 
     private func handleResolvedMessage(

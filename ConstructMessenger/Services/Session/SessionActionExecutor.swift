@@ -87,6 +87,7 @@ final class SessionActionExecutor {
         case .messageDecrypted: return "messageDecrypted"
         case .callSignalDecrypted: return "callSignalDecrypted"
         case .controlFrameDecrypted: return "controlFrameDecrypted"
+        case .unsupportedMessage: return "unsupportedMessage"
         default: return nil
         }
     }
@@ -253,6 +254,10 @@ final class SessionActionExecutor {
 
         case .controlFrameDecrypted:
             // Router-bound: its handlers file by account, which only MessageRouter holds.
+            break
+
+        case .unsupportedMessage:
+            // Router-bound: its placeholder row is filed by account, like a message.
             break
 
         case .callSignalDecrypted:

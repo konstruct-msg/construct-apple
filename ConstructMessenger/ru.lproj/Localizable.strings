@@ -879,6 +879,7 @@
 "call_missed" = "Пропущенный";
 "call_declined" = "Отклонённый";
 /* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "Сообщение из более новой версии Konstruct. Обновите приложение, чтобы его увидеть.";
 "call_row_missed" = "Пропущенный звонок";
 "call_row_unanswered" = "Без ответа";
 "call_row_declined" = "Отклонённый звонок";
