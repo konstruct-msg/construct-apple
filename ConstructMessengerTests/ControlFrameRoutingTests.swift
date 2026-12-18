@@ -40,7 +40,7 @@ final class ControlFrameRoutingTests: XCTestCase {
 
     private func profileFrame(_ name: String, editedAt: UInt64) throws -> CfeAction {
         let body = sharedProfileEncode(profile: SharedProfile(displayName: name, editedAtMs: editedAt, avatar: .unchanged))
-        return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", contentType: 29, body: body)
+        return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", control: .profile, body: body)
     }
 
     /// The profile lands on the account the router names, though the action names a device.
@@ -62,6 +62,6 @@ final class ControlFrameRoutingTests: XCTestCase {
         let action = try profileFrame("x", editedAt: 1)
         XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: [action]), .controlFrameDecrypted)
         XCTAssertEqual(SessionActionExecutor.routerBoundName(action), "controlFrameDecrypted")
-        XCTAssertEqual(MessageRouter.controlFrames(in: [action]).map(\.contentType), [29])
+        XCTAssertEqual(MessageRouter.controlFrames(in: [action]).map(\.control), [.profile])
     }
 }

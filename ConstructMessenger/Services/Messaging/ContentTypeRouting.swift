@@ -86,41 +86,10 @@ enum SealedEnvelopeType: CaseIterable {
     }
 }
 
-/// What a client must do with the payload behind a KNST byte-5 value.
-///
-/// Raw values are the strings in `construct-protos/conformance/knst_content_types.json`, which is
-/// the authority across implementations and which `ContentTypeConformanceTests` reads. Until
-/// 2026-08-23 this classification existed only as literals scattered through `MessageRouter`'s
-/// frame dispatch, and the TUI carried its own list built from a different question — the two had
-/// already drifted on 13 and 23. Nothing failed, because the symptom of divergence here is a
-/// payload that is a bubble on one client and nothing on the other, weeks later.
-enum FrameDisposition: String, Equatable, CaseIterable {
-    /// User content from the peer. Belongs in the transcript.
-    case transcriptIncoming = "transcript_incoming"
-    /// Our own message echoed from another device of this account — a *sent* bubble.
-    case transcriptOwnDevice = "transcript_own_device"
-    /// Must never reach the transcript. A bubble here is a user-visible defect;
-    /// `__session_reset_notify__` spent four months being one.
-    case silentControl = "silent_control"
-    /// No current producer frames this. A peer sending one is ahead of us: do not guess.
-    case notCarried = "not_carried"
-}
-
-/// The handler a framed control payload belongs to.
-enum FramedSideChannel: String, Equatable {
-    case callSignal = "call_signal"
-    case deliveryReceipt = "delivery_receipt"
-    /// 27 — the peer's contact card (`ContactCard`, the core's `contact_card`): the `intake_key` their account
-    /// accepts, so our envelopes to them can carry an intake tag instead of buying a Privacy Pass
-    /// token, and their account address. Framed, and it has to be: the key is a secret, so a
-    /// relay that could read it could use it.
-    case contactCard = "contact_card"
-    /// 29 — the peer's profile (`SharedProfile`, the core's `profile_share`): its name and avatar, as a version.
-    case profile = "profile"
-    /// 30 — how far this account has read each chat (`ReadMarkers`), from one of our own devices.
-    /// Never from a contact: see `ContentTypeRouting.isOwnDevicesOnly`.
-    case readSync = "read_sync"
-}
+// What to do with the payload behind a KNST byte-5 value is the core's to say: it hands over a
+// message as `messageDecrypted`, a control frame as `controlFrameDecrypted` named by `ControlType`,
+// and drops a part of a control frame (core 0.107, todo 427). `FrameDisposition`,
+// `FramedSideChannel` and `isOwnDevicesOnly` — this client's copy of that table — went then.
 
 extension Shared_Proto_Core_V1_ContentType {
     /// The generated case for a wire byte; one this build does not know is `.UNRECOGNIZED`.
@@ -135,44 +104,6 @@ extension Shared_Proto_Core_V1_ContentType {
 /// Named mapping used at the unseal boundary and by ingest parsers.
 /// Phase-1 hotfix + Phase-2 sole classifier — do not duplicate these cases inline.
 enum ContentTypeRouting {
-
-    /// Classification of a KNST byte-5 value. One table, checked against the cross-client vectors.
-    static func disposition(forFrameContentType contentType: UInt8) -> FrameDisposition {
-        switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
-        case .e2EeSignal:  return .transcriptIncoming
-        case .senderSync:  return .transcriptOwnDevice
-        case .callSignal, .heartbeat, .deliveryReceipt, .sessionReset, .sessionResetInit,
-             .sessionPing, .sessionReady, .contactCard, .decryptionError, .profile, .readSync:
-                           return .silentControl
-        default:           return .notCarried
-        }
-    }
-
-    /// Which side-channel handler owns a framed payload, or nil when byte 5 names none.
-    ///
-    /// Extracted from `MessageRouter.handleControlFrame`'s switch so the mapping is an
-    /// object a test can reach, per the rule about naming boundaries. The switch there now asks
-    /// this rather than repeating `case 12` / `case 14`.
-    static func framedSideChannel(for contentType: UInt8) -> FramedSideChannel? {
-        switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
-        case .callSignal:      return .callSignal
-        case .deliveryReceipt: return .deliveryReceipt
-        case .contactCard:     return .contactCard
-        case .profile:         return .profile
-        case .readSync:        return .readSync
-        default:               return nil
-        }
-    }
-
-    /// Types that may travel only between this account's own devices — never to or from a
-    /// contact (`own_devices_only` in the cross-client table). A frame of one of these that
-    /// arrives from a contact is dropped: a contact could otherwise clear our unread counts.
-    static func isOwnDevicesOnly(_ contentType: UInt8) -> Bool {
-        switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
-        case .senderSync, .readSync: return true
-        default:                     return false
-        }
-    }
 
     /// Derive routing kind from an authoritative `contentType` (post-unseal or identified outer).
     static func kind(for contentType: UInt8) -> WireMessageKind {

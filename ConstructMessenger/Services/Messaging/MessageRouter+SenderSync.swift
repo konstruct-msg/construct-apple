@@ -85,10 +85,6 @@ extension MessageRouter {
     /// the parts are put together and before the content is read (`SenderSyncRouting`).
     func receiveSenderSync(_ part: MessagePart, of message: ChatMessage, in context: NSManagedObjectContext) {
         defer { PersistentACKStore.shared.markProcessed(message.id, senderId: message.from) }
-        guard ContentTypeRouting.disposition(forFrameContentType: part.contentType) != .silentControl else {
-            Log.error("SENDER_SYNC: control frame ct=\(part.contentType) in \(part.total) parts — dropped", category: "MessageRouter")
-            return
-        }
         do {
             guard let body = try MessageParts.shared.accept(senderId: message.from, part: part) else { return }
             saveSenderSyncFromRouted(
@@ -101,8 +97,8 @@ extension MessageRouter {
 
     /// A control frame from another device of ours — opened by a session with that device
     /// (`SenderSyncOrigin`), so it is about us: our read markers, our intake key, our profile.
-    func handleOwnControlFrame(contentType: UInt8, body: Data, messageId: String, myUserId: String) {
-        switch ContentTypeRouting.framedSideChannel(for: contentType) {
+    func handleOwnControlFrame(_ control: ControlType, body: Data, messageId: String, myUserId: String) {
+        switch control {
         case .readSync:
             applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: true)
         case .contactCard:
@@ -119,8 +115,8 @@ extension MessageRouter {
             } else {
                 Log.error("SENDER_SYNC: own profile did not decode", category: "MessageRouter")
             }
-        case .callSignal, .deliveryReceipt, nil:
-            Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame ct=\(contentType) has no handler — dropped", category: "MessageRouter")
+        case .deliveryReceipt, .heartbeat, .sessionPing, .sessionReady, .unknown:
+            Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame \(control) has no handler — dropped", category: "MessageRouter")
         }
     }
 

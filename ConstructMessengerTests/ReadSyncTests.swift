@@ -86,18 +86,6 @@ final class ReadSyncTests: XCTestCase {
         }
     }
 
-    /// The column in the cross-client table that says "never to or from a contact".
-    func testOwnDevicesOnlyIsTheTables() throws {
-        struct Table: Decodable { struct Row: Decodable { let value: Int; let own_devices_only: Bool }; let types: [Row] }
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("ConstructMessenger/Networking/gRPC/Generated/conformance/knst_content_types.json")
-        let rows = try JSONDecoder().decode(Table.self, from: Data(contentsOf: url)).types
-        XCTAssertTrue(rows.contains { $0.own_devices_only }, "the column is there")
-        for row in rows {
-            XCTAssertEqual(ContentTypeRouting.isOwnDevicesOnly(UInt8(row.value)), row.own_devices_only, "type \(row.value)")
-        }
-    }
-
     // MARK: - Applying
 
     private var container: NSPersistentContainer!
@@ -189,12 +177,32 @@ final class ReadSyncTests: XCTestCase {
         defer { LocalRepositories.useProcessedMessagesForTesting(nil) }
         let frame = CfeAction.controlFrameDecrypted(
             contactId: "0123456789abcdef0123456789abcdef", messageId: "m-contact",
-            contentType: UInt8(Shared_Proto_Core_V1_ContentType.readSync.rawValue),
+            control: .readSync,
             body: marker(readUpTo: 4, of: ids)
         )
         MessageRouter().handleControlFrames(in: [frame], of: ChatMessage(id: "m-contact", from: partner, to: "me", timestamp: 1), from: partner, in: container.viewContext)
         XCTAssertEqual(try LocalRepositories.chats.chat(chatId)?.unreadCount, 5)
         XCTAssertNil(ReadBoundaries.shared.boundary(for: partner), "nothing was filed either")
+    }
+
+    /// Our other device's frame, the way it really arrives: a control frame inside a SENDER_SYNC,
+    /// named `.readSync` by the core. Mutation: drop the `.readSync` case's apply in
+    /// `handleOwnControlFrame`, or route it to the no-handler case — this reddens.
+    func testAReadSyncFrameFromOurOtherDeviceIsApplied() throws {
+        let (chatId, ids) = try chatWithFiveUnread()
+        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
+        defer { LocalRepositories.useProcessedMessagesForTesting(nil) }
+        let frame = CfeAction.controlFrameDecrypted(
+            contactId: "fedcba9876543210fedcba9876543210", messageId: "m-own",
+            control: .readSync,
+            body: marker(readUpTo: 2, of: ids)
+        )
+        var copy = ChatMessage(id: "m-own", from: "me", to: "me", timestamp: 1)
+        copy.contentType = Shared_Proto_Core_V1_ContentType.senderSync.byte
+        XCTAssertTrue(copy.isSenderSync)
+        MessageRouter().handleControlFrames(in: [frame], of: copy, from: "me", in: container.viewContext)
+        XCTAssertEqual(try LocalRepositories.chats.chat(chatId)?.unreadCount, 2)
+        XCTAssertEqual(ReadBoundaries.shared.boundary(for: partner)?.messageId, ids[2])
     }
 
     /// An older marker after a newer one does not bring messages back as unread.

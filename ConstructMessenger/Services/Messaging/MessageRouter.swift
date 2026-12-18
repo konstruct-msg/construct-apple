@@ -1153,30 +1153,8 @@ final class MessageRouter {
                     continue
                 }
 
-                // ── A control frame is the core's to name ─────────────────────────────────
-                // Call signal (12), heartbeat (13), receipt (14), ping/ready (25/26), contact card
-                // (27) and profile (29) carry their type inside the ciphertext; the server sees a
-                // generic envelope. The core hands a whole one over as `callSignalDecrypted` /
-                // `controlFrameDecrypted`. One that arrives here is a piece of a control frame cut
-                // in several, which no sender makes: dropped before it is kept, because a control
-                // payload must never become a transcript row.
-                // decisions/sealed-content-type-inside-the-plaintext-frame.md
-                switch ContentTypeRouting.disposition(forFrameContentType: part.contentType) {
-                case .silentControl:
-                    Log.error("Control frame ct=\(part.contentType) from \(otherUserId.prefix(8))… in \(part.total) parts — dropped", category: "MessageRouter")
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
-                case .notCarried:
-                    // A type no producer frames. Since core 0.106 the core names one it does not know
-                    // (`unsupportedMessage`) and never hands it over as a part; one here means the core
-                    // and this table disagree. Never read as text (todo 427).
-                    Log.error("Framed content type \(part.contentType) from \(otherUserId.prefix(8))… reached the message path — dropped", category: "MessageRouter")
-                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-                    continue
-                case .transcriptIncoming, .transcriptOwnDevice:
-                    break
-                }
-
+                // A control frame is the core's to name (`controlFrameDecrypted`), and a part of one
+                // it drops (core 0.107): what reaches here is a message, or a part of one.
                 let body: Data
                 do {
                     // Nil is the normal state of a large message: every part but the last. The

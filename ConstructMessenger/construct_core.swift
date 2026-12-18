@@ -16870,12 +16870,12 @@ public enum CfeAction: Equatable, Hashable {
     case callSignalDecrypted(contactId: String, messageId: String, protoBytes: Data
     )
     /**
-     * A silent control frame other than a call signal (13, 14, 25, 26, 27, 29, 30, or one from 128
-     * up this build does not know), named by byte 5 of its KNST frame; `body` is without the
-     * header. Never a chat message: handle by `content_type`, drop a type you have no handler for,
-     * and record the message processed.
+     * A silent control frame other than a call signal, sent whole, named by `control`; `body` is
+     * without the header. Never a chat message: handle by `control`, drop one you have no handler
+     * for (`Unknown` always), and record the message processed. A part of a silent frame never
+     * comes: the core drops it (`MalformedDropped`). Since 0.107 a `ControlType`, not a number.
      */
-    case controlFrameDecrypted(contactId: String, messageId: String, contentType: UInt8, body: Data
+    case controlFrameDecrypted(contactId: String, messageId: String, control: ControlType, body: Data
     )
     /**
      * A message of a type this build does not know (below 128; one from 128 up is silent and comes
@@ -16976,7 +16976,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         case 22: return .callSignalDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), protoBytes: try FfiConverterData.read(from: &buf)
         )
         
-        case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), body: try FfiConverterData.read(from: &buf)
+        case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), control: try FfiConverterTypeControlType.read(from: &buf), body: try FfiConverterData.read(from: &buf)
         )
         
         case 24: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
@@ -17121,11 +17121,11 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             FfiConverterData.write(protoBytes, into: &buf)
             
         
-        case let .controlFrameDecrypted(contactId,messageId,contentType,body):
+        case let .controlFrameDecrypted(contactId,messageId,control,body):
             writeInt(&buf, Int32(23))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
-            FfiConverterUInt8.write(contentType, into: &buf)
+            FfiConverterTypeControlType.write(control, into: &buf)
             FfiConverterData.write(body, into: &buf)
             
         
@@ -17480,6 +17480,129 @@ public func FfiConverterTypeCfeSecureStoreSlot_lift(_ buf: RustBuffer) throws ->
 #endif
 public func FfiConverterTypeCfeSecureStoreSlot_lower(_ value: CfeSecureStoreSlot) -> RustBuffer {
     return FfiConverterTypeCfeSecureStoreSlot.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * A silent frame other than a call signal (`ControlFrameDecrypted`), by KNST byte 5. Switch over
+ * it; a client keeps no list of numbers of its own (todo 427).
+ */
+
+public enum ControlType: Equatable, Hashable {
+    
+    case heartbeat
+    case deliveryReceipt
+    /**
+     * Retired; still read from older builds.
+     */
+    case sessionPing
+    /**
+     * Retired; still read from older builds.
+     */
+    case sessionReady
+    case contactCard
+    case profile
+    case readSync
+    /**
+     * A number from the silent range (128 up) this build does not know: from a newer version. Drop it.
+     */
+    case unknown(number: UInt8
+    )
+
+
+
+}
+
+#if compiler(>=6)
+extension ControlType: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeControlType: FfiConverterRustBuffer {
+    typealias SwiftType = ControlType
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ControlType {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .heartbeat
+        
+        case 2: return .deliveryReceipt
+        
+        case 3: return .sessionPing
+        
+        case 4: return .sessionReady
+        
+        case 5: return .contactCard
+        
+        case 6: return .profile
+        
+        case 7: return .readSync
+        
+        case 8: return .unknown(number: try FfiConverterUInt8.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ControlType, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .heartbeat:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .deliveryReceipt:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .sessionPing:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .sessionReady:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .contactCard:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .profile:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .readSync:
+            writeInt(&buf, Int32(7))
+        
+        
+        case let .unknown(number):
+            writeInt(&buf, Int32(8))
+            FfiConverterUInt8.write(number, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeControlType_lift(_ buf: RustBuffer) throws -> ControlType {
+    return try FfiConverterTypeControlType.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeControlType_lower(_ value: ControlType) -> RustBuffer {
+    return FfiConverterTypeControlType.lower(value)
 }
 
 

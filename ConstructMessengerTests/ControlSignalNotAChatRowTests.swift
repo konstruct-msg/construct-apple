@@ -30,7 +30,7 @@ final class ControlSignalNotAChatRowTests: XCTestCase {
         let (reader, readerId) = try makeTestDevice()
         _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
         _ = try reader.pqxdhTestReceive(from: writer, first: try writer.encryptToWire(contactId: readerId, plaintext: Data("first".utf8)))
-        for (op, type) in [(SessionControlCodec.Op.ping, UInt8(25)), (.ready, 26)] {
+        for (op, type, control) in [(SessionControlCodec.Op.ping, UInt8(25), ControlType.sessionPing), (.ready, 26, .sessionReady)] {
             let payload = SessionControlCodec.encodePayload(op: op, nonce: "n")
             let frame = ChunkedMessageCodec.frameWhole(payload, contentType: type, messageId: UUID())
             let id = UUID().uuidString
@@ -43,7 +43,7 @@ final class ControlSignalNotAChatRowTests: XCTestCase {
             }
             XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: actions), .controlFrameDecrypted)
             let frames = MessageRouter.controlFrames(in: actions)
-            XCTAssertEqual(frames.map(\.contentType), [type])
+            XCTAssertEqual(frames.map(\.control), [control])
             XCTAssertEqual(frames.map(\.body), [payload])
             XCTAssertEqual(SessionControlCodec.op(forContentType: Int(type)), op)
         }
