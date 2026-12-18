@@ -420,7 +420,9 @@ class MessagePersistenceService {
             setPreview(ofChat: chat.id, text: nil, at: nil, chats: chats)
             return true
         }
-        let preview = CallTranscript.preview(of: newest) ?? newest.payload.previewHint
+        let preview = CallTranscript.preview(of: newest)
+            ?? UnsupportedMessageRow.preview(of: newest)
+            ?? newest.payload.previewHint
         if let current = chat.lastMessageTime,
            abs(current.timeIntervalSince(newest.timestamp)) < 0.5,
            (chat.lastMessageText ?? "") == Chat.formatPreviewText(preview) {

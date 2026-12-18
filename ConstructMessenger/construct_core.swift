@@ -16870,11 +16870,21 @@ public enum CfeAction: Equatable, Hashable {
     case callSignalDecrypted(contactId: String, messageId: String, protoBytes: Data
     )
     /**
-     * A silent control frame other than a call signal (13, 14, 25, 26, 27, 29, 30), named by byte 5
-     * of its KNST frame; `body` is without the header. Never a chat message: handle by
-     * `content_type` and record the message processed.
+     * A silent control frame other than a call signal (13, 14, 25, 26, 27, 29, 30, or one from 128
+     * up this build does not know), named by byte 5 of its KNST frame; `body` is without the
+     * header. Never a chat message: handle by `content_type`, drop a type you have no handler for,
+     * and record the message processed.
      */
     case controlFrameDecrypted(contactId: String, messageId: String, contentType: UInt8, body: Data
+    )
+    /**
+     * A message of a type this build does not know (below 128; one from 128 up is silent and comes
+     * as `ControlFrameDecrypted`): from a newer version, or a peer that is wrong. Show a placeholder
+     * saying a message came that this version cannot show — one per `e2e_message_id`, which every
+     * part of a split message repeats — and record the message processed. No body: nothing reads
+     * it. `content_type` is for the log. Since 0.106.
+     */
+    case unsupportedMessage(contactId: String, messageId: String, e2eMessageId: String, contentType: UInt8
     )
     /**
      * Platform must query its persistent ACK store for `message_id` and reply with `AckDbResult`.
@@ -16969,7 +16979,10 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), body: try FfiConverterData.read(from: &buf)
         )
         
-        case 24: return .checkAckInDb(messageId: try FfiConverterString.read(from: &buf)
+        case 24: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
+        )
+        
+        case 25: return .checkAckInDb(messageId: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -17116,8 +17129,16 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             FfiConverterData.write(body, into: &buf)
             
         
-        case let .checkAckInDb(messageId):
+        case let .unsupportedMessage(contactId,messageId,e2eMessageId,contentType):
             writeInt(&buf, Int32(24))
+            FfiConverterString.write(contactId, into: &buf)
+            FfiConverterString.write(messageId, into: &buf)
+            FfiConverterString.write(e2eMessageId, into: &buf)
+            FfiConverterUInt8.write(contentType, into: &buf)
+            
+        
+        case let .checkAckInDb(messageId):
+            writeInt(&buf, Int32(25))
             FfiConverterString.write(messageId, into: &buf)
             
         }

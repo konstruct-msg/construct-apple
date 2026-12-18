@@ -60,6 +60,8 @@ struct OrchestratorActionPlan {
                 return .callSignalDecrypted
             case .controlFrameDecrypted:
                 return .controlFrameDecrypted
+            case .unsupportedMessage(_, _, let e2eMessageId, let contentType):
+                return .unsupported(e2eMessageId: e2eMessageId, contentType: contentType)
             case .sendDecryptionError:
                 return .unreadable
             // No error to send — an unsealed message names no writer to seal it to — but the core
@@ -93,6 +95,9 @@ enum IncomingRoutingVerdict: Equatable {
     case callSignalDecrypted
     /// A silent control frame the core named from byte 5 of its KNST frame (core 0.30).
     case controlFrameDecrypted
+    /// A message of a type this version does not know: a placeholder row in its place, under the
+    /// message's own id, which every part repeats (core 0.106). `contentType` is for the log.
+    case unsupported(e2eMessageId: String, contentType: UInt8)
     /// Nothing held reads it and it carries no handshake header. The core built a DECRYPTION_ERROR
     /// to its writer when it could (a sealed message) and recorded the message; the writer resends
     /// it on the state it opens next. Replaced `sendEndSession` / `endSessionSuppressed` on

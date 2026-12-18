@@ -106,6 +106,16 @@ final class OrchestratorActionPlanTests: XCTestCase {
         ]), .malformed(messageId: messageId))
     }
 
+    /// A message of a type this version does not know (core 0.106) is a verdict of its own, with the
+    /// frame's id for its placeholder. Read as `.none` it would be logged as an undecided message and
+    /// no row would say it came. Mutation: drop the case — this reddens.
+    func testAMessageThisVersionCannotShow_IsAnUnsupportedVerdict() {
+        XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: [
+            .saveToSecureStore(slot: .session(contactId: peer), data: Data([1])),
+            .unsupportedMessage(contactId: peer, messageId: messageId, e2eMessageId: "e2e-1", contentType: 31)
+        ]), .unsupported(e2eMessageId: "e2e-1", contentType: 31))
+    }
+
     func testTimerAlone_IsNotARoutingVerdict() {
         let verdict = OrchestratorActionPlan.routingVerdict(from: [
             .scheduleTimer(timerId: "cooldown_expired:\(peer)", delayMs: 100)

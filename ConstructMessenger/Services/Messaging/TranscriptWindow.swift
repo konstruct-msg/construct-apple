@@ -214,12 +214,12 @@ final class TranscriptWindow {
 extension MessageRecord {
     /// Whether the row is shown — in the transcript, and as the chat list's line: regular content
     /// that is neither a leaked control signal nor a text delivery receipt from an old build, or a
-    /// call (`CallTranscript`). One rule for both: until 2026-11-26 the list wrote its own copy.
+    /// call (`CallTranscript`), or a message this version cannot show (`UnsupportedMessageRow`). One rule for both: until 2026-11-26 the list wrote its own copy.
     /// The managed rows were filtered by `contentTypeRaw == 0` in the fetch and by
     /// `isControlArtifact` / `isServiceArtifact` after it — the same tests.
     var isListed: Bool {
         switch contentType {
-        case .call:
+        case .call, .unsupported:
             return true
         case .regular:
             let text = payload.displayString

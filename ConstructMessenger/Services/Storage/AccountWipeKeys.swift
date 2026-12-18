@@ -399,6 +399,8 @@ enum AccountWipeKeys {
     /// `Notification.Name`) reddened the suite and the only alternatives were to file a broadcast
     /// channel under "survives a wipe" or to teach the scanner a distinction it should not trust.
     static let notStorage: [String] = [
+        // A localization key (`UnsupportedMessageRow.labelKey`): the words of a placeholder row.
+        "unsupported_message_row",
         // Suite / container names. These identify a store; wiping its contents is the prefix sweep
         // above or the store's own teardown.
         "construct.app",

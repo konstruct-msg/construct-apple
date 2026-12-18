@@ -781,6 +781,7 @@
 "call_missed" = "不在着信";
 "call_declined" = "拒否";
 /* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "新しいバージョンのKonstructから届いたメッセージです。表示するにはアプリをアップデートしてください。";
 "call_row_missed" = "不在着信";
 "call_row_unanswered" = "応答なし";
 "call_row_declined" = "拒否した通話";

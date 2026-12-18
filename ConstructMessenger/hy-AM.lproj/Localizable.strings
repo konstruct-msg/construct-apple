@@ -877,6 +877,7 @@
 "call_missed" = "Բաց թողնված";
 "call_declined" = "Մերժված";
 /* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "Հաղորդագրություն Konstruct-ի ավելի նոր տարբերակից։ Թարմացրեք հավելվածը՝ այն տեսնելու համար։";
 "call_row_missed" = "Բաց թողնված զանգ";
 "call_row_unanswered" = "Պատասխան չկա";
 "call_row_declined" = "Մերժված զանգ";
