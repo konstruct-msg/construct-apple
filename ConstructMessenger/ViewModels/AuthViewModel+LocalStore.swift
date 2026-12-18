@@ -93,8 +93,8 @@ extension AuthViewModel {
         Log.info("Local store wiped — previous identity's data removed", category: "Auth")
     }
 
-    /// The previous identity's service rows on iOS: issued invites, owed fan-out copies, partial
-    /// messages. Each through its own owner, so none keeps a copy of them in memory.
+    /// The previous identity's service rows on iOS: issued invites, owed fan-out copies, owed
+    /// receipts, partial messages. Each through its own owner, so none keeps a copy of them in memory.
     static func forgetServiceRows() {
         do {
             let invites = LocalRepositories.issuedInvites
@@ -104,6 +104,7 @@ extension AuthViewModel {
         }
         InviteJournal.shared.reload()
         FanoutRetryQueue.shared.removeAll()
+        DeliveryReceiptBatcher.shared.removeAll()
         MessageParts.forgetAll()
     }
 

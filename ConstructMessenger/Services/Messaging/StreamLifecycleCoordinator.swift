@@ -613,6 +613,7 @@ final class StreamLifecycleCoordinator {
         streamManager.onStreamConnected = { [weak self] in
             self?.sessionCoordinator.networkReconnected()
             MessageQueueManager.shared.pathIsBack()
+            DeliveryReceiptBatcher.shared.pathIsBack()
         }
         sessionCoordinator.onE2EDeliveryReceiptDecrypted = { [weak self] messageIds, peerId in
             self?.handleDeliveryReceipts(messageIds, from: .peerE2E, of: peerId)

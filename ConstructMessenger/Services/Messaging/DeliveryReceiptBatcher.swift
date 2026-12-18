@@ -2,26 +2,17 @@
 //  DeliveryReceiptBatcher.swift
 //  Construct Messenger
 //
-//  One receipt for many messages, instead of one receipt per message.
+//  The delivery receipts this device owes (todo 426). What one receipt names, when it leaves, and
+//  when one the server refused goes again are the core's (`OwedReceiptsState`, construct-rules
+//  `receiving::owed_receipts`), the same for every client; here are the clock, the store and the
+//  sending.
 //
-//  `ReceiptResendThrottle` closed the case it was written for: the *same* message redelivered over
-//  and over answered once per window rather than once per delivery. It has no opinion about many
-//  *different* messages arriving at once, because per-message that is the correct answer — each id
-//  is legitimately owed exactly one receipt, and each one passes the throttle first and only time.
-//
-//  On 2026-08-19 4211 distinct messages were redelivered in 65 seconds — blamed on the server at
-//  the time; the next day's analysis found the server honouring `since_cursor` and the stall ours
-//  (decisions/stream-cursor-stall-anatomy). A legitimate backlog — a device offline for a day —
-//  arrives the same way. 549 of them had a live session,
-//  so 549 receipts went out in 15 seconds: 549 encrypts, 549 ratchet advances, 549 RPCs and 549
-//  keychain writes of ~2 KB each, for information that fits in one message.
-//
-//  The proto has always taken a list — `DirectReceipt.messageIds` is repeated — and nothing was
-//  filling it with more than one id. So this is not a new capability, it is the existing one being
-//  used: hold ids for a beat, then send what accumulated as a single receipt.
-//
-//  A receipt moves a checkmark. Delaying it by well under a second is not observable; sending 549
-//  of them is.
+//  Until 0.105 this file held its own copy: `ReceiptBatchBuffer` (64 ids, per contact) and
+//  `ReceiptFlushSchedule` (half a second direct, a 20 s grid under VEIL). Android had none and
+//  sent a receipt per message per device: a phone back online after 18 messages from a person with
+//  two devices sent 36 into the server's limit of 30 a minute (stand of 2026-12-17). The rule went
+//  to the core, and here it lost what it did not have: a receipt the server refused was gone, and
+//  one waiting in memory died with the process.
 //
 
 import Foundation
@@ -29,106 +20,83 @@ import Foundation
 import UIKit
 #endif
 
-// MARK: - The decision
-
-/// What is owed to whom, and how it splits into receipts. Pure: no clock, no network, no Core
-/// Data — the timing lives in `DeliveryReceiptBatcher`, and this is the part a test can argue with.
-struct ReceiptBatchBuffer: Equatable {
-
-    /// Ids owed per contact, in arrival order. Order is not required by the protocol; it is here so
-    /// the split is deterministic and a test asserts on a value rather than on a set comparison.
-    private(set) var pending: [String: [String]] = [:]
-    private var seen: [String: Set<String>] = [:]
-
-    var isEmpty: Bool { pending.isEmpty }
-
-    /// Ceiling on one receipt's id list. A replay can queue thousands, and a single receipt
-    /// carrying all of them is one oversized ciphertext instead of one storm — the padding budget
-    /// and the sealed envelope both have limits. Draining in chunks keeps every send ordinary.
-    static let maxIdsPerReceipt = 64
-
-    /// Records that `messageId` is owed to `contactId`. Repeats inside the same buffer collapse:
-    /// the throttle already decided this id is due once, and a second arrival before the flush is
-    /// the storm, not a second obligation.
-    mutating func add(messageId: String, to contactId: String) {
-        if seen[contactId, default: []].contains(messageId) { return }
-        seen[contactId, default: []].insert(messageId)
-        pending[contactId, default: []].append(messageId)
-    }
-
-    /// Everything owed to one contact, leaving the rest buffered.
-    ///
-    /// Used when a real message is about to go out to that contact: the receipt rides next to a
-    /// send the user just made, so its timing points at the user's own action rather than at when
-    /// the peer's message landed. Everyone else keeps waiting for the grid — draining them here
-    /// would attach *their* receipts to an action taken in a different conversation.
-    mutating func drain(for contactId: String) -> [(contactId: String, messageIds: [String])] {
-        guard let ids = pending.removeValue(forKey: contactId) else { return [] }
-        seen.removeValue(forKey: contactId)
-        return stride(from: 0, to: ids.count, by: Self.maxIdsPerReceipt).map { chunk in
-            (contactId, Array(ids[chunk..<min(chunk + Self.maxIdsPerReceipt, ids.count)]))
-        }
-    }
-
-    /// Everything owed, as the receipts that will carry it. The buffer is left empty.
-    ///
-    /// Contacts are drained in sorted order for the same reason ids keep arrival order: so the
-    /// result is a value and not a coin flip.
-    mutating func drain() -> [(contactId: String, messageIds: [String])] {
-        var receipts: [(contactId: String, messageIds: [String])] = []
-        for contactId in pending.keys.sorted() {
-            guard let ids = pending[contactId] else { continue }
-            for chunk in stride(from: 0, to: ids.count, by: Self.maxIdsPerReceipt) {
-                receipts.append((contactId, Array(ids[chunk..<min(chunk + Self.maxIdsPerReceipt, ids.count)])))
-            }
-        }
-        pending.removeAll()
-        seen.removeAll()
-        return receipts
-    }
-}
-
-// MARK: - The timing
-
-/// Collects due receipts for a short window and sends each contact's as one message.
+/// Holds what is owed, wakes when the core says the next receipt is due, sends it, and tells the
+/// core which devices did not take it.
+///
+/// Kept in `LocalRepositories.keyValue` after every change, as `FanoutRetryQueue` is: the ids say
+/// who one talks to, and a receipt whose process died must still go.
 @MainActor
 final class DeliveryReceiptBatcher {
 
-    static let shared = DeliveryReceiptBatcher()
+    static let shared: DeliveryReceiptBatcher = {
+        let batcher = DeliveryReceiptBatcher(
+            store: { LocalRepositories.keyValue },
+            send: { receipt in
+                await OutboundSessionService.shared.sendEncryptedDeliveryReceipt(
+                    messageIds: receipt.messageIds,
+                    to: receipt.peerId,
+                    onlyDevices: receipt.onlyDevices
+                )
+            },
+            enabled: { DeliveryReceiptPreference.sends },
+            blocked: { BlockedContacts.isBlocked($0) },
+            canSend: { NetworkReachabilityManager.shared.isReachable && CryptoManager.shared.isCoreReady },
+            watchedPath: { TransportRouterMirror.shared.isUsingVEIL },
+            now: { Int64(Date().timeIntervalSince1970 * 1000) }
+        )
+        batcher.observeResignActive()
+        return batcher
+    }()
 
-    /// How long ids wait for company on the direct path.
-    ///
-    /// Long enough that a replay burst — which arrives as fast as the stream can decode, tens per
-    /// second — collapses into single-digit sends. Short enough that a checkmark on a quiet
-    /// one-message conversation is not something anyone notices arriving late.
-    static let flushDelay: TimeInterval = ReceiptFlushSchedule.directDelay
+    /// The core's CFE (`OwedReceiptsState.toBytes`).
+    static let storageKey = "construct.owedReceipts.v1"
 
-    /// The grid receipts leave on while the traffic is going through VEIL. Phase is drawn once per
-    /// process, so the instants are ours and not the wall clock's; see `ReceiptFlushSchedule` for
-    /// why quantising beats delaying.
-    private let schedule = ReceiptFlushSchedule.random()
+    private let store: () -> any KeyValueStore
+    /// Sends one receipt; answers with the devices that did not take it.
+    private let send: (OwedReceipt) async -> [String]
+    private let enabled: () -> Bool
+    private let blocked: (String) -> Bool
+    /// A pass without a path would only spend attempts on receipts that cannot leave.
+    private let canSend: () -> Bool
+    /// Receipts leave on a grid here: someone may be watching when this device answers.
+    private let watchedPath: () -> Bool
+    private let now: () -> Int64
+    /// False in tests: a pass runs when the test calls `pass`, not on the real clock.
+    private let wakes: Bool
 
-    /// Whether the send should be decoupled from arrival right now.
-    ///
-    /// Read at scheduling time, not at enqueue: a batch started on the direct path and flushed
-    /// after an escalation is a batch that went out early, which is harmless. The reverse — a
-    /// receipt held for 20 seconds on a path where nobody is watching — is only a worse checkmark.
-    private var isCensoredPath: Bool { TransportRouterMirror.shared.isUsingVEIL }
+    /// Drawn once per launch, so the instants receipts leave on are not the wall clock's.
+    private let gridPhase = Int64.random(in: 0..<3_600_000)
 
-    private var buffer = ReceiptBatchBuffer()
-    private var flushTask: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
+    /// The people owed a receipt since launch, for the send on leaving the foreground.
+    private var owedPeers: Set<String> = []
     private var lifecycleObserver: (any NSObjectProtocol)?
 
-    private init() {
+    init(
+        store: @escaping () -> any KeyValueStore,
+        send: @escaping (OwedReceipt) async -> [String],
+        enabled: @escaping () -> Bool,
+        blocked: @escaping (String) -> Bool,
+        canSend: @escaping () -> Bool,
+        watchedPath: @escaping () -> Bool,
+        now: @escaping () -> Int64,
+        wakes: Bool = true
+    ) {
+        self.store = store
+        self.send = send
+        self.enabled = enabled
+        self.blocked = blocked
+        self.canSend = canSend
+        self.watchedPath = watchedPath
+        self.now = now
+        self.wakes = wakes
+    }
+
+    private func observeResignActive() {
         #if os(iOS)
-        // A pending batch is a receipt the peer is waiting for, and the throttle has already
-        // recorded these ids as sent — so dropping the buffer on suspend loses them for the full
-        // 10-minute window. Flush instead.
-        //
-        // This one send is deliberately not on the grid: backgrounding is a user action, so the
-        // frame is coupled to it. The leak is bounded (it says a message arrived since the last
-        // tick) and the observer already sees the tunnel go down a moment later. Losing the
-        // receipt outright is the worse trade.
+        // What waits goes now, not on the grid: leaving the app is the person's own action, so the
+        // envelope is coupled to it, and a suspended app wakes no timer. Kept on disk it would not
+        // be lost, but the checkmark would wait for the next launch.
         lifecycleObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -139,89 +107,125 @@ final class DeliveryReceiptBatcher {
         #endif
     }
 
-    #if DEBUG
-    /// Test seam: how many ids are waiting to be sent.
-    ///
-    /// `sendDeliveryReceipt`'s own-account suppression is otherwise unobservable — the whole
-    /// difference between "dropped" and "enqueued" is inside this buffer, and a test that cannot
-    /// see it can only assert the source text.
-    var pendingCountForTesting: Int { buffer.pending.values.reduce(0) { $0 + $1.count } }
-
-    /// Test seam: drop whatever is buffered without sending it.
-    func discardForTesting() {
-        flushTask?.cancel()
-        flushTask = nil
-        _ = drain()
-    }
-    #endif
-
-    /// `messageId` is due to `contactId`. Callers have already asked `ReceiptResendThrottle`.
-    func enqueue(messageId: String, to contactId: String) {
-        buffer.add(messageId: messageId, to: contactId)
-        scheduleFlush()
+    /// A message of `contactId` is in the transcript under `messageId`. Callers have already asked
+    /// `ReceiptResendThrottle`.
+    func owe(messageId: String, to contactId: String) {
+        guard enabled() else { return }
+        guard changing({ $0.owe(peerId: contactId, messageId: messageId, nowMs: now()) }) else { return }
+        owedPeers.insert(contactId)
+        schedule()
     }
 
-    private func scheduleFlush() {
-        guard flushTask == nil else { return }
-        let delay = isCensoredPath
-            ? schedule.delay(enqueuedAt: Date().timeIntervalSinceReferenceDate)
-            : Self.flushDelay
-        flushTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            self?.flushTask = nil
-            self?.send(self?.drain() ?? [])
-        }
-    }
-
-    /// A real message is about to go out to `contactId` — send what is owed to them with it.
+    /// A real message is about to go out to `contactId` — send what waits for them with it.
     ///
     /// Called from `OutboundMessagePipeline`. In a live conversation this is what actually delivers
     /// the checkmark, and it costs nothing: the outgoing frame the observer is about to see is the
-    /// user's own send, so the receipt beside it says nothing the send did not already say. The
-    /// grid timer keeps running for whatever is owed to everyone else.
+    /// user's own send, so the receipt beside it says nothing the send did not already say.
     func flushPiggyback(to contactId: String) {
-        let receipts = buffer.drain(for: contactId)
+        let receipts = changing { $0.takeFor(peerId: contactId, nowMs: now()) }
         guard !receipts.isEmpty else { return }
-        if buffer.isEmpty {
-            flushTask?.cancel()
-            flushTask = nil
-        }
-        send(receipts)
+        Task { await sendAll(receipts) }
     }
 
-    /// Sends whatever is buffered right now, without waiting out the window.
+    /// Sends what waits for everyone heard from since launch, without waiting for the core's time.
     func flushNow() {
-        flushTask?.cancel()
-        flushTask = nil
-        send(drain())
+        let peers = owedPeers
+        owedPeers.removeAll()
+        let receipts = changing { state in peers.sorted().flatMap { state.takeFor(peerId: $0, nowMs: now()) } }
+        guard !receipts.isEmpty else { return }
+        Task { await sendAll(receipts) }
     }
 
-    private func drain() -> [(contactId: String, messageIds: [String])] {
-        buffer.drain()
+    /// The stream is up, also for the first time after a launch: what was kept goes when it is due.
+    func pathIsBack() {
+        schedule()
     }
 
-    private func send(_ receipts: [(contactId: String, messageIds: [String])]) {
+    /// Sends what is due and sets the timer for the next one.
+    func pass() async {
+        guard canSend() else { return }
+        await sendAll(changing { $0.takeDue(nowMs: now(), gridPhaseMs: grid()) })
+        schedule()
+    }
+
+    private func sendAll(_ receipts: [OwedReceipt]) async {
         for receipt in receipts {
             if receipt.messageIds.count > 1 {
-                PerformanceMetrics.shared.record(
-                    .receiptsBatched, label: "\(receipt.messageIds.count)"
-                )
+                PerformanceMetrics.shared.record(.receiptsBatched, label: "\(receipt.messageIds.count)")
             }
-            Task { @MainActor in
-                await OutboundSessionService.shared.sendEncryptedDeliveryReceipt(
-                    messageIds: receipt.messageIds,
-                    to: receipt.contactId
+            // Switched off, or the person blocked, since the message came: not sent and not kept.
+            let missed = enabled() && !blocked(receipt.peerId) ? await send(receipt) : []
+            changing { $0.settled(id: receipt.id, missedDevices: missed) }
+            if !missed.isEmpty {
+                Log.info(
+                    "Receipt for \(receipt.messageIds.count) message(s) missed \(missed.count) device(s) — kept",
+                    category: "OutboundSession"
                 )
             }
         }
+    }
+
+    /// One timer, for the nearest receipt. Without a path there is none: `pathIsBack` sets it.
+    private func schedule() {
+        timer?.cancel()
+        timer = nil
+        guard wakes, canSend(), let due = load().nextDue(nowMs: now(), gridPhaseMs: grid()) else { return }
+        let wait = max(0, due - now())
+        timer = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.timer = nil
+            await self.pass()
+        }
+    }
+
+    private func grid() -> Int64? { watchedPath() ? gridPhase : nil }
+
+    // MARK: - Storage
+
+    /// Load, change, save. On the main actor, so no other change comes between.
+    @discardableResult
+    private func changing<T>(_ body: (OwedReceiptsState) -> T) -> T {
+        let state = load()
+        let result = body(state)
+        save(state)
+        return result
+    }
+
+    private func load() -> OwedReceiptsState {
+        guard let kept = try? store().get(Self.storageKey) else { return OwedReceiptsState() }
+        return OwedReceiptsState.fromBytes(kept: kept)
+    }
+
+    private func save(_ state: OwedReceiptsState) {
+        do {
+            if state.isEmpty() {
+                try store().remove(Self.storageKey)
+            } else {
+                try store().put(Self.storageKey, try state.toBytes())
+            }
+        } catch {
+            Log.error("Owed receipts not saved — they will not survive a restart: \(error)", category: "OutboundSession")
+        }
+    }
+
+    /// Everything owed dropped — the store was the last account's (the ownership gate).
+    func removeAll() {
+        timer?.cancel()
+        timer = nil
+        owedPeers.removeAll()
+        try? store().remove(Self.storageKey)
     }
 
     #if DEBUG
-    func resetForTesting() {
-        flushTask?.cancel()
-        flushTask = nil
-        buffer = ReceiptBatchBuffer()
+    /// Test seam: the ids that would go to `contactId` now. Read from a copy; nothing is taken.
+    func owedIdsForTesting(to contactId: String) -> [String] {
+        load().takeFor(peerId: contactId, nowMs: now()).flatMap(\.messageIds)
+    }
+
+    /// Test seam: drop whatever is owed without sending it.
+    func discardForTesting() {
+        removeAll()
     }
     #endif
 }
