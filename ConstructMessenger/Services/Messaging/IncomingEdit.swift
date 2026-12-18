@@ -29,9 +29,10 @@ enum IncomingEdit {
         return Data(newText.utf8)
     }
 
-    /// Apply an edit to the stored message it names. `carrier` is for the log only.
-    static func apply(targetMessageID: String, newText: String, author: String, carrier: String) {
-        let target = try? LocalRepositories.messages.message(targetMessageID)
+    /// Apply an edit to the stored message it names. `carrier` is for the log only. Throws when the
+    /// store did not answer or did not take it; an edit that applies to nothing is dropped.
+    static func apply(targetMessageID: String, newText: String, author: String, carrier: String) throws {
+        let target = try LocalRepositories.messages.message(targetMessageID)
         guard let target, let body = editedBody(of: target, by: author, newText: newText) else {
             let why = target == nil ? "target not found" : "another author's message"
             Log.error(
@@ -40,7 +41,7 @@ enum IncomingEdit {
             )
             return
         }
-        MessagePersistenceService.applyEdit(target.id, body: body, editedAt: Date())
+        try MessagePersistenceService.applyEdit(target.id, body: body, editedAt: Date())
         Log.info("\(carrier): applied edit to \(targetMessageID.prefix(8))… from \(author.prefix(8))…", category: "MessageRouter")
     }
 }

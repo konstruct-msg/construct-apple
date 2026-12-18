@@ -27,7 +27,7 @@ extension CallManager {
     /// Send a `WebRTCSignal` proto to `peerUserId` via MessagingService (Double Ratchet E2EE).
     /// Feeds raw proto bytes into the Rust orchestrator via `OutgoingCallSignal` event.
     /// Rust encrypts + packs WirePayload and returns `SendEncryptedMessage` action,
-    /// which is handled by `MessageRouter.executeRustActions`.
+    /// which is sent here.
     ///
     /// Stealth/sealed sender (hiding caller from server) is applied **after** Rust encryption,
     /// by wrapping the encrypted payload in SealedInner when StealthPolicy allows it.
@@ -110,8 +110,7 @@ extension CallManager {
         )
         do {
             let actions = try CryptoManager.shared.handleOrchestratorEvent(event, tag: "outgoing_call_signal")
-            // sendEncryptedMessage action is handled by MessageRouter.executeRustActions;
-            // here we execute it directly since we're outside the normal message routing path.
+            // The answer to a send is read by the send: nothing in it is about another message.
             var encryptResult: CallSignalEncryptResult = .failed
             for action in actions {
                 switch action {

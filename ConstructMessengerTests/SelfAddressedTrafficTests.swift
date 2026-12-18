@@ -103,7 +103,7 @@ final class SelfAddressedTrafficTests: XCTestCase {
         batcher.discardForTesting()
 
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000001"], to: peerAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000001"], to: peerAccount
         )
         await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
         XCTAssertEqual(
@@ -112,7 +112,7 @@ final class SelfAddressedTrafficTests: XCTestCase {
         )
 
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000002"], to: ourAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000002"], to: ourAccount
         )
         await settle { !batcher.owedIdsForTesting(to: ourAccount).isEmpty }
         XCTAssertEqual(

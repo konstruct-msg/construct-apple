@@ -25,10 +25,7 @@ final class LocalStoreSwitchTests: XCTestCase {
     }
 
     /// A received message lands whole on the crate: the sender becomes a row, their chat is opened
-    /// and moved, the message is stored, and only then is the envelope marked processed.
-    ///
-    /// Mutation: leave `processedMessages` out of `Backing.localStore` (Core Data's) — the mark is
-    /// not in the crate and the last assertion reddens.
+    /// and moved, and the message is stored.
     @MainActor
     func testAReceivedMessageLandsWholeOnTheCrate() throws {
         let session = LocalStoreSession.inMemoryForTesting()
@@ -36,12 +33,7 @@ final class LocalStoreSwitchTests: XCTestCase {
         let sender = "14f28d31-aaaa-4bbb-8ccc-000000000001"
         let messageId = "8B403CE9-0000-4000-8000-\(String(UUID().uuidString.suffix(12)))"
 
-        try MessageRouter()._testPersistRegularIncomingMessage(
-            "hello on the crate",
-            message: ChatMessage(id: messageId, from: sender, to: "me", timestamp: UInt64(Date().timeIntervalSince1970)),
-            from: sender,
-            in: PersistenceController(inMemory: true).container.viewContext
-        )
+        try receive("hello on the crate", id: messageId, from: sender)
 
         XCTAssertNotNil(try session.store.contact(id: sender), "the sender is a row")
         let chat = try XCTUnwrap(session.store.chatForPeer(peerId: sender), "the sender's chat")
@@ -50,27 +42,38 @@ final class LocalStoreSwitchTests: XCTestCase {
         let stored = try XCTUnwrap(session.store.message(id: messageId.lowercased()))
         XCTAssertEqual(stored.chatId, chat.id)
         XCTAssertEqual(LocalMessagePayload.decode(stored.body).plainText, "hello on the crate")
-        XCTAssertTrue(try session.store.isProcessed(messageId: messageId))
     }
 
-    /// The store a failed open leaves behind takes nothing: the write throws where it is made, so
-    /// the envelope is not marked processed and the server delivers it again once the store opens.
+    /// The store a failed open leaves behind takes nothing: the write throws where it is made, and
+    /// the core, which keeps what it opens in the same store, takes no message at all, so the server
+    /// delivers it again once the store opens.
     ///
     /// Mutation: open an in-memory store and leave it open in `closed()` — the receive succeeds into
-    /// memory, the mark is claimed, and the message is gone at the next launch.
+    /// memory, and the message is gone at the next launch.
     @MainActor
-    func testAClosedStoreTakesNoReceiveAndClaimsNoAck() throws {
+    func testAClosedStoreTakesNoReceive() throws {
         LocalRepositories.useLocalStoreForTesting(.closed())
-        let sender = "14f28d31-aaaa-4bbb-8ccc-000000000002"
-        let messageId = "closed-\(UUID().uuidString)"
+        XCTAssertThrowsError(try receive("nowhere to go", id: "closed-\(UUID().uuidString)", from: "14f28d31-aaaa-4bbb-8ccc-000000000002"))
 
-        XCTAssertThrowsError(try MessageRouter()._testPersistRegularIncomingMessage(
-            "nowhere to go",
-            message: ChatMessage(id: messageId, from: sender, to: "me", timestamp: UInt64(Date().timeIntervalSince1970)),
-            from: sender,
-            in: PersistenceController(inMemory: true).container.viewContext
-        ))
-        XCTAssertFalse(PersistentACKStore.shared.isProcessedInMemory(messageId))
+        let (core, _) = try makeTestDevice()
+        core.keepOpenedIn(store: LocalRepositories.coreStore)
+        XCTAssertThrowsError(try core.handleEvent(event: .messageReceived(
+            messageId: UUID().uuidString, from: "0123456789abcdef0123456789abcdef", data: handBuiltWirePayload(messageNumber: 5, suiteId: 4),
+            senderCertificate: nil, envelopeSession: nil, envelope: facts()
+        ))) { error in
+            guard case CryptoError.StoreUnavailable = error else { return XCTFail("\(error)") }
+        }
+    }
+
+    @MainActor
+    private func receive(_ text: String, id: String, from sender: String) throws {
+        let savedUserId = AuthSessionManager.shared.currentUserId
+        AuthSessionManager.shared.updateUserId("me")
+        defer { AuthSessionManager.shared.restoreUserIdForTesting(savedUserId) }
+        try MessageRouter().receiveMessage(
+            quotedMessage: nil, mediaAlbum: nil, storagePayload: LocalMessagePayload.encodeText(text),
+            e2eMessageId: nil, in: openedEnvelope(id, facts(from: sender, sentAt: Int64(Date().timeIntervalSince1970)))
+        )
     }
 
     /// The service tables are on the crate too: the fan-out retry queue's kv entry, an issued

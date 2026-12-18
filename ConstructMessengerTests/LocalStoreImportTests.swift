@@ -45,7 +45,8 @@ final class LocalStoreImportTests: XCTestCase {
             messageParts: LocalStoreMessagePartStore.inMemory,
             keyValue: DefaultsKeyValueStore(defaults: defaults),
             issuedInvites: DefaultsIssuedInviteStore(defaults: defaults),
-            notes: NoNotesStore()
+            notes: NoNotesStore(),
+            core: LocalStoreMessagePartStore.inMemory.store
         )
         session = LocalStoreSession.inMemoryForTesting()
         destination = .localStore(session)

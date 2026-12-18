@@ -6,65 +6,32 @@
 //
 
 import Foundation
-import CoreData
 import SwiftProtobuf
 
 @MainActor
 extension MessageRouter {
-    /// The control frames in `actions`, as `(control, body)` — what the core named after reading
-    /// byte 5 of the KNST frame (core 0.30; by `ControlType` since 0.107, not by number).
-    static func controlFrames(in actions: [CfeAction]) -> [(control: ControlType, body: Data)] {
-        actions.compactMap { action in
-            if case .controlFrameDecrypted(_, _, let control, let body) = action { return (control, body) }
-            return nil
-        }
-    }
-
-    /// Carry out the control frames the core named for one message from `otherUserId`, and
-    /// record it processed.
+    /// Carry out a control frame the core named (core 0.30, by `ControlType` since 0.107).
     ///
-    /// `otherUserId` is an **account**: the action names the peer by device, because that is what
-    /// the core keeps the session under, and every handler below files by account — the receipt,
-    /// the card's intake key and address, the profile. A blocked contact's frames are dropped,
-    /// as its messages are (`SECURITY[block_drop]` on the body path): the ratchet has advanced,
-    /// nothing is applied.
-    ///
-    /// Inside a SENDER_SYNC the sender is our own account, and the frame is about us: it goes to
-    /// `handleOwnControlFrame`.
-    func handleControlFrames(
-        in actions: [CfeAction],
-        of message: ChatMessage,
-        from otherUserId: String,
-        in context: NSManagedObjectContext
-    ) {
-        let messageId = message.id
-        defer { PersistentACKStore.shared.markProcessed(messageId, senderId: otherUserId) }
-        if message.isSenderSync {
-            for frame in Self.controlFrames(in: actions) {
-                handleOwnControlFrame(frame.control, body: frame.body, messageId: messageId, myUserId: otherUserId)
-            }
-            return
-        }
-        if BlockedContacts.isBlocked(otherUserId) {
-            Log.info("SECURITY[block_drop]: suppressed control frame \(messageId.prefix(8))… from blocked \(otherUserId.prefix(8))…", category: "MessageRouter")
-            return
-        }
-        for frame in Self.controlFrames(in: actions) {
-            handleControlFrame(frame.control, body: frame.body, messageId: messageId, from: otherUserId, in: context)
+    /// Everything below files by **account** — the receipt, the card's intake key and address, the
+    /// profile — never by the device the core keeps the session under. A blocked contact's frames
+    /// were dropped before this (`reasonToDrop`). Inside a SENDER_SYNC the frame is about us.
+    func receiveControlFrame(_ control: ControlType, body: Data, in envelope: OpenedEnvelope) {
+        if envelope.isOwnCopy {
+            handleOwnControlFrame(control, body: body, messageId: envelope.messageId, myUserId: envelope.account)
+        } else {
+            handleControlFrame(control, body: body, from: envelope.account)
         }
     }
 
     private func handleControlFrame(
         _ control: ControlType,
         body: Data,
-        messageId: String,
-        from otherUserId: String,
-        in context: NSManagedObjectContext
+        from otherUserId: String
     ) {
         // Every type the core names has its case: a new one does not build until it is given one.
         switch control {
         case .deliveryReceipt:
-            handleIncomingE2EDeliveryReceipt(body, messageId: messageId, from: otherUserId, in: context)
+            handleIncomingE2EDeliveryReceipt(body, from: otherUserId)
         case .contactCard:
             // The peer's card: the intake key their account accepts, so our envelopes to them
             // carry a tag instead of buying a Privacy Pass token, and their account address.

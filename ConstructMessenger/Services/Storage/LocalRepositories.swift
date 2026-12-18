@@ -29,9 +29,13 @@ enum LocalRepositories {
         let keyValue: any KeyValueStore
         let issuedInvites: any IssuedInviteStore
         let notes: any NotesStore
+        /// Where the core keeps what it opened and what it processed (`OrchestratorCore.keepOpenedIn`).
+        /// The same store as `messageParts`: handling a split message lets go of its parts too.
+        let core: LocalStore
 
         /// iOS before the move: Core Data, `UserDefaults` for the key-value pairs and the invite
-        /// journal, and waiting parts in memory (`LocalStoreMessagePartStore.inMemory`).
+        /// journal, and what the core keeps in memory, the waiting parts with it
+        /// (`LocalStoreMessagePartStore.inMemory`).
         static func coreData(_ container: NSPersistentContainer) -> Backing {
             let contacts = CoreDataContactStore(container: container)
             return Backing(
@@ -46,7 +50,8 @@ enum LocalRepositories {
                 messageParts: LocalStoreMessagePartStore.inMemory,
                 keyValue: DefaultsKeyValueStore(),
                 issuedInvites: DefaultsIssuedInviteStore(),
-                notes: NoNotesStore()
+                notes: NoNotesStore(),
+                core: LocalStoreMessagePartStore.inMemory.store
             )
         }
 
@@ -64,7 +69,8 @@ enum LocalRepositories {
                 messageParts: LocalStoreMessagePartStore(session: session),
                 keyValue: LocalStoreKeyValueStore(session: session),
                 issuedInvites: LocalStoreIssuedInviteStore(session: session),
-                notes: LocalStoreNotesStore(session: session)
+                notes: LocalStoreNotesStore(session: session),
+                core: session.store
             )
         }
     }
@@ -123,9 +129,7 @@ enum LocalRepositories {
             guard storeFailure != nil else { return }
             install(openAppStore())
         }
-        if storeFailure == nil {
-            NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
-        }
+        if storeFailure == nil { announceReplaced() }
         return storeFailure
     }
 
@@ -146,7 +150,7 @@ enum LocalRepositories {
             between()
             install(openAppStore())
         }
-        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
+        announceReplaced()
     }
 
     /// iOS, once: copy the Core Data install into `construct.db` and stand on it. The lock is held
@@ -192,8 +196,15 @@ enum LocalRepositories {
             storeFailure = nil
             install(.localStore(opened))
         }
-        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
+        announceReplaced()
         return counts
+    }
+
+    /// The core first, or a message received next is kept in the old store. Not with the lock held:
+    /// the core's own lock is taken before this one (`CryptoManager.orchestratorCore`).
+    private static func announceReplaced() {
+        CryptoManager.shared.keepOpenedMessages()
+        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
     }
 
     /// Before the store is installed, so no write reaches it meanwhile (`LegacyBodyUpgrade`). Not
@@ -243,6 +254,7 @@ enum LocalRepositories {
         _keyValue = backing.keyValue
         _issuedInvites = backing.issuedInvites
         _notes = backing.notes
+        _coreStore = backing.core
     }
 
     // Read under the lock: `replaceAppStore` swaps them all while the app runs, and an
@@ -260,6 +272,7 @@ enum LocalRepositories {
     static var keyValue: any KeyValueStore { lock.withLock { _keyValue } }
     static var issuedInvites: any IssuedInviteStore { lock.withLock { _issuedInvites } }
     static var notes: any NotesStore { lock.withLock { _notes } }
+    static var coreStore: LocalStore { lock.withLock { _coreStore } }
 
     nonisolated(unsafe) private static var _peerDevices: any PeerDeviceStore = initial.peerDevices
     nonisolated(unsafe) private static var _serverMessageIds: any ServerMessageIdStore = initial.serverMessageIds
@@ -274,12 +287,14 @@ enum LocalRepositories {
     nonisolated(unsafe) private static var _keyValue: any KeyValueStore = initial.keyValue
     nonisolated(unsafe) private static var _issuedInvites: any IssuedInviteStore = initial.issuedInvites
     nonisolated(unsafe) private static var _notes: any NotesStore = initial.notes
+    nonisolated(unsafe) private static var _coreStore: LocalStore = initial.core
 
     #if DEBUG
     /// Every repository on `session`, as macOS runs — a test that drives a whole path on the
     /// crate; `nil` restores the app's.
     static func useLocalStoreForTesting(_ session: LocalStoreSession?) {
         lock.withLock { install(session.map(Backing.localStore) ?? initial) }
+        CryptoManager.shared.keepOpenedMessages()
     }
 
     /// A test's own store (an in-memory container); `nil` restores the app's.

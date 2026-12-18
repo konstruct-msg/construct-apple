@@ -50,7 +50,7 @@ final class DeliveryReceiptPreferenceTests: XCTestCase {
 
         UserDefaults.standard.set(true, forKey: DeliveryReceiptPreference.key)
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000011"], to: peerAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000011"], to: peerAccount
         )
         await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
         XCTAssertEqual(
@@ -61,7 +61,7 @@ final class DeliveryReceiptPreferenceTests: XCTestCase {
         batcher.discardForTesting()
         UserDefaults.standard.set(false, forKey: DeliveryReceiptPreference.key)
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000012"], to: peerAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000012"], to: peerAccount
         )
         await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
         XCTAssertEqual(batcher.owedIdsForTesting(to: peerAccount), [], "off: nothing leaves for the sender")

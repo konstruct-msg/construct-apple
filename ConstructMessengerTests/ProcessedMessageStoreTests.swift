@@ -39,34 +39,34 @@ class ProcessedMessageStoreTests: XCTestCase {
         XCTAssertFalse(try store.isProcessed("envelope-a"))
     }
 
-    func testOnlyMarksOlderThanTheCutoffAreForgotten() throws {
-        let store = makeStore()
-        try store.markProcessed("old", senderId: "s", at: Date(timeIntervalSince1970: 100))
-        try store.markProcessed("new", senderId: "s", at: Date(timeIntervalSince1970: 200))
-
-        XCTAssertEqual(try store.forget(processedBefore: Date(timeIntervalSince1970: 150)), 1)
-        XCTAssertFalse(try store.isProcessed("old"))
-        XCTAssertTrue(try store.isProcessed("new"))
-    }
-
-    /// The next process is modelled by the store alone: a mark `PersistentACKStore` makes is in
-    /// the store, and a mark the store holds — written by an earlier launch — is a duplicate to
-    /// the durable question, without the in-memory cache having seen it.
+    /// A mark `PersistentACKStore` makes is in the store, and one the store holds — the core's, or an
+    /// earlier launch's — is a duplicate. A store that does not answer says nothing was processed:
+    /// the core catches a duplicate, and nothing would bring back a live message dropped here.
     ///
-    /// Mutation: write the mark only to the cache — the first half reddens.
-    func testTheAckStoreWritesThroughAndReadsWhatAnEarlierProcessWrote() throws {
+    /// Mutation: answer `true` when the store throws — the last assertion reddens.
+    func testTheAckStoreIsTheStoresAnswer() throws {
         let store = makeStore()
         LocalRepositories.useProcessedMessagesForTesting(store)
         let mine = "ack-\(UUID().uuidString)"
         let earlier = "ack-\(UUID().uuidString)"
 
-        try PersistentACKStore.shared.markProcessedOrThrow(mine, senderId: "sender")
+        PersistentACKStore.shared.markProcessed(mine, senderId: "sender")
         XCTAssertTrue(try store.isProcessed(mine))
 
         try store.markProcessed(earlier, senderId: "sender", at: Date())
-        XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(earlier))
-        XCTAssertFalse(PersistentACKStore.shared.isProcessedDurably("ack-never-seen"))
+        XCTAssertTrue(PersistentACKStore.shared.isProcessed(earlier))
+        XCTAssertFalse(PersistentACKStore.shared.isProcessed("ack-never-seen"))
+
+        LocalRepositories.useProcessedMessagesForTesting(SilentProcessedMessageStore())
+        XCTAssertFalse(PersistentACKStore.shared.isProcessed(earlier))
     }
+}
+
+/// A store that does not answer.
+private struct SilentProcessedMessageStore: ProcessedMessageStore {
+    struct Closed: Error {}
+    func markProcessed(_ messageId: String, senderId: String, at date: Date) throws -> Bool { throw Closed() }
+    func isProcessed(_ messageId: String) throws -> Bool { throw Closed() }
 }
 
 /// The same cases on the crate.

@@ -33,8 +33,9 @@ protocol MessageRouterDelegate: AnyObject {
     /// `peer.device` is the device its sender certificate names — the one whose record the error
     /// is about — and `payload` the box the peer's core sealed to our identity key, or, when
     /// `opened`, the error itself out of a session envelope. The conformer hands them to the
-    /// core, which decides everything.
-    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool)
+    /// core, which decides everything. False when the core could not take it now: the server has to
+    /// send it again.
+    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) -> Bool
 
     // MARK: - Session initialisation
 

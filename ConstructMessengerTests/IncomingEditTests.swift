@@ -100,12 +100,12 @@ final class IncomingEditTests: XCTestCase {
     func testAnEditFromOurOtherDeviceIsApplied() throws {
         let branch = try section(of: "MessageRouter+SenderSync.swift", from: "case .edit", to: "case .")
         XCTAssertTrue(branch.contains("IncomingEdit.apply("), "a sibling's edit must be applied, not dropped")
-        XCTAssertTrue(branch.contains("author: original.from"), "a sibling's edit is ours: it may edit only what we sent")
+        XCTAssertTrue(branch.contains("author: envelope.account"), "a sibling's edit is ours: it may edit only what we sent")
     }
 
     func testAnEditFromThePersonGoesThroughTheSameRule() throws {
-        let branch = try section(of: "MessageRouter.swift", from: "case .edit(let targetMessageID", to: "case .")
+        let branch = try section(of: "MessageRouter+Opened.swift", from: "case .edit(let targetMessageID", to: "case .")
         XCTAssertTrue(branch.contains("IncomingEdit.apply("))
-        XCTAssertTrue(branch.contains("author: otherUserId"), "a peer may edit only what it sent us")
+        XCTAssertTrue(branch.contains("author: envelope.account"), "a peer may edit only what it sent us")
     }
 }

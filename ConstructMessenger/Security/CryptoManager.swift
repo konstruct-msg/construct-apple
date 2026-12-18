@@ -30,7 +30,12 @@ class CryptoManager: @unchecked Sendable {
     // Internal access for InviteGenerator (needs to export keys)
     internal var orchestratorCore: OrchestratorCore? {
         get { withCoreLock { orchestratorCoreStorage } }
-        set { withCoreLock { orchestratorCoreStorage = newValue } }
+        set {
+            // With the store from the start: before its first event the core must know where to keep
+            // what it opens (`keepOpenedMessages`).
+            newValue?.keepOpenedIn(store: LocalRepositories.coreStore)
+            withCoreLock { orchestratorCoreStorage = newValue }
+        }
     }
     private var orchestratorCoreStorage: OrchestratorCore?
 

@@ -12,7 +12,7 @@
 //
 //  Ownership: whichever path actually SAVES a message posts its notification — this one for
 //  the MessageStream, BackgroundFetchManager for its own fetch. Saving is deduplicated
-//  (PersistentACKStore + the "already saved" check in MessageRouter), so a message yields
+//  (the core's duplicates + the "already saved" check in `saveMessage`), so a message yields
 //  exactly one banner regardless of which path won the race. This file must therefore NOT
 //  bail out just because the app is backgrounded: a silent push wakes both paths, and the
 //  stream frequently wins, in which case nobody else would notify.

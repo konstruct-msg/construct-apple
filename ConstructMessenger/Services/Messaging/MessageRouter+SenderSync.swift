@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CoreData
 import SwiftProtobuf
 
 @MainActor
@@ -17,7 +16,7 @@ extension MessageRouter {
     /// the user's own other device. What is checked here is which device it may name; the core opens
     /// it like any message (`openThroughCore`), and `receiveSenderSync` saves it as an outgoing
     /// bubble in the correct conversation. Returns what the stream cursor does with it.
-    func handleSenderSync(_ message: ChatMessage, in context: NSManagedObjectContext) -> StreamCursorTracker.Outcome {
+    func handleSenderSync(_ message: ChatMessage) -> StreamCursorTracker.Outcome {
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return .skip }
 
         // A copy addressed to one of our *other* devices. The server does not route per device —
@@ -77,22 +76,30 @@ extension MessageRouter {
             return .durable
         }
         CryptoManager.shared.restoreSession(for: device)
-        return openThroughCore(message, otherUserId: currentUserId, device: device, in: context)
+        return openThroughCore(message, otherUserId: currentUserId, device: device)
     }
 
-    /// One part of a copy the core opened: the whole body loses its routing header and is saved. The
-    /// header is once in the message, at the start of the first part's share, so it comes off after
-    /// the parts are put together and before the content is read (`SenderSyncRouting`).
-    func receiveSenderSync(_ part: MessagePart, of message: ChatMessage, in context: NSManagedObjectContext) {
-        defer { PersistentACKStore.shared.markProcessed(message.id, senderId: message.from) }
-        do {
-            guard let body = try MessageParts.shared.accept(senderId: message.from, part: part) else { return }
-            saveSenderSyncFromRouted(
-                body, original: message, myUserId: message.from, e2eMessageId: part.rowId, in: context
-            )
-        } catch {
-            Log.error("SENDER_SYNC: \(message.id.prefix(8))… not kept: \(error)", category: "MessageRouter")
+    /// A copy the core opened, whole: it loses its routing header and is saved. The header is once in
+    /// the message, at the start of the first part's share, so it comes off after the parts are put
+    /// together and before the content is read (`SenderSyncRouting`).
+    func receiveSenderSync(_ body: Data, e2eMessageId: String?, in envelope: OpenedEnvelope) throws {
+        guard let (routing, content) = SenderSyncRouting.decode(prefixOf: body) else {
+            // No header: the sender is running a build from before this existed, and nothing in
+            // the delivery says which conversation the copy belongs to. Same outcome as every
+            // SENDER_SYNC before this change, and the same message.
+            legacySenderSyncUnroutable(envelope)
+            return
         }
+        guard routing.partnerUserId != envelope.account else {
+            Log.error(
+                "SENDER_SYNC: routing header names ourselves as the partner for \(envelope.messageId) — dropping",
+                category: "MessageRouter"
+            )
+            return
+        }
+        try saveSenderSyncMessage(
+            content, partnerUserId: routing.partnerUserId, e2eMessageId: e2eMessageId, in: envelope
+        )
     }
 
     /// A control frame from another device of ours — opened by a session with that device
@@ -144,37 +151,6 @@ extension MessageRouter {
         }
     }
 
-    /// Strip the routing header, then hand the content to the ordinary decoder.
-    private func saveSenderSyncFromRouted(
-        _ assembled: Data,
-        original: ChatMessage,
-        myUserId: String,
-        e2eMessageId: String?,
-        in context: NSManagedObjectContext
-    ) {
-        guard let (routing, content) = SenderSyncRouting.decode(prefixOf: assembled) else {
-            // No header: the sender is running a build from before this existed, and nothing in
-            // the delivery says which conversation the copy belongs to. Same outcome as every
-            // SENDER_SYNC before this change, and the same message.
-            legacySenderSyncUnroutable(original)
-            return
-        }
-        guard routing.partnerUserId != myUserId else {
-            Log.error(
-                "SENDER_SYNC: routing header names ourselves as the partner for \(original.id) — dropping",
-                category: "MessageRouter"
-            )
-            return
-        }
-        saveSenderSyncMessage(
-            content,
-            original: original,
-            partnerUserId: routing.partnerUserId,
-            e2eMessageId: e2eMessageId,
-            in: context
-        )
-    }
-
     /// A sync we could open but cannot place: the sender did not send a routing header.
     ///
     /// This was every SENDER_SYNC before 2026-08-17. `buildEnvelope` sets `conversationID` and
@@ -190,9 +166,9 @@ extension MessageRouter {
     /// The message routed on metadata the server is designed never to deliver — a design
     /// contradiction rather than a relay bug. It is now carried inside the ciphertext, so this path
     /// means only "the other device is on an older build".
-    private func legacySenderSyncUnroutable(_ message: ChatMessage) {
+    private func legacySenderSyncUnroutable(_ envelope: OpenedEnvelope) {
         Log.error(
-            "SENDER_SYNC: no routing header in \(message.id) — the sending device predates the header, and conversationId is blanked by the server by design, so this copy cannot be placed in a conversation.",
+            "SENDER_SYNC: no routing header in \(envelope.messageId) — the sending device predates the header, and conversationId is blanked by the server by design, so this copy cannot be placed in a conversation.",
             category: "MessageRouter"
         )
         PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_routing_header")
@@ -211,11 +187,10 @@ extension MessageRouter {
     ///   - e2eMessageId: the sender's message id from the KNST header.
     func saveSenderSyncMessage(
         _ content: Data,
-        original: ChatMessage,
         partnerUserId: String,
         e2eMessageId: String?,
-        in context: NSManagedObjectContext
-    ) {
+        in envelope: OpenedEnvelope
+    ) throws {
         // Decode wire bytes through the same pipeline as inbound chat messages.
         let storagePayload: Data
         let mediaAlbum: Shared_Proto_Messaging_V1_MediaAlbumMessage?
@@ -230,21 +205,11 @@ extension MessageRouter {
             storagePayload = storage
         case .edit(let targetMessageID, let newText, _):
             // An edit made on our other device, of a message we sent. Not a chat row.
-            IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: original.from, carrier: "SENDER_SYNC")
+            try IncomingEdit.apply(targetMessageID: targetMessageID, newText: newText.text, author: envelope.account, carrier: "SENDER_SYNC")
             return
         case .reaction(let targetMessageID, let emoji, let action, let timestampMs):
-            let decision = Reactions.applyIncoming(
-                targetMessageId: targetMessageID,
-                reactorUserId: original.from,
-                actionRawValue: action.rawValue,
-                emoji: emoji,
-                payloadTimestampMs: timestampMs,
-                fallbackTimestampMs: Reactions.envelopeTimestampMs(original.timestamp),
-                nowMs: Int64(Date().timeIntervalSince1970 * 1000)
-            )
-            Log.info(
-                "SENDER_SYNC: reaction on \(targetMessageID.prefix(8))… \(decision) — not a chat row",
-                category: "MessageRouter"
+            try receiveReaction(
+                targetMessageID: targetMessageID, emoji: emoji, action: action, timestampMs: timestampMs, in: envelope
             )
             return
         case .invalid:
@@ -255,53 +220,37 @@ extension MessageRouter {
             return
         }
 
-        // Typed session-control content types (should not appear as SENDER_SYNC body).
-        if SessionControlCodec.op(forContentType: Int(original.contentType)) != nil {
-            return
-        }
-
         // Canonical row id: E2E id from KNST when present, else strip multi-device wire suffixes
         // (`-ss-…`, `-ss-…-cN`) so edits/receipts still match the originating device's message id.
-        let rowId = Self.incomingRowId(e2eMessageId: e2eMessageId, wireMessageId: original.id)
+        let rowId = Self.incomingRowId(e2eMessageId: e2eMessageId, wireMessageId: envelope.messageId)
 
-        do {
-            if let existing = try LocalRepositories.messages.message(rowId) {
-                if existing.fromUserId == original.from {
-                    // The same row the regular receive path would refresh, the same way — until
-                    // 2026-10-20 this path took only the order key and left a row stored
-                    // undecryptable empty (TODO 181).
-                    try Self.refreshExistingRow(existing, serverOrderKey: original.serverOrderKey, body: storagePayload)
-                } else {
-                    Log.error("SENDER_SYNC: \(rowId.prefix(8))… is another author's row — not overwritten", category: "MessageRouter")
-                }
-                return // already saved (duplicate delivery / other chunk path)
+        if let existing = try LocalRepositories.messages.message(rowId) {
+            if existing.fromUserId == envelope.account {
+                // The same row the regular receive path would refresh, the same way — until
+                // 2026-10-20 this path took only the order key and left a row stored
+                // undecryptable empty (TODO 181).
+                try Self.refreshExistingRow(existing, serverOrderKey: envelope.serverOrderKey, body: storagePayload)
+            } else {
+                Log.error("SENDER_SYNC: \(rowId.prefix(8))… is another author's row — not overwritten", category: "MessageRouter")
             }
-        } catch {
-            Log.error("SENDER_SYNC: failed to deduplicate message \(rowId.prefix(8))…: \(error)", category: "MessageRouter")
-            return
+            return // already saved (handed out again / duplicate delivery)
         }
 
         if let mediaAlbum {
             MediaWireCodec.receiveAlbum(mediaAlbum, for: rowId)
         }
-        let timestamp = Date.fromRemoteTimestamp(original.timestamp)
-        let chatId: String
-        do {
-            chatId = try Self.chatId(forPeer: partnerUserId)
-            try LocalRepositories.messages.insert(MessageRecord(
-                id: rowId, chatId: chatId, fromUserId: original.from, toUserId: partnerUserId,
-                isSentByMe: true, timestamp: timestamp,
-                orderKey: original.serverOrderKey
-                    ?? ServerMessageOrder.local(timestamp: timestamp, messageId: rowId),
-                body: storagePayload, contentType: .regular, deliveryStatus: .sent, retryCount: 0,
-                suiteId: 0, isEdited: false, editedAt: nil,
-                replyToMessageId: reply?.messageId, replyQuote: reply?.quote,
-                transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
-            ), searchText: LocalMessagePayload.decode(storagePayload).plainText)
-        } catch {
-            Log.error("SENDER_SYNC: message \(rowId.prefix(8))… not saved: \(error)", category: "MessageRouter")
-            return
-        }
+        let timestamp = envelope.timestamp
+        let chatId = try Self.chatId(forPeer: partnerUserId)
+        try LocalRepositories.messages.insert(MessageRecord(
+            id: rowId, chatId: chatId, fromUserId: envelope.account, toUserId: partnerUserId,
+            isSentByMe: true, timestamp: timestamp,
+            orderKey: envelope.serverOrderKey
+                ?? ServerMessageOrder.local(timestamp: timestamp, messageId: rowId),
+            body: storagePayload, contentType: .regular, deliveryStatus: .sent, retryCount: 0,
+            suiteId: 0, isEdited: false, editedAt: nil,
+            replyToMessageId: reply?.messageId, replyQuote: reply?.quote,
+            transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
+        ), searchText: LocalMessagePayload.decode(storagePayload).plainText)
         MessagePersistenceService.refreshPreview(ofChat: chatId)
 
         Log.info("SENDER_SYNC: saved outgoing message in conversation with \(partnerUserId.prefix(8))…", category: "MessageRouter")

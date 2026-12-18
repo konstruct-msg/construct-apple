@@ -2,12 +2,10 @@
 //  ProcessedMessageStore.swift
 //  Construct Messenger
 //
-//  The durable half of "this envelope was already processed": what survives a restart, so a
-//  redelivery after it is a duplicate rather than a second message. The hot half is the
-//  orchestrator's in-memory ACK cache; `PersistentACKStore` keeps the two in step
-//  (decisions/one-ack-cache-one-durable-store.md). Behind the storage seam with the operations
-//  `LocalStore` has — `mark_processed`, `is_processed`, `forget_processed_before` (construct-core
-//  0.40.0, `processed_messages`).
+//  "This envelope was already processed": what survives a restart, so a redelivery after it is a
+//  duplicate rather than a second message. The core reads, writes and prunes the same marks itself
+//  for every message it is given (`OrchestratorCore.keepOpenedIn`); `PersistentACKStore` marks the
+//  rest. Behind the storage seam with the operations `LocalStore` has (`processed_messages`).
 //
 
 import CoreData
@@ -22,9 +20,6 @@ protocol ProcessedMessageStore: Sendable {
     @discardableResult
     func markProcessed(_ messageId: String, senderId: String, at date: Date) throws -> Bool
     func isProcessed(_ messageId: String) throws -> Bool
-    /// Forget marks made before `date`; returns how many.
-    @discardableResult
-    func forget(processedBefore date: Date) throws -> Int
 }
 
 /// `ProcessedMessage` rows, each call on a fresh background context (`CoreDataPeerDeviceStore`
@@ -62,17 +57,6 @@ final class CoreDataProcessedMessageStore: ProcessedMessageStore, @unchecked Sen
         }
     }
 
-    func forget(processedBefore date: Date) throws -> Int {
-        try run { context in
-            let req = ProcessedMessage.fetchRequest()
-            req.predicate = NSPredicate(format: "processedAt < %@", date as NSDate)
-            let stale = try context.fetch(req)
-            stale.forEach(context.delete)
-            if context.hasChanges { try context.saveOrThrow(category: "PersistentACK") }
-            return stale.count
-        }
-    }
-
     private func row(_ messageId: String, in context: NSManagedObjectContext) throws -> ProcessedMessage? {
         let req = ProcessedMessage.fetchRequest()
         req.predicate = NSPredicate(format: "messageId == %@", messageId)
@@ -103,9 +87,5 @@ final class LocalStoreProcessedMessageStore: ProcessedMessageStore, @unchecked S
 
     func isProcessed(_ messageId: String) throws -> Bool {
         try session.store.isProcessed(messageId: messageId)
-    }
-
-    func forget(processedBefore date: Date) throws -> Int {
-        Int(clamping: try session.store.forgetProcessedBefore(cutoff: date.unixMs))
     }
 }

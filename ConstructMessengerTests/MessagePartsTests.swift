@@ -54,7 +54,7 @@ final class MessagePartsTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        LocalRepositories.useMessagePartsForTesting(nil)
+        LocalRepositories.useLocalStoreForTesting(nil)
         try await super.tearDown()
     }
 
@@ -127,7 +127,6 @@ final class MessageInPartsReceiveTests: XCTestCase {
     private var coreBefore: OrchestratorCore?
     private var savedUserId: String?
     private var router: MessageRouter!
-    private var context: NSManagedObjectContext!
     private var partStore: LocalStoreMessagePartStore!
 
     override func setUp() async throws {
@@ -142,17 +141,11 @@ final class MessageInPartsReceiveTests: XCTestCase {
         coreBefore = CryptoManager.shared.orchestratorCore
         CryptoManager.shared.orchestratorCore = mine
 
-        let container = PersistenceController(inMemory: true).container
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        LocalRepositories.usePeerDevicesForTesting(CoreDataPeerDeviceStore(container: container))
-        LocalRepositories.useContactsForTesting(container)
-        LocalRepositories.useChatsForTesting(container)
-        LocalRepositories.useMessagesForTesting(container)
-        partStore = LocalStoreMessagePartStore(session: .inMemoryForTesting())
-        LocalRepositories.useMessagePartsForTesting(partStore)
-        context = container.viewContext
+        // The store this app runs on, the core's too.
+        let session = LocalStoreSession.inMemoryForTesting()
+        LocalRepositories.useLocalStoreForTesting(session)
+        partStore = LocalStoreMessagePartStore(session: session)
         router = MessageRouter()
-        router.setContext(context)
     }
 
     override func tearDown() async throws {
@@ -187,7 +180,7 @@ final class MessageInPartsReceiveTests: XCTestCase {
         XCTAssertEqual(LocalMessagePayload.decode(row.body).plainText, text)
         XCTAssertEqual(row.fromUserId, contactAccount)
         for envelope in envelopes {
-            XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(envelope))
+            XCTAssertTrue(PersistentACKStore.shared.isProcessed(envelope))
         }
         XCTAssertEqual(try partStore.giveUp(now: .distantFuture), [], "nothing is left waiting")
     }
@@ -204,18 +197,29 @@ final class MessageInPartsReceiveTests: XCTestCase {
         XCTAssertEqual(frames.count, 2, "the fixture")
         let first = try receive(frames[0])
         XCTAssertEqual(try partStore.giveUp(now: .distantFuture), [])
-        XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(first))
+        XCTAssertTrue(PersistentACKStore.shared.isProcessed(first))
     }
 
-    /// A part the store did not keep is not recorded as handled.
+    /// A part the store did not take stays with the core, which hands it out on the next launch: the
+    /// message is whole then. The core has it, so its envelope is marked all the same.
     ///
-    /// Mutation: mark the envelope in the catch — this reddens.
-    func testAPartTheStoreDidNotKeepIsNotMarked() throws {
+    /// Mutation: call `openedHandled` when the part was not kept — no row.
+    func testAPartTheStoreDidNotTakeComesAgain() throws {
+        let id = UUID()
+        let text = String(repeating: "a", count: ChunkedDeliveryConfig.chunkPayloadSize + 1)
+        let frames = ChunkedMessageCodec.encodeChunks(plaintext: Data(text.utf8), messageId: id, contentType: 1)
+        XCTAssertEqual(frames.count, 2, "the fixture")
         LocalRepositories.useMessagePartsForTesting(RefusingPartStore())
-        let frames = ChunkedMessageCodec.encodeChunks(
-            plaintext: Data(repeating: 0x41, count: ChunkedDeliveryConfig.chunkPayloadSize + 1), messageId: UUID(), contentType: 1
-        )
-        XCTAssertFalse(PersistentACKStore.shared.isProcessedDurably(try receive(frames[0])))
+        let refused = try receive(frames[0])
+        XCTAssertTrue(PersistentACKStore.shared.isProcessed(refused))
+        LocalRepositories.useMessagePartsForTesting(partStore)
+        _ = try receive(frames[1])
+        XCTAssertNil(try LocalRepositories.messages.message(id.uuidString.lowercased()))
+
+        SessionActionExecutor.shared.execute(try CryptoManager.shared.handleOrchestratorEvent(.appLaunched))
+
+        let row = try XCTUnwrap(try LocalRepositories.messages.message(id.uuidString.lowercased()))
+        XCTAssertEqual(LocalMessagePayload.decode(row.body).plainText, text)
     }
 
     /// One frame as the contact's device sends it. Returns the envelope's id, which is not the
@@ -226,7 +230,7 @@ final class MessageInPartsReceiveTests: XCTestCase {
             id: envelope, from: contactAccount, to: me, timestamp: UInt64(Date().timeIntervalSince1970),
             senderDeviceId: contactId, senderCertificate: certificate,
             rawPayload: try contact.encryptToWire(contactId: mineId, plaintext: frame)
-        ), in: context)
+        ))
         return envelope
     }
 }

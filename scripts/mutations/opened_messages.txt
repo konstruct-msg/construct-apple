@@ -1,0 +1,122 @@
+# An opened message waits in the core until it is written (core 0.108, todo 428), and every answer of
+# the core has one executor.
+
+name: a message whose write failed is let go
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find:             try CryptoManager.shared.openedHandled(messageId)\n        } catch {
+replace:         } catch {\n            try? CryptoManager.shared.openedHandled(messageId)
+
+name: a handled message is never let go
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find:             try CryptoManager.shared.openedHandled(messageId)\n
+replace: 
+
+name: the order the envelope came with is lost
+file: ConstructMessenger/Services/Messaging/OpenedEnvelope.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find: orderKey: serverOrderKey ?? "", ownCopy
+replace: orderKey: "", ownCopy
+
+name: a message the store refused is marked and dropped
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find:             Log.error("The store took nothing for \(message.id.prefix(8))…: \(detail) — held for redelivery", category: "MessageRouter")\n            return .deferred\n        } catch {\n            Log.error("handleEvent
+replace:             PersistentACKStore.shared.markProcessed(message.id, senderId: detail)\n            return .durable\n        } catch {\n            Log.error("handleEvent
+
+name: a message possibly lost is receipted
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find: if recorded { resendReceiptForDuplicate(
+replace: if recorded || true { resendReceiptForDuplicate(
+
+name: every duplicate is counted as a loss
+file: ConstructMessenger/Services/Session/SessionActionExecutor.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find:             if !recorded {
+replace:             if !recorded || true {
+
+name: the stream stops at a message that had waited
+file: ConstructMessenger/Services/Session/SessionActionExecutor.swift
+tests: ConstructMessengerTests/MessagesThatWaitedTests
+find:                 StreamCursorTracker.shared.resolve(messageId: messageId)
+replace:                 _ = messageId
+
+name: a copy is taken for a contact's message
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
+find:         if envelope.isOwnCopy {\n            try receiveSenderSync
+replace:         if envelope.isOwnCopy, body.isEmpty {\n            try receiveSenderSync
+
+name: a copy that opened nothing is not counted
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
+find:                 PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_own_device_session")
+replace:                 _ = id
+
+name: an earlier message speaks for this one
+file: ConstructMessenger/Services/Messaging/OrchestratorActionPlan.swift
+tests: ConstructMessengerTests/OrchestratorActionPlanTests
+find:             case .messageDecrypted(_, id, _, _), .call
+replace:             case .messageDecrypted, .call
+
+name: a full queue is no decision
+file: ConstructMessenger/Services/Messaging/OrchestratorActionPlan.swift
+tests: ConstructMessengerTests/OrchestratorActionPlanTests
+find: , .notifyError(queueFullCode, _):
+replace: :
+
+name: a blocked contact's frame is applied
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/ControlFrameRoutingTests
+find:         if BlockedContacts.isBlocked(envelope.account) {
+replace:         if BlockedContacts.isBlocked(envelope.device) {
+
+name: a call is dispatched under the device
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/CallSignalSenderTests
+find: onCallSignal(envelope.account, envelope.device, signal)
+replace: onCallSignal(envelope.device, envelope.device, signal)
+
+name: a decryption error is marked before the core has it
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/SealedRoutingBoundaryTests
+find:         guard taken else {
+replace:         PersistentACKStore.shared.markProcessed(message.id, senderId: account)\n        guard taken else {
+
+name: a message handed out again is counted unread again
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/IncomingMessageChatTests
+find:                 return canonicalId  // Message already exists
+replace:                 MessagePersistenceService.incrementUnread(ofChat: existing.chatId); return canonicalId
+
+name: the row takes the envelope's id
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/MessageInPartsReceiveTests
+find:                 quotedMessage: quoted, mediaAlbum: mediaAlbum, storagePayload: storagePayload,\n                e2eMessageId: part.rowId
+replace:                 quotedMessage: quoted, mediaAlbum: mediaAlbum, storagePayload: storagePayload,\n                e2eMessageId: nil
+
+name: a part the store refused to keep is handled
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/MessageInPartsReceiveTests
+find: guard let body = try MessageParts.shared.accept(senderId: envelope.account, part: part) else { return }
+replace: guard let body = try? MessageParts.shared.accept(senderId: envelope.account, part: part) else { return }
+
+name: the header is taken off each part of a copy
+file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
+tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
+find: guard let body = try MessageParts.shared.accept(senderId: envelope.account, part: part) else { return }
+replace: let body = envelope.isOwnCopy ? part.body : (try MessageParts.shared.accept(senderId: envelope.account, part: part) ?? Data())
+
+name: a sibling's control frames are read as a contact's
+file: ConstructMessenger/Services/Messaging/MessageRouter+ControlFrames.swift
+tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
+find:         if envelope.isOwnCopy {
+replace:         if envelope.isOwnCopy, envelope.messageId.isEmpty {
+
+name: a sibling's decryption error is dropped as a reflection
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
+find: streamOutcome = receiveDecryptionError(message, from: currentUserId)
+replace: streamOutcome = .durable

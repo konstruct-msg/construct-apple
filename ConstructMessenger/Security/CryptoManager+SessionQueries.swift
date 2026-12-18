@@ -173,14 +173,14 @@ extension CryptoManager {
 
     /// Open a receiving session from what the core holds under `device`. Each queued message
     /// opens with the key its own sender certificate names, once the core has checked it — nothing
-    /// is fetched (`decisions/first-message-opens-without-the-server.md`). `nil` only when there is
-    /// no core to ask.
-    func openReceiving(device: String) -> ReceivingOpenResult? {
+    /// is fetched (`decisions/first-message-opens-without-the-server.md`). Throws when there is no
+    /// core to ask, or its store takes nothing; nothing is spent then.
+    func openReceiving(device: String) throws -> ReceivingOpenResult {
         coreLock.lock()
         defer { coreLock.unlock() }
-        guard let core = orchestratorCore else { return nil }
+        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
         handOverTrustedServerKeys(to: core)
-        return core.openReceiving(device: device)
+        return try core.openReceiving(device: device)
     }
 
     /// The server keys a sender certificate is checked against, as this app resolves them (the

@@ -25,12 +25,14 @@ extension AuthViewModel {
             #if os(macOS)
             Log.debug("Post-auth key maintenance (\(reason), Desktop direct core path)", category: "Auth")
             #endif
+            // Before anything that waits for the network: its answer brings the messages an earlier
+            // launch opened and did not write.
+            Self.announceAppLaunchedOnce()
             // Kyber first: its first publish carries the hybrid identity in the same request, which
             // is what lets the server check the hybrid signature on every Kyber key. The hybrid
             // publish after it then finds nothing left to do, or re-attaches the classic SPK's
             // signature after a rotation.
             await KyberPrekeyService.publishIfNeeded(deviceId: deviceId)
-            Self.announceAppLaunchedOnce()
             await HybridIdentityService.publishIfNeeded(deviceId: deviceId)
             await PreKeyRotationService.shared.rotateIfNeeded(deviceId: deviceId)
             await Self.logOwnDeviceSet(userId: userId, thisDeviceId: deviceId)
@@ -45,7 +47,8 @@ extension AuthViewModel {
     private static var appLaunchAnnounced = false
 
     /// Tell the core the app has launched, once per process: it answers with the launch timers,
-    /// among them `pq_upgrade_sweep`, which reopens pre-v2 classical sessions as PQXDH v2 15 s later.
+    /// among them `pq_upgrade_sweep`, which reopens pre-v2 classical sessions as PQXDH v2 15 s later,
+    /// and with the messages an earlier launch opened and did not handle (todo 428).
     ///
     /// Nothing sent this event until 2026-09-25 — the enum case existed only in the logging
     /// switch — so the upgrade sweep never ran on iOS and every classical session stayed
@@ -54,10 +57,12 @@ extension AuthViewModel {
     /// and the core would re-arm the timers each time.
     private static func announceAppLaunchedOnce() {
         guard !appLaunchAnnounced else { return }
+        // Holds the router those messages are written by.
+        _ = SessionLifecycleController.shared
         do {
             let actions = try CryptoManager.shared.handleOrchestratorEvent(.appLaunched, tag: "post_auth")
             appLaunchAnnounced = true
-            SessionActionExecutor.shared.executeOffRouter(actions, site: "app_launched")
+            SessionActionExecutor.shared.execute(actions)
         } catch {
             Log.error("AppLaunched not delivered to the core: \(error)", category: "Auth")
         }

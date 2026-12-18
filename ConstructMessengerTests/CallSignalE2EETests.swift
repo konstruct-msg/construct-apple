@@ -35,6 +35,7 @@ private final class OrchestratorPeer {
     init() throws {
         let device = try makeTestDevice()
         self.core = device.core
+        core.keepOpenedIn(store: LocalStoreSession.inMemoryForTesting().store)
         self.userId = device.deviceId
     }
 
@@ -84,26 +85,15 @@ private final class OrchestratorPeer {
     }
 
     /// Receive a wire payload and return the resulting orchestrator actions.
-    /// Handles the checkAckInDb round-trip transparently (matches MessageRouter behaviour).
     func receiveWirePayload(_ wirePayload: Data, from contactId: String) throws -> [CfeAction] {
-        var actions = try core.handleEvent(event: .messageReceived(
+        try core.handleEvent(event: .messageReceived(
             messageId: UUID().uuidString,
             from: contactId,
             data: wirePayload,
             senderCertificate: nil,
-            envelopeSession: nil
+            envelopeSession: nil,
+            envelope: facts()
         ))
-
-        // Rust ACK-cache miss after restart: respond synchronously and use the follow-up actions.
-        if actions.count == 1, case .checkAckInDb(let ackId) = actions[0] {
-            if let followup = try? core.handleEvent(event: .ackDbResult(messageId: ackId,
-                                                                        isProcessed: false)),
-               !followup.isEmpty {
-                actions = followup
-            }
-        }
-
-        return actions
     }
 }
 
@@ -223,7 +213,7 @@ final class CallSignalE2EETests: XCTestCase {
 
         var receivedProto: Data?
         for action in actions {
-            if case .callSignalDecrypted(_, _, let bytes) = action {
+            if case .callSignalDecrypted(_, _, let bytes, _) = action {
                 receivedProto = bytes
                 break
             }
@@ -263,7 +253,7 @@ final class CallSignalE2EETests: XCTestCase {
             }
             XCTAssertNotNil(signalAction, "Signal \(i) must produce callSignalDecrypted")
 
-            if case .callSignalDecrypted(_, _, let received) = signalAction! {
+            if case .callSignalDecrypted(_, _, let received, _) = signalAction! {
                 XCTAssertEqual(received, protoBytes, "Signal \(i) proto bytes must match")
             }
         }
@@ -303,7 +293,7 @@ final class CallSignalE2EETests: XCTestCase {
         XCTAssertNotNil(signalDecrypted,
                         "callSignalDecrypted must be produced even mid-conversation")
 
-        if case .callSignalDecrypted(_, _, let received) = signalDecrypted! {
+        if case .callSignalDecrypted(_, _, let received, _) = signalDecrypted! {
             XCTAssertEqual(received, callProto)
         }
     }
@@ -353,7 +343,7 @@ final class CallSignalE2EETests: XCTestCase {
                         "ct=12 with msgNum=0 MUST produce callSignalDecrypted — " +
                         "this was the exact production bug where EE80D3DE was silently dropped")
 
-        if case .callSignalDecrypted(_, _, let received) = callSignalAction! {
+        if case .callSignalDecrypted(_, _, let received, _) = callSignalAction! {
             XCTAssertEqual(received, callProto,
                            "Proto bytes must be intact through E2EE for ct=12 msgNum=0")
         }

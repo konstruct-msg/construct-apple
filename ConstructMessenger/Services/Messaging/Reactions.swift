@@ -14,14 +14,6 @@ enum Reactions {
 
     static let didChange = Notification.Name("construct.reaction.didChange")
 
-    /// Envelope `ChatMessage.timestamp` is Unix seconds (see `Date.fromRemoteTimestamp`).
-    /// Values already in milliseconds (13+ digits) pass through.
-    static func envelopeTimestampMs(_ unix: UInt64) -> Int64 {
-        guard unix > 0 else { return 0 }
-        if unix > 1_000_000_000_000 { return Int64(unix) }
-        return Int64(unix) &* 1000
-    }
-
     /// A reaction as it came off the wire. What it means — which action, whether the emoji is one,
     /// the clock of a peer from before `timestamp_ms` — is the core's (`reactionIncoming`,
     /// `reactionNormalizeTimestamp`). `nowMs` is injected so orphan TTL is testable.
@@ -35,8 +27,8 @@ enum Reactions {
         fallbackTimestampMs: Int64,
         nowMs: Int64,
         store: any ReactionStore = LocalRepositories.reactions
-    ) -> ReactionDecision {
-        applyDecided(
+    ) throws -> ReactionDecision {
+        try applyDecided(
             targetMessageId: targetMessageId,
             reactorUserId: reactorUserId,
             incoming: reactionIncoming(action: Int32(clamping: actionRawValue), emoji: emoji),
@@ -56,12 +48,12 @@ enum Reactions {
         timestampMs: Int64,
         nowMs: Int64,
         store: any ReactionStore = LocalRepositories.reactions
-    ) -> ReactionDecision {
+    ) throws -> ReactionDecision {
         // An id the rule refuses is dropped by `reactionApply` below; the lookup only needs a key.
         let target = reactionTargetId(id: targetMessageId)
             ?? targetMessageId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let reactor = reactorUserId.lowercased()
-        let existing = try? store.reaction(on: target, by: reactor)
+        let existing = try store.reaction(on: target, by: reactor)
         let decision = reactionApply(
             existing: existing.map { ReactionRow(emoji: $0.emoji, timestampMs: $0.timestampMs) },
             incoming: incoming,
@@ -71,15 +63,13 @@ enum Reactions {
 
         switch decision {
         case .set(let nextEmoji, let ts):
-            write(store, "apply") {
-                try store.upsert(ReactionRecord(
-                    targetMessageId: target, reactorUserId: reactor, emoji: nextEmoji,
-                    timestampMs: ts, receivedAt: date(nowMs)
-                ))
-            }
+            try store.upsert(ReactionRecord(
+                targetMessageId: target, reactorUserId: reactor, emoji: nextEmoji,
+                timestampMs: ts, receivedAt: date(nowMs)
+            ))
         case .clear:
             if existing != nil {
-                write(store, "clear") { try store.delete(on: target, by: reactor) }
+                try store.delete(on: target, by: reactor)
             }
         case .keepExisting, .dropInvalid:
             break
@@ -108,14 +98,16 @@ enum Reactions {
             tapped: emoji,
             nowMs: nowMs
         ) else { return nil }
-        applyDecided(
-            targetMessageId: plan.targetMessageId,
-            reactorUserId: reactorUserId,
-            incoming: plan.incoming,
-            timestampMs: plan.timestampMs,
-            nowMs: plan.timestampMs,
-            store: store
-        )
+        write(store, "tap") {
+            try applyDecided(
+                targetMessageId: plan.targetMessageId,
+                reactorUserId: reactorUserId,
+                incoming: plan.incoming,
+                timestampMs: plan.timestampMs,
+                nowMs: plan.timestampMs,
+                store: store
+            )
+        }
         return (plan, existing.map { ReactionRow(emoji: $0.emoji, timestampMs: $0.timestampMs) })
     }
 

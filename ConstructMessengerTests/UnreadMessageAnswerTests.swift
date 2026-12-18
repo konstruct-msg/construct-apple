@@ -44,18 +44,14 @@ final class UnreadMessageAnswerTests: XCTestCase {
 
         let messageId = UUID().uuidString
         // Mid-ratchet, no handshake, on a state this device does not hold.
-        var actions = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
+        let actions = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
             messageId: messageId,
             from: writer.deviceId,
             data: handBuiltWirePayload(messageNumber: 5, suiteId: 4),
             senderCertificate: certificate,
-            envelopeSession: nil
+            envelopeSession: nil,
+            envelope: facts()
         ))
-        if actions.contains(where: { if case .checkAckInDb = $0 { return true }; return false }) {
-            actions = try CryptoManager.shared.handleOrchestratorEvent(
-                .ackDbResult(messageId: messageId, isProcessed: false)
-            )
-        }
 
         XCTAssertTrue(
             actions.contains {

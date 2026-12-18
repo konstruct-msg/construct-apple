@@ -59,15 +59,12 @@ final class OpenedSessionSurvivesARestartTests: XCTestCase {
         _ = try peer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         let frame = ChunkedMessageCodec.frameWhole(Data("first".utf8), contentType: 1, messageId: UUID())
         let first = try copy(try peer.encryptToWire(contactId: mineId, plaintext: frame))
-        var queued = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
+        let queued = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
             messageId: first.id, from: peerId, data: first.rawPayload,
-            senderCertificate: first.senderCertificate, envelopeSession: nil
+            senderCertificate: first.senderCertificate, envelopeSession: nil, envelope: first.envelopeFacts(account: me)
         ))
-        if queued.contains(.checkAckInDb(messageId: first.id)) {
-            queued = try CryptoManager.shared.handleOrchestratorEvent(.ackDbResult(messageId: first.id, isProcessed: false))
-        }
         SessionActionExecutor.shared.execute(queued)
-        let opened = try XCTUnwrap(CryptoManager.shared.openReceiving(device: peerId))
+        let opened = try CryptoManager.shared.openReceiving(device: peerId)
         XCTAssertEqual(opened.openedDevice, peerId)
         SessionActionExecutor.shared.execute(opened.actions)
 

@@ -132,7 +132,11 @@ class MessagePersistenceService {
         in context: NSManagedObjectContext
     ) {
         // `isEdited` is always true at the callers; an edit marks the message, as the crate's does.
-        Self.applyEdit(messageId, body: storagePayload ?? Data(newContent.utf8), editedAt: editedAt)
+        do {
+            try Self.applyEdit(messageId, body: storagePayload ?? Data(newContent.utf8), editedAt: editedAt)
+        } catch {
+            Log.error("Content of \(messageId.prefix(8))… not written: \(error)", category: "MessagePersistence")
+        }
     }
 
     /// Every edit, ours or the peer's: the new body, and the chat's list line after it. Until
@@ -142,18 +146,14 @@ class MessagePersistenceService {
         _ messageId: String, body: Data, editedAt: Date,
         store: any MessageStore = LocalRepositories.messages,
         chats: any ChatStore = LocalRepositories.chats
-    ) {
-        do {
-            guard try store.edit(
-                messageId, body: body, searchText: LocalMessagePayload.decode(body).plainText, editedAt: editedAt
-            ), let chatId = try store.message(messageId)?.chatId else {
-                Log.error("Cannot find message to update content: \(messageId)", category: "MessagePersistence")
-                return
-            }
-            refreshPreview(ofChat: chatId, store: store, chats: chats)
-        } catch {
-            Log.error("Content of \(messageId.prefix(8))… not written: \(error)", category: "MessagePersistence")
+    ) throws {
+        guard try store.edit(
+            messageId, body: body, searchText: LocalMessagePayload.decode(body).plainText, editedAt: editedAt
+        ), let chatId = try store.message(messageId)?.chatId else {
+            Log.error("Cannot find message to update content: \(messageId)", category: "MessagePersistence")
+            return
         }
+        refreshPreview(ofChat: chatId, store: store, chats: chats)
     }
 
     // MARK: - Upload Placeholder

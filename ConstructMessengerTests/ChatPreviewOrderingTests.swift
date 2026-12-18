@@ -237,7 +237,7 @@ extension ChatPreviewOrderingTests {
                            orderKey: serverKey(2_000_000, 1))
         XCTAssertEqual(try stored(chat).lastMessageText, "Инстаграм и телеграм нерт")
 
-        MessagePersistenceService.applyEdit(id, body: Data("Инстаграм и телеграм нет".utf8), editedAt: Date())
+        try MessagePersistenceService.applyEdit(id, body: Data("Инстаграм и телеграм нет".utf8), editedAt: Date())
         XCTAssertEqual(try stored(chat).lastMessageText, "Инстаграм и телеграм нет")
     }
 
@@ -259,7 +259,7 @@ extension ChatPreviewOrderingTests {
         let first = try write("first", in: chat, sentByMe: false, at: 1_000, orderKey: serverKey(2_000_000, 1))
         _ = try write("last", in: chat, sentByMe: true, at: 1_001, orderKey: serverKey(2_000_500, 2))
 
-        MessagePersistenceService.applyEdit(first, body: Data("first, edited".utf8), editedAt: Date())
+        try MessagePersistenceService.applyEdit(first, body: Data("first, edited".utf8), editedAt: Date())
         XCTAssertEqual(try stored(chat).lastMessageText, "last")
     }
 }

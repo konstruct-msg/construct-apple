@@ -23,24 +23,20 @@ final class IncomingMessageChatTests: XCTestCase {
         LocalRepositories.useContactsForTesting(container)
         LocalRepositories.useChatsForTesting(container)
         LocalRepositories.useMessagesForTesting(container)
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
     }
 
     override func tearDown() async throws {
         LocalRepositories.useContactsForTesting(nil)
         LocalRepositories.useChatsForTesting(nil)
         LocalRepositories.useMessagesForTesting(nil)
-        LocalRepositories.useProcessedMessagesForTesting(nil)
         container = nil
         try await super.tearDown()
     }
 
     private func receive(_ text: String, id: String, at seconds: UInt64) throws {
-        try MessageRouter()._testPersistRegularIncomingMessage(
-            text,
-            message: ChatMessage(id: id, from: sender, to: "me", timestamp: seconds),
-            from: sender,
-            in: container.viewContext
+        try MessageRouter().receiveMessage(
+            quotedMessage: nil, mediaAlbum: nil, storagePayload: LocalMessagePayload.encodeText(text),
+            e2eMessageId: nil, in: openedEnvelope(id, facts(from: sender, sentAt: Int64(seconds)))
         )
     }
 
@@ -62,6 +58,10 @@ final class IncomingMessageChatTests: XCTestCase {
         XCTAssertEqual(chat.lastMessageText, "again")
         XCTAssertEqual(chat.lastMessageTime, Date(timeIntervalSince1970: TimeInterval(sent + 1)))
         XCTAssertEqual(chat.unreadCount, 2)
+
+        // Handed out again, it changes nothing. Mutation: count a row already held.
+        try receive("again", id: "second", at: sent + 1)
+        XCTAssertEqual(try LocalRepositories.chats.chats().first?.unreadCount, 2)
         XCTAssertEqual(try LocalRepositories.messages.messageCount(inChat: chat.id), 2)
     }
 }

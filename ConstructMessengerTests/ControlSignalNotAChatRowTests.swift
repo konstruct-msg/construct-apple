@@ -28,23 +28,24 @@ final class ControlSignalNotAChatRowTests: XCTestCase {
     func testPingAndReadyComeAsControlFrames() throws {
         let (writer, writerId) = try makeTestDevice()
         let (reader, readerId) = try makeTestDevice()
+        reader.keepOpenedIn(store: LocalStoreSession.inMemoryForTesting().store)
         _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
         _ = try reader.pqxdhTestReceive(from: writer, first: try writer.encryptToWire(contactId: readerId, plaintext: Data("first".utf8)))
         for (op, type, control) in [(SessionControlCodec.Op.ping, UInt8(25), ControlType.sessionPing), (.ready, 26, .sessionReady)] {
             let payload = SessionControlCodec.encodePayload(op: op, nonce: "n")
             let frame = ChunkedMessageCodec.frameWhole(payload, contentType: type, messageId: UUID())
             let id = UUID().uuidString
-            var actions = try reader.handleEvent(event: .messageReceived(
+            let actions = try reader.handleEvent(event: .messageReceived(
                 messageId: id, from: writerId, data: try writer.encryptToWire(contactId: readerId, plaintext: frame),
-                senderCertificate: nil, envelopeSession: nil
+                senderCertificate: nil, envelopeSession: nil, envelope: facts()
             ))
-            if actions == [.checkAckInDb(messageId: id)] {
-                actions = try reader.handleEvent(event: .ackDbResult(messageId: id, isProcessed: false))
-            }
-            XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: actions), .controlFrameDecrypted)
-            let frames = MessageRouter.controlFrames(in: actions)
-            XCTAssertEqual(frames.map(\.control), [control])
-            XCTAssertEqual(frames.map(\.body), [payload])
+            XCTAssertEqual(OrchestratorActionPlan.routingVerdict(on: id, from: writerId, in: actions), .opened)
+            XCTAssertTrue(
+                actions.contains(.controlFrameDecrypted(
+                    contactId: writerId, messageId: id, control: control, body: payload, envelope: facts()
+                )),
+                "\(actions)"
+            )
             XCTAssertEqual(SessionControlCodec.op(forContentType: Int(type)), op)
         }
         XCTAssertNil(SessionControlCodec.op(forContentType: 0), "a site that asks only the envelope sees an ordinary message")
