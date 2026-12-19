@@ -1,0 +1,150 @@
+# A copy held as it was encrypted and sent again as the same bytes (todo 435).
+
+name: a retry ignores what is held
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: let held = encryptAgain ? [] : heldFrames(now: now)
+replace: let held: [LocalHeldFrame] = encryptAgain ? [] : []
+
+name: what the device could not read goes again
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: let held = encryptAgain ? [] : heldFrames(now: now)
+replace: let held = heldFrames(now: now)
+
+name: an unsealable held copy stands
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find:             } catch let unsealed as FirstFlightNotSealed {\n                // Written
+replace:             } catch let unsealed as FirstFlightNotSealed where held.isEmpty {\n                // Written
+
+name: a new copy is not held
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: try store.hold(messageId: messageId, deviceId: deviceId, frames: frames, now: now)
+replace: if frames.isEmpty { try store.hold(messageId: messageId, deviceId: deviceId, frames: frames, now: now) }
+
+name: the frames left are numbered from zero
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: try await send(frame.payload, Int(frame.index),
+replace: try await send(frame.payload, position,
+
+name: the count is of what is left
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: Int(last.index) + 1)
+replace: frames.count + Int(last.index) * 0)
+
+name: a taken frame stays held
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find:             done(frame)\n        }\n        return
+replace:         }\n        return
+
+name: it goes on after a refusal
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find:                 }\n                break\n
+replace:                 }\n                continue\n
+
+name: a pause before the first frame
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: if position > 0 { try await pause() }
+replace: try await pause()
+
+name: no pause
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: if position > 0 { try await pause() }
+replace: if position > 99 { try await pause() }
+
+name: a copy refused for good stays held
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: (response.wasRefused && !response.retryable)
+replace: (response.wasRefused && response.errorCode == "x")
+
+name: a copy that may be tried again is let go
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: (response.wasRefused && !response.retryable)
+replace: response.wasRefused
+
+name: a queued copy is let go
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: (response.wasRefused && !response.retryable)
+replace: (response.status == "queued" || response.wasRefused && !response.retryable)
+
+name: a refused ciphertext stays held
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: if response.refusedCiphertext || (
+replace: if (
+
+name: only the refused frame is let go
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find: frames[position...].forEach(done)
+replace: done(frame)
+
+name: a copy that could not be held is not sent
+file: ConstructMessenger/Services/Messaging/HeldCopyDelivery.swift
+tests: ConstructMessengerTests/HeldCopyDeliveryTests
+find:                 Log.error("Outbound: copy of \(messageId.prefix(8))… for \(deviceId.prefix(8))… not held: \(error)", category: "Outbound")
+replace:                 throw error
+
+name: the tag is random
+file: ConstructMessenger/Security/StealthSenderService+Send.swift
+tests: ConstructMessengerTests/SealedCopyTagTests
+find: message: encryptedPayload.isEmpty ? sessionEnvelope ?? Data() : encryptedPayload
+replace: message: Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+
+name: the tag is the envelope's
+file: ConstructMessenger/Security/StealthSenderService+Send.swift
+tests: ConstructMessengerTests/SealedCopyTagTests
+find: message: encryptedPayload.isEmpty ? sessionEnvelope ?? Data() : encryptedPayload
+replace: message: sessionEnvelope ?? encryptedPayload
+
+name: an enveloped error has no name
+file: ConstructMessenger/Security/StealthSenderService+Send.swift
+tests: ConstructMessengerTests/SealedCopyTagTests
+find: message: encryptedPayload.isEmpty ? sessionEnvelope ?? Data() : encryptedPayload
+replace: message: encryptedPayload
+
+name: media is encrypted again
+file: ConstructMessenger/Services/Messaging/MessageRetryManager.swift
+tests: ConstructMessengerTests/MessageRetryManagerTests
+find: isHeld || (hasPlaintext && contentType != .media)
+replace: isHeld || hasPlaintext
+
+name: what is held does not count
+file: ConstructMessenger/Services/Messaging/MessageRetryManager.swift
+tests: ConstructMessengerTests/MessageRetryManagerTests
+find: isHeld || (hasPlaintext && contentType != .media)
+replace: (hasPlaintext && contentType != .media)
+
+name: nothing to encrypt from does not count
+file: ConstructMessenger/Services/Messaging/MessageRetryManager.swift
+tests: ConstructMessengerTests/MessageRetryManagerTests
+find: isHeld || (hasPlaintext && contentType != .media)
+replace: isHeld || (contentType != .media)
+
+name: every key is removed
+file: ConstructMessenger/Services/Messaging/LegacyOutgoingPayloads.swift
+tests: ConstructMessengerTests/LegacyOutgoingPayloadsTests
+find: .filter { $0.hasPrefix(keyPrefix) }
+replace: .filter { _ in true }
+
+name: no key is removed
+file: ConstructMessenger/Services/Messaging/LegacyOutgoingPayloads.swift
+tests: ConstructMessengerTests/LegacyOutgoingPayloadsTests
+find: keys.forEach(defaults.removeObject(forKey:))
+replace: _ = keys.count
+name: a resend is not mirrored
+file: ConstructMessenger/Services/Messaging/MessageRetryManager.swift
+tests: ConstructMessengerTests/OutgoingMirrorTests/testEveryResendMirrors
+find:             await mirrorResend(messageId: messageId, wirePlaintext: plaintext, recipientId: recipientId, senderId: senderId)
+replace:             _ = plaintext

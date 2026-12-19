@@ -684,7 +684,9 @@ final class SessionCoordinator: MessageRouterDelegate {
                     senderId: myId,
                     recipientId: peer.account,
                     timestamp: UInt64(msg.timestamp.timeIntervalSince1970),
-                    onlyDevices: [device]
+                    onlyDevices: [device],
+                    // What that device has is what it could not read.
+                    encryptAgain: true
                 )
                 // The shared reading: until 2026-10-20 this one marked a rate-limited copy failed
                 // where every other path queued it (TODO 180).

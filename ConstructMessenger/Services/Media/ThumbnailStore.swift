@@ -27,7 +27,7 @@
 //       thumbnails keep working until they migrate.
 //    3. Existing keys are drained, both in bulk at launch and lazily on read. Bulk alone would miss
 //       nothing here, but read-path-only cleanup is exactly the mistake that let
-//       `OutgoingWirePayloadStore` accumulate: a rule that only runs when someone asks for that
+//       the payloads kept for a retry accumulate: a rule that only runs when someone asks for that
 //       specific key never reaches the entries nobody asks for.
 //
 //  On the ~35 KB average seen on that device: the budget already exists and is 12 KB

@@ -82,41 +82,35 @@ final class OutgoingMirrorTests: XCTestCase {
                       "the fan-out was removed with the primary send; nothing may grow one back")
     }
 
-    /// Every stored resend mirrors, because the resend does it itself.
+    /// Every resend mirrors, because the resend does it itself.
     ///
-    /// Until 2026-11-21 each caller of `resendStored` made its own call, and this test looked for
-    /// one call anywhere in the file. The batch retry had it; the single-message retry did not,
-    /// and the test stayed green while a message that failed its first send reached the peer on
-    /// retry and none of our own devices (Desktop log 2026-11-21). So the call now lives in the
-    /// body of `resendStored`, and the assertion reads that body, not the file.
+    /// Until 2026-11-21 each caller made its own call, and this test looked for one call anywhere
+    /// in the file. The batch retry had it; the single-message retry did not, and the test stayed
+    /// green while a message that failed its first send reached the peer on retry and none of our
+    /// own devices (Desktop log 2026-11-21). So the assertion reads the body of `sendAgain`, the
+    /// one path both retries take, and names the **call**: the declaration also contains
+    /// `mirrorResend(`.
     ///
-    /// The assertions name the **call**, not the identifier: the declaration also contains
-    /// `mirrorStoredResend(`, and a test that matches it cannot fail.
-    ///
-    /// Mutation: move the call back out of `resendStored`, or delete it — this reddens.
-    func testEveryStoredResendMirrors() throws {
+    /// Mutation: move the call out of `sendAgain`, or delete it — this reddens.
+    func testEveryResendMirrors() throws {
         let retry = sourceRoot.appendingPathComponent("Services/Messaging/MessageRetryManager.swift")
         let text = try String(contentsOf: retry, encoding: .utf8)
         XCTAssertTrue(text.contains("MultiDeviceSendCoordinator.shared.mirrorOutgoing("),
                       "the retry path must mirror — the composer path is not the only way a message is sent")
 
-        let start = try XCTUnwrap(text.range(of: "private func resendStored("), "resendStored is gone")
+        let start = try XCTUnwrap(text.range(of: "private func sendAgain("), "sendAgain is gone")
         let rest = text[start.upperBound...]
-        let end = rest.range(of: "\n    (private |nonisolated |static |@MainActor|func )", options: .regularExpression)?.lowerBound
-            ?? rest.endIndex
-        let body = rest[..<end]
-        XCTAssertTrue(body.contains("await mirrorStoredResend("),
-                      "resendStored must mirror itself — a caller that forgets is how the single retry synced nothing")
+        let end = rest.range(of: "\n    }\n")?.lowerBound ?? rest.endIndex
+        XCTAssertTrue(rest[..<end].contains("await mirrorResend("), "sendAgain must mirror itself")
 
-        let calls = text.components(separatedBy: "mirrorStoredResend(").count - 1
-        XCTAssertEqual(calls, 2, "one declaration and one call, inside resendStored; a second call mirrors twice")
+        XCTAssertEqual(text.components(separatedBy: "mirrorResend(").count - 1, 2, "one declaration, one call")
+        XCTAssertEqual(text.components(separatedBy: "sendAgain(").count - 1, 3, "one declaration, and both retries")
+        XCTAssertEqual(text.components(separatedBy: "sendToRecipientDevices(").count - 1, 1, "no second way to resend")
     }
 }
 
-/// The plaintext both retry branches rebuild the mirror copy from.
-///
-/// The stored wire payload cannot serve: it is ciphertext bound to one ratchet, so a copy for
-/// another device has to be re-encrypted from the message itself.
+/// The plaintext a retry encrypts again from and the mirror copy is built from. A held copy cannot
+/// serve the mirror: it is ciphertext bound to one ratchet.
 final class RecoveredWirePlaintextTests: XCTestCase {
 
     private func makeMessage(text: String, contentType: MessageContentType = .regular) -> MessageRecord {

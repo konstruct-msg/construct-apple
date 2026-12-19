@@ -70,8 +70,7 @@ final class TokenSpendUnitRetentionTests: XCTestCase {
 
     func testAnEntryThatCannotBeDecodedIsAlwaysExpired() {
         // It has no readable `paidAt`, so it can never be used again. Keeping it would leave a
-        // corrupt write in UserDefaults for the life of the install — the exact failure
-        // `OutgoingWirePayloadStore.sweepExpired` was added to end for its own keyspace.
+        // corrupt write in UserDefaults for the life of the install.
         XCTAssertEqual(
             TokenSpendUnitRetention.expiredKeys([(key: "k", paidAt: nil)], now: 0),
             ["k"]

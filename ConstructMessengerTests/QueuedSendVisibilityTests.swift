@@ -209,7 +209,7 @@ final class QueuedSendVisibilityTests: XCTestCase {
     }
 
     /// The converse: media MUST be in memory, because the Core Data flush cannot carry it
-    /// (`reencryptAndSend` refuses `.media`, and there is no content to re-encrypt until the
+    /// (a retry does not encrypt `.media` again, and there is no content to re-encrypt until the
     /// upload produces it). Its row is a placeholder for visibility, not a queue entry.
     func testMediaIsHeldInMemoryBecauseTheFlushCannotCarryIt() {
         let (coordinator, _) = makeCoordinator()

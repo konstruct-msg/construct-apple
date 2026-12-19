@@ -194,10 +194,6 @@ final class QueueWaitsForRouteTests: XCTestCase {
         message.serverOrderKey = ServerMessageOrder.pending(localMessageId: id, composedAt: Date(timeIntervalSince1970: 0))
         message.chat = chat
         try context.save()
-        OutgoingWirePayloadStore.shared.saveChunk(
-            baseMessageId: id, chunkMessageId: id, wirePayload: Data([0x01]), recipientDeviceId: nil
-        )
-        addTeardownBlock { OutgoingWirePayloadStore.shared.remove(baseMessageId: id) }
         return id
     }
 

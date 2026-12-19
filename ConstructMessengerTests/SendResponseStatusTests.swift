@@ -91,13 +91,13 @@ final class CiphertextRefusalTests: XCTestCase {
         XCTAssertNil(CiphertextRefusal.refusedDevices(in: report))
     }
 
-    /// Every path that sends a stored or re-encrypted copy acts on a refused ciphertext the way the
+    /// Every path that sends a copy again acts on a refused ciphertext the way the
     /// first send does (TODO 180). Mutation: drop the call from any of these files — this reddens.
     func testEverySendPathRetiresARefusedRatchet() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let expected: [String: Int] = [
             "ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift": 1,
-            "ConstructMessenger/Services/Messaging/MessageRetryManager.swift": 3,
+            "ConstructMessenger/Services/Messaging/MessageRetryManager.swift": 1,
             "ConstructMessenger/Services/Session/SessionCoordinator.swift": 1,
         ]
         for (path, count) in expected {
