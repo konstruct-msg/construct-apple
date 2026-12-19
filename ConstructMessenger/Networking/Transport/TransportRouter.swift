@@ -8,7 +8,7 @@
 //  effectors. All transport routing decisions in the app flow through `send(_:)`.
 //  No singleton outside this file mutates routing state — only the router does.
 //
-//  The reducer is pure (see `TransportReducer.swift`). This file contains only the
+//  The rule is the core's (see `TransportReducer.swift`). This file contains only the
 //  glue: dispatch, effect application, cooldown timer, and transition logging.
 //
 
@@ -75,7 +75,7 @@ actor TransportRouter {
         self.currentMode = mode
         let censored = CensoredNetworkDetector.isCensored
         let reachable = NetworkReachabilityManager.shared.isReachable
-        self.state = .initial(mode: mode, censored: censored, reachable: reachable)
+        self.state = .initial(mode: mode, reachable: reachable)
         Log.info("TransportRouter init → \(state.shortLabel) (mode=\(mode), censored=\(censored), reachable=\(reachable))", category: "Transport")
     }
 
@@ -227,7 +227,7 @@ actor TransportRouter {
     private func applySync(_ effects: [TransportEffect]) async {
         for effect in effects {
             switch effect {
-            case .invalidateGRPCClient:
+            case .invalidateGrpcClient:
                 await channelEffector.invalidateClient()
 
             case .setVeilPort(let port):
@@ -244,8 +244,8 @@ actor TransportRouter {
             case .demoteRelay(let relay):
                 await proxyEffector.demote(relay: relay)
 
-            case .scheduleCooldownEnd(let date):
-                scheduleCooldown(at: date)
+            case .scheduleCooldownEnd(let atMs):
+                scheduleCooldown(at: Date(unixMs: atMs))
 
             case .requestProxyStart:
                 // Handled as an async follow-up in `send` via `beginProxyStart()`.

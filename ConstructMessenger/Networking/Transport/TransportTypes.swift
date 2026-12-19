@@ -6,7 +6,7 @@
 //
 //  Design goals:
 //  • All transport decisions are expressed as transitions of a single FSM.
-//  • The reducer is a pure function (state, event, config, now) -> (state, [Effect]).
+//  • The rule is the core's: a pure function (state, event, mode, config, now) -> (state, effects).
 //  • All types are Sendable so the FSM can be driven from an actor without ceremony.
 //  • No reference to gRPC, VEIL proxy, or any specific I/O — that lives in effectors.
 //
@@ -80,40 +80,11 @@ enum StreamMethod: Equatable, Sendable {
     case veil
 }
 
-/// Why a long-lived stream died or failed to open. Classifier lives at the call site
-/// (MessageStream / QuicTransport); the FSM only sees this enum.
-enum StreamFailureKind: Equatable, Sendable {
-    /// open / subscribe did not become ready in time
-    case openTimeout
-    /// mid-session recv/send timeout (e.g. QUIC recv_data Timeout)
-    case midSessionTimeout
-    /// write failed on an ostensibly open stream
-    case writeFailed
-    /// peer or local clean close that still ends the data plane
-    case closed
-    /// unclassified transport error on the stream
-    case transportUnknown
-    /// the stream was established and then closed by peer/local — NOT an open failure
-    case midSessionClosed
-    /// the stream was established and then died for an unclassified reason
-    case midSessionUnknown
-
-    /// Did the stream reach the data plane before it failed?
-    ///
-    /// The distinction is the whole point: an open failure says the path could not be built, and
-    /// the next successful open refutes it. A mid-session death says the path *was* built and then
-    /// broke, and no number of successful opens refutes that — which is precisely the network
-    /// measured on 2026-08-11 (fresh TCP+TLS+unary in 50-120ms; the same connection stops being
-    /// acknowledged ~10s in, no RST, no ICMP; 12 HTTP/2 PINGs against ~7 ACKs over a 60s hold).
-    var wasMidSession: Bool {
-        switch self {
-        case .midSessionTimeout, .midSessionClosed, .midSessionUnknown, .writeFailed:
-            return true
-        case .openTimeout, .closed, .transportUnknown:
-            return false
-        }
-    }
-}
+/// Why a long-lived stream died or failed to open. Classified at the call site (MessageStream /
+/// QuicTransport). One that had opened and then died (`midSession…`, `writeFailed`) weighs in full:
+/// no later open refutes it. Measured 2026-08-11: fresh TCP+TLS+unary in 50-120 ms, and the same
+/// connection stops being acknowledged ~10 s in, with no reset.
+typealias StreamFailureKind = RouteStreamFailure
 
 // MARK: - State
 
@@ -138,8 +109,8 @@ enum TransportState: Equatable, Sendable {
     /// VEIL proxy is running and has served at least one transport event without failure.
     ///
     /// `softFails` counts consecutive foreground soft failures (stream timeout, unknown transport
-    /// error) per channel; see `TransportConfig.veilSoftFailThreshold`.
-    case veilActive(relay: String, port: UInt16, since: Date, softFails: SoftFails = SoftFails(), method: VeilMethod? = nil)
+    /// error) per channel, `frontFails` dials to this front that failed in a row.
+    case veilActive(relay: String, port: UInt16, since: Date, softFails: RouteSoftFails = .init(auth: 0, sealed: 0), frontFails: UInt32 = 0, method: VeilMethod? = nil)
 
     /// All probing attempts failed; suspended until `until`. Then we drop back to direct.
     case veilCooldown(until: Date)
@@ -157,7 +128,7 @@ enum TransportState: Equatable, Sendable {
     /// The current relay address, if any.
     var currentRelay: String? {
         switch self {
-        case .veilActive(let r, _, _, _, _):
+        case .veilActive(let r, _, _, _, _, _):
             return r
         case .offline, .direct, .veilProbing, .veilCooldown:
             return nil
@@ -167,7 +138,7 @@ enum TransportState: Equatable, Sendable {
     /// The current VEIL proxy port, if any (nil when no proxy is running).
     var veilPort: UInt16? {
         switch self {
-        case .veilActive(_, let p, _, _, _):
+        case .veilActive(_, let p, _, _, _, _):
             return p
         case .offline, .direct, .veilProbing, .veilCooldown:
             return nil
@@ -176,7 +147,7 @@ enum TransportState: Equatable, Sendable {
 
     /// The actual probe winner, carried from the runtime rather than inferred from relay config.
     var veilMethod: VeilMethod? {
-        guard case .veilActive(_, _, _, _, let method) = self else { return nil }
+        guard case .veilActive(_, _, _, _, _, let method) = self else { return nil }
         return method
     }
 
@@ -187,9 +158,9 @@ enum TransportState: Equatable, Sendable {
 
     var trafficPath: TrafficPath {
         switch self {
-        case .veilActive(let relay, _, _, _, .webTunnel):
+        case .veilActive(let relay, _, _, _, _, .webTunnel):
             return .veilWebTunnel(relay: relay)
-        case .veilActive(let relay, _, _, _, _):
+        case .veilActive(let relay, _, _, _, _, _):
             return .veilFront(relay: relay)
         case .veilProbing:
             return .veilConnecting
@@ -206,7 +177,7 @@ enum TransportState: Equatable, Sendable {
         case .offline:                              return "offline"
         case .direct(let f):                        return "direct(fails=\(f))"
         case .veilProbing:                           return "veil-probing"
-        case .veilActive(let r, _, _, _, _):         return "veil-active(\(r))"
+        case .veilActive(let r, _, _, _, _, _):         return "veil-active(\(r))"
         case .veilCooldown(let until):               return "veil-cooldown(until=\(Int(until.timeIntervalSinceNow))s)"
         }
     }
@@ -214,38 +185,13 @@ enum TransportState: Equatable, Sendable {
 
 // MARK: - RPC failure classification
 
-/// Transport-layer classification of an RPC failure. Decouples the reducer from gRPC types.
-///
-/// The classifier (`VeilFailurePolicy`-style) lives outside the FSM and translates raw errors
-/// into one of these kinds before posting an event. The FSM never sees `RPCError`.
-enum RPCFailureKind: Sendable, Equatable {
-    /// Cooperative cancellation — the caller gave up. Says nothing about the connection.
-    case transientCancellation
-    /// Clean server-side `.unauthenticated` / `.permissionDenied`.
-    /// On direct path: real rejection. On ICE: may be relay forgery — handled outside FSM.
-    case authRejected
-    /// Application-layer error (validation, not-found, etc.). Reducer ignores.
-    case applicationError
-    /// The server's edge answered with an HTTP status and no gRPC status — Caddy's 502/503/504
-    /// while a service behind it restarts. The path works; the server is not ready. Neither the
-    /// direct path nor the VEIL front is to blame, so the reducer ignores it, and retrying is the
-    /// stream's own backoff (2026-11-21: three of these demoted a healthy front).
-    case serverNotReady
-    /// TLS alert 40 / handshake failure — relay's TLS fingerprint is being blocked.
-    case tlsFingerprintBlocked
-    /// TLS certificate expired or unverified.
-    case tlsCertExpired
-    /// WebTunnel relay returned a decoy 404 / non-101 — transparent proxy interfering.
-    case webTunnelBlocked
-    /// ECONNREFUSED on the local VEIL proxy — Rust process is dead.
-    case staleLocalProxy
-    /// A deadline elapsed with no answer — the server's or our own (`GRPCClientError.clientSideTimeout`).
-    case streamTimeout
-    /// Generic transport-level failure (NWError, POSIXError, unknown).
-    case transportUnknown
+/// What an RPC failure says of the path. `RPCFailureClassifier` translates raw errors into one
+/// before posting an event; the rule never sees `RPCError`. Over VEIL an `authRejected` may be the
+/// relay's forgery, which is handled outside the rule.
+typealias RPCFailureKind = RouteRpcFailure
 
-    /// True when this failure should drive FSM transitions. False for application-layer
-    /// failures that the transport router should ignore.
+extension RouteRpcFailure {
+    /// False for an answer of the server, and for a call we ended ourselves.
     var isTransportFailure: Bool {
         switch self {
         case .applicationError, .authRejected, .transientCancellation, .serverNotReady:
@@ -256,27 +202,11 @@ enum RPCFailureKind: Sendable, Equatable {
     }
 }
 
-// MARK: - Soft-failure counting
-
 /// Which gRPC connection an RPC outcome came through. `auth` is the authenticated channel (it also
 /// carries the MessageStream); `sealed` is its own connection (sealed-sender sends, media
 /// download). Counted apart because a relay can carry one and drop the other: a receipt over the
 /// live auth connection must not hide a dead `sealed` one.
-enum RPCLane: Sendable, Equatable {
-    case auth
-    case sealed
-}
-
-/// Consecutive foreground soft failures through VEIL, per lane.
-struct SoftFails: Sendable, Equatable {
-    var auth: Int = 0
-    var sealed: Int = 0
-
-    subscript(lane: RPCLane) -> Int {
-        get { lane == .auth ? auth : sealed }
-        set { if lane == .auth { auth = newValue } else { sealed = newValue } }
-    }
-}
+typealias RPCLane = RouteLane
 
 // MARK: - Event
 
@@ -345,97 +275,25 @@ enum TransportEvent: Sendable, Equatable {
 
 // MARK: - Effect
 
-/// Side-effects requested by the reducer. Effectors apply them; the FSM itself never does I/O.
-enum TransportEffect: Equatable, Sendable {
-    /// Drop the persistent gRPC client; the next RPC will create a fresh one.
-    case invalidateGRPCClient
-
-    /// Set (or clear, when nil) the local VEIL proxy port that gRPC routes to.
-    case setVeilPort(UInt16?)
-
-    /// Ask the proxy effector to select a relay and start the proxy. The effector
-    /// will eventually post `proxyStarted` or `proxyStartFailed` back to the router.
-    case requestProxyStart
-
-    /// Stop the proxy unconditionally.
-    case requestProxyStop
-
-    /// Count a failure against this front so the next start prefers another. Leads a rotation
-    /// that blames the front it leaves; the start alone cannot tell a front that answers and then
-    /// carries nothing from a good one, and picked it again.
-    case demoteRelay(String)
-
-    /// Schedule a `cooldownElapsed` event to fire at the given date.
-    case scheduleCooldownEnd(at: Date)
-}
+/// Side effects the rule asks for. The router applies them; `requestProxyStart` is answered with
+/// `proxyStarted` or `proxyStartFailed`, `scheduleCooldownEnd` with `cooldownElapsed`.
+typealias TransportEffect = RouteEffect
 
 // MARK: - Config
 
-/// Thresholds and constants used by the reducer. Held by the router and passed to the
-/// reducer on every call so they're trivially overridable in tests.
-struct TransportConfig: Sendable, Equatable {
-    /// Direct-path transport failures before we escalate to VEIL.
-    /// Counts both short `rpcFailed` and data-plane `streamFailed` on direct.
-    var directFailThreshold: Int = 2
+/// The rule's thresholds. Held by the router and passed on every call, so a test can replace them.
+typealias TransportConfig = RouteConfig
 
-    /// How much a mid-session stream death counts toward `directFailThreshold`.
-    ///
-    /// Full weight, i.e. one is enough. A mid-session death is not a louder open failure, it is a
-    /// different claim: the path was built and then broke. The counter it feeds is cleared by
-    /// `rpcSucceeded` and by a successful `streamOpened`, and on the network measured on
-    /// 2026-08-11 both of those keep happening — fresh connections open in 50-120ms and unary RPCs
-    /// return in 229ms while every established stream dies ~10s in. Counting a young death as one
-    /// tick therefore never reached the threshold: the device stayed on direct forever, opening
-    /// streams that could not survive, and never escalated to VEIL on its own.
-    ///
-    /// Requiring two would need the evidence to survive that clearing, which the current
-    /// `.direct(consecutiveFails:)` state cannot express. Escalation is reversible and VEIL is a
-    /// working path; a stream that establishes and dies is worth acting on the first time.
-    var midSessionDeathWeight: Int = 2
-
-    /// Whether direct-path failures may escalate into VEIL probing.
-    /// Disabled when the user explicitly sets VEIL mode to `.off`.
-    var allowDirectToVeilEscalation: Bool = true
-
-    /// Seconds spent in cooldown after a failed `veil_start` before retrying / dropping
-    /// to direct. One `veil_start` is a single probe cycle (happy-eyeballs inside Rust);
-    /// the coordinator does **not** sleep its own cooldown anymore — this is the sole
-    /// backoff so we don't re-fire `veil_start` back-to-back (that churn burned CPU).
-    var veilCooldownDuration: TimeInterval = 30
-
-    /// Consecutive foreground soft failures on one channel through VEIL before the relay is
-    /// rotated. Vector: `veil_soft_fail_threshold` in `conformance/transport_route.json`
-    /// (asserted equal by `TransportRouteConformanceTests`).
-    var veilSoftFailThreshold: Int = 3
-
-    /// Default TTL hint when callers post `streamSuppressed` without a custom policy
-    /// (matches MessageStream Fast-UDP suppress window).
-    var streamSuppressDefaultTTL: TimeInterval = 300
-
-    static let `default` = TransportConfig()
+extension RouteConfig {
+    static let `default` = routeDefaultConfig()
 }
 
 // MARK: - Initial state computation
 
 extension TransportState {
-    /// Computes the starting state for a freshly created router.
-    static func initial(mode: VeilMode, censored: Bool, reachable: Bool) -> TransportState {
-        guard reachable else { return .offline }
-        switch mode {
-        case .off:
-            return .direct(consecutiveFails: 0)
-        case .on:
-            return .veilProbing
-        case .auto:
-            // Auto = try direct first, escalate to VEIL only on real direct failures
-            // (see TransportReducer.reduceDirect, directFailThreshold). We deliberately
-            // do NOT pre-activate VEIL from the censored-region heuristic: geography is
-            // a false-positive-prone signal — a working direct path in a "censored"
-            // timezone would otherwise be torn down and forced through the slower relay.
-            // `censored` is still carried for callers/logging but no longer forces VEIL.
-            _ = censored
-            return .direct(consecutiveFails: 0)
-        }
+    /// The starting state for a freshly created router. Auto starts direct whatever the region.
+    static func initial(mode: VeilMode, reachable: Bool) -> TransportState {
+        TransportState(routeInitial(mode: mode.routeMode, reachable: reachable))
     }
 }
 

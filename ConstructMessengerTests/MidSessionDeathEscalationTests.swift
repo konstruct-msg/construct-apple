@@ -34,11 +34,11 @@ import GRPCCore   // RPCError — the input mapStreamFailureKind classifies
 
 final class MidSessionDeathEscalationTests: XCTestCase {
 
-    private let config = TransportConfig()
+    private let config = TransportConfig.default
     private let now = Date(timeIntervalSince1970: 1_786_432_743)
 
     private func reduce(_ state: TransportState, _ event: TransportEvent) -> (state: TransportState, effects: [TransportEffect]) {
-        TransportReducer.reduce(state: state, event: event, config: config, now: now)
+        TransportReducer.route(state: state, event: event, mode: .auto, config: config, now: now)
     }
 
     // MARK: - The incident
@@ -115,11 +115,12 @@ final class MidSessionDeathEscalationTests: XCTestCase {
     func testEscalationStillObeysTheUserTurningVEILOff() {
         // A manual `.off` disables escalation entirely. A mid-session death must not smuggle VEIL
         // back on — that was a real device bug on the proxyStarted path once already.
-        var offConfig = TransportConfig()
+        var offConfig = TransportConfig.default
         offConfig.allowDirectToVeilEscalation = false
-        let (state, effects): (TransportState, [TransportEffect]) = TransportReducer.reduce(
+        let (state, effects): (TransportState, [TransportEffect]) = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .streamFailed(method: .h2, kind: .midSessionClosed, via: .direct(.h2)),
+            mode: .auto,
             config: offConfig,
             now: now
         )
