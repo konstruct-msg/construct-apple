@@ -3088,6 +3088,26 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func giveUpMessageParts(now: Int64) throws  -> [LocalLostMessage]
     
     /**
+     * The frames of that copy the server has not taken, in order: a retry sends these, not the
+     * message encrypted again. Empty: encrypt it. A DECRYPTION_ERROR does not ask here — the
+     * message is encrypted again and held anew.
+     */
+    func heldCopy(messageId: String, deviceId: String, now: Int64) throws  -> [LocalHeldFrame]
+    
+    /**
+     * The server took this frame.
+     */
+    func heldFrameTaken(messageId: String, deviceId: String, index: UInt32) throws 
+    
+    /**
+     * Hold the copy of our message for one device before it is sent: every frame of it, as
+     * encrypted, in order. Also records the id the server will store each frame under
+     * (`sealed_copy_name`), so no answer is needed to know them. Replaces a copy held before.
+     * Since 0.113.
+     */
+    func holdCopy(messageId: String, deviceId: String, frames: [Data], now: Int64) throws 
+    
+    /**
      * An empty key pins nothing.
      */
     func identityKeyPins() throws  -> [LocalIdentityKeyPin]
@@ -3950,6 +3970,52 @@ open func giveUpMessageParts(now: Int64)throws  -> [LocalLostMessage]  {
         FfiConverterInt64.lower(now),$0
     )
 })
+}
+    
+    /**
+     * The frames of that copy the server has not taken, in order: a retry sends these, not the
+     * message encrypted again. Empty: encrypt it. A DECRYPTION_ERROR does not ask here — the
+     * message is encrypted again and held anew.
+     */
+open func heldCopy(messageId: String, deviceId: String, now: Int64)throws  -> [LocalHeldFrame]  {
+    return try  FfiConverterSequenceTypeLocalHeldFrame.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_held_copy(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(messageId),
+        FfiConverterString.lower(deviceId),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * The server took this frame.
+     */
+open func heldFrameTaken(messageId: String, deviceId: String, index: UInt32)throws   {try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_held_frame_taken(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(messageId),
+        FfiConverterString.lower(deviceId),
+        FfiConverterUInt32.lower(index),$0
+    )
+}
+}
+    
+    /**
+     * Hold the copy of our message for one device before it is sent: every frame of it, as
+     * encrypted, in order. Also records the id the server will store each frame under
+     * (`sealed_copy_name`), so no answer is needed to know them. Replaces a copy held before.
+     * Since 0.113.
+     */
+open func holdCopy(messageId: String, deviceId: String, frames: [Data], now: Int64)throws   {try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_hold_copy(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(messageId),
+        FfiConverterString.lower(deviceId),
+        FfiConverterSequenceData.lower(frames),
+        FfiConverterInt64.lower(now),$0
+    )
+}
 }
     
     /**
@@ -11216,6 +11282,62 @@ public func FfiConverterTypeLocalContact_lower(_ value: LocalContact) -> RustBuf
 }
 
 
+/**
+ * A message given up for want of its other parts: the person never sees it.
+ * See `LocalStore.held_copy`.
+ */
+public struct LocalHeldFrame: Equatable, Hashable {
+    public var index: UInt32
+    public var payload: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, payload: Data) {
+        self.index = index
+        self.payload = payload
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalHeldFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalHeldFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalHeldFrame {
+        return
+            try LocalHeldFrame(
+                index: FfiConverterUInt32.read(from: &buf), 
+                payload: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalHeldFrame, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterData.write(value.payload, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalHeldFrame_lift(_ buf: RustBuffer) throws -> LocalHeldFrame {
+    return try FfiConverterTypeLocalHeldFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalHeldFrame_lower(_ value: LocalHeldFrame) -> RustBuffer {
+    return FfiConverterTypeLocalHeldFrame.lower(value)
+}
+
+
 public struct LocalIdentityKeyPin: Equatable, Hashable {
     public var contactId: String
     public var key: Data
@@ -11387,9 +11509,6 @@ public func FfiConverterTypeLocalKvEntry_lower(_ value: LocalKvEntry) -> RustBuf
 }
 
 
-/**
- * A message given up for want of its other parts: the person never sees it.
- */
 public struct LocalLostMessage: Equatable, Hashable {
     public var senderId: String
     public var messageId: String
@@ -13804,6 +13923,75 @@ public func FfiConverterTypeRouteSoftFails_lift(_ buf: RustBuffer) throws -> Rou
 #endif
 public func FfiConverterTypeRouteSoftFails_lower(_ value: RouteSoftFails) -> RustBuffer {
     return FfiConverterTypeRouteSoftFails.lower(value)
+}
+
+
+/**
+ * What one sealed copy is called, known before it is sent. See `sealed_copy_name`.
+ */
+public struct SealedCopyName: Equatable, Hashable {
+    /**
+     * Goes in `SealedInner.delivery_tag`.
+     */
+    public var deliveryTag: Data
+    /**
+     * The id the recipient's server stores the copy under: what a receipt and a
+     * DECRYPTION_ERROR name.
+     */
+    public var messageId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Goes in `SealedInner.delivery_tag`.
+         */deliveryTag: Data, 
+        /**
+         * The id the recipient's server stores the copy under: what a receipt and a
+         * DECRYPTION_ERROR name.
+         */messageId: String) {
+        self.deliveryTag = deliveryTag
+        self.messageId = messageId
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SealedCopyName: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSealedCopyName: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SealedCopyName {
+        return
+            try SealedCopyName(
+                deliveryTag: FfiConverterData.read(from: &buf), 
+                messageId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SealedCopyName, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deliveryTag, into: &buf)
+        FfiConverterString.write(value.messageId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSealedCopyName_lift(_ buf: RustBuffer) throws -> SealedCopyName {
+    return try FfiConverterTypeSealedCopyName.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSealedCopyName_lower(_ value: SealedCopyName) -> RustBuffer {
+    return FfiConverterTypeSealedCopyName.lower(value)
 }
 
 
@@ -25941,6 +26129,31 @@ fileprivate struct FfiConverterSequenceTypeLocalContact: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLocalHeldFrame: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalHeldFrame]
+
+    public static func write(_ value: [LocalHeldFrame], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLocalHeldFrame.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalHeldFrame] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalHeldFrame]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLocalHeldFrame.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLocalIdentityKeyPin: FfiConverterRustBuffer {
     typealias SwiftType = [LocalIdentityKeyPin]
 
@@ -28201,6 +28414,21 @@ public func sealToDeviceKey(plaintext: Data, deviceIdentityPublic: Data)throws  
 })
 }
 /**
+ * Name the sealed copy that carries `message`: the bytes the core produced for one device (a
+ * wire payload, or a DECRYPTION_ERROR), before `seal_envelope` or `seal_first_flight`. The
+ * same bytes always get the same name, so a copy sent again after a lost answer is the same
+ * message to the server. Record `message_id` as this message's id there BEFORE sending: the
+ * answer may never come, and the server answers a repeat with the same id. Throws for no
+ * bytes. Vectors: construct-protos/conformance/knst_sealed_copy.json. Since 0.112.
+ */
+public func sealedCopyName(message: Data)throws  -> SealedCopyName  {
+    return try  FfiConverterTypeSealedCopyName_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_func_sealed_copy_name(
+        FfiConverterData.lower(message),$0
+    )
+})
+}
+/**
  * Seal serialized SenderCertificate bytes to the recipient's X25519
  * identity public key (32 bytes). Returns the sealed box:
  * ephemeral_pub(32) || nonce(12) || ciphertext || tag(16).
@@ -28973,6 +29201,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_seal_to_device_key() != 27604) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_sealed_copy_name() != 18434) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_sealed_seal_sender_cert() != 23474) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29412,6 +29643,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_give_up_message_parts() != 15257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_held_copy() != 12154) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_held_frame_taken() != 48142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_hold_copy() != 56706) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_identity_key_pins() != 6243) {
