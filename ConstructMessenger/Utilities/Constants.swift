@@ -140,7 +140,6 @@ struct APIConstants {
 
     // gRPC routing failover ("happy eyeballs") (forwarded)
     static let grpcFastFallbackDirectTimeout: TimeInterval = NetworkTiming.GRPC.fastFallbackDirectTimeout
-    static let streamOpenAcceptTimeout: TimeInterval = NetworkTiming.GRPC.streamOpenAcceptTimeout
     static let streamOpenAcceptPollInterval: TimeInterval = NetworkTiming.GRPC.streamOpenAcceptPollInterval
     
     // Retry Configuration

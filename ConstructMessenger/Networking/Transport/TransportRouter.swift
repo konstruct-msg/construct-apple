@@ -39,6 +39,8 @@ actor TransportRouter {
     private let proxyEffector: any ProxyEffector
     private let channelEffector: any ChannelEffector
     private let uiEffector: any UIEffector
+    /// Told what became of VEIL: it decides how long a direct stream may take to open.
+    private let streamOpenWait: StreamOpenWait
 
     // MARK: - State
 
@@ -61,12 +63,14 @@ actor TransportRouter {
         config: TransportConfig = .default,
         proxyEffector: any ProxyEffector,
         channelEffector: any ChannelEffector,
-        uiEffector: any UIEffector
+        uiEffector: any UIEffector,
+        streamOpenWait: StreamOpenWait = .shared
     ) {
         self.config = config
         self.proxyEffector = proxyEffector
         self.channelEffector = channelEffector
         self.uiEffector = uiEffector
+        self.streamOpenWait = streamOpenWait
         let mode = VeilProxyStore.loadMode()
         self.currentMode = mode
         let censored = CensoredNetworkDetector.isCensored
@@ -99,6 +103,12 @@ actor TransportRouter {
         }
 
         state = nextState
+        switch event {
+        case .proxyStarted: streamOpenWait.note(.veilStarted)
+        case .proxyStartFailed: streamOpenWait.note(.veilStartFailed)
+        case .networkPathChanged: streamOpenWait.note(.networkChanged)
+        default: break
+        }
 
         let entry = TransitionLogEntry(
             at: now,
@@ -405,7 +415,7 @@ enum RelaySnapshot {
             // never hardcoded in the binary. nil → coordinator excludes veil-front.
             veilFrontTicket: VeilTicketStore.ticket(for: address),
             // Ticket B1: key-bound capability, bootstrapped in-band once a B2 tunnel is
-            // up (VeilCapabilityV2Bootstrapper). nil until bootstrap completes — Rust
+            // up (VeilTicketKeeper). nil until it comes — Rust
             // falls back to veilFrontTicket (AUTH v2) until then.
             veilCapabilityV2: VeilCapabilityV2Store.capability(for: address),
             veilSkHex: VeilAccessKeyStore.shared.veilSkHex

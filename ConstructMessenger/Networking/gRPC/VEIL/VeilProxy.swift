@@ -80,6 +80,9 @@ actor VeilProxy {
     /// then overwrote `externalDialer` without stopping the first one's listener (TODO 164).
     private var inFlight: Task<Void, Never>?
 
+    /// The native dial of the start in flight; `stop()` ends it rather than wait out its timeout.
+    private var dialing: Task<UInt16, any Error>?
+
     /// Bumped by `stop()`. A start that sees it change has been stopped while it dialed.
     private var stopEpoch: UInt64 = 0
 
@@ -124,9 +127,11 @@ actor VeilProxy {
         return try await work.value
     }
 
-    /// Stops the proxy unconditionally, and any start in flight once it has dialed.
+    /// Stops the proxy unconditionally, and any start in flight: a native dial at once, a probe
+    /// race once it has ended.
     func stop() {
         stopEpoch &+= 1
+        dialing?.cancel()
         stopIfRunning()
     }
 
@@ -158,7 +163,7 @@ actor VeilProxy {
         // coordinator when the flag is off, the relay carries no veil-front material,
         // or the dial fails — connectivity is never sacrificed to this path.
         if VeilProxyStore.veilFrontEnabled, VeilProxyStore.veilFrontNativeTLS,
-           let outcome = await startNativeVeilFront(relay: relay) {
+           let outcome = await startNativeVeilFront(relay: relay, epoch: epoch) {
             return outcome
         }
 
@@ -189,7 +194,7 @@ actor VeilProxy {
     /// Host-terminated TLS path. Returns nil to fall back to the rustls coordinator
     /// (no relay material, or the dial failed); never throws — an experimental
     /// fingerprint path must not cost connectivity.
-    private func startNativeVeilFront(relay: VeilRelay) async -> VeilStartOutcome? {
+    private func startNativeVeilFront(relay: VeilRelay, epoch: UInt64) async -> VeilStartOutcome? {
         guard let spki = relay.pinnedSpki, !spki.isEmpty,
               let (host, port) = Self.splitHostPort(relay.address) else { return nil }
         let capabilityV2 = relay.veilCapabilityV2 ?? ""
@@ -207,7 +212,10 @@ actor VeilProxy {
             // otherwise-unbounded NWConnection handshake), so a stalled/censored
             // handshake surfaces here as a throw and falls back to rustls rather than
             // wedging the whole VEIL start in veil-probing — connectivity first.
-            let localPort = try await dialer.start()
+            let dial = Task { try await dialer.start() }
+            dialing = dial
+            defer { dialing = nil }
+            let localPort = try await dial.value
             externalDialer = dialer
             commit(port: localPort, relay: relay, method: .veilFront)
             Log.info(
@@ -216,8 +224,9 @@ actor VeilProxy {
             )
             return VeilStartOutcome(port: localPort, method: .veilFront, latencyMs: 0)
         } catch {
-            Log.error("VEIL native-TLS dial failed/timeout, falling back to rustls: \(error)", category: "VEIL")
             dialer.stop()
+            guard stopEpoch == epoch else { return nil }   // stopped: `bringUp` goes no further
+            Log.error("VEIL native-TLS dial failed/timeout, falling back to rustls: \(error)", category: "VEIL")
             return nil
         }
     }

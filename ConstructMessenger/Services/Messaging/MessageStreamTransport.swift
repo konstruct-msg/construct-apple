@@ -412,6 +412,13 @@ extension MessageStreamManager {
             }
 #endif
         }
+        let openPath: StreamOpenPath = isFastUdpTransport ? .fastUdp
+            : GRPCChannelManager.shared.veilProxyPort() != nil ? .veil : .direct
+        let openWait = StreamOpenWait.shared.seconds(
+            over: openPath,
+            mode: VeilProxyStore.loadMode(),
+            fronts: { VeilTicketKeeper.shared.heldFronts() }
+        )
         do {
             try await withThrowingTaskGroup(of: Void.self) { group in
                 // 1) Accepted watcher
@@ -424,18 +431,9 @@ extension MessageStreamManager {
                         try await Task.sleep(for: .seconds(NetworkTiming.GRPC.streamOpenAcceptPollInterval))
                     }
                 }
-                // 2) Timeout — see StreamAcceptBudget. The stale summary that used to live here
-                //    said "H2 / VEIL → 6.0s" while the constant it described had been 20s since
-                //    2026-05; the tiers are now stated once, next to the values.
-                let usingVEIL = GRPCChannelManager.shared.veilProxyPort() != nil
-                let directAlreadyFailed = directFailedThisSession
+                // 2) Timeout — the core's rule, see StreamOpenWait.
                 group.addTask {
-                    let timeout = StreamAcceptBudget.timeout(
-                        isFastUdp: isFastUdpTransport,
-                        usingVEIL: usingVEIL,
-                        directAlreadyFailedThisSession: directAlreadyFailed
-                    )
-                    try await Task.sleep(for: .seconds(timeout))
+                    try await Task.sleep(for: .seconds(openWait))
                     throw StreamAcceptTimeout()
                 }
                 // 3) Early stream failure (before accepted)
@@ -478,7 +476,7 @@ extension MessageStreamManager {
             if isConnected, activeStreamGeneration == generation {
                 // Stream was accepted while the timeout fired; continue below to await it.
             } else {
-                Log.info("MessageStream open timed out — reconnecting", category: "MessageStream")
+                Log.info("MessageStream open timed out after \(openWait)s — reconnecting", category: "MessageStream")
                 PerformanceMetrics.shared.record(.streamOpenFastFailover, label: metricsLabel)
                 PerformanceMetrics.shared.cancelStart(.streamOpenStart, label: metricsLabel)
                 streamTask.cancel()

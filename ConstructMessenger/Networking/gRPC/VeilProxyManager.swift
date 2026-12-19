@@ -34,6 +34,7 @@ final class VeilProxyManager: ObservableObject {
             queue: nil
         ) { [weak self] _ in
             Task { @MainActor in
+                VeilTicketKeeper.shared.networkChanged()
                 guard let self, self.isRunning else { return }
                 self.stop()
             }
@@ -89,14 +90,8 @@ final class VeilProxyManager: ObservableObject {
     /// duplicated elsewhere — simply never ran. A voucher-bootstrapped device therefore
     /// never asked for a replacement for the 45-minute B2 it arrived on.
     ///
-    /// Called on every VEIL RPC success. Each step is rate-limited internally and
-    /// no-ops while a live capability is stored.
-    ///
-    /// `address` is a preference, not the target: once it holds a live capability there
-    /// is nothing left to do for it, and the tunnel it just proved is the transport a
-    /// *different* front's first issue needs. Passing it through the same chooser is
-    /// what lets a device sitting on the seed earn credentials for a learned front it
-    /// is not currently using.
+    /// Called on every VEIL RPC success. `address` is first in line, not the only one: with
+    /// nothing due for it, the tunnel it just proved carries the request for another front.
     func noteRelaySuccess(address: String) {
         guard !address.isEmpty else { return }
         ensureCapabilitiesForActiveRelay(preferring: address)
@@ -153,6 +148,7 @@ final class VeilProxyManager: ObservableObject {
             }
             if oldValue != mode {
                 stop()
+                if mode == .off { VeilTicketKeeper.shared.cancel() }
             }
         }
     }
@@ -226,9 +222,7 @@ final class VeilProxyManager: ObservableObject {
         // Seeds remain the floor if the fetch fails (censored first hop, offline, etc.).
         await fetchConfigAndEvictIfRemoved()
 
-        // Capability pipeline over whatever transport is up (typically direct right
-        // after the user toggles). First-issue is the critical path when no ticket
-        // was ever imported; renew/B1 no-op unless needed.
+        // Over whatever transport is up, typically direct right after the user toggles.
         ensureCapabilitiesForActiveRelay()
 
         await startIfNeeded()
@@ -277,121 +271,32 @@ final class VeilProxyManager: ObservableObject {
         Task { await self.fetchConfigAndEvictIfRemoved() }
     }
 
-    /// Floor between capability-pipeline sweeps. See `ensureCapabilitiesForActiveRelay`.
-    private let capabilitySweepInterval: TimeInterval = 10
-    private var lastCapabilitySweep: Date?
+    /// Between looks at what is due: the tick comes with every call that succeeds, and a look
+    /// reads the tickets of every front.
+    private let ticketLookInterval: TimeInterval = 10
+    private var lastTicketLook: Date?
 
-    /// Does `address` still need something from the capability pipeline — a first B2,
-    /// a replacement for an expired one, or a first key-bound v2?
+    /// Get or renew the tickets this device dials fronts with, if any is due (`VeilTicketKeeper`).
+    /// Safe to call often. `address`: the front a call has just gone through.
     ///
-    /// Cheap and local: reads the two stores, makes no RPC. Near-expiry renewal is
-    /// deliberately not "work" here; that is the renewer's own window to judge.
-    func needsCapabilityWork(_ address: String) -> Bool {
-        guard !address.isEmpty else { return false }
-        if VeilCapabilityProvisioner.needsProvision(
-            storedTicketB64: VeilTicketStore.ticket(for: address)
-        ) { return true }
-        return VeilCapabilityV2Store.capability(for: address) == nil
-    }
-
-    /// Relays this device depends on, ordered by how much it would hurt to lose them:
-    /// the one just proven to work, the one carrying traffic, learned fronts (newest
-    /// first), then the bundled seeds.
-    ///
-    /// The tail is `VEILConfig.hardcodedRelayAddresses`, derived from `seedRelays` —
-    /// deliberately not `ruRelayAddress` by name. Naming the seed here was one of the
-    /// two hardcodes that had to move before the seed pool can be emptied (phase 6):
-    /// with no bundled front, this list must contain only what the device actually
-    /// learned, not a constant nothing will pin.
-    ///
-    /// `learnedFronts` is a parameter so a test can hand it an empty store: the shared one is
-    /// the Keychain, and whatever the simulator has learned would decide the test.
-    func capabilityCandidateAddresses(
-        preferring address: String? = nil,
-        learnedFronts: VeilLearnedFrontStore = .shared
-    ) -> [String] {
-        var ordered: [String] = []
-        func append(_ candidate: String?) {
-            guard let candidate, !candidate.isEmpty, !ordered.contains(candidate) else { return }
-            ordered.append(candidate)
-        }
-        append(address)
-        append(activeRelay)
-        for front in learnedFronts.all() { append(front.address) }
-        for seed in VEILConfig.hardcodedRelayAddresses { append(seed) }
-        return ordered
-    }
-
-    /// The single address the pipeline should work on this tick.
-    ///
-    /// It used to be `VEILConfig.ruRelayAddress` unconditionally, which is wrong for any
-    /// device not on the seed front. Preferring the *active* relay instead is still not
-    /// enough: a device that has settled on the seed holds a live capability for it, so
-    /// every tick no-ops while the learned front — the one the voucher bought, the one
-    /// the whole fallback exists for — keeps its 45-minute B2 and expires unattended.
-    /// A front nobody is using is exactly the front nothing else will renew.
-    ///
-    /// So: the first candidate that actually needs work; only if none does, the one in
-    /// use, whose renewer still has near-expiry work to judge.
-    ///
-    /// Deliberately one address, not a list: the pipeline's three steps are singletons
-    /// sharing one rate limiter, so a list would let the first candidate starve the
-    /// rest. Successive ticks walk the queue instead.
-    /// Nil when this device knows of no relay at all — possible once `seedRelays` is
-    /// emptied and nothing has been learned yet. That is a real state, not an error:
-    /// there is simply nothing to ask for until a voucher or the manifest supplies a
-    /// front. Returning a seed constant here would send the pipeline at an address no
-    /// anchor can pin.
-    func capabilityTargetAddress(
-        preferring address: String? = nil,
-        learnedFronts: VeilLearnedFrontStore = .shared
-    ) -> String? {
-        let candidates = capabilityCandidateAddresses(preferring: address, learnedFronts: learnedFronts)
-        return candidates.first(where: needsCapabilityWork) ?? candidates.first
-    }
-
-    /// First-issue (if missing) → near-expiry renew → B1 bootstrap/renew, for whichever
-    /// relay this device most depends on right now. Safe to call often; each step is
-    /// rate-limited and no-ops when idle.
+    /// Registration is deliberately not checked: what the requests need is a session, which is
+    /// there before `isDeviceRegistered()` turns true in a fresh registration.
     func ensureCapabilitiesForActiveRelay(preferring address: String? = nil) {
-        // Now reached from every RPC success, not just the guarded start paths — so the
-        // "VEIL is switched off" check has to live here. Registration is deliberately
-        // *not* checked: the real precondition is a session token, which each step
-        // verifies itself (the RPC is JWT-gated), and that is true before
-        // `isDeviceRegistered()` flips during a fresh registration.
         guard mode != .off else { return }
-
-        // The chooser sweeps two Keychain-backed stores per candidate, and the tick now
-        // fires on every RPC success. Bound that churn; the pipeline's own limiters
-        // (60s / 1h) are an order of magnitude coarser, so nothing is actually delayed.
-        if let last = lastCapabilitySweep,
-           Date().timeIntervalSince(last) < capabilitySweepInterval { return }
-        lastCapabilitySweep = Date()
-
-        guard let target = capabilityTargetAddress(preferring: address) else { return }
-        VeilCapabilityProvisioner.shared.provisionIfNeeded(relayAddress: target)
-        VeilCapabilityRenewer.shared.renewIfNeeded(relayAddress: target)
-        VeilCapabilityV2Bootstrapper.shared.bootstrapOrRenewIfNeeded(relayAddress: target)
-        // Keep ≥2 usable fronts so losing one never leaves this device on a single point of
-        // failure between the ~46-day renewals. No-ops once the floor is met.
-        VeilFrontFloorMaintainer.shared.topUpIfBelowFloor(
-            candidates: capabilityCandidateAddresses(preferring: address),
-            through: activeRelay ?? target
-        )
+        if let last = lastTicketLook, Date().timeIntervalSince(last) < ticketLookInterval { return }
+        lastTicketLook = Date()
+        VeilTicketKeeper.shared.keep(inUse: address ?? activeRelay)
     }
 
-    /// A front's native proxy failed to start or tunnel — it is (at least transiently)
-    /// unavailable. Give the floor maintainer a chance to pull in another front now, before
-    /// the *next* one also fails, rather than waiting for the distant near-expiry renewal.
-    /// The failed address is excluded from the usable count so a capped-but-blocked front
-    /// does not mask that we are effectively down to one.
+    /// A front did not come up, or the route left it for its own fault: it is no spare now.
     func handleRelayUnavailable(_ address: String) {
         guard mode != .off else { return }
-        VeilFrontFloorMaintainer.shared.frontBecameUnavailable(
-            address,
-            candidates: capabilityCandidateAddresses(),
-            through: activeRelay
-        )
+        VeilTicketKeeper.shared.frontFailed(address)
+        VeilTicketKeeper.shared.keep(inUse: activeRelay)
+    }
+
+    func handleRelayUp(_ address: String) {
+        VeilTicketKeeper.shared.frontCameUp(address)
     }
 
     /// Stop LAN discovery. Proxy lifecycle and the state shown in settings belong to the router.

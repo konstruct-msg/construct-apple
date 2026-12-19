@@ -1,83 +1,15 @@
 //
-//  VeilCapabilityProvisionerTests.swift
+//  VeilRelayTrustTests.swift
 //  ConstructMessengerTests
 //
-//  Auto first-issue decision + EntryDirectory Option-C accept gate.
-//  Pure decision tests — no network, no Keychain writes for the decision path.
+//  The EntryDirectory Option-C gate: what is checked before a front or a ticket the server
+//  hands over is kept.
 //
 
 import XCTest
 @testable import Construct_Messenger
 
-final class VeilCapabilityProvisionerTests: XCTestCase {
-
-    // MARK: - needsProvision
-
-    func testNeedsProvision_nilTicket() {
-        XCTAssertTrue(VeilCapabilityProvisioner.needsProvision(storedTicketB64: nil))
-    }
-
-    func testNeedsProvision_emptyTicket() {
-        XCTAssertTrue(VeilCapabilityProvisioner.needsProvision(storedTicketB64: ""))
-        XCTAssertTrue(VeilCapabilityProvisioner.needsProvision(storedTicketB64: "   "))
-    }
-
-    func testNeedsProvision_garbageTicket() {
-        // Unparseable → re-issue (do not leave poison in store).
-        XCTAssertTrue(VeilCapabilityProvisioner.needsProvision(storedTicketB64: "not-a-capability"))
-        XCTAssertTrue(VeilCapabilityProvisioner.needsProvision(storedTicketB64: "YWJjZGVm")) // "abcdef"
-    }
-
-    func testNeedsProvision_expiredTicketViaInjectedParse() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let parse: (String) throws -> VeilConfigImporter.ParsedCapability = { _ in
-            VeilConfigImporter.ParsedCapability(
-                scope: "ru",
-                notBefore: 0,
-                notAfter: 999_000 // before `now`
-            )
-        }
-        XCTAssertTrue(
-            VeilCapabilityProvisioner.needsProvision(
-                storedTicketB64: "any-non-empty",
-                now: now,
-                parse: parse
-            )
-        )
-    }
-
-    func testNeedsProvision_liveTicketViaInjectedParse() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let parse: (String) throws -> VeilConfigImporter.ParsedCapability = { _ in
-            VeilConfigImporter.ParsedCapability(
-                scope: "ru",
-                notBefore: 0,
-                notAfter: 2_000_000 // after `now`
-            )
-        }
-        XCTAssertFalse(
-            VeilCapabilityProvisioner.needsProvision(
-                storedTicketB64: "any-non-empty",
-                now: now,
-                parse: parse
-            )
-        )
-    }
-
-    func testNeedsProvision_zeroNotAfterMeansNoExpiry() {
-        // Mirror parseCapability: not_after == 0 → no expiry encoded → do not re-issue.
-        let now = Date(timeIntervalSince1970: 9_999_999_999)
-        let parse: (String) throws -> VeilConfigImporter.ParsedCapability = { _ in
-            VeilConfigImporter.ParsedCapability(scope: "ru", notBefore: 0, notAfter: 0)
-        }
-        XCTAssertFalse(
-            VeilCapabilityProvisioner.needsProvision(
-                storedTicketB64: "any-non-empty",
-                now: now,
-                parse: parse
-            )
-        )
-    }
+final class VeilRelayTrustTests: XCTestCase {
 
     // MARK: - VeilAlternatesCache.accept (Option C)
 
