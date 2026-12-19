@@ -185,12 +185,6 @@ final class SessionActionExecutor {
                 category: "SessionActionExecutor"
             )
 
-        // ── Between the core and its store ────────────────────────
-        case .checkAckInDb, .persistAck, .pruneAckStore:
-            // Never handed out since `keepOpenedIn`; here only if the core was given no store, and
-            // then the message behind a `checkAckInDb` does not route.
-            Log.fault("\(action) — the core was given no store to keep messages in", category: "SessionActionExecutor")
-
         // ── Informational ─────────────────────────────────────────
         case .notifyNewMessage:
             break

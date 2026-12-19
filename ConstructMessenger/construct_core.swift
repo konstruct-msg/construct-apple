@@ -5576,21 +5576,8 @@ public func FfiConverterTypeNotificationPeek_lower(_ value: NotificationPeek) ->
  * Swift / Kotlin call `handle_event_json` with a JSON-encoded `IncomingEvent`
  * and receive a JSON-encoded `Vec<Action>`. All I/O is delegated back to the
  * platform via these `Action` values.
- *
- * Replaces: CryptoManager + MessageRouter + SessionCoordinator + SessionHealingService
- *           + PersistentACKStore + PQCKeyManager + SessionInitializationService.
  */
 public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
-    
-    /**
-     * Check if a message ID is in the in-memory ACK cache.
-     */
-    func ackIsProcessed(messageId: String)  -> AckCheckResult
-    
-    /**
-     * Mark a message as processed in the ACK cache.
-     */
-    func ackMarkProcessed(messageId: String) 
     
     func admitServerDelegations(delegations: [Data])  -> UInt32
     
@@ -5774,10 +5761,10 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     /**
      * Keep every opened message in `store` until the platform says it handled it, and remember
-     * there what was processed. Called once, before the first event. From then on:
+     * there what was processed. Called once, before the first event: without a store
+     * `MessageReceived` is refused (`StoreUnavailable`) and its key is not spent. From then on:
      *
-     * - a message is written before the session with its key spent is given out, so `handle_event`
-     *   answers `CheckAckInDb`, `PersistAck` and `PruneAckStore` itself and never returns them;
+     * - a message is written before the session with its key spent is given out;
      * - the platform calls `opened_handled` once it has written what the message asks for;
      * - one it did not confirm comes again: with the answer to `AppLaunched`, or in place of
      *   `DuplicateDropped` when the server sends it again. So handling it twice must do what once
@@ -5929,9 +5916,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
  * Swift / Kotlin call `handle_event_json` with a JSON-encoded `IncomingEvent`
  * and receive a JSON-encoded `Vec<Action>`. All I/O is delegated back to the
  * platform via these `Action` values.
- *
- * Replaces: CryptoManager + MessageRouter + SessionCoordinator + SessionHealingService
- *           + PersistentACKStore + PQCKeyManager + SessionInitializationService.
  */
 open class OrchestratorCore: OrchestratorCoreProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -5980,29 +5964,6 @@ open class OrchestratorCore: OrchestratorCoreProtocol, @unchecked Sendable {
 
     
 
-    
-    /**
-     * Check if a message ID is in the in-memory ACK cache.
-     */
-open func ackIsProcessed(messageId: String) -> AckCheckResult  {
-    return try!  FfiConverterTypeAckCheckResult_lift(try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_ack_is_processed(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(messageId),$0
-    )
-})
-}
-    
-    /**
-     * Mark a message as processed in the ACK cache.
-     */
-open func ackMarkProcessed(messageId: String)  {try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_ack_mark_processed(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(messageId),$0
-    )
-}
-}
     
 open func admitServerDelegations(delegations: [Data]) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
@@ -6502,10 +6463,10 @@ open func judgePeerDevices(trustedDeviceIds: [String], offered: [OfferedPeerDevi
     
     /**
      * Keep every opened message in `store` until the platform says it handled it, and remember
-     * there what was processed. Called once, before the first event. From then on:
+     * there what was processed. Called once, before the first event: without a store
+     * `MessageReceived` is refused (`StoreUnavailable`) and its key is not spent. From then on:
      *
-     * - a message is written before the session with its key spent is given out, so `handle_event`
-     *   answers `CheckAckInDb`, `PersistAck` and `PruneAckStore` itself and never returns them;
+     * - a message is written before the session with its key spent is given out;
      * - the platform calls `opened_handled` once it has written what the message asks for;
      * - one it did not confirm comes again: with the answer to `AppLaunched`, or in place of
      *   `DuplicateDropped` when the server sends it again. So handling it twice must do what once
@@ -7481,190 +7442,6 @@ public func FfiConverterTypeReadMarkerState_lift(_ handle: UInt64) throws -> Rea
 #endif
 public func FfiConverterTypeReadMarkerState_lower(_ value: ReadMarkerState) -> UInt64 {
     return FfiConverterTypeReadMarkerState.lower(value)
-}
-
-
-
-
-
-
-/**
- * Thread-safe ACK deduplication store.
- *
- * Replaces Swift `PersistentACKStore`. The in-memory `HashSet` lives here;
- * CoreData / Room persistence is handled by the orchestrator CFE state.
- */
-public protocol RustAckStoreProtocol: AnyObject, Sendable {
-    
-    /**
-     * Current in-memory cache size (diagnostic).
-     */
-    func cacheLen()  -> UInt64
-    
-    /**
-     * Returns `InCache` if the hot-path cache contains `message_id`, else `NeedDbCheck`.
-     */
-    func isProcessed(messageId: String)  -> AckCheckResult
-    
-    /**
-     * Mark `message_id` as processed in the in-memory cache.
-     */
-    func markProcessed(messageId: String) 
-    
-    /**
-     * Evict expired entries from the in-memory cache.
-     */
-    func pruneExpired() 
-    
-}
-/**
- * Thread-safe ACK deduplication store.
- *
- * Replaces Swift `PersistentACKStore`. The in-memory `HashSet` lives here;
- * CoreData / Room persistence is handled by the orchestrator CFE state.
- */
-open class RustAckStore: RustAckStoreProtocol, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_construct_core_fn_clone_rustackstore(self.handle, $0) }
-    }
-public convenience init() {
-    let handle =
-        try! rustCall() {
-    uniffi_construct_core_fn_constructor_rustackstore_new($0
-    )
-}
-    self.init(unsafeFromHandle: handle)
-}
-
-    deinit {
-        try! rustCall { uniffi_construct_core_fn_free_rustackstore(handle, $0) }
-    }
-
-    
-
-    
-    /**
-     * Current in-memory cache size (diagnostic).
-     */
-open func cacheLen() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_rustackstore_cache_len(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Returns `InCache` if the hot-path cache contains `message_id`, else `NeedDbCheck`.
-     */
-open func isProcessed(messageId: String) -> AckCheckResult  {
-    return try!  FfiConverterTypeAckCheckResult_lift(try! rustCall() {
-    uniffi_construct_core_fn_method_rustackstore_is_processed(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(messageId),$0
-    )
-})
-}
-    
-    /**
-     * Mark `message_id` as processed in the in-memory cache.
-     */
-open func markProcessed(messageId: String)  {try! rustCall() {
-    uniffi_construct_core_fn_method_rustackstore_mark_processed(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(messageId),$0
-    )
-}
-}
-    
-    /**
-     * Evict expired entries from the in-memory cache.
-     */
-open func pruneExpired()  {try! rustCall() {
-    uniffi_construct_core_fn_method_rustackstore_prune_expired(
-            self.uniffiCloneHandle(),$0
-    )
-}
-}
-    
-
-    
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRustAckStore: FfiConverter {
-    typealias FfiType = UInt64
-    typealias SwiftType = RustAckStore
-
-    public static func lift(_ handle: UInt64) throws -> RustAckStore {
-        return RustAckStore(unsafeFromHandle: handle)
-    }
-
-    public static func lower(_ value: RustAckStore) -> UInt64 {
-        return value.uniffiCloneHandle()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RustAckStore {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: RustAckStore, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRustAckStore_lift(_ handle: UInt64) throws -> RustAckStore {
-    return try FfiConverterTypeRustAckStore.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRustAckStore_lower(_ value: RustAckStore) -> UInt64 {
-    return FfiConverterTypeRustAckStore.lower(value)
 }
 
 
@@ -15035,87 +14812,6 @@ public func FfiConverterTypeAccessSignInOutcome_lower(_ value: AccessSignInOutco
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
-public enum AckCheckResult: Equatable, Hashable {
-    
-    /**
-     * Definitely a duplicate — found in the in-memory cache.
-     */
-    case inCache
-    /**
-     * Not in cache; caller must query the persistent store before deciding.
-     */
-    case needDbCheck
-    /**
-     * Confirmed not a duplicate (after DB check returned nothing).
-     */
-    case notProcessed
-
-
-
-}
-
-#if compiler(>=6)
-extension AckCheckResult: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeAckCheckResult: FfiConverterRustBuffer {
-    typealias SwiftType = AckCheckResult
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AckCheckResult {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .inCache
-        
-        case 2: return .needDbCheck
-        
-        case 3: return .notProcessed
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: AckCheckResult, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .inCache:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .needDbCheck:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .notProcessed:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeAckCheckResult_lift(_ buf: RustBuffer) throws -> AckCheckResult {
-    return try FfiConverterTypeAckCheckResult.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeAckCheckResult_lower(_ value: AckCheckResult) -> RustBuffer {
-    return FfiConverterTypeAckCheckResult.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
 public enum AddressPin: Equatable, Hashable {
     
     case pinned
@@ -16963,14 +16659,10 @@ public enum CfeAction: Equatable, Hashable {
      */
     case saveToSecureStore(slot: CfeSecureStoreSlot, data: Data
     )
-    case persistAck(messageId: String, timestamp: UInt64
-    )
-    case pruneAckStore(cutoffTs: UInt64
-    )
     case markMessageDelivered(messageId: String
     )
     /**
-     * A message already handled (ACK cache, platform DB, or its ratchet key already used).
+     * A message already handled: recorded as processed, or its ratchet key already used.
      * Terminal: advance the stream cursor past it. `recorded` false: its key was used and nothing
      * says what for — the sign of a message lost, or the same payload under another envelope id.
      * Log it, and do not tell the sender it arrived.
@@ -16979,7 +16671,7 @@ public enum CfeAction: Equatable, Hashable {
     )
     /**
      * A message whose payload does not parse (garbage, or a retired suite): it can never open.
-     * Terminal: record it as processed and advance the stream cursor past it. Nothing is sent.
+     * Terminal: advance the stream cursor past it. Nothing is sent.
      */
     case malformedDropped(messageId: String
     )
@@ -17036,11 +16728,6 @@ public enum CfeAction: Equatable, Hashable {
      */
     case unsupportedMessage(contactId: String, messageId: String, e2eMessageId: String, contentType: UInt8, envelope: EnvelopeFacts
     )
-    /**
-     * Platform must query its persistent ACK store for `message_id` and reply with `AckDbResult`.
-     */
-    case checkAckInDb(messageId: String
-    )
 
 
 
@@ -17081,58 +16768,49 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         case 7: return .saveToSecureStore(slot: try FfiConverterTypeCfeSecureStoreSlot.read(from: &buf), data: try FfiConverterData.read(from: &buf)
         )
         
-        case 8: return .persistAck(messageId: try FfiConverterString.read(from: &buf), timestamp: try FfiConverterUInt64.read(from: &buf)
+        case 8: return .markMessageDelivered(messageId: try FfiConverterString.read(from: &buf)
         )
         
-        case 9: return .pruneAckStore(cutoffTs: try FfiConverterUInt64.read(from: &buf)
+        case 9: return .duplicateDropped(messageId: try FfiConverterString.read(from: &buf), recorded: try FfiConverterBool.read(from: &buf)
         )
         
-        case 10: return .markMessageDelivered(messageId: try FfiConverterString.read(from: &buf)
+        case 10: return .malformedDropped(messageId: try FfiConverterString.read(from: &buf)
         )
         
-        case 11: return .duplicateDropped(messageId: try FfiConverterString.read(from: &buf), recorded: try FfiConverterBool.read(from: &buf)
+        case 11: return .openReceiving(contactId: try FfiConverterString.read(from: &buf)
         )
         
-        case 12: return .malformedDropped(messageId: try FfiConverterString.read(from: &buf)
+        case 12: return .sendEncryptedMessage(to: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
         )
         
-        case 13: return .openReceiving(contactId: try FfiConverterString.read(from: &buf)
+        case 13: return .sendDecryptionError(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), enveloped: try FfiConverterBool.read(from: &buf)
         )
         
-        case 14: return .sendEncryptedMessage(to: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
+        case 14: return .sessionRetired(contactId: try FfiConverterString.read(from: &buf), withoutOneTimePrekey: try FfiConverterBool.read(from: &buf)
         )
         
-        case 15: return .sendDecryptionError(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), enveloped: try FfiConverterBool.read(from: &buf)
+        case 15: return .resendMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf)
         )
         
-        case 16: return .sessionRetired(contactId: try FfiConverterString.read(from: &buf), withoutOneTimePrekey: try FfiConverterBool.read(from: &buf)
+        case 16: return .notifyNewMessage(chatId: try FfiConverterString.read(from: &buf), preview: try FfiConverterString.read(from: &buf)
         )
         
-        case 17: return .resendMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf)
+        case 17: return .notifySessionCreated(contactId: try FfiConverterString.read(from: &buf)
         )
         
-        case 18: return .notifyNewMessage(chatId: try FfiConverterString.read(from: &buf), preview: try FfiConverterString.read(from: &buf)
+        case 18: return .notifyError(code: try FfiConverterString.read(from: &buf), message: try FfiConverterString.read(from: &buf)
         )
         
-        case 19: return .notifySessionCreated(contactId: try FfiConverterString.read(from: &buf)
+        case 19: return .scheduleTimer(timerId: try FfiConverterString.read(from: &buf), delayMs: try FfiConverterUInt64.read(from: &buf)
         )
         
-        case 20: return .notifyError(code: try FfiConverterString.read(from: &buf), message: try FfiConverterString.read(from: &buf)
+        case 20: return .callSignalDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), protoBytes: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
-        case 21: return .scheduleTimer(timerId: try FfiConverterString.read(from: &buf), delayMs: try FfiConverterUInt64.read(from: &buf)
+        case 21: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), control: try FfiConverterTypeControlType.read(from: &buf), body: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
-        case 22: return .callSignalDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), protoBytes: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
-        )
-        
-        case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), control: try FfiConverterTypeControlType.read(from: &buf), body: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
-        )
-        
-        case 24: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
-        )
-        
-        case 25: return .checkAckInDb(messageId: try FfiConverterString.read(from: &buf)
+        case 22: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -17183,40 +16861,29 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             FfiConverterData.write(data, into: &buf)
             
         
-        case let .persistAck(messageId,timestamp):
-            writeInt(&buf, Int32(8))
-            FfiConverterString.write(messageId, into: &buf)
-            FfiConverterUInt64.write(timestamp, into: &buf)
-            
-        
-        case let .pruneAckStore(cutoffTs):
-            writeInt(&buf, Int32(9))
-            FfiConverterUInt64.write(cutoffTs, into: &buf)
-            
-        
         case let .markMessageDelivered(messageId):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(8))
             FfiConverterString.write(messageId, into: &buf)
             
         
         case let .duplicateDropped(messageId,recorded):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(9))
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterBool.write(recorded, into: &buf)
             
         
         case let .malformedDropped(messageId):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(10))
             FfiConverterString.write(messageId, into: &buf)
             
         
         case let .openReceiving(contactId):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(11))
             FfiConverterString.write(contactId, into: &buf)
             
         
         case let .sendEncryptedMessage(to,payload,messageId,contentType):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(to, into: &buf)
             FfiConverterData.write(payload, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
@@ -17224,7 +16891,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             
         
         case let .sendDecryptionError(contactId,messageId,payload,enveloped):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(13))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterData.write(payload, into: &buf)
@@ -17232,42 +16899,42 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             
         
         case let .sessionRetired(contactId,withoutOneTimePrekey):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(14))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterBool.write(withoutOneTimePrekey, into: &buf)
             
         
         case let .resendMessage(contactId,messageId):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(15))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             
         
         case let .notifyNewMessage(chatId,preview):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(chatId, into: &buf)
             FfiConverterString.write(preview, into: &buf)
             
         
         case let .notifySessionCreated(contactId):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(17))
             FfiConverterString.write(contactId, into: &buf)
             
         
         case let .notifyError(code,message):
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(18))
             FfiConverterString.write(code, into: &buf)
             FfiConverterString.write(message, into: &buf)
             
         
         case let .scheduleTimer(timerId,delayMs):
-            writeInt(&buf, Int32(21))
+            writeInt(&buf, Int32(19))
             FfiConverterString.write(timerId, into: &buf)
             FfiConverterUInt64.write(delayMs, into: &buf)
             
         
         case let .callSignalDecrypted(contactId,messageId,protoBytes,envelope):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(20))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterData.write(protoBytes, into: &buf)
@@ -17275,7 +16942,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             
         
         case let .controlFrameDecrypted(contactId,messageId,control,body,envelope):
-            writeInt(&buf, Int32(23))
+            writeInt(&buf, Int32(21))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterTypeControlType.write(control, into: &buf)
@@ -17284,17 +16951,12 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             
         
         case let .unsupportedMessage(contactId,messageId,e2eMessageId,contentType,envelope):
-            writeInt(&buf, Int32(24))
+            writeInt(&buf, Int32(22))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(e2eMessageId, into: &buf)
             FfiConverterUInt8.write(contentType, into: &buf)
             FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
-            
-        
-        case let .checkAckInDb(messageId):
-            writeInt(&buf, Int32(25))
-            FfiConverterString.write(messageId, into: &buf)
             
         }
     }
@@ -17370,11 +17032,6 @@ public enum CfeIncomingEvent: Equatable, Hashable {
     case timerFired(timerId: String
     )
     /**
-     * Platform ACK DB lookup result — response to `CheckAckInDb` action.
-     */
-    case ackDbResult(messageId: String, isProcessed: Bool
-    )
-    /**
      * A heartbeat message was received from the peer.
      */
     case heartbeatReceived(contactId: String, messageId: String, data: Data
@@ -17437,13 +17094,10 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         case 11: return .timerFired(timerId: try FfiConverterString.read(from: &buf)
         )
         
-        case 12: return .ackDbResult(messageId: try FfiConverterString.read(from: &buf), isProcessed: try FfiConverterBool.read(from: &buf)
+        case 12: return .heartbeatReceived(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf)
         )
         
-        case 13: return .heartbeatReceived(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf)
-        )
-        
-        case 14: return .decryptionErrorReceived(contactId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), opened: try FfiConverterBool.read(from: &buf)
+        case 13: return .decryptionErrorReceived(contactId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), opened: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -17519,21 +17173,15 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
             FfiConverterString.write(timerId, into: &buf)
             
         
-        case let .ackDbResult(messageId,isProcessed):
-            writeInt(&buf, Int32(12))
-            FfiConverterString.write(messageId, into: &buf)
-            FfiConverterBool.write(isProcessed, into: &buf)
-            
-        
         case let .heartbeatReceived(contactId,messageId,data):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterData.write(data, into: &buf)
             
         
         case let .decryptionErrorReceived(contactId,payload,opened):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(13))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterData.write(payload, into: &buf)
             FfiConverterBool.write(opened, into: &buf)
@@ -17951,7 +17599,6 @@ public func FfiConverterTypeCryptoError_lower(_ value: CryptoError) -> RustBuffe
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
- * Result of checking whether a message has already been processed.
  * Whose device an outgoing copy is for. A copy to our own device is the pair (me, me), which the
  * relay already knows; a copy to a peer's device is not, and must be sealed to that device's key.
  */
@@ -29464,12 +29111,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_notificationpeek_peek() != 41718) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_ack_is_processed() != 63134) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_ack_mark_processed() != 13454) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_admit_server_delegations() != 9633) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29764,18 +29405,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_readmarkerstate_to_bytes() != 28818) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_rustackstore_cache_len() != 41894) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_rustackstore_is_processed() != 16063) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_rustackstore_mark_processed() != 36744) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_rustackstore_prune_expired() != 19780) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_streamcursorstate_head_blocker() != 49075) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29891,9 +29520,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_readmarkerstate_new() != 44161) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_constructor_rustackstore_new() != 64675) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_streamcursorstate_new() != 13541) {
