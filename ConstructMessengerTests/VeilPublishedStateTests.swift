@@ -87,7 +87,7 @@ final class VeilPublishedStateTests: XCTestCase {
                            method == .webTunnel ? .veilWebTunnel(relay: relay.address) : .veilFront(relay: relay.address))
             XCTAssertEqual(RPCFailureClassifier.classify(error, method: state.veilMethod),
                            method == .webTunnel ? .webTunnelBlocked : .applicationError)
-            XCTAssertEqual(GRPCChannelManager.sealedFailureKeepsConnection(error, method: state.veilMethod),
+            XCTAssertEqual(UnnamedCall.isAnswer(RPCFailureClassifier.classify(error, method: state.veilMethod)),
                            method != .webTunnel)
         }
     }

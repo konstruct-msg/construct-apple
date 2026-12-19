@@ -22,7 +22,7 @@ final class UnnamedCallTests: XCTestCase {
     private let answer = RPCError(code: .notFound, message: "gone")
 
     /// What the router was told, and the connections calls went over, in order.
-    private var failures: [RPCError.Code?] = []
+    private var failures: [RPCFailureKind] = []
     private var successes = 0
     private var used: [ObjectIdentifier] = []
     /// Calls held until every one of them is on the connection.
@@ -42,9 +42,9 @@ final class UnnamedCallTests: XCTestCase {
             on: channel,
             lease: { try channel.lease(key: "a", make: make) },
             route: { "route" },
-            answered: { error, _ in (error as? RPCError)?.code == .notFound },
-            report: { _, error in
-                if let error { failures.append((error as? RPCError)?.code) } else { successes += 1 }
+            classify: { error, _ in RPCFailureClassifier.classify(error) },
+            report: { _, failure in
+                if let failure { failures.append(failure) } else { successes += 1 }
                 await reporting?()
             },
             call: { client in
@@ -71,7 +71,7 @@ final class UnnamedCallTests: XCTestCase {
         while waiting.count < calls.count { await Task.yield() }
         waiting.forEach { $0.resume() }
         for call in calls { _ = try await call.value }
-        XCTAssertEqual(failures, [.unavailable])
+        XCTAssertEqual(failures, [.transportUnknown])
         XCTAssertEqual(successes, 8)
         XCTAssertEqual(Set(used.prefix(8)).count, 1)
         XCTAssertEqual(Set(used.dropFirst(8)).count, 1)
@@ -97,7 +97,7 @@ final class UnnamedCallTests: XCTestCase {
             _ = try await run { _, _ in throw dropped }
             XCTFail("it has to fail")
         } catch { XCTAssertEqual((error as? RPCError)?.code, .unavailable) }
-        XCTAssertEqual(failures, [.unavailable, .unavailable])
+        XCTAssertEqual(failures, [.transportUnknown, .transportUnknown])
         XCTAssertEqual(Set(used).count, 2)
     }
 
@@ -125,14 +125,56 @@ final class UnnamedCallTests: XCTestCase {
         XCTAssertEqual(used.count, UnnamedCall.tries)
     }
 
-    /// The server's answer is final and keeps the connection. Mutation: drop the `answered`
+    /// A connection that answered a call and then nothing is reported as such, and the call goes
+    /// out again on another: the rule leaves a direct path for it at once (todo 434). Mutation:
+    /// report the plain kind, do not note the answer, or time the call from its second try.
+    func testAConnectionThatWentSilentIsReportedAsSilent() async throws {
+        let ping = Duration.seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds) + .milliseconds(100)
+        _ = try await run { _, _ in 1 }
+        let value = try await run { tries, _ in
+            guard tries > 1 else {
+                try await Task.sleep(for: ping)
+                throw GRPCClientError.clientSideTimeout
+            }
+            return 2
+        }
+        XCTAssertEqual(value, 2)
+        XCTAssertEqual(failures, [.wentSilent])
+        XCTAssertEqual(used[0], used[1])
+        XCTAssertNotEqual(used[1], used[2])
+    }
+
+    /// The answers of the connection before are not the new one's. Mutation: one `Answers` for all.
+    func testANewConnectionHasNotAnsweredYet() throws {
+        let first = try channel.lease(key: "a", make: make)
+        first.answers.note()
+        XCTAssertNotNil(try channel.lease(key: "a", make: make).answers.quiet)
+        channel.drop()
+        XCTAssertNil(try channel.lease(key: "a", make: make).answers.quiet)
+        XCTAssertNotNil(first.answers.quiet)
+    }
+
+    /// Mutation: drop any one condition — each line reddens on its own.
+    func testOnlyAConnectionThatHadAnsweredCanGoSilent() {
+        func silent(_ kind: RPCFailureKind, quiet: Int?, waited: Int) -> Bool {
+            UnnamedCall.wentSilent(kind, quiet: quiet.map { .seconds($0) }, waited: .seconds(waited))
+        }
+        XCTAssertTrue(silent(.streamTimeout, quiet: 18, waited: 20))
+        XCTAssertTrue(silent(.transportUnknown, quiet: 60, waited: 5))
+        XCTAssertFalse(silent(.streamTimeout, quiet: nil, waited: 20), "never answered")
+        XCTAssertFalse(silent(.streamTimeout, quiet: 1, waited: 20), "others were answered: one slow call")
+        XCTAssertFalse(silent(.transportUnknown, quiet: 60, waited: 0), "closed at once: no ping waited")
+        XCTAssertFalse(silent(.staleLocalProxy, quiet: 20, waited: 20), "our proxy, not the network")
+    }
+
+    /// The server's answer is final and keeps the connection. Mutation: drop the `isAnswer`
     /// branch, or drop the connection in it — each reddens.
     func testAnAnswerIsFinalAndKeepsTheConnection() async throws {
         do {
             _ = try await run { _, _ in throw answer }
             XCTFail("it has to fail")
         } catch { XCTAssertEqual((error as? RPCError)?.code, .notFound) }
-        XCTAssertEqual(failures, [.notFound])
+        XCTAssertEqual(failures, [.applicationError])
         XCTAssertEqual(used.count, 1)
         XCTAssertEqual(ObjectIdentifier(try channel.client(key: "a", make: make)), used[0])
     }

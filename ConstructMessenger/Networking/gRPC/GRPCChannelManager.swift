@@ -689,7 +689,7 @@ final class GRPCChannelManager: Sendable {
     /// Deliberately simpler than `performRPC`/`GRPCCallExecutor`: there is no auth to
     /// refresh on this channel, and VEIL-aware relay rotation is left to the layer above.
     /// What is tried again and what the router hears is `UnnamedCall`. A failure the server
-    /// answered (`sealedFailureKeepsConnection`) propagates at once: the connection worked,
+    /// answered (`UnnamedCall.isAnswer`) propagates at once: the connection worked,
     /// and a second try would get the same answer.
     func performSealedRPC<Result: Sendable>(
         timeout: TimeInterval? = nil,
@@ -700,14 +700,14 @@ final class GRPCChannelManager: Sendable {
             on: lane == .media ? mediaDown : sealed,
             lease: { try lane == .media ? leaseMedia(signedIn: false) : leaseSealed() },
             route: { await currentTransportRoute() },
-            answered: { error, route in Self.sealedFailureKeepsConnection(error, method: route.1) },
+            classify: { error, route in RPCFailureClassifier.classify(error, method: route.1) },
             // Outcomes go to the router tagged `.sealed`: this connection can die while the
             // authenticated one (and the stream on it) stays up, and the router counts the two
-            // apart (TODO 159). Only the report is here; what it means is `TransportReducer`'s.
-            report: { route, error in
-                if let error {
+            // apart (TODO 159). Only the report is here; what it means is the core's rule.
+            report: { route, failure in
+                if let failure {
                     await TransportRouter.shared.send(.rpcFailed(
-                        kind: RPCFailureClassifier.classify(error, method: route.1),
+                        kind: failure,
                         via: route.0,
                         foreground: AppActivityState.shared.isForeground,
                         lane: .sealed
@@ -744,17 +744,6 @@ final class GRPCChannelManager: Sendable {
             return (.direct(.h2), nil)
         }
         return (.veil(port: port, relay: relay), state.veilMethod)
-    }
-
-    /// The server answered — a status such as NOT_FOUND for expired media, or a refused
-    /// token. Until 2026-09-30 every failure replaced the sealed connection and asked again,
-    /// which was harmless while only sends used it; a media download that finds its item
-    /// expired would tear down the channel sends are using, every time.
-    nonisolated static func sealedFailureKeepsConnection(_ error: Error, method: VeilMethod? = nil) -> Bool {
-        switch RPCFailureClassifier.classify(error, method: method) {
-        case .applicationError, .authRejected, .serverNotReady: return true
-        default: return false
-        }
     }
 }
 

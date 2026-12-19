@@ -174,11 +174,11 @@ final class VeilFailurePolicyTests: XCTestCase {
         let kind = RPCFailureClassifier.classify(GRPCClientError.clientSideTimeout)
         let via = TransportTarget.veil(port: 7000, relay: "r")
         var state = TransportState.veilActive(relay: "r", port: 7000, since: Date(timeIntervalSince1970: 0))
-        for _ in 0..<TransportConfig().veilSoftFailThreshold {
+        for _ in 0..<TransportConfig.default.veilSoftFailThreshold {
             state = TransportReducer.route(
                 state: state,
                 event: .rpcFailed(kind: kind, via: via, foreground: true, lane: .sealed),
-                mode: .on, config: TransportConfig(), now: Date(timeIntervalSince1970: 60)
+                mode: .on, config: TransportConfig.default, now: Date(timeIntervalSince1970: 60)
             ).state
         }
         XCTAssertEqual(state, .veilProbing, "three timeouts in a row on one lane rotate the relay")
@@ -234,10 +234,10 @@ final class VeilFailurePolicyTests: XCTestCase {
         let active = TransportState.veilActive(relay: "front#a:443", port: 7000, since: Date(timeIntervalSince1970: 0))
         var state = active
         var effects: [TransportEffect] = []
-        for _ in 0..<(TransportConfig().veilSoftFailThreshold + 1) {
+        for _ in 0..<(TransportConfig.default.veilSoftFailThreshold + 1) {
             let out = TransportReducer.route(
                 state: state, event: .rpcFailed(kind: kind, via: via, foreground: true, lane: .auth),
-                mode: .on, config: TransportConfig(), now: Date(timeIntervalSince1970: 60)
+                mode: .on, config: TransportConfig.default, now: Date(timeIntervalSince1970: 60)
             )
             state = out.state
             effects += out.effects
@@ -246,10 +246,10 @@ final class VeilFailurePolicyTests: XCTestCase {
         XCTAssertFalse(effects.contains { if case .demoteRelay = $0 { return true } else { return false } })
 
         var direct = TransportState.direct(consecutiveFails: 0)
-        for _ in 0..<(TransportConfig().directFailThreshold + 1) {
+        for _ in 0..<(TransportConfig.default.directFailThreshold + 1) {
             direct = TransportReducer.route(
                 state: direct, event: .rpcFailed(kind: kind, via: .direct(.h2), foreground: true, lane: .auth),
-                mode: .auto, config: TransportConfig(), now: Date(timeIntervalSince1970: 60)
+                mode: .auto, config: TransportConfig.default, now: Date(timeIntervalSince1970: 60)
             ).state
         }
         XCTAssertEqual(direct, .direct(consecutiveFails: 0))
@@ -298,9 +298,9 @@ final class VeilFailurePolicyTests: XCTestCase {
     }
 
     /// The connection that carried a 5xx reached the server and stays. Mutation: leave the kind out
-    /// of `sealedFailureKeepsConnection` — a deploy would tear down the sealed channel every send.
+    /// of `UnnamedCall.isAnswer` — a deploy would tear down the sealed channel every send.
     func testAnEdge5xxKeepsTheSealedConnection() {
-        XCTAssertTrue(GRPCChannelManager.sealedFailureKeepsConnection(edgeAnswer("503 Service Unavailable")))
+        XCTAssertTrue(UnnamedCall.isAnswer(RPCFailureClassifier.classify(edgeAnswer("503 Service Unavailable"))))
     }
 
     // MARK: - The person reads it

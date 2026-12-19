@@ -70,16 +70,17 @@ final class PushWakeTests: XCTestCase {
             port: 62404,
             since: Date(timeIntervalSince1970: 1_790_246_000)
         )
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: active,
             event: .backgroundWake,
+            mode: .auto,
             config: .default,
             now: Date(timeIntervalSince1970: 1_790_246_100)
         )
         XCTAssertEqual(outcome.state, .veilProbing)
         XCTAssertTrue(outcome.effects.contains(.requestProxyStop))
         XCTAssertTrue(outcome.effects.contains(.requestProxyStart))
-        XCTAssertTrue(outcome.effects.contains(.setVeilPort(nil)))
+        XCTAssertTrue(outcome.effects.contains(.setVeilPort(port: nil)))
     }
 
     /// A push must not move a direct phone onto the relay. ffeeddc6 was on
@@ -87,9 +88,10 @@ final class PushWakeTests: XCTestCase {
     ///
     /// Mutation: `return rotateRelay()` for every state.
     func testABackgroundWakeOnDirectDoesNotStartVeil() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .backgroundWake,
+            mode: .auto,
             config: .default,
             now: Date(timeIntervalSince1970: 1_790_246_100)
         )
@@ -104,13 +106,14 @@ final class PushWakeTests: XCTestCase {
     func testABackgroundStaleProxyStillDoesNotRotate() {
         let since = Date(timeIntervalSince1970: 1_790_246_000)
         let active = TransportState.veilActive(relay: "live.nearsky.org:443", port: 62404, since: since)
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: active,
             event: .rpcFailed(
                 kind: .staleLocalProxy,
                 via: .veil(port: 62404, relay: "live.nearsky.org:443"),
                 foreground: false
             ),
+            mode: .auto,
             config: .default,
             now: since.addingTimeInterval(30)
         )

@@ -22905,6 +22905,7 @@ public enum RouteRpcFailure: Equatable, Hashable {
      */
     case staleLocalProxy
     case streamTimeout
+    case wentSilent
     case transportUnknown
 
 
@@ -22943,7 +22944,9 @@ public struct FfiConverterTypeRouteRpcFailure: FfiConverterRustBuffer {
         
         case 9: return .streamTimeout
         
-        case 10: return .transportUnknown
+        case 10: return .wentSilent
+        
+        case 11: return .transportUnknown
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -22989,8 +22992,12 @@ public struct FfiConverterTypeRouteRpcFailure: FfiConverterRustBuffer {
             writeInt(&buf, Int32(9))
         
         
-        case .transportUnknown:
+        case .wentSilent:
             writeInt(&buf, Int32(10))
+        
+        
+        case .transportUnknown:
+            writeInt(&buf, Int32(11))
         
         }
     }

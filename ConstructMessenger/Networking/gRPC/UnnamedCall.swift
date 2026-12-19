@@ -22,16 +22,16 @@ enum UnnamedCall {
     /// the path's failure: a front that worked was demoted within a second (todo 402).
     ///
     /// - Parameters:
-    ///   - answered: the server answered, so the connection works and asking again gets the same.
-    ///   - report: how it ended, nil for success. Not called for a failure that says nothing about
+    ///   - classify: what a failure says of the path.
+    ///   - report: how it ended, nil for success; `wentSilent` when the connection did. Not called for a failure that says nothing about
     ///     the path: the connection was already replaced, or the caller gave up.
     static func run<Route, Result>(
         on channel: RoutedChannel,
         isolation: isolated (any Actor)? = #isolation,
         lease: () throws -> RoutedChannel.Lease,
         route: () async -> Route,
-        answered: (Error, Route) -> Bool,
-        report: (Route, Error?) async -> Void,
+        classify: (Error, Route) -> RPCFailureKind,
+        report: (Route, RPCFailureKind?) async -> Void,
         call: (RoutedChannel.Client) async throws -> Result
     ) async throws -> Result {
         var failed = 0
@@ -39,24 +39,49 @@ enum UnnamedCall {
         while true {
             let lease = try lease()
             let route = await route()
+            let started = ContinuousClock.now
             do {
                 let result = try await call(lease.client)
+                lease.answers.note()
                 await report(route, nil)
                 return result
             } catch {
                 if Task.isCancelled { throw error }
-                if answered(error, route) {
-                    await report(route, error)
+                let kind = classify(error, route)
+                if isAnswer(kind) {
+                    lease.answers.note()
+                    await report(route, kind)
                     throw error
                 }
+                let silent = wentSilent(kind, quiet: lease.answers.quiet, waited: started.duration(to: .now))
                 // Before the report: while it is awaited the other calls fail too.
                 if channel.drop(ifGeneration: lease.generation) {
                     failed += 1
-                    await report(route, error)
+                    await report(route, silent ? .wentSilent : kind)
                 }
                 tried += 1
                 if failed == pathFailures || tried == tries { throw error }
             }
         }
+    }
+
+    /// The server answered — NOT_FOUND for expired media, a refused token: the connection works, and
+    /// asking again gets the same. Until 2026-09-30 every failure replaced the connection, so a
+    /// download that found its item expired tore down the one sends were using.
+    static func isAnswer(_ kind: RPCFailureKind) -> Bool {
+        switch kind {
+        case .applicationError, .authRejected, .serverNotReady: return true
+        default: return false
+        }
+    }
+
+    /// The connection had answered and now carries nothing: a filter that freezes a connection
+    /// looks like this (construct-docs todo 434). `quiet` is how long nothing has come on it, nil
+    /// when nothing ever did; with others answered a moment ago it is one slow call. grpc-swift
+    /// closes a connection whose ping went unanswered with the words it has for any close, so a
+    /// call that failed sooner than a ping may wait was not cut by one.
+    static func wentSilent(_ kind: RPCFailureKind, quiet: Duration?, waited: Duration) -> Bool {
+        guard kind == .streamTimeout || kind == .transportUnknown, let quiet else { return false }
+        return min(quiet, waited) >= .seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds)
     }
 }

@@ -9,6 +9,7 @@
 import Foundation
 import GRPCCore
 import GRPCNIOTransportHTTP2TransportServices
+import os
 
 /// `@unchecked`: every field is read and written under `lock`.
 final class RoutedChannel: @unchecked Sendable {
@@ -18,6 +19,18 @@ final class RoutedChannel: @unchecked Sendable {
     struct Lease: Sendable {
         let client: Client
         let generation: UInt64
+        let answers: Answers
+    }
+
+    /// When one connection last answered. A call keeps its own connection's, so one opened in its
+    /// place is not taken for it.
+    final class Answers: Sendable {
+        private let last = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
+
+        func note() { last.withLock { $0 = .now } }
+
+        /// How long nothing has come; nil when nothing ever did.
+        var quiet: Duration? { last.withLock { $0 }.map { $0.duration(to: .now) } }
     }
 
     private struct Held {
@@ -25,6 +38,7 @@ final class RoutedChannel: @unchecked Sendable {
         let task: Task<Void, Never>
         /// Routing identity — `TransportRoutingKey`.
         let key: String
+        let answers: Answers
     }
 
     private let lock = NSLock()
@@ -48,7 +62,7 @@ final class RoutedChannel: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let held, held.key == key, !held.task.isCancelled {
-            return Lease(client: held.client, generation: _generation)
+            return Lease(client: held.client, generation: _generation, answers: held.answers)
         }
         dropLocked()
         let gen = _generation
@@ -64,9 +78,10 @@ final class RoutedChannel: @unchecked Sendable {
                 self.drop(ifGeneration: gen)
             }
         }
-        held = Held(client: client, task: task, key: key)
+        let answers = Answers()
+        held = Held(client: client, task: task, key: key, answers: answers)
         Log.debug("\(name) gRPC connection created (key=\(key) gen=\(gen))", category: "GRPCChannel")
-        return Lease(client: client, generation: gen)
+        return Lease(client: client, generation: gen, answers: answers)
     }
 
     /// No new call on the connection held; what is under way on it finishes. Never `task.cancel()`:

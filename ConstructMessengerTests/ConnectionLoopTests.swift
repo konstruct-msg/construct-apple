@@ -58,29 +58,28 @@ final class ConnectionLoopTests: XCTestCase {
     // MARK: - Reducer: direct-path escalation
 
     func testTransportReducer_DirectFailureDoesNotEscalateWhenVEILFallbackDisabled() {
-        let config = TransportConfig(
-            directFailThreshold: 2,
-            allowDirectToVeilEscalation: false,
-            veilCooldownDuration: 30
-        )
+        var config = TransportConfig.default
+        config.allowDirectToVeilEscalation = false
 
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .rpcFailed(kind: .transportUnknown, via: .direct(.h2), foreground: true),
+            mode: .auto,
             config: config,
             now: Date()
         )
 
         XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
-        XCTAssertFalse(outcome.effects.contains(.invalidateGRPCClient))
+        XCTAssertFalse(outcome.effects.contains(.invalidateGrpcClient))
     }
 
     /// With escalation enabled (the default), reaching the threshold flips to VEIL.
     func testTransportReducer_DirectFailureEscalatesAtThreshold() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .rpcFailed(kind: .transportUnknown, via: .direct(.h2), foreground: true),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -94,16 +93,17 @@ final class ConnectionLoopTests: XCTestCase {
 
     func testTransportReducer_AutoOnCensoredNetwork_StartsDirectNotVeil() {
         // A device in a "censored" timezone/region must still begin on direct.
-        let initial = TransportState.initial(mode: .auto, censored: true, reachable: true)
+        let initial = TransportState.initial(mode: .auto, reachable: true)
         XCTAssertEqual(initial, .direct(consecutiveFails: 0))
     }
 
     func testTransportReducer_AutoToggleOnCensored_DoesNotForceVeil() {
         // Toggling to .auto on a censored network must NOT force a VEIL probe; it
         // keeps the current (working) direct path and lets failures drive escalation.
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .veilModeChanged(.auto, censored: true),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -115,9 +115,10 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_NetworkPathChange_AutoCensored_DoesNotStartProxy() {
         // A network-path change on a censored network in auto mode recomputes the
         // starting state — it must land on direct without requesting a proxy start.
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .networkPathChanged(reachable: true, censored: true, mode: .auto),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -128,12 +129,13 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// Mode `.on` still force-activates VEIL regardless of the censored heuristic.
     func testTransportReducer_ModeOn_ForcesVeilProbing() {
-        let initial = TransportState.initial(mode: .on, censored: false, reachable: true)
+        let initial = TransportState.initial(mode: .on, reachable: true)
         XCTAssertEqual(initial, .veilProbing)
 
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .veilModeChanged(.on, censored: false),
+            mode: .on,
             config: .default,
             now: Date()
         )
@@ -146,16 +148,17 @@ final class ConnectionLoopTests: XCTestCase {
     /// later) must NOT re-activate VEIL. The reducer rejects the stale proxyStarted and tears
     /// the stray proxy down, so OFF stays OFF.
     func testTransportReducer_StaleProxyStartedWhileDirect_DoesNotReactivateVEIL() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .proxyStarted(relay: "relay.example:443", port: 49262, restarted: false),
+            mode: .auto,
             config: .default,
             now: Date()
         )
 
         XCTAssertEqual(outcome.state, .direct(consecutiveFails: 0))
         XCTAssertTrue(outcome.effects.contains(.requestProxyStop))
-        XCTAssertFalse(outcome.effects.contains(.invalidateGRPCClient))
+        XCTAssertFalse(outcome.effects.contains(.invalidateGrpcClient))
     }
 
     // MARK: - Router (async, with mock effectors)
@@ -243,13 +246,14 @@ final class ConnectionLoopTests: XCTestCase {
     /// `TransportConfig.midSessionDeathWeight`. The original point of the test (QUIC reaches the
     /// router at all) is preserved by moving it to the open-failure kind.
     func testTransportReducer_StreamFailedQuic_CountsTowardDirectFails() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .streamFailed(
                 method: .quic,
                 kind: .openTimeout,
                 via: .direct(.quic)
             ),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -264,9 +268,10 @@ final class ConnectionLoopTests: XCTestCase {
     /// of two — `.streamOpened` and `.rpcSucceeded` both reset the counter, and this network keeps
     /// granting both. The device stayed on direct indefinitely and never escalated.
     func testTransportReducer_StreamDiedMidSession_EscalatesOnTheFirstOne() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -278,17 +283,19 @@ final class ConnectionLoopTests: XCTestCase {
     /// rpcFailed). Amended 2026-08-11: the first event was `.midSessionTimeout`, which now
     /// escalates on its own; the two-tick path this test exists for is the open-failure one.
     func testTransportReducer_StreamFailedTwice_EscalatesToVeilProbing() {
-        let first = TransportReducer.reduce(
+        let first = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .streamFailed(method: .quic, kind: .openTimeout, via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
         XCTAssertEqual(first.state, .direct(consecutiveFails: 1))
 
-        let second = TransportReducer.reduce(
+        let second = TransportReducer.route(
             state: first.state,
             event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -298,14 +305,12 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// mode=off must not escalate on stream failures either.
     func testTransportReducer_StreamFailed_DoesNotEscalateWhenVEILFallbackDisabled() {
-        let config = TransportConfig(
-            directFailThreshold: 2,
-            allowDirectToVeilEscalation: false,
-            veilCooldownDuration: 30
-        )
-        let outcome = TransportReducer.reduce(
+        var config = TransportConfig.default
+        config.allowDirectToVeilEscalation = false
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            mode: .auto,
             config: config,
             now: Date()
         )
@@ -315,9 +320,10 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// Successful stream open clears the fail streak (data plane recovered).
     func testTransportReducer_StreamOpened_ResetsDirectFails() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 2),
             event: .streamOpened(method: .quic, via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -326,14 +332,15 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// Auto + censored still starts direct; stream failure is what escalates (not geography).
     func testTransportReducer_AutoCensored_StreamFailsEscalateNotGeography() {
-        let initial = TransportState.initial(mode: .auto, censored: true, reachable: true)
+        let initial = TransportState.initial(mode: .auto, reachable: true)
         XCTAssertEqual(initial, .direct(consecutiveFails: 0))
 
         var state = initial
         for _ in 0..<2 {
-            let o = TransportReducer.reduce(
+            let o = TransportReducer.route(
                 state: state,
                 event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.quic)),
+                mode: .auto,
                 config: .default,
                 now: Date()
             )
