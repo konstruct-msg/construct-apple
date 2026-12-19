@@ -4,8 +4,8 @@
 # `scripts/check_core_pin.py check` and `slices`. Moving it is a reviewed change, like
 # construct-android's construct-core.lock.
 
-CONSTRUCT_CORE_VERSION=0.107.0+d8700159ca21
-SHA256_construct_core.swift=798132d90b101068211782d669e76c89edfe52d9c7f4dcd6f3e98faedb541c04
-SHA256_construct_coreFFI.h=2ef1f6c7fb7b1cad20a52648d509c9940883f8670caab362fd9e95bed61198d7
+CONSTRUCT_CORE_VERSION=0.108.1+4b84a5fd30e4
+SHA256_construct_core.swift=358f11dda0340f6c553cd5aabd0a703bd496647d45aaafb3627870754d6245b6
+SHA256_construct_coreFFI.h=7528b9d8270b715fa49d373ccbbb39a29462abf107e164b835bc1512e3c5e730
 SHA256_construct_coreFFI.modulemap=73485ad8c76e407ae04381877c9c9ed973aeaed3f3053fa73754f6b70a963f20
-SHA256_construct-core-apple.tar.gz=db57b5296953b6007bdd4002c8e5f1c782f6deddea6ebfcb91d19aeb05be4895
+SHA256_construct-core-apple.tar.gz=78b5349fab81c833484cbb837c10d1d0c5e0b1cd7f880e0d454d79bd8058d296

@@ -526,7 +526,7 @@ final class StreamLifecycleCoordinator {
         }
 
         Log.debug("Dispatching incoming message \(message.id.prefix(8))… from=\(message.from.prefix(8))…", category: "StreamLifecycle")
-        sessionCoordinator.routeIncomingMessage(message, in: context)
+        sessionCoordinator.routeIncomingMessage(message)
     }
 
     /// Turn the checkmark on, if this receipt is allowed to.

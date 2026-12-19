@@ -1,3 +1,4 @@
+import SwiftProtobuf
 import XCTest
 @testable import Construct_Messenger
 
@@ -11,34 +12,45 @@ import XCTest
 /// sealed signal arrived as `callSignalDecrypted`, and every incoming call was dropped
 /// (2026-10-02). Now only the router, which holds the account, dispatches it.
 ///
-/// What this pins is the classification: the executor lists `callSignalDecrypted` as router-bound
-/// (so a drain that leaves it unconsumed logs it). It cannot see a dispatch put back into
-/// `SessionActionExecutor.executeOne` — CallManager is a singleton with no seam — so that change
-/// would pass here; the comment there is the guard. Mutation: take it off the router-bound list —
-/// the first test reddens.
+/// Mutation: hand `onCallSignal` the device in the account's place, or the message id in the
+/// device's — the first test reddens.
 @MainActor
 final class CallSignalSenderTests: XCTestCase {
 
-    private let action = CfeAction.callSignalDecrypted(
-        contactId: "6f5e37ac6f5e37ac6f5e37ac6f5e37ac",  // a device id, as the core names it
-        messageId: "m-1",
-        protoBytes: Data([0x0a, 0x01, 0x41])
-    )
+    private let device = "6f5e37ac6f5e37ac6f5e37ac6f5e37ac"
+    private let account = "c0d3d4a1-0000-4000-8000-0000000000cc"
+    private var heard: [(account: String, device: String, callId: String)] = []
 
-    func testTheExecutorLeavesCallSignalsToTheRouter() {
-        XCTAssertEqual(SessionActionExecutor.routerBoundName(action), "callSignalDecrypted")
+    private func router() -> MessageRouter {
+        let router = MessageRouter()
+        router.onCallSignal = { [weak self] in self?.heard.append(($0, $1, $2.callID)) }
+        return router
     }
 
-    func testTheRouterTakesTheSignalBytesAndNothingElse() {
-        let other = CfeAction.notifyNewMessage(chatId: "c", preview: "p")
-        XCTAssertEqual(MessageRouter.callSignals(in: [other, action, other]).map(\.bytes), [Data([0x0a, 0x01, 0x41])])
-        XCTAssertTrue(MessageRouter.callSignals(in: [other]).isEmpty)
+    private func signal(_ bytes: Data, ownCopy: Bool = false) -> CfeAction {
+        .callSignalDecrypted(
+            contactId: device, messageId: "m-1", protoBytes: bytes, envelope: facts(from: account, ownCopy: ownCopy)
+        )
     }
 
     /// The device a call answers is the one the core opened the signal under — carried beside the
-    /// account, not instead of it (`decisions/a-call-rings-every-device.md`). Mutation: hand the
-    /// router the message id in its place — this reddens.
-    func testTheRouterKeepsTheDeviceTheCoreOpenedTheSignalUnder() {
-        XCTAssertEqual(MessageRouter.callSignals(in: [action]).map(\.device), ["6f5e37ac6f5e37ac6f5e37ac6f5e37ac"])
+    /// account, not instead of it (`decisions/a-call-rings-every-device.md`).
+    func testASignalIsDispatchedUnderTheAccountWithItsDevice() throws {
+        let router = router()
+        let bytes = try Shared_Proto_Signaling_V1_WebRTCSignal.with { $0.callID = "call-1" }.serializedData()
+
+        SessionActionExecutor.shared.execute([.notifyNewMessage(chatId: "c", preview: "p"), signal(bytes)])
+
+        XCTAssertEqual(heard.map(\.account), [account])
+        XCTAssertEqual(heard.map(\.device), [device])
+        XCTAssertEqual(heard.map(\.callId), ["call-1"])
+        _ = router
+    }
+
+    /// Our own devices do not call us. Mutation: drop the `isOwnCopy` check — this reddens.
+    func testASignalInACopyOfOursIsDropped() throws {
+        let bytes = try Shared_Proto_Signaling_V1_WebRTCSignal.with { $0.callID = "call-1" }.serializedData()
+        router().handleOpened(signal(bytes, ownCopy: true))
+        XCTAssertTrue(heard.isEmpty)
     }
 }

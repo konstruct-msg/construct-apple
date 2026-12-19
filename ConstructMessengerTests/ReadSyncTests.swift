@@ -173,14 +173,12 @@ final class ReadSyncTests: XCTestCase {
     /// path. Mutation: apply it there as our own (`fromOwnAccount: true`) — this reddens.
     func testAReadSyncFrameFromAContactIsDropped() throws {
         let (chatId, ids) = try chatWithFiveUnread()
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        defer { LocalRepositories.useProcessedMessagesForTesting(nil) }
         let frame = CfeAction.controlFrameDecrypted(
             contactId: "0123456789abcdef0123456789abcdef", messageId: "m-contact",
             control: .readSync,
-            body: marker(readUpTo: 4, of: ids)
+            body: marker(readUpTo: 4, of: ids), envelope: facts(from: partner)
         )
-        MessageRouter().handleControlFrames(in: [frame], of: ChatMessage(id: "m-contact", from: partner, to: "me", timestamp: 1), from: partner, in: container.viewContext)
+        MessageRouter().handleOpened(frame)
         XCTAssertEqual(try LocalRepositories.chats.chat(chatId)?.unreadCount, 5)
         XCTAssertNil(ReadBoundaries.shared.boundary(for: partner), "nothing was filed either")
     }
@@ -190,17 +188,12 @@ final class ReadSyncTests: XCTestCase {
     /// `handleOwnControlFrame`, or route it to the no-handler case — this reddens.
     func testAReadSyncFrameFromOurOtherDeviceIsApplied() throws {
         let (chatId, ids) = try chatWithFiveUnread()
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        defer { LocalRepositories.useProcessedMessagesForTesting(nil) }
         let frame = CfeAction.controlFrameDecrypted(
             contactId: "fedcba9876543210fedcba9876543210", messageId: "m-own",
             control: .readSync,
-            body: marker(readUpTo: 2, of: ids)
+            body: marker(readUpTo: 2, of: ids), envelope: facts(from: "me", ownCopy: true)
         )
-        var copy = ChatMessage(id: "m-own", from: "me", to: "me", timestamp: 1)
-        copy.contentType = Shared_Proto_Core_V1_ContentType.senderSync.byte
-        XCTAssertTrue(copy.isSenderSync)
-        MessageRouter().handleControlFrames(in: [frame], of: copy, from: "me", in: container.viewContext)
+        MessageRouter().handleOpened(frame)
         XCTAssertEqual(try LocalRepositories.chats.chat(chatId)?.unreadCount, 2)
         XCTAssertEqual(ReadBoundaries.shared.boundary(for: partner)?.messageId, ids[2])
     }

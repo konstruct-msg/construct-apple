@@ -405,7 +405,7 @@ final class BackgroundFetchManager: NSObject, @unchecked Sendable {
         // SessionCoordinator delegate wiring are the same objects the stream uses. A private
         // router here would race the stream instead of coordinating with it.
         for message in messages {
-            SessionLifecycleController.shared.routeIncomingMessage(message, in: context)
+            SessionLifecycleController.shared.routeIncomingMessage(message)
         }
 
         if context.hasChanges {

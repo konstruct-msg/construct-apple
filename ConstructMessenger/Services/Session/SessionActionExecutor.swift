@@ -4,18 +4,18 @@ import Foundation
 ///
 /// **Design principle**: the orchestrator decides *what* should happen; this
 /// component executes *how* it happens on the platform side (Keychain, gRPC,
-/// timers, Core Data, notifications).
+/// timers, storage, notifications).
 ///
-/// **Wired call sites**:
-/// - `MessageRouter.executeRustActions` — dispatch on the incoming-message hot path
-/// - `OutboundSessionService.executeRustTimerActions` — fired by Rust timers
-/// - `executeOffRouter` — every other event's answer; logs a router-bound action it cannot run
+/// **The one executor.** Every answer the core gives has to reach `execute`, whatever event it
+/// answers: a message, the open it waited for, an alarm, a reconnect, a launch. An event whose
+/// result is dropped with `_ = try?` is a producer with no consumer — that is how the
+/// `open_confirm:` alarm went unarmed from 2026-09-23 to 2026-09-27 — and one answered by a path of
+/// its own is how 27 of 28 messages that had waited for a session were read by nobody (todo 324).
+/// An opened message is handed to `MessageRouter.handleOpened` from here, so one that comes late
+/// or with another event is written exactly as one read at once.
 ///
-/// State-bound actions (`.messageDecrypted`, `.openReceiving`) still execute
-/// inline in `MessageRouter` because they
-/// depend on the router's `chunkReassembler`, core envelopes and `delegate`. The
-/// executor `break`s on these cases so the router can handle them after the
-/// `SessionActionExecutor.shared.execute(actions)` call returns.
+/// What an answer says of the message or the send that asked is read by whoever asked
+/// (`OrchestratorActionPlan`, `OutboundSessionService.encryptOutgoing`).
 ///
 /// **Exhaustiveness**: the `switch` has **no `default:` case**. When Rust adds
 /// a new `CfeAction`, UniFFI bindings regenerate and this file will fail to
@@ -25,6 +25,9 @@ import Foundation
 final class SessionActionExecutor {
     static let shared = SessionActionExecutor()
     private init() {}
+
+    /// Carries out an opened message: its row, its receipt, its call. Supplied by `MessageRouter`.
+    var onOpened: ((CfeAction) -> Void)?
 
     /// Runs `.openSession`: open a new session with this **device** as INITIATOR over the one held.
     ///
@@ -42,53 +45,28 @@ final class SessionActionExecutor {
     /// `SessionCoordinator`, which owns the outgoing messages and their resend path.
     var onResendMessage: ((_ device: String, _ messageId: String) -> Void)?
 
-    /// Execute a batch of actions returned by `CryptoManager.handleOrchestratorEvent`.
-    ///
-    /// Stateless actions execute here; state-bound actions (`.messageDecrypted`
-    /// et al.) are `break`-stubbed and must be handled by the caller after this
-    /// returns. See the class doc-comment for the rationale.
+    /// Carry out what the core answered, in order.
     func execute(_ actions: [CfeAction]) {
         for action in actions {
             executeOne(action)
+            // The core is done with this message, so the stream may resume past it. One read at
+            // once is reported by its own pass as well; one that had waited is released only here.
+            if let messageId = Self.settledMessageId(action) {
+                StreamCursorTracker.shared.resolve(messageId: messageId)
+            }
         }
     }
 
-    /// Execute the core's answer to an event that did **not** come through `MessageRouter`.
-    ///
-    /// Every answer the core gives has to reach here; an event whose result is dropped with
-    /// `_ = try?` is a producer with no consumer. That is how the `open_confirm:` alarm went
-    /// unarmed from 2026-09-23 until the alarm itself was removed on 2026-09-27: the call site
-    /// kept throwing the core's answer away.
-    ///
-    /// The router-bound actions still `break` in `execute`, because on the router's own paths the
-    /// router carries them out after it returns. Off those paths nobody does, so each one that
-    /// arrives here is logged as dropped instead of disappearing. `consumed` names the ones this
-    /// caller does carry out itself.
-    func executeOffRouter(
-        _ actions: [CfeAction],
-        site: String,
-        consumed: (CfeAction) -> Bool = { _ in false }
-    ) {
-        execute(actions)
-        for action in actions where !consumed(action) {
-            guard let name = Self.routerBoundName(action) else { continue }
-            Log.error(
-                "\(name) reached SessionActionExecutor from \(site) — only MessageRouter carries it out, so it is dropped here",
-                category: "SessionActionExecutor"
-            )
-        }
-    }
-
-    /// The actions only `MessageRouter` can carry out, by name — never the payload, which for a
-    /// decrypted message is plaintext.
-    static func routerBoundName(_ action: CfeAction) -> String? {
+    /// The message an action says the core needs no more of from the server: it keeps it until it is
+    /// handled, or it can never open.
+    static func settledMessageId(_ action: CfeAction) -> String? {
         switch action {
-        case .openReceiving: return "openReceiving"
-        case .messageDecrypted: return "messageDecrypted"
-        case .callSignalDecrypted: return "callSignalDecrypted"
-        case .controlFrameDecrypted: return "controlFrameDecrypted"
-        case .unsupportedMessage: return "unsupportedMessage"
-        default: return nil
+        case .messageDecrypted(_, let id, _, _), .callSignalDecrypted(_, let id, _, _),
+             .controlFrameDecrypted(_, let id, _, _, _), .unsupportedMessage(_, let id, _, _, _),
+             .sendDecryptionError(_, let id, _, _), .duplicateDropped(let id, _), .malformedDropped(let id):
+            return id
+        default:
+            return nil
         }
     }
 
@@ -96,61 +74,43 @@ final class SessionActionExecutor {
 
     private func executeOne(_ action: CfeAction) {
         switch action {
-        // ── Already handled by higher-level callers (no-op here) ─
-        // These are consumed by the MessageRouter / session-init path
-        // and should not be re-executed by the generic executor.
-        // (`decryptMessage`, `encryptMessage`, `archiveSession`, `sendReceipt` and `cancelTimer`
-        // were never emitted by the core and left the enum in 0.54, TODO 202.)
-        case .markMessageDelivered:
+        // ── What a message said ───────────────────────────────────
+        case .messageDecrypted, .callSignalDecrypted, .controlFrameDecrypted, .unsupportedMessage:
+            guard let onOpened else {
+                // The core keeps it (all but a call signal) and hands it out on the next launch.
+                Log.error("An opened message with no router to carry it out — left to the next launch", category: "SessionActionExecutor")
+                return
+            }
+            onOpened(action)
+
+        // ── Read by whoever asked ─────────────────────────────────
+        case .sendEncryptedMessage, .openReceiving:
             break
-        case .duplicateDropped:
-            // A routing verdict; MessageRouter records the message as processed and moves the
-            // cursor past it. Off the router (a drain) it concerns a message already handled.
+        case .markMessageDelivered, .notifySessionCreated:
             break
-        case .malformedDropped:
-            // A routing verdict, like `duplicateDropped`: MessageRouter records the unparseable
-            // message and moves past it. Nothing for the executor to do.
-            break
-        case .sendEncryptedMessage:
-            break
-        case .notifySessionCreated:
-            break
+
+        // ── What could not be read ────────────────────────────────
+        case .duplicateDropped(let messageId, let recorded):
+            // A key spent with nothing saying what for is the sign of a message lost between the
+            // two (todo 428), or of one payload under two envelope ids. The log line is the counter
+            // a release build keeps. The core has marked it, so the next copy is an ordinary one.
+            if !recorded {
+                Log.error(
+                    "DUPLICATE_WITHOUT_MARK \(messageId.prefix(8))… — its key is spent and nothing records it handled: possibly lost, no receipt",
+                    category: "MessageRouter"
+                )
+                PerformanceMetrics.shared.record(.duplicateWithoutMark, label: String(messageId.prefix(8)))
+            }
+        case .malformedDropped(let messageId):
+            Log.info("Malformed payload named by the core — \(messageId.prefix(8))…, recorded and dropped", category: "MessageRouter")
 
         // ── Storage (currently in OutboundSessionService) ─────────
         case .saveToSecureStore:
             OutboundSessionService.shared.executeStorageActions([action])
 
-        // ── ACK ───────────────────────────────────────────────────
-        case .persistAck(let messageId, _):
-            // The core means "platform must durable-persist this record" (`ack_store.rs:109`).
-            // The L2 write itself belongs to `MessageRouter`'s terminal paths, which know whether
-            // the message was saved, handled or given up; this handler cannot know that yet, and
-            // writing here unconditionally would mark work that has not happened.
-            //
-            // So it records the obligation and the router settles it. Nothing else about this
-            // action was doing anything: `markAckProcessedInOrchestrator` was provably inert
-            // (`mark_processed` inserts into the cache *before* emitting the action, so the second
-            // call short-circuits at `ack_store.rs:112`), and the metric fired once per decrypted
-            // message — a counter of traffic, not of failure.
-            //
-            // Superseded reasoning, kept because it read like proof and no longer is: the old
-            // comment said L2 must not be written for multi-chunk `.incomplete` or a restart would
-            // find "processed" with an empty reassembler. That was true until the parts became
-            // durable (2026-08-03); `MessageRouter` marks an envelope once its part is kept.
-            PersistentACKStore.shared.expectDurableWrite(messageId)
-
-        case .pruneAckStore:
-            // Periodic prune — currently a no-op on Swift side
-            break
-
         // ── Timers ────────────────────────────────────────────────
         case .scheduleTimer(let timerId, let delayMs):
             OutboundSessionService.shared.scheduleRustTimer(timerId: timerId, delayMs: delayMs)
-
-        // ── Network / transport ───────────────────────────────────
-        case .openReceiving:
-            // The router keeps the envelope and asks the coordinator for the open.
-            break
 
         // ── Decryption errors (decisions/sessions-renew-by-sending.md, variant B) ──
         case .sendDecryptionError(let contactId, let messageId, let payload, let enveloped):
@@ -225,48 +185,11 @@ final class SessionActionExecutor {
                 category: "SessionActionExecutor"
             )
 
-        // ── ACK DB check: NOT ours to answer ──────────────────────
-        case .checkAckInDb(let messageId):
-            // `MessageRouter` owns this round-trip, synchronously, because the answer decides how
-            // the message routes and the router is the only place that can act on the result.
-            //
-            // This case used to answer it too, from a detached Task, and discard the verdict
-            // (`_ = try …`). Both halves are load-bearing failures. The core removes the buffered
-            // message in `resume_after_ack_check` (`message_router.rs:262`), so whichever answer
-            // lands first consumes it and the other gets `RoutingDecision::Error` — and if the
-            // async one won, the real routing decision was the thing thrown away, leaving a
-            // message decrypted by nobody.
-            //
-            // If this runs, the list came from a path that must be routed through the router, and
-            // the ERROR says so rather than the message quietly going missing. It fired 27 times
-            // on Desktop 0.3.29 (2026-11-21): the answer to a receiving open carried a question
-            // for each message drained behind it, and `resolveCoreDrain` answered none of them.
-            // Since 2026-11-30 it answers them (`CoreDrainAnswers`, todo 324).
-            Log.error(
-                "checkAckInDb reached SessionActionExecutor for \(messageId.prefix(8))… — this round-trip belongs to MessageRouter; NOT answering here, the message will not route",
-                category: "SessionActionExecutor"
-            )
-            PerformanceMetrics.shared.record(.ackCheckOutsideRouter, label: "session_action_executor")
-
-        case .messageDecrypted:
-            // Router-bound: it holds the envelope the message is saved with.
-            break
-
-        case .controlFrameDecrypted:
-            // Router-bound: its handlers file by account, which only MessageRouter holds.
-            break
-
-        case .unsupportedMessage:
-            // Router-bound: its placeholder row is filed by account, like a message.
-            break
-
-        case .callSignalDecrypted:
-            // Router-bound. The core names the sender by *device* — the ratchet it decrypted on —
-            // and CallManager gates every signal on the *account* (blocked, callable contact).
-            // Dispatched from here with the device id, a call signal failed that gate and was
-            // dropped as "non-callable": since core 0.29 every sealed one came this way
-            // (2026-10-02). Only MessageRouter, which holds the account, dispatches it.
-            break
+        // ── Between the core and its store ────────────────────────
+        case .checkAckInDb, .persistAck, .pruneAckStore:
+            // Never handed out since `keepOpenedIn`; here only if the core was given no store, and
+            // then the message behind a `checkAckInDb` does not route.
+            Log.fault("\(action) — the core was given no store to keep messages in", category: "SessionActionExecutor")
 
         // ── Informational ─────────────────────────────────────────
         case .notifyNewMessage:

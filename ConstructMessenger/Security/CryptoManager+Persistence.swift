@@ -220,39 +220,21 @@ extension CryptoManager {
         Log.debug("Orchestrator state CFE cleared", category: "CryptoManager")
     }
 
-    // MARK: - ACK dedup cache
-    //
-    // There is exactly **one** in-memory ACK cache: the orchestrator's `lifecycle.ack_store`.
-    // `PersistentACKStore` used to own a second, independent `RustAckStore`, so the same
-    // question ("was this message processed?") had two answers that were written by different
-    // call sites and never reconciled — see decisions/one-ack-cache-one-durable-store.md.
-    //
-    // This cache does **not** survive a restart. `export_orchestrator_state_cfe` writes an
-    // empty `processed_ids` on purpose (snapshotting it grew the blob without bound), so the
-    // durable owner of dedup state is Core Data `ProcessedMessage`, and a cache miss after
-    // launch falls through to it via `Action::CheckAckInDb`.
+    // MARK: - Opened messages
 
-    /// Whether the orchestrator core exists, i.e. whether the ACK cache can be written at all.
-    var isOrchestratorCoreUp: Bool {
+    /// `messageId` (the envelope's) is handled: what it asked for is written, and the core lets it
+    /// go. Until then the core hands it out again
+    /// (decisions/opened-message-is-stored-before-its-key-is-spent.md).
+    func openedHandled(_ messageId: String) throws {
         coreLock.lock()
         defer { coreLock.unlock() }
-        return orchestratorCore != nil
+        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
+        try core.openedHandled(messageId: messageId)
     }
 
-    /// Ask the orchestrator's ACK cache about `messageId`.
-    ///
-    /// Returns `nil` when the core is not up (pre-login, tests) — the caller must then treat
-    /// the question as unanswered and consult Core Data, which is the durable owner anyway.
-    func ackIsProcessedInOrchestrator(messageId: String) -> AckCheckResult? {
-        coreLock.lock()
-        defer { coreLock.unlock() }
-        return orchestratorCore?.ackIsProcessed(messageId: messageId)
-    }
-
-    /// Mark an ACK as processed in the orchestrator's ACK cache (serialized).
-    func markAckProcessedInOrchestrator(messageId: String) {
-        coreLock.lock()
-        defer { coreLock.unlock() }
-        orchestratorCore?.ackMarkProcessed(messageId: messageId)
+    /// The app's store was replaced — opened after it would not, imported into, wiped: the core
+    /// keeps what it opens in the new one. A core made later takes it as it is set.
+    func keepOpenedMessages() {
+        orchestratorCore?.keepOpenedIn(store: LocalRepositories.coreStore)
     }
 }

@@ -178,7 +178,7 @@ class SessionInitializationService {
     ///
     /// Fetches that device's bundle, runs the same admission checks an init runs, and hands it to
     /// the core as `sessionBundleFetched` — or `sessionBundleUnavailable` when there is nothing to
-    /// hand. Returns the core's answer for the caller to carry out (`resolveCoreDrain`): the save
+    /// hand. Returns the core's answer for the caller to carry out (`SessionActionExecutor`): the save
     /// of the record, what waited behind the open, the end of it. Until 2026-09-28 this was an
     /// init that called `reopenSession` and saved the record itself; the core's answer carries
     /// all of that now, so nothing here decides whether the open succeeded or what to persist.

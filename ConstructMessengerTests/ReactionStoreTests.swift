@@ -72,7 +72,7 @@ class ReactionStoreTests: XCTestCase {
         target: String? = nil,
         reactor: String? = nil
     ) -> ReactionDecision {
-        Reactions.applyIncoming(
+        try! Reactions.applyIncoming(
             targetMessageId: target ?? self.target,
             reactorUserId: reactor ?? self.reactor,
             actionRawValue: action,
@@ -180,12 +180,6 @@ class ReactionStoreTests: XCTestCase {
         apply(emoji: "🔥", action: 1, ts: t1, reactor: "22222222-2222-4333-8444-555555555555")
         apply(emoji: "❤️", action: 1, ts: t0)
         XCTAssertEqual(try store.reactions(on: target).map(\.emoji), ["❤️", "🔥"])
-    }
-
-    func testEnvelopeSecondsAreConvertedToMilliseconds() {
-        XCTAssertEqual(Reactions.envelopeTimestampMs(1_700_000_000), 1_700_000_000_000)
-        XCTAssertEqual(Reactions.envelopeTimestampMs(1_700_000_000_000), 1_700_000_000_000)
-        XCTAssertEqual(Reactions.envelopeTimestampMs(0), 0)
     }
 
     /// Our tap: on, then the same emoji off, on a row id as a caller may hand it — upper-case (iOS

@@ -21,7 +21,7 @@ protocol MessagePartStore: Sendable {
 
 final class LocalStoreMessagePartStore: MessagePartStore {
 
-    private let store: LocalStore
+    let store: LocalStore
 
     init(session: LocalStoreSession) {
         store = session.store

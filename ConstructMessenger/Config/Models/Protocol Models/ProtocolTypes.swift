@@ -67,10 +67,6 @@ struct ChatMessage: Codable, Identifiable {
     /// even when `from` and `to` are both the current user.
     var conversationId: String = ""
 
-    /// If non-empty, this message is a reply to the message with this ID.
-    /// Propagated from `envelope.reply_to_message_id`.
-    var replyToMessageId: String = ""
-
     /// The wire payload as it arrived (`Envelope.encrypted_payload`, or the sealed inner's). The
     /// one carrier of everything in it: the core decrypts from it and reads its header from it.
     /// For a DECRYPTION_ERROR, the box the core sealed to our identity key.
@@ -134,7 +130,6 @@ struct ChatMessage: Codable, Identifiable {
         senderDeviceId: String = "",
         senderCertificate: SenderCertificate? = nil,
         conversationId: String = "",
-        replyToMessageId: String = "",
         rawPayload: Data = Data(),
         sealedInnerData: Data = Data()
     ) {
@@ -147,7 +142,6 @@ struct ChatMessage: Codable, Identifiable {
         self.senderDeviceId = senderDeviceId
         self.senderCertificate = senderCertificate
         self.conversationId = conversationId
-        self.replyToMessageId = replyToMessageId
         self.rawPayload = rawPayload
         self.sealedInnerData = sealedInnerData
         self.wire = Self.summarize(rawPayload)
@@ -216,7 +210,7 @@ extension ChatMessage {
         case id, from, to
         case timestamp, contentType
         case serverOrderKey
-        case senderDeviceId, conversationId, replyToMessageId, rawPayload
+        case senderDeviceId, conversationId, rawPayload
         // `wire` deliberately absent: it is derived from `rawPayload` on decode, so a stored row
         // cannot carry a summary that disagrees with its payload. Rows written before 2026-09-29
         // also hold the parsed fields; their keys are ignored.
@@ -235,7 +229,6 @@ extension ChatMessage {
         contentType = (try? c.decodeIfPresent(UInt8.self, forKey: .contentType)) ?? 0
         senderDeviceId = (try? c.decodeIfPresent(String.self, forKey: .senderDeviceId)) ?? ""
         conversationId = (try? c.decodeIfPresent(String.self, forKey: .conversationId)) ?? ""
-        replyToMessageId = (try? c.decodeIfPresent(String.self, forKey: .replyToMessageId)) ?? ""
         rawPayload = (try? c.decodeIfPresent(Data.self, forKey: .rawPayload)) ?? Data()
         wire = Self.summarize(rawPayload)
     }

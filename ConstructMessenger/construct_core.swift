@@ -2922,6 +2922,8 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      * Take a part `MessageDecrypted` carried, from the account `sender_id`: every part, a message
      * sent whole included. The one place a split message is put together
      * (construct-rules `receiving::message_parts`); what it answers is already on disk.
+     * A whole message keeps its parts until `OrchestratorCore.opened_handled` of the envelope that
+     * completed it, and comes whole again if that never happens.
      */
     func acceptMessagePart(senderId: String, part: MessagePart, receivedAt: Int64) throws  -> LocalPartOutcome
     
@@ -3481,6 +3483,8 @@ public static func inMemory(key: Data)throws  -> LocalStore  {
      * Take a part `MessageDecrypted` carried, from the account `sender_id`: every part, a message
      * sent whole included. The one place a split message is put together
      * (construct-rules `receiving::message_parts`); what it answers is already on disk.
+     * A whole message keeps its parts until `OrchestratorCore.opened_handled` of the envelope that
+     * completed it, and comes whole again if that never happens.
      */
 open func acceptMessagePart(senderId: String, part: MessagePart, receivedAt: Int64)throws  -> LocalPartOutcome  {
     return try  FfiConverterTypeLocalPartOutcome_lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
@@ -5768,6 +5772,23 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      */
     func judgePeerDevices(trustedDeviceIds: [String], offered: [OfferedPeerDevice])  -> [PeerDeviceVerdict]
     
+    /**
+     * Keep every opened message in `store` until the platform says it handled it, and remember
+     * there what was processed. Called once, before the first event. From then on:
+     *
+     * - a message is written before the session with its key spent is given out, so `handle_event`
+     *   answers `CheckAckInDb`, `PersistAck` and `PruneAckStore` itself and never returns them;
+     * - the platform calls `opened_handled` once it has written what the message asks for;
+     * - one it did not confirm comes again: with the answer to `AppLaunched`, or in place of
+     *   `DuplicateDropped` when the server sends it again. So handling it twice must do what once
+     *   does. A call signal does not come again: its call is over;
+     * - an answer may carry actions about earlier messages. Read each by its `message_id`. The
+     *   answer to a send (`OutgoingMessage`, `OutgoingCallSignal`, `SessionNeeded`) never does.
+     *
+     * See decisions/opened-message-is-stored-before-its-key-is-spent.md.
+     */
+    func keepOpenedIn(store: LocalStore) 
+    
     func kyberOneTimePrekeyCount()  -> UInt32
     
     /**
@@ -5800,7 +5821,7 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      */
     func openFirstFlight(sealed: Data) throws  -> FirstFlightOpened
     
-    func openReceiving(device: String)  -> ReceivingOpenResult
+    func openReceiving(device: String) throws  -> ReceivingOpenResult
     
     /**
      * Open a sealed delivery (`SealedInner`) and return who wrote it and what it carries. The
@@ -5815,6 +5836,11 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * another key fails with DecryptionFailed, which is how a caller finds its own copy.
      */
     func openSealedToDevice(sealedBox: Data) throws  -> Data
+    
+    /**
+     * `message_id` (the envelope's) is handled. Harmless for one that is not kept.
+     */
+    func openedHandled(messageId: String) throws 
     
     func opensWithoutOneTimePrekey(contactId: String)  -> Bool
     
@@ -5848,7 +5874,7 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * The person reset the session with `contact_id`: the current state is retired locally and
      * the next send opens a new one. Nothing is sent. Execute the returned save.
      */
-    func retireSession(contactId: String)  -> [CfeAction]
+    func retireSession(contactId: String) throws  -> [CfeAction]
     
     /**
      * The upload failed.
@@ -6474,6 +6500,29 @@ open func judgePeerDevices(trustedDeviceIds: [String], offered: [OfferedPeerDevi
 })
 }
     
+    /**
+     * Keep every opened message in `store` until the platform says it handled it, and remember
+     * there what was processed. Called once, before the first event. From then on:
+     *
+     * - a message is written before the session with its key spent is given out, so `handle_event`
+     *   answers `CheckAckInDb`, `PersistAck` and `PruneAckStore` itself and never returns them;
+     * - the platform calls `opened_handled` once it has written what the message asks for;
+     * - one it did not confirm comes again: with the answer to `AppLaunched`, or in place of
+     *   `DuplicateDropped` when the server sends it again. So handling it twice must do what once
+     *   does. A call signal does not come again: its call is over;
+     * - an answer may carry actions about earlier messages. Read each by its `message_id`. The
+     *   answer to a send (`OutgoingMessage`, `OutgoingCallSignal`, `SessionNeeded`) never does.
+     *
+     * See decisions/opened-message-is-stored-before-its-key-is-spent.md.
+     */
+open func keepOpenedIn(store: LocalStore)  {try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_keep_opened_in(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),$0
+    )
+}
+}
+    
 open func kyberOneTimePrekeyCount() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_method_orchestratorcore_kyber_one_time_prekey_count(
@@ -6557,8 +6606,8 @@ open func openFirstFlight(sealed: Data)throws  -> FirstFlightOpened  {
 })
 }
     
-open func openReceiving(device: String) -> ReceivingOpenResult  {
-    return try!  FfiConverterTypeReceivingOpenResult_lift(try! rustCall() {
+open func openReceiving(device: String)throws  -> ReceivingOpenResult  {
+    return try  FfiConverterTypeReceivingOpenResult_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_method_orchestratorcore_open_receiving(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(device),$0
@@ -6592,6 +6641,17 @@ open func openSealedToDevice(sealedBox: Data)throws  -> Data  {
         FfiConverterData.lower(sealedBox),$0
     )
 })
+}
+    
+    /**
+     * `message_id` (the envelope's) is handled. Harmless for one that is not kept.
+     */
+open func openedHandled(messageId: String)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_opened_handled(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(messageId),$0
+    )
+}
 }
     
 open func opensWithoutOneTimePrekey(contactId: String) -> Bool  {
@@ -6703,8 +6763,8 @@ open func reorderStats() -> ReorderStats  {
      * The person reset the session with `contact_id`: the current state is retired locally and
      * the next send opens a new one. Nothing is sent. Execute the returned save.
      */
-open func retireSession(contactId: String) -> [CfeAction]  {
-    return try!  FfiConverterSequenceTypeCfeAction.lift(try! rustCall() {
+open func retireSession(contactId: String)throws  -> [CfeAction]  {
+    return try  FfiConverterSequenceTypeCfeAction.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_method_orchestratorcore_retire_session(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(contactId),$0
@@ -9522,6 +9582,94 @@ public func FfiConverterTypeDeviceCertKeys_lift(_ buf: RustBuffer) throws -> Dev
 #endif
 public func FfiConverterTypeDeviceCertKeys_lower(_ value: DeviceCertKeys) -> RustBuffer {
     return FfiConverterTypeDeviceCertKeys.lower(value)
+}
+
+
+/**
+ * What the envelope of an incoming message said and its plaintext does not. Given with the message,
+ * handed back with what it became — at once, after it waited for a session, or on a later launch.
+ */
+public struct EnvelopeFacts: Equatable, Hashable {
+    /**
+     * The account the message is filed under.
+     */
+    public var accountId: String
+    /**
+     * When it was sent, as the envelope has it: seconds.
+     */
+    public var sentAt: Int64
+    /**
+     * Its place in the server's order, as the platform writes it; empty when it has none.
+     */
+    public var orderKey: String
+    /**
+     * A copy of what another device of ours sent (SENDER_SYNC).
+     */
+    public var ownCopy: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The account the message is filed under.
+         */accountId: String, 
+        /**
+         * When it was sent, as the envelope has it: seconds.
+         */sentAt: Int64, 
+        /**
+         * Its place in the server's order, as the platform writes it; empty when it has none.
+         */orderKey: String, 
+        /**
+         * A copy of what another device of ours sent (SENDER_SYNC).
+         */ownCopy: Bool) {
+        self.accountId = accountId
+        self.sentAt = sentAt
+        self.orderKey = orderKey
+        self.ownCopy = ownCopy
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension EnvelopeFacts: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEnvelopeFacts: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnvelopeFacts {
+        return
+            try EnvelopeFacts(
+                accountId: FfiConverterString.read(from: &buf), 
+                sentAt: FfiConverterInt64.read(from: &buf), 
+                orderKey: FfiConverterString.read(from: &buf), 
+                ownCopy: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EnvelopeFacts, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accountId, into: &buf)
+        FfiConverterInt64.write(value.sentAt, into: &buf)
+        FfiConverterString.write(value.orderKey, into: &buf)
+        FfiConverterBool.write(value.ownCopy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnvelopeFacts_lift(_ buf: RustBuffer) throws -> EnvelopeFacts {
+    return try FfiConverterTypeEnvelopeFacts.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEnvelopeFacts_lower(_ value: EnvelopeFacts) -> RustBuffer {
+    return FfiConverterTypeEnvelopeFacts.lower(value)
 }
 
 
@@ -16776,7 +16924,7 @@ public enum CfeAction: Equatable, Hashable {
      * checked the KNST frame, so there is no header to parse; a plaintext that is no frame is
      * `MalformedDropped`.
      */
-    case messageDecrypted(contactId: String, messageId: String, part: MessagePart
+    case messageDecrypted(contactId: String, messageId: String, part: MessagePart, envelope: EnvelopeFacts
     )
     /**
      * Open a new session with `contact_id` — a device — as INITIATOR over the one held: fetch
@@ -16823,9 +16971,11 @@ public enum CfeAction: Equatable, Hashable {
     )
     /**
      * A message already handled (ACK cache, platform DB, or its ratchet key already used).
-     * Terminal: record it as processed and advance the stream cursor past it.
+     * Terminal: advance the stream cursor past it. `recorded` false: its key was used and nothing
+     * says what for — the sign of a message lost, or the same payload under another envelope id.
+     * Log it, and do not tell the sender it arrived.
      */
-    case duplicateDropped(messageId: String
+    case duplicateDropped(messageId: String, recorded: Bool
     )
     /**
      * A message whose payload does not parse (garbage, or a retired suite): it can never open.
@@ -16867,7 +17017,7 @@ public enum CfeAction: Equatable, Hashable {
     )
     case scheduleTimer(timerId: String, delayMs: UInt64
     )
-    case callSignalDecrypted(contactId: String, messageId: String, protoBytes: Data
+    case callSignalDecrypted(contactId: String, messageId: String, protoBytes: Data, envelope: EnvelopeFacts
     )
     /**
      * A silent control frame other than a call signal, sent whole, named by `control`; `body` is
@@ -16875,7 +17025,7 @@ public enum CfeAction: Equatable, Hashable {
      * for (`Unknown` always), and record the message processed. A part of a silent frame never
      * comes: the core drops it (`MalformedDropped`). Since 0.107 a `ControlType`, not a number.
      */
-    case controlFrameDecrypted(contactId: String, messageId: String, control: ControlType, body: Data
+    case controlFrameDecrypted(contactId: String, messageId: String, control: ControlType, body: Data, envelope: EnvelopeFacts
     )
     /**
      * A message of a type this build does not know (below 128; one from 128 up is silent and comes
@@ -16884,7 +17034,7 @@ public enum CfeAction: Equatable, Hashable {
      * part of a split message repeats — and record the message processed. No body: nothing reads
      * it. `content_type` is for the log. Since 0.106.
      */
-    case unsupportedMessage(contactId: String, messageId: String, e2eMessageId: String, contentType: UInt8
+    case unsupportedMessage(contactId: String, messageId: String, e2eMessageId: String, contentType: UInt8, envelope: EnvelopeFacts
     )
     /**
      * Platform must query its persistent ACK store for `message_id` and reply with `AckDbResult`.
@@ -16910,7 +17060,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .messageDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), part: try FfiConverterTypeMessagePart.read(from: &buf)
+        case 1: return .messageDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), part: try FfiConverterTypeMessagePart.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
         case 2: return .openSession(contactId: try FfiConverterString.read(from: &buf)
@@ -16940,7 +17090,7 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         case 10: return .markMessageDelivered(messageId: try FfiConverterString.read(from: &buf)
         )
         
-        case 11: return .duplicateDropped(messageId: try FfiConverterString.read(from: &buf)
+        case 11: return .duplicateDropped(messageId: try FfiConverterString.read(from: &buf), recorded: try FfiConverterBool.read(from: &buf)
         )
         
         case 12: return .malformedDropped(messageId: try FfiConverterString.read(from: &buf)
@@ -16973,13 +17123,13 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         case 21: return .scheduleTimer(timerId: try FfiConverterString.read(from: &buf), delayMs: try FfiConverterUInt64.read(from: &buf)
         )
         
-        case 22: return .callSignalDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), protoBytes: try FfiConverterData.read(from: &buf)
+        case 22: return .callSignalDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), protoBytes: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
-        case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), control: try FfiConverterTypeControlType.read(from: &buf), body: try FfiConverterData.read(from: &buf)
+        case 23: return .controlFrameDecrypted(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), control: try FfiConverterTypeControlType.read(from: &buf), body: try FfiConverterData.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
-        case 24: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
+        case 24: return .unsupportedMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), e2eMessageId: try FfiConverterString.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
         case 25: return .checkAckInDb(messageId: try FfiConverterString.read(from: &buf)
@@ -16993,11 +17143,12 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .messageDecrypted(contactId,messageId,part):
+        case let .messageDecrypted(contactId,messageId,part,envelope):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterTypeMessagePart.write(part, into: &buf)
+            FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
             
         
         case let .openSession(contactId):
@@ -17048,9 +17199,10 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             FfiConverterString.write(messageId, into: &buf)
             
         
-        case let .duplicateDropped(messageId):
+        case let .duplicateDropped(messageId,recorded):
             writeInt(&buf, Int32(11))
             FfiConverterString.write(messageId, into: &buf)
+            FfiConverterBool.write(recorded, into: &buf)
             
         
         case let .malformedDropped(messageId):
@@ -17114,27 +17266,30 @@ public struct FfiConverterTypeCfeAction: FfiConverterRustBuffer {
             FfiConverterUInt64.write(delayMs, into: &buf)
             
         
-        case let .callSignalDecrypted(contactId,messageId,protoBytes):
+        case let .callSignalDecrypted(contactId,messageId,protoBytes,envelope):
             writeInt(&buf, Int32(22))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterData.write(protoBytes, into: &buf)
+            FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
             
         
-        case let .controlFrameDecrypted(contactId,messageId,control,body):
+        case let .controlFrameDecrypted(contactId,messageId,control,body,envelope):
             writeInt(&buf, Int32(23))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterTypeControlType.write(control, into: &buf)
             FfiConverterData.write(body, into: &buf)
+            FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
             
         
-        case let .unsupportedMessage(contactId,messageId,e2eMessageId,contentType):
+        case let .unsupportedMessage(contactId,messageId,e2eMessageId,contentType,envelope):
             writeInt(&buf, Int32(24))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(e2eMessageId, into: &buf)
             FfiConverterUInt8.write(contentType, into: &buf)
+            FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
             
         
         case let .checkAckInDb(messageId):
@@ -17175,7 +17330,7 @@ public enum CfeIncomingEvent: Equatable, Hashable {
      * `envelope_session`: the session whose envelope the message came in (`open_envelope`),
      * set instead of `sender_certificate`.
      */
-    case messageReceived(messageId: String, from: String, data: Data, senderCertificate: SenderCertificate?, envelopeSession: String?
+    case messageReceived(messageId: String, from: String, data: Data, senderCertificate: SenderCertificate?, envelopeSession: String?, envelope: EnvelopeFacts
     )
     /**
      * `plaintext` and `proto_bytes` are whole KNST frames (`knst_encode_chunks`, `knst_frame_whole`):
@@ -17251,7 +17406,7 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .messageReceived(messageId: try FfiConverterString.read(from: &buf), from: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf), senderCertificate: try FfiConverterOptionTypeSenderCertificate.read(from: &buf), envelopeSession: try FfiConverterOptionString.read(from: &buf)
+        case 1: return .messageReceived(messageId: try FfiConverterString.read(from: &buf), from: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf), senderCertificate: try FfiConverterOptionTypeSenderCertificate.read(from: &buf), envelopeSession: try FfiConverterOptionString.read(from: &buf), envelope: try FfiConverterTypeEnvelopeFacts.read(from: &buf)
         )
         
         case 2: return .outgoingMessage(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), plaintext: try FfiConverterData.read(from: &buf), contentType: try FfiConverterUInt8.read(from: &buf)
@@ -17299,13 +17454,14 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .messageReceived(messageId,from,data,senderCertificate,envelopeSession):
+        case let .messageReceived(messageId,from,data,senderCertificate,envelopeSession,envelope):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(messageId, into: &buf)
             FfiConverterString.write(from, into: &buf)
             FfiConverterData.write(data, into: &buf)
             FfiConverterOptionTypeSenderCertificate.write(senderCertificate, into: &buf)
             FfiConverterOptionString.write(envelopeSession, into: &buf)
+            FfiConverterTypeEnvelopeFacts.write(envelope, into: &buf)
             
         
         case let .outgoingMessage(contactId,messageId,plaintext,contentType):
@@ -17632,6 +17788,8 @@ public enum CryptoError: Swift.Error, Equatable, Hashable, Foundation.LocalizedE
     )
     case PqRequired(reason: PqxdhRefusal
     )
+    case StoreUnavailable(detail: String
+    )
 
     
 
@@ -17689,6 +17847,9 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
             )
         case 13: return .PqRequired(
             reason: try FfiConverterTypePqxdhRefusal.read(from: &buf)
+            )
+        case 14: return .StoreUnavailable(
+            detail: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -17762,6 +17923,11 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
         case let .PqRequired(reason):
             writeInt(&buf, Int32(13))
             FfiConverterTypePqxdhRefusal.write(reason, into: &buf)
+            
+        
+        case let .StoreUnavailable(detail):
+            writeInt(&buf, Int32(14))
+            FfiConverterString.write(detail, into: &buf)
             
         }
     }
@@ -29436,6 +29602,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_judge_peer_devices() != 26370) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_keep_opened_in() != 63548) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_kyber_one_time_prekey_count() != 51317) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29457,13 +29626,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_open_first_flight() != 23369) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_open_receiving() != 32397) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_open_receiving() != 45752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_open_sealed() != 64134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_open_sealed_to_device() != 63797) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_opened_handled() != 16480) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_opens_without_one_time_prekey() != 14083) {
@@ -29499,7 +29671,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_reorder_stats() != 53206) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_retire_session() != 42727) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_retire_session() != 42888) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_rollback_kyber_spk_rotation() != 39610) {

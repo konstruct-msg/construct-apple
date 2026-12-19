@@ -17,7 +17,7 @@ import SwiftProtobuf
 private final class RecordingDelegate: MessageRouterDelegate {
     private(set) var opens: [PeerAddress] = []
     private(set) var errors: [PeerAddress] = []
-    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) { errors.append(peer) }
+    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) -> Bool { errors.append(peer); return true }
     func messageRouter(_ router: MessageRouter, canOpenReceiving peer: PeerAddress, for message: ChatMessage) { opens.append(peer) }
     func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {}
     func messageRouter(_ router: MessageRouter, needsUsernameUpdate peer: PeerAddress) {}
@@ -33,7 +33,6 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     private var coreBefore: OrchestratorCore?
     private var savedUserId: String?
     private var router: MessageRouter!
-    private var context: NSManagedObjectContext!
     private let delegate = RecordingDelegate()
     private var savedKey: Data?
 
@@ -48,15 +47,9 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
         coreBefore = CryptoManager.shared.orchestratorCore
         CryptoManager.shared.orchestratorCore = mine
 
-        let container = PersistenceController(inMemory: true).container
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        LocalRepositories.usePeerDevicesForTesting(CoreDataPeerDeviceStore(container: container))
-        LocalRepositories.useContactsForTesting(container)
-        LocalRepositories.useChatsForTesting(container)
-        LocalRepositories.useMessagesForTesting(container)
-        context = container.viewContext
+        // The store this app runs on, the core's too.
+        LocalRepositories.useLocalStoreForTesting(.inMemoryForTesting())
         router = MessageRouter()
-        router.setContext(context)
         router.delegate = delegate
         LocalRepositories.useMessagePartsForTesting(LocalStoreMessagePartStore(session: .inMemoryForTesting()))
     }
@@ -64,7 +57,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     override func tearDown() async throws {
         CryptoManager.shared.orchestratorCore = coreBefore
         UserDefaults.standard.set(savedKey, forKey: VeilCertFetcher.cachedBundleSigningKeyKey)
-        LocalRepositories.useMessagePartsForTesting(nil)
+        LocalRepositories.useLocalStoreForTesting(nil)
         LocalRepositories.useKeyValueForTesting(nil)
         LocalRepositories.useProcessedMessagesForTesting(nil)
         LocalRepositories.usePeerDevicesForTesting(nil)
@@ -80,7 +73,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     /// A copy is our own message: a sent row in the conversation its header names, under the sender's
     /// id, with no contact or chat made for ourselves. The second delivery of it changes nothing.
     ///
-    /// Mutations: treat a copy as a contact's message in `executeRustActions`; take the partner
+    /// Mutations: treat a copy as a contact's message in `receive(_:in:)`; take the partner
     /// from anywhere but the header; count a duplicate as unroutable.
     func testACopyIsSavedAsOurOwnMessage() throws {
         let sibling = try deviceWithSession()
@@ -100,7 +93,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
         XCTAssertEqual(LocalMessagePayload.decode(row.body).plainText, "hi")
         XCTAssertEqual(try LocalRepositories.chats.chats().map(\.peerId), [contactAccount])
         XCTAssertNil(try LocalRepositories.contacts.contact(me))
-        XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(message.id))
+        XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id))
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .senderSyncUnroutable), unroutable)
     }
 
@@ -119,7 +112,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
                 try sibling.core.encryptToWire(contactId: mineId, plaintext: frame), certifiedBy: sibling.core, account: me
             )
             route(message)
-            XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(message.id))
+            XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id))
         }
         let row = try XCTUnwrap(try LocalRepositories.messages.message(id.uuidString.lowercased()))
         XCTAssertEqual(LocalMessagePayload.decode(row.body).plainText, text)
@@ -212,7 +205,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
         route(message)
 
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .senderSyncUnroutable), before + 1)
-        XCTAssertTrue(PersistentACKStore.shared.isProcessedDurably(message.id))
+        XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id))
         XCTAssertTrue(mine.hasSession(contactId: named.id))
         XCTAssertEqual(
             try mine.decryptWirePayload(contactId: writer.id, wirePayload: wire).plaintext,
@@ -223,7 +216,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     /// A sibling's first message waits in the core like a contact's, the coordinator is asked to
     /// open it under our own account, and it is saved from the drain — with no contact row for us.
     ///
-    /// Mutation: drop the `isSenderSync` check before `ensureContact` in `resolveCoreDrain`.
+    /// Mutation: leave `ownCopy` out of the envelope's facts — it is saved as a contact's message.
     func testAFirstCopyOpensTheSessionItNamesAndIsSaved() throws {
         let (message, siblingId, id) = try firstCopy()
 
@@ -231,26 +224,27 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
         XCTAssertEqual(delegate.opens, [PeerAddress(account: me, device: siblingId)])
 
         // What SessionCoordinator.openReceiving does with the core's answer.
-        let opened = try XCTUnwrap(CryptoManager.shared.openReceiving(device: siblingId))
+        let opened = try CryptoManager.shared.openReceiving(device: siblingId)
         XCTAssertEqual(opened.openedDevice, siblingId)
-        router.resolveCoreDrain(opened.actions, site: "test")
+        SessionActionExecutor.shared.execute(opened.actions)
 
         XCTAssertTrue(mine.hasSession(contactId: siblingId))
         XCTAssertEqual(try LocalRepositories.messages.message(id)?.toUserId, contactAccount)
         XCTAssertNil(try LocalRepositories.contacts.contact(me))
     }
 
-    /// A copy whose session never opened is counted when it is let go, not forgotten.
+    /// A copy whose session never opened is counted when it is let go, not forgotten, and the stream
+    /// goes on past it. A contact's is no copy.
     ///
-    /// Mutation: drop the metric in `releaseCoreQueued`.
+    /// Mutation: drop the metric in `release`.
     func testAFirstCopyThatOpenedNothingIsCounted() throws {
         let (message, _, _) = try firstCopy()
         route(message)
         let before = PerformanceMetrics.shared.count(event: .senderSyncUnroutable)
-        router.releaseCoreQueued([message.id])
+        router.release([message.id], from: me)
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .senderSyncUnroutable), before + 1)
-        router.releaseCoreQueued([message.id])
-        XCTAssertEqual(PerformanceMetrics.shared.count(event: .senderSyncUnroutable), before + 1, "once")
+        router.release([message.id], from: contactAccount)
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .senderSyncUnroutable), before + 1)
     }
 
     /// A sibling that could not read our copy says so, and the core has to hear it: until it does,
@@ -332,7 +326,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     // MARK: - Helpers
 
     private func route(_ message: ChatMessage) {
-        router.routeIncomingMessage(message, in: context)
+        router.routeIncomingMessage(message)
     }
 
     /// Our message to the contact as another device of ours copies it: the header that names the

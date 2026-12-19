@@ -38,10 +38,9 @@ final class SenderSyncReplyQuoteTests: XCTestCase {
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.text = message
         let id = UUID().uuidString.lowercased()
-        let original = ChatMessage(id: id, from: "me", to: "me", timestamp: 2_000)
-        MessageRouter()._testSaveSenderSyncMessage(
-            try content.serializedData(), original: original,
-            partnerUserId: "8a0c1f6e-0000-0000-0000-000000000009", in: container.viewContext
+        try MessageRouter().saveSenderSyncMessage(
+            try content.serializedData(), partnerUserId: "8a0c1f6e-0000-0000-0000-000000000009",
+            e2eMessageId: nil, in: openedEnvelope(id, facts(from: "me", sentAt: 2_000, ownCopy: true))
         )
         return try LocalRepositories.messages.message(id)
     }
@@ -113,9 +112,9 @@ final class IncomingRowRuleTests: XCTestCase {
         text.text = "late body"
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.text = text
-        MessageRouter()._testSaveSenderSyncMessage(
-            try content.serializedData(), original: ChatMessage(id: id + "-ss-1a2b", from: "me", to: "me", timestamp: 2),
-            partnerUserId: partner, in: container.viewContext
+        try MessageRouter().saveSenderSyncMessage(
+            try content.serializedData(), partnerUserId: partner,
+            e2eMessageId: nil, in: openedEnvelope(id + "-ss-1a2b", facts(from: "me", sentAt: 2, ownCopy: true))
         )
         let row = try XCTUnwrap(try LocalRepositories.messages.message(id))
         XCTAssertEqual(LocalMessagePayload.decode(row.body).plainText, "late body")

@@ -1,30 +1,6 @@
 # The receive path on the core's MessagePart and its part store (core 0.103.0, todo 416/420), copies
 # from own devices through the same core call, and invites minted by the core.
 
-name: the envelope of a waiting part is not recorded
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/MessageInPartsReceiveTests
-find:                     guard let whole = try MessageParts.shared.accept(senderId: otherUserId, part: part) else {\n                        PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)
-replace:                     guard let whole = try MessageParts.shared.accept(senderId: otherUserId, part: part) else {
-
-name: a part the store refused to keep is recorded as handled
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/MessageInPartsReceiveTests
-find:                     Log.error("\(message.id.prefix(8))… not kept: \(error)", category: "MessageRouter")\n                    continue
-replace:                     PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)\n                    continue
-
-name: the row takes the envelope's id
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/MessageInPartsReceiveTests
-find:                         e2eMessageId: part.rowId,
-replace:                         e2eMessageId: nil,
-
-name: a part of a control frame is kept
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/MessageInPartsReceiveTests
-find:                 case .silentControl:\n                    Log.error("Control frame ct=\(part.contentType) from \(otherUserId.prefix(8))… in \(part.total) parts — dropped", category: "MessageRouter")\n                    PersistentACKStore.shared.markProcessed(message.id, senderId: otherUserId)\n                    continue
-replace:                 case .silentControl:\n                    break
-
 name: every sender's parts go into one message
 file: ConstructMessenger/Services/Messaging/MessageParts.swift
 tests: ConstructMessengerTests/MessagePartsTests
@@ -85,18 +61,6 @@ tests: ConstructMessengerTests/LocalStoreImportTests
 find:                   let sender = meta.senderId\n
 replace:                   let sender = Optional(meta.senderId ?? "")\n
 
-name: a copy is taken for a contact's message
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
-find:                 if message.isSenderSync {\n                    receiveSenderSync(part, of: message, in: context)\n                    continue\n                }
-replace:                 if message.isSenderSync { Log.debug("mutated", category: "MessageRouter") }
-
-name: a copy from the drain makes us our own contact
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
-find: if !held.message.isSenderSync { try Self.ensureContact(held.otherUserId) }
-replace: try Self.ensureContact(held.otherUserId)
-
 name: a copy that opened nothing is not counted
 file: ConstructMessenger/Services/Messaging/MessageRouter.swift
 tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
@@ -108,18 +72,6 @@ file: ConstructMessenger/Services/Messaging/MessageRouter.swift
 tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
 find:                 PerformanceMetrics.shared.record(.senderSyncUnroutable, label: "no_session_and_not_first")
 replace:                 _ = message.id
-
-name: a sibling's control frames are read as a contact's
-file: ConstructMessenger/Services/Messaging/MessageRouter+ControlFrames.swift
-tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
-find:         if message.isSenderSync {\n
-replace:         if message.isSenderSync, messageId.isEmpty {\n
-
-name: a sibling's decryption error is dropped as a reflection
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
-find:             receiveDecryptionError(message, from: currentUserId)\n
-replace:             PersistentACKStore.shared.markProcessed(message.id, senderId: currentUserId)\n
 
 name: an error that names no device is heard
 file: ConstructMessenger/Services/Messaging/MessageRouter.swift
@@ -138,12 +90,6 @@ file: ConstructMessenger/Services/Messaging/MessageRouter+SenderSync.swift
 tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
 find:         CryptoManager.shared.restoreSession(for: device)\n
 replace:         CryptoManager.shared.restoreSession(for: device); PersistentACKStore.shared.markProcessed(message.id, senderId: message.from)\n
-
-name: the header is taken off each part of a copy
-file: ConstructMessenger/Services/Messaging/MessageRouter+SenderSync.swift
-tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
-find:             guard let body = try MessageParts.shared.accept(senderId: message.from, part: part) else { return }
-replace:             let body = part.body
 
 name: a QR is minted as a link
 file: ConstructMessenger/Security/InviteGenerator.swift

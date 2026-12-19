@@ -41,10 +41,12 @@ final class OutboundSessionService {
             let ns = UInt64(delayMs) * 1_000_000
             try? await Task.sleep(nanoseconds: ns)
             guard !Task.isCancelled, let self else { return }
-            let event = CfeIncomingEvent.timerFired(timerId: timerId)
-            if let actions = try? CryptoManager.shared.handleOrchestratorEvent(event, tag: "rust_timer"),
-               !actions.isEmpty {
-                self.executeRustTimerActions(actions)
+            do {
+                SessionActionExecutor.shared.execute(
+                    try CryptoManager.shared.handleOrchestratorEvent(.timerFired(timerId: timerId), tag: "rust_timer")
+                )
+            } catch {
+                Log.error("Timer \(timerId.prefix(24))… not delivered to the core: \(error)", category: "OutboundSession")
             }
             _ = self.rustTimersLock.withLock { self.rustTimers.removeValue(forKey: timerId) }
         }
@@ -60,13 +62,6 @@ final class OutboundSessionService {
                 Log.debug("Rust timer cancelled: \(timerId)", category: "OutboundSession")
             }
         }
-    }
-
-    private func executeRustTimerActions(_ actions: [CfeAction]) {
-        // Delegate to the centralised executor — it handles scheduleTimer/cancelTimer,
-        // notifyError, saveToSecureStore, and the rest of the
-        // CfeAction surface exhaustively. See SessionActionExecutor.
-        SessionActionExecutor.shared.executeOffRouter(actions, site: "rust_timer")
     }
 
     // MARK: - Outgoing Encryption
@@ -296,8 +291,7 @@ final class OutboundSessionService {
     /// leaves; a refused one goes again to the devices that missed it.
     static func sendDeliveryReceipt(
         for messageIds: [String],
-        to contactId: String,
-        in context: NSManagedObjectContext
+        to contactId: String
     ) {
         // Never to our own account. A SENDER_SYNC is a copy of a message *we* sent, arriving on
         // another of our own devices: `from` and `to` are both us, so `otherUserId` on the receive

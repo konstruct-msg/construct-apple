@@ -43,15 +43,17 @@ final class SealedRoutingBoundaryTests: XCTestCase {
     private final class RecordingDelegate: MessageRouterDelegate {
         var decryptionErrors: [(peer: PeerAddress, payload: Data, opened: Bool)] = []
 
+        /// Whether the core could take the error.
+        var takes = true
         func messageRouter(_ router: MessageRouter, canOpenReceiving peer: PeerAddress, for message: ChatMessage) {}
-        func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) {
+        func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) -> Bool {
             decryptionErrors.append((peer, payload, opened))
+            return takes
         }
         func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {}
         func messageRouter(_ router: MessageRouter, needsUsernameUpdate peer: PeerAddress) {}
     }
 
-    private var context: NSManagedObjectContext!
     private var router: MessageRouter!
     private var delegate: RecordingDelegate!
     private var savedUserId: String?
@@ -66,27 +68,16 @@ final class SealedRoutingBoundaryTests: XCTestCase {
         AuthSessionManager.shared.updateUserId(me)
         try CryptoCoreTestBootstrap.ensureCore(localUserId: me)
 
-        let container = PersistenceController(inMemory: true).container
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        // The receive path writes the sender's contact, their chat and the message through the
-        // repositories; without these it writes into the test host's own store.
-        LocalRepositories.useContactsForTesting(container)
-        LocalRepositories.useChatsForTesting(container)
-        LocalRepositories.useMessagesForTesting(container)
-        context = container.viewContext
+        // The store this app runs on, the core's too.
+        LocalRepositories.useLocalStoreForTesting(.inMemoryForTesting())
         router = MessageRouter()
-        router.setContext(context)
         delegate = RecordingDelegate()
         router.delegate = delegate
     }
 
     override func tearDown() async throws {
         AuthSessionManager.shared.restoreUserIdForTesting(savedUserId)
-        LocalRepositories.useProcessedMessagesForTesting(nil)
-        LocalRepositories.useContactsForTesting(nil)
-        LocalRepositories.useChatsForTesting(nil)
-        LocalRepositories.useMessagesForTesting(nil)
-        context = nil
+        LocalRepositories.useLocalStoreForTesting(nil)
         router = nil
         delegate = nil
         try await super.tearDown()
@@ -103,7 +94,7 @@ final class SealedRoutingBoundaryTests: XCTestCase {
         stubUnseal(contentType: 28)
 
         let message = sealedMessage()
-        router.routeIncomingMessage(message, in: context)
+        router.routeIncomingMessage(message)
 
         XCTAssertEqual(delegate.decryptionErrors.map(\.peer.account), [peer],
                        "sealed ct=28 must route as a DECRYPTION_ERROR under the resolved sender")
@@ -111,11 +102,27 @@ final class SealedRoutingBoundaryTests: XCTestCase {
                        "the core opens the box the peer sealed; nothing here may change it")
     }
 
+    /// The store did not answer, so the core did not take the error: it is not marked, and the
+    /// server's next copy reaches the core.
+    ///
+    /// Mutation: mark it before the core has it — the second copy is dropped.
+    func testADecryptionErrorTheCoreCouldNotTakeIsHeardTheNextTime() {
+        stubUnseal(contentType: 28)
+        let message = sealedMessage()
+        delegate.takes = false
+        router.routeIncomingMessage(message)
+        XCTAssertFalse(PersistentACKStore.shared.isProcessed(message.id))
+        delegate.takes = true
+        router.routeIncomingMessage(message)
+        router.routeIncomingMessage(message)
+        XCTAssertEqual(delegate.decryptionErrors.count, 2, "and once it has it, a copy is dropped")
+    }
+
     /// The error is about one device's record, and only the certificate names the device.
     func testSealedDecryptionError_NamesTheCertifiedDevice() {
         stubUnseal(contentType: 28)
 
-        router.routeIncomingMessage(sealedMessage(), in: context)
+        router.routeIncomingMessage(sealedMessage())
 
         XCTAssertEqual(delegate.decryptionErrors.map(\.peer.device), [senderDevice])
     }
@@ -128,7 +135,7 @@ final class SealedRoutingBoundaryTests: XCTestCase {
         stubUnseal(contentType: 21)
 
         let message = sealedMessage()
-        router.routeIncomingMessage(message, in: context)
+        router.routeIncomingMessage(message)
 
         XCTAssertTrue(delegate.decryptionErrors.isEmpty)
         XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id))
@@ -138,7 +145,7 @@ final class SealedRoutingBoundaryTests: XCTestCase {
     func testSealedRegularMessage_TakesNoControlBranch() {
         stubUnseal(contentType: 1)
 
-        router.routeIncomingMessage(sealedMessage(), in: context)
+        router.routeIncomingMessage(sealedMessage())
 
         XCTAssertTrue(delegate.decryptionErrors.isEmpty, "ct=1 is not a DECRYPTION_ERROR")
     }
@@ -215,7 +222,7 @@ final class SealedRoutingBoundaryTests: XCTestCase {
         let error = Data([0x01, 0x00, 0xAB])
         stubEnvelope(contentType: 28, body: error)
 
-        router.routeIncomingMessage(sealedMessage(), in: context)
+        router.routeIncomingMessage(sealedMessage())
 
         XCTAssertEqual(delegate.decryptionErrors.map(\.peer.device), [senderDevice])
         XCTAssertEqual(delegate.decryptionErrors.first?.payload, error)
@@ -225,7 +232,7 @@ final class SealedRoutingBoundaryTests: XCTestCase {
     /// The certificate path still hands the box over unopened.
     func testACertifiedDecryptionError_IsNotMarkedOpened() {
         stubUnseal(contentType: 28)
-        router.routeIncomingMessage(sealedMessage(), in: context)
+        router.routeIncomingMessage(sealedMessage())
         XCTAssertEqual(delegate.decryptionErrors.first?.opened, false)
     }
 
@@ -322,7 +329,6 @@ final class SealedRebuildFieldPreservationTests: XCTestCase {
             // Deliberately not `senderDevice`: the boundary must overwrite this, not keep it.
             senderDeviceId: "00000000000000000000000000000000",
             conversationId: "direct:a:b",
-            replyToMessageId: "reply-target",
             // A suite-3 handshake at message 7 with a PQ epoch: every header field the old
             // parsed-field copies carried is in here, and is read from here.
             rawPayload: handBuiltWirePayload(
@@ -398,7 +404,6 @@ final class SealedRebuildFieldPreservationTests: XCTestCase {
         XCTAssertEqual(rebuilt.id, carrier.id)
         XCTAssertEqual(rebuilt.timestamp, carrier.timestamp)
         XCTAssertEqual(rebuilt.conversationId, carrier.conversationId)
-        XCTAssertEqual(rebuilt.replyToMessageId, carrier.replyToMessageId)
     }
 
     // MARK: The four deliberate replacements

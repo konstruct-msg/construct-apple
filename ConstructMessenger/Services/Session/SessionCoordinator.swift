@@ -99,7 +99,6 @@ final class SessionCoordinator: MessageRouterDelegate {
 
     func setContext(_ context: NSManagedObjectContext) {
         viewContext = context
-        messageRouter.setContext(context)
         publicKeyBundleHandler.setContext(context)
     }
 
@@ -127,17 +126,16 @@ final class SessionCoordinator: MessageRouterDelegate {
                 if let answer = try? CryptoManager.shared.handleOrchestratorEvent(
                     .sessionBundleUnavailable(contactId: deviceId), tag: "open_session"
                 ) {
-                    SessionActionExecutor.shared.executeOffRouter(answer, site: "open_session_unknown_device")
+                    SessionActionExecutor.shared.execute(answer)
                 }
                 return
             }
             Log.info("SESSION_STATE[reopen_requested]: opening a new session with \(peer)", category: "SessionInit")
             Task { @MainActor [weak self] in
                 let answer = await self?.sessionInitService.answerOpenSession(device: deviceId, account: peer.account) ?? []
-                guard let self else { return }
                 // The save, what waited behind the open, or the refusal — the core's, not ours.
-                self.messageRouter.resolveCoreDrain(answer, site: "open_session")
-                self.sendSessionQueuedMessages(for: peer.account)
+                SessionActionExecutor.shared.execute(answer)
+                self?.sendSessionQueuedMessages(for: peer.account)
             }
         }
         // The peer could not read our current state with a device and the core retired it. The
@@ -169,8 +167,8 @@ final class SessionCoordinator: MessageRouterDelegate {
     // MARK: - Public entry points
 
     /// Route a single incoming message through MessageRouter.
-    func routeIncomingMessage(_ message: ChatMessage, in context: NSManagedObjectContext) {
-        messageRouter.routeIncomingMessage(message, in: context)
+    func routeIncomingMessage(_ message: ChatMessage) {
+        messageRouter.routeIncomingMessage(message)
     }
 
     /// Called when the stream receives a KEY_SYNC control message.
@@ -337,11 +335,11 @@ final class SessionCoordinator: MessageRouterDelegate {
     /// when the error names it, resend the named message once, or nothing when the error is
     /// stale. END_SESSION (21), which this replaced, named no state, and the 30 s windows, the
     /// stale-by-timestamp check and the resend of everything unconfirmed stood in for that.
-    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) {
+    func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) -> Bool {
         guard let device = peer.device, !device.isEmpty else {
             // Unsealed: nothing names the device, and a record is per device.
             Log.info("DECRYPTION_ERROR from \(peer.account.prefix(8))… names no device — ignored", category: "SessionCoordinator")
-            return
+            return true
         }
         let actions: [CfeAction]
         do {
@@ -349,9 +347,12 @@ final class SessionCoordinator: MessageRouterDelegate {
                 .decryptionErrorReceived(contactId: device, payload: payload, opened: opened),
                 tag: "decryption_error"
             )
+        } catch CryptoError.StoreUnavailable(let detail) {
+            Log.error("DECRYPTION_ERROR from \(peer) waits for the store: \(detail)", category: "SessionCoordinator")
+            return false
         } catch {
-            Log.error("DECRYPTION_ERROR from \(peer) not delivered to the core: \(error)", category: "SessionCoordinator")
-            return
+            Log.error("DECRYPTION_ERROR from \(peer) refused by the core: \(error)", category: "SessionCoordinator")
+            return true
         }
         Log.info(
             "SESSION_STATE[decryption_error_received]: \(peer) — \(actions.isEmpty ? "stale, nothing to do" : "\(actions.count) action(s)")",
@@ -360,6 +361,7 @@ final class SessionCoordinator: MessageRouterDelegate {
         // The save, `sessionRetired` and `resendMessage` all run in the executor, through the hooks
         // `SessionCoordinator` wires.
         SessionActionExecutor.shared.execute(actions)
+        return true
     }
 
     func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {
@@ -388,22 +390,13 @@ final class SessionCoordinator: MessageRouterDelegate {
     /// Both leave the same debts — a pending queue holding the device's stream cursor, and a peer
     /// who does not know we lost the session. The second path used to pay neither.
     ///
-    /// No delivery receipt: nothing here was decrypted, so a checkmark would be a lie. Redelivery
-    /// stops because the blamed messages are marked processed and their held cursor released
-    /// (`releaseCoreQueued`) — the server trims from `Subscribe.since_cursor`, never from a receipt.
+    /// No delivery receipt: nothing here was decrypted, so a checkmark would be a lie. The core
+    /// recorded what it gave up, so a redelivery of it stops there, and the cursor may pass it.
     ///
-    /// - Parameter blamedMessageIds: the messages recorded as processed, so a redelivery of them
-    ///   stops at the core's duplicate check.
-    /// Takes a **list** because the search is now two-dimensional: when it is exhausted, every
-    /// carrier it tried has been proven unopenable against every device we know of, not just one.
-    /// Blaming a single id left the others to re-trigger the same doomed search on the next
-    /// reconnect.
-    private func giveUpInit(for userId: String, blamedMessageIds: [String], metricLabel: String) {
+    /// - Parameter givenUp: the messages the core gave up in the open.
+    private func giveUpInit(for userId: String, givenUp: [String], metricLabel: String) {
         PerformanceMetrics.shared.record(.undeliveredNoReceipt, label: metricLabel)
-        for id in blamedMessageIds {
-            PersistentACKStore.shared.markProcessed(id, senderId: userId)
-        }
-        messageRouter.releaseCoreQueued(blamedMessageIds)
+        messageRouter.release(givenUp, from: userId)
         // Reset the phase to absent. Every caller is the RESPONDER open giving up, and it opened
         // no ratchet — so the subject is the peer-wide scope it locked, not any one device. The
         // core dropped its own queue when the open failed.
@@ -440,9 +433,9 @@ final class SessionCoordinator: MessageRouterDelegate {
     private enum ReceivingOpenOutcome {
         /// A session exists with `device`, opened from `openerId`.
         case opened(device: String, openerId: String)
-        /// Nothing opened. `tried` were refused or proven unopenable; the rest of the core's queue
-        /// was dropped and is already released.
-        case failed(tried: [String], lastError: String?)
+        /// Nothing opened. `tried` were refused or proven unopenable, and `dropped` is the rest of
+        /// the core's queue for the device: the core gave both up and recorded them.
+        case failed(tried: [String], dropped: [String])
         /// The core could not be asked, or could not check a certificate yet (no server key).
         /// Nothing was spent; what waits, waits for the redelivery.
         case unreachable
@@ -463,22 +456,32 @@ final class SessionCoordinator: MessageRouterDelegate {
     /// opened from this certificate's key because the server's signature on it checked out.
     private func openReceiving(
         _ peer: PeerAddress,
-        site: String,
         certificate: SenderCertificate?
     ) async -> ReceivingOpenOutcome {
         let userId = peer.account
         guard let device = peer.device, !device.isEmpty else {
-            return .failed(tried: [], lastError: nil)
+            return .failed(tried: [], dropped: [])
         }
-        guard let result = CryptoManager.shared.openReceiving(device: device) else {
+        let result: ReceivingOpenResult
+        do {
+            result = try CryptoManager.shared.openReceiving(device: device)
+        } catch {
+            Log.error("SESSION_STATE[open_receiving_unreachable]: \(peer) — \(error); the redelivery retries", category: "SessionInit")
             return .unreachable
         }
         if let kyberPrekeys = result.kyberPrekeys {
             KyberPrekeyService.persist(blob: kyberPrekeys)
         }
+        // Before the messages behind the open are written: they are filed under this account.
+        if let certificate, certificate.deviceId == result.openedDevice {
+            SessionAddressing.recordDevices(
+                [(deviceId: certificate.deviceId, identityKey: certificate.identityKey)],
+                ofPeer: userId
+            )
+        }
         // The save, the opener and what drained behind it — or, on failure, a decryption error to
         // the writer of each message given up.
-        messageRouter.resolveCoreDrain(result.actions, site: site)
+        SessionActionExecutor.shared.execute(result.actions)
 
         guard let opened = result.openedDevice, let openerId = result.openerMessageId else {
             if result.awaitingServerKey {
@@ -505,16 +508,9 @@ final class SessionCoordinator: MessageRouterDelegate {
             if !result.triedMessageIds.isEmpty, !reason.hasPrefix("SENDER_") {
                 Task { await PreKeyRotationService.shared.verifyAndRepairKeyConsistency() }
             }
-            messageRouter.releaseCoreQueued(result.droppedMessageIds)
-            return .failed(tried: result.triedMessageIds, lastError: result.lastError)
+            return .failed(tried: result.triedMessageIds, dropped: result.droppedMessageIds)
         }
 
-        if let certificate, certificate.deviceId == opened {
-            SessionAddressing.recordDevices(
-                [(deviceId: certificate.deviceId, identityKey: certificate.identityKey)],
-                ofPeer: userId
-            )
-        }
         Log.info(
             "SESSION_STATE[open_receiving]: \(userId.prefix(8))…/\(opened.prefix(8))… opened from \(openerId.prefix(8))…",
             category: "SessionInit"
@@ -542,7 +538,7 @@ final class SessionCoordinator: MessageRouterDelegate {
             return
         }
 
-        switch await openReceiving(peer, site: "open_receiving_first", certificate: message.senderCertificate) {
+        switch await openReceiving(peer, certificate: message.senderCertificate) {
         case .opened(let device, _):
             // Bob consumed one of his one-time prekeys for this X3DH.
             Task {
@@ -554,13 +550,13 @@ final class SessionCoordinator: MessageRouterDelegate {
             // Send what was queued for the peer while no session could carry it. Nothing is
             // announced back: the peer learns we hold the session from our next message on it.
             sendSessionQueuedMessages(for: userId)
-        case .failed(let tried, _):
+        case .failed(let tried, let dropped):
             // Nothing to open from is the same give-up as a carrier that would not open; both owe
             // the peer a restart.
             Log.info("initReceivingSession failed — giving up for \(userId.prefix(8))…", category: "SessionInit")
             giveUpInit(
                 for: userId,
-                blamedMessageIds: tried.isEmpty ? [message.id] : tried,
+                givenUp: tried + dropped,
                 metricLabel: tried.isEmpty ? "no_handshake_carrier" : "init_fail"
             )
         case .unreachable:
@@ -573,13 +569,13 @@ final class SessionCoordinator: MessageRouterDelegate {
     /// The core answers `NetworkReconnected` by draining its own queue — messages that arrived
     /// while it held no session — and by arming its GC sweep. Nothing sent this event until
     /// 2026-09-26: the enum case existed, the handler existed, and no platform call reached it
-    /// on iOS. It could not be wired while a drained message had nowhere to be saved; the router
-    /// now keeps the envelope for every message the core queues (`resolveCoreDrain`).
+    /// on iOS.
     func networkReconnected() {
         guard CryptoManager.shared.isCoreReady else { return }
         do {
-            let actions = try CryptoManager.shared.handleOrchestratorEvent(.networkReconnected, tag: "network_reconnected")
-            messageRouter.resolveCoreDrain(actions, site: "network_reconnected")
+            SessionActionExecutor.shared.execute(
+                try CryptoManager.shared.handleOrchestratorEvent(.networkReconnected, tag: "network_reconnected")
+            )
         } catch {
             Log.error("NetworkReconnected not delivered to the core: \(error)", category: "SessionCoordinator")
         }

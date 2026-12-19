@@ -87,12 +87,16 @@ extension CryptoManager {
     @MainActor @discardableResult
     func retireSession(device deviceId: String) -> Bool {
         restoreSession(for: deviceId)
-        let actions: [CfeAction] = {
-            coreLock.lock()
-            defer { coreLock.unlock() }
-            guard !deviceId.isEmpty, let core = orchestratorCore else { return [] }
-            return core.retireSession(contactId: deviceId)
-        }()
+        let actions: [CfeAction]
+        do {
+            actions = try withCoreLock {
+                guard !deviceId.isEmpty, let core = orchestratorCore else { return [] }
+                return try core.retireSession(contactId: deviceId)
+            }
+        } catch {
+            Log.error("Session with \(deviceId.prefix(8))… not retired: \(error)", category: "CryptoManager")
+            return false
+        }
         guard !actions.isEmpty else { return false }
         OutboundSessionService.shared.executeStorageActions(actions)
         return true

@@ -33,8 +33,8 @@ final class SessionLifecycleController {
 
     /// Route an incoming message through the session pipeline.
     /// Call this from the stream layer for every incoming message.
-    func routeIncomingMessage(_ message: ChatMessage, in context: NSManagedObjectContext) {
-        coordinator.routeIncomingMessage(message, in: context)
+    func routeIncomingMessage(_ message: ChatMessage) {
+        coordinator.routeIncomingMessage(message)
     }
 
     // MARK: - Session lifecycle (user-facing)

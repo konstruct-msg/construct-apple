@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CoreData
 import SwiftProtobuf
 
 @MainActor
@@ -21,18 +20,10 @@ extension MessageRouter {
     /// (producer flipped 2026-06-11); a stale JSON payload now fails proto parse and is
     /// discarded — never rendered, since ct=14 is intercepted before the parts are put together
     /// and `Message.isServiceArtifact` guards any leak.
-    func handleIncomingE2EDeliveryReceipt(
-        _ payload: Data,
-        messageId: String,
-        from otherUserId: String,
-        in context: NSManagedObjectContext
-    ) {
-        // No receipt for a receipt: ct=14 has no row on the sender's side, and answering one
-        // receipt with another is the shape of a loop.
-        defer {
-            PersistentACKStore.shared.markProcessed(messageId, senderId: otherUserId)
-        }
-
+    ///
+    /// No receipt for a receipt: ct=14 has no row on the sender's side, and answering one receipt
+    /// with another is the shape of a loop.
+    func handleIncomingE2EDeliveryReceipt(_ payload: Data, from otherUserId: String) {
         guard !payload.isEmpty else {
             Log.error("E2E receipt: empty payload from \(otherUserId.prefix(8))…", category: "MessageRouter")
             return
