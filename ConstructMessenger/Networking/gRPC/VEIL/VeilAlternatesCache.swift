@@ -29,10 +29,9 @@ import Foundation
 
 enum VeilAlternatesCache {
 
-    /// Validate and cache each alternate. Returns the number actually stored.
-    @discardableResult
-    static func store(_ alternates: [VeilServiceClient.Alternate]) -> Int {
-        var stored = 0
+    /// Validate and cache each alternate. Returns the addresses actually stored.
+    static func store(_ alternates: [VeilServiceClient.Alternate]) -> [String] {
+        var stored: [String] = []
         for alt in alternates {
             guard accept(alt) else { continue }
             let b64 = alt.capability.base64EncodedString()
@@ -42,7 +41,7 @@ enum VeilAlternatesCache {
             default: ok = VeilTicketStore.store(ticket: b64, for: alt.relayAddress)
             }
             if ok {
-                stored += 1
+                stored.append(alt.relayAddress)
                 Log.info("VEIL alt: cached front \(alt.relayAddress) (v\(alt.capabilityVersion))", category: "VEIL")
             } else {
                 Log.error("VEIL alt: failed to persist capability for \(alt.relayAddress)", category: "VEIL")

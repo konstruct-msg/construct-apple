@@ -17,8 +17,8 @@ actor NativeProxyEffector: ProxyEffector {
     private var pool: RelayPool
     /// Brings the proxy up on one relay — `proxy.ensure`, or a test's stand-in.
     private let ensure: @Sendable (VeilRelay) async throws -> VeilProxyEnsureResult
-    /// Tells `VeilProxyManager` about failures and errors; off in a test, where that would start
-    /// the front-floor maintainer on made-up addresses.
+    /// Tells `VeilProxyManager` about failures and errors; off in a test, where that would ask the
+    /// server by made-up addresses.
     private let reportsToManager: Bool
 
     init(initialRelays: [VeilRelay], blockedPenalty: [String: Int]) {
@@ -88,7 +88,10 @@ actor NativeProxyEffector: ProxyEffector {
             // Up again: forgive it, as Android does. A front demoted by a rotation stays behind
             // the others until it is next chosen and comes up.
             pool.recordSuccess(relay)
-            if reportsToManager { await VeilProxyManager.shared.reportLastError(nil) }
+            if reportsToManager {
+                await VeilProxyManager.shared.reportLastError(nil)
+                await VeilProxyManager.shared.handleRelayUp(relay.address)
+            }
             return .proxyStarted(relay: relay.address, port: result.port, restarted: result.restarted, method: result.method)
         } catch VeilProxyError.stopped {
             return nil
@@ -110,6 +113,7 @@ actor NativeProxyEffector: ProxyEffector {
 
     func demote(relay address: String) async {
         pool.recordFailure(address: address)
+        if reportsToManager { await VeilProxyManager.shared.handleRelayUnavailable(address) }
         Log.info("VEIL: \(address) demoted — the rotation blames it", category: "VEIL")
     }
 

@@ -7,7 +7,7 @@
 //
 //  It exists as one function because the two paths had drifted apart. The alternates
 //  path (`VeilAlternatesCache.accept`) applied all three gates and had four tests for
-//  the rejections; the primary path (`VeilCapabilityProvisioner.provisionIfNeeded`)
+//  the rejections; the primary path (now `VeilTicketIssue`)
 //  checked the issuer signature, stored the ticket, and only *then* compared the SPKI
 //  against the binary pin — as a log line, with the ticket already in the Keychain —
 //  and skipped that comparison entirely when the address was in neither the signed

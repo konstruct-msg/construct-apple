@@ -241,13 +241,6 @@ final class MessageStreamManager {
     /// session, per network change, is the whole policy.
     var fastUdpFailedThisSession = false
 
-    /// The direct path has failed in **this session** — the trigger for warming a VEIL standby.
-    ///
-    /// Set here, consumed by the standby race (not yet built; `NetworkTiming.GRPC
-    /// .streamOpenAcceptTimeoutStandby` is still a constant with no reader). Until that lands this
-    /// is recorded and logged only, which is stated here rather than left for someone to discover.
-    var directFailedThisSession = false
-
     /// One authority for "the fast-UDP transport failed to open".
     ///
     /// Both failure paths in `connectLoop` used to carry their own copy of the threshold test and
@@ -361,7 +354,7 @@ final class MessageStreamManager {
         // network deserves its own probe. That is the entire policy now: nothing is remembered
         // about the network we left, so nothing has to be scoped, expired or restored.
         fastUdpFailedThisSession = false
-        directFailedThisSession = false
+        StreamOpenWait.shared.note(.networkChanged)
         shouldFallbackToH2Direct = false
         Log.debug("Network path — fast-UDP re-armed for the new network", category: "MessageStream")
     }
@@ -549,7 +542,7 @@ final class MessageStreamManager {
         }
         // Explicit toggle = give the chosen transport a clean slate.
         fastUdpFailedThisSession = false
-        directFailedThisSession = false
+        StreamOpenWait.shared.note(.networkChanged)
         shouldFallbackToH2Direct = false
         Log.info("Transport toggle (engineQuic=\(FeatureFlags.engineQuicExperimental)) — forcing stream reconnect", category: "MessageStream")
         forceDisconnect(reason: "transportToggle")
@@ -1155,13 +1148,7 @@ final class MessageStreamManager {
             "Stream transport failure → router method=\(method.shortLabel) kind=\(streamKind) (rpcKind=\(kind))",
             category: "MessageStream"
         )
-        // The trigger for warming a VEIL standby: the direct path has failed at least once in
-        // this session. Recorded here, next to the fact, rather than inferred later from a
-        // counter. Consumer is the standby race — see the property's note for the gap.
-        if !reportVia.isVEIL, !directFailedThisSession {
-            directFailedThisSession = true
-            Log.info("Direct path failed this session — VEIL standby is warranted from here", category: "MessageStream")
-        }
+        if !reportVia.isVEIL { StreamOpenWait.shared.note(.directStreamFailed) }
         await TransportRouter.shared.send(
             .streamFailed(method: method, kind: streamKind, via: reportVia)
         )

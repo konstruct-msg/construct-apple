@@ -2866,6 +2866,11 @@ RustBuffer uniffi_construct_core_fn_func_new_device_link_secret(RustCallStatus *
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_ASK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_ASK
+RustBuffer uniffi_construct_core_fn_func_next_front_ask(RustBuffer fronts, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_OPEN_LOCAL_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_OPEN_LOCAL_MEDIA
 RustBuffer uniffi_construct_core_fn_func_open_local_media(RustBuffer database_dir, RustBuffer media_id, RustBuffer key, RustBuffer forbidden_cache, RustCallStatus *_Nonnull out_status
@@ -3138,6 +3143,16 @@ RustBuffer uniffi_construct_core_fn_func_sr_generate_vault_key(RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SR_RECONSTRUCT_VAULT_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SR_RECONSTRUCT_VAULT_KEY
 RustBuffer uniffi_construct_core_fn_func_sr_reconstruct_vault_key(RustBuffer mnemonics, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_STREAM_OPEN_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_STREAM_OPEN_AFTER
+RustBuffer uniffi_construct_core_fn_func_stream_open_after(RustBuffer memory, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_STREAM_OPEN_DEADLINE_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_STREAM_OPEN_DEADLINE_MS
+uint32_t uniffi_construct_core_fn_func_stream_open_deadline_ms(RustBuffer path, RustBuffer mode, int8_t may_escalate, RustBuffer memory, RustBuffer fronts, int64_t now_s, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_LOCAL_KEY
@@ -4112,6 +4127,12 @@ uint16_t uniffi_construct_core_checksum_func_new_device_link_secret(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_ASK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_ASK
+uint16_t uniffi_construct_core_checksum_func_next_front_ask(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_OPEN_LOCAL_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_OPEN_LOCAL_MEDIA
 uint16_t uniffi_construct_core_checksum_func_open_local_media(void
@@ -4433,6 +4454,18 @@ uint16_t uniffi_construct_core_checksum_func_sr_generate_vault_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SR_RECONSTRUCT_VAULT_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SR_RECONSTRUCT_VAULT_KEY
 uint16_t uniffi_construct_core_checksum_func_sr_reconstruct_vault_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_STREAM_OPEN_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_STREAM_OPEN_AFTER
+uint16_t uniffi_construct_core_checksum_func_stream_open_after(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_STREAM_OPEN_DEADLINE_MS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_STREAM_OPEN_DEADLINE_MS
+uint16_t uniffi_construct_core_checksum_func_stream_open_deadline_ms(void
     
 );
 #endif

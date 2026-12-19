@@ -49,47 +49,14 @@ enum NetworkTiming {
     enum GRPC {
         // Routing failover ("happy eyeballs")
         static let fastFallbackDirectTimeout: TimeInterval = 4.0
-        /// Timeout waiting for the stream RPC to be accepted (H2 direct).
-        /// After this duration without `isConnected = true`, fast-failover to VEIL is triggered.
-        static let streamOpenAcceptTimeout: TimeInterval = 2.0
-        /// Separate, looser timeout when traffic is going through an VEIL proxy.
-        ///
-        /// Two compounding factors require a much longer window than direct H2:
-        /// 1. The relay adds an obfs4/WebTunnel round-trip on top of TCP+TLS to the server.
-        /// 2. gRPC server bidi-stream handlers commonly don't flush initial response headers
-        ///    until the first `Send()` (or until they receive the first client heartbeat).
-        ///    With our 25s client heartbeat interval, "no headers yet" is normal for ~25s on
-        ///    a quiet stream — even on a healthy channel.
-        ///
-        /// 20s is enough to cover the first client heartbeat → server ack round-trip on slow
-        /// censored networks, while still bounded enough that a truly broken stream gets caught.
-        /// (Observed 2026-05-29 on RU networks: 6s was rotating healthy streams every cycle
-        /// because unary RPCs were succeeding via VEIL but the stream subscribe wasn't getting
-        /// initial headers within 6s.)
-        static let streamOpenAcceptTimeoutVEIL: TimeInterval = 20.0
-        /// Separate, shorter timeout for H3/QUIC streams on the direct path.
-        /// QUIC either connects in <500ms (0-RTT) or fails within 1–1.5s (UDP blocked, no H3
-        /// support). Using a tighter window here avoids waiting 2s per H3 attempt on servers
-        /// that only speak H2, while still giving QUIC enough room on high-latency paths.
-        static let streamOpenAcceptTimeoutH3: TimeInterval = 1.5
         /// Hard deadline for H3/QUIC stream accept.
         /// Apple's NWConnection may not honour Swift task cancellation while the QUIC
         /// handshake is in progress — the NWConnection keeps its DispatchQueue callback
         /// registered until a ~70s system timeout fires.  This task explicitly cancels
         /// the H3 runConnections() task (closing NWConnection) so the stuck streamTask
         /// fails within ~200ms instead of 70s.  Fires only when the soft 1.5s timeout
-        /// (streamOpenAcceptTimeoutH3) didn't resolve the hung channel.
+        /// (the core's, `StreamOpenWait`) didn't resolve the hung channel.
         static let streamOpenAcceptTimeoutFastUdpHard: TimeInterval = 5.0
-        /// Faster timeout used when the relay is already verified (TCP/TLS/obfs4/HTTP2 are
-        /// all warm). A verified relay should respond to any new RPC within one RTT (≤200ms
-        /// for AMS). 0.8s is a comfortable upper bound; anything longer signals a broken tunnel.
-        static let streamOpenAcceptTimeoutVerified: TimeInterval = 0.8
-        /// Happy-eyeballs standby timeout: used when VEIL is pre-warmed in standby mode.
-        /// If the direct stream (H3 or H2) doesn't accept within this window, the standby
-        /// VEIL proxy is promoted to active routing immediately — no H3→H2→Bayesian waterfall.
-        /// Matches the verified-relay window: open networks connect in <300ms, so 0.8s is
-        /// a reliable signal that the direct path is DPI-blocked on this attempt.
-        static let streamOpenAcceptTimeoutStandby: TimeInterval = 0.8
         static let streamOpenAcceptPollInterval: TimeInterval = 0.05
 
         // Transport keepalive (HTTP/2)

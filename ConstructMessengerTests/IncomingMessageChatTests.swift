@@ -16,9 +16,13 @@ final class IncomingMessageChatTests: XCTestCase {
 
     private var container: NSPersistentContainer!
     private let sender = "21111111-2222-4333-8444-555555555555"
+    private var savedUserId: String?
 
     override func setUp() async throws {
         try CryptoCoreTestBootstrap.ensureCore(localUserId: "1a2b3c4d-0000-4000-8000-000000000001")
+        // A message is filed under the account; on a fresh simulator the Keychain holds none.
+        savedUserId = AuthSessionManager.shared.currentUserId
+        AuthSessionManager.shared.restoreUserIdForTesting("1a2b3c4d-0000-4000-8000-000000000001")
         container = PersistenceController(inMemory: true).container
         LocalRepositories.useContactsForTesting(container)
         LocalRepositories.useChatsForTesting(container)
@@ -26,6 +30,7 @@ final class IncomingMessageChatTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        AuthSessionManager.shared.restoreUserIdForTesting(savedUserId)
         LocalRepositories.useContactsForTesting(nil)
         LocalRepositories.useChatsForTesting(nil)
         LocalRepositories.useMessagesForTesting(nil)

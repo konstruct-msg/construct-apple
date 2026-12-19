@@ -48,12 +48,20 @@ final class StreamHeartbeatScheduleTests: XCTestCase {
 
     func testTheFirstSendHappensBeforeTheAcceptTimeout() {
         // Stated as elapsed time rather than as a delay, because that is the property the server
-        // cares about: it must hear from us inside the accept budget. 2.0s is
-        // NetworkTiming.GRPC.streamOpenAcceptTimeout.
+        // cares about: it must hear from us inside the shortest wait a direct stream ever gets.
+        let front = HeldFront(
+            address: "a:443", bearerUntilS: .max, keyBoundUntilS: nil,
+            inUse: false, failing: false, unknown: false, askedInVain: 0
+        )
+        let shortest = streamOpenDeadlineMs(
+            path: .direct, mode: .auto, mayEscalate: true,
+            memory: StreamOpenMemory(directFailed: true, veilFailed: false), fronts: [front], nowS: 0
+        )
+        XCTAssertEqual(shortest, 800)
         let elapsedBeforeFirstSend = StreamHeartbeatSchedule.delayBeforeHeartbeat(index: 0) ?? .infinity
         XCTAssertLessThan(
             elapsedBeforeFirstSend,
-            NetworkTiming.GRPC.streamOpenAcceptTimeout,
+            TimeInterval(shortest) / 1000,
             "the client must speak before the accept timeout fires, or a healthy stream is torn down"
         )
     }
