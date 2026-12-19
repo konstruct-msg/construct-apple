@@ -9633,6 +9633,119 @@ public func FfiConverterTypeFrontHeldPin_lower(_ value: FrontHeldPin) -> RustBuf
 
 
 /**
+ * A front this device holds, and what it knows of it. Times are Unix seconds.
+ */
+public struct HeldFront: Equatable, Hashable {
+    public var address: String
+    /**
+     * When the bearer ticket ends; null when none is held or it does not read.
+     */
+    public var bearerUntilS: Int64?
+    /**
+     * The same of the ticket bound to this device's key.
+     */
+    public var keyBoundUntilS: Int64?
+    /**
+     * It carries the traffic now.
+     */
+    public var inUse: Bool
+    /**
+     * The last dial to it failed, or met another key.
+     */
+    public var failing: Bool
+    /**
+     * The server answered NOT_FOUND for it, and has issued no ticket for it since. Kept for the
+     * life of the process and never written down; it does not keep the front from being dialled.
+     */
+    public var unknown: Bool
+    /**
+     * Asks by it since the last that brought a ticket, whatever the reason. Of this process.
+     */
+    public var askedInVain: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(address: String, 
+        /**
+         * When the bearer ticket ends; null when none is held or it does not read.
+         */bearerUntilS: Int64?, 
+        /**
+         * The same of the ticket bound to this device's key.
+         */keyBoundUntilS: Int64?, 
+        /**
+         * It carries the traffic now.
+         */inUse: Bool, 
+        /**
+         * The last dial to it failed, or met another key.
+         */failing: Bool, 
+        /**
+         * The server answered NOT_FOUND for it, and has issued no ticket for it since. Kept for the
+         * life of the process and never written down; it does not keep the front from being dialled.
+         */unknown: Bool, 
+        /**
+         * Asks by it since the last that brought a ticket, whatever the reason. Of this process.
+         */askedInVain: UInt32) {
+        self.address = address
+        self.bearerUntilS = bearerUntilS
+        self.keyBoundUntilS = keyBoundUntilS
+        self.inUse = inUse
+        self.failing = failing
+        self.unknown = unknown
+        self.askedInVain = askedInVain
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension HeldFront: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHeldFront: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HeldFront {
+        return
+            try HeldFront(
+                address: FfiConverterString.read(from: &buf), 
+                bearerUntilS: FfiConverterOptionInt64.read(from: &buf), 
+                keyBoundUntilS: FfiConverterOptionInt64.read(from: &buf), 
+                inUse: FfiConverterBool.read(from: &buf), 
+                failing: FfiConverterBool.read(from: &buf), 
+                unknown: FfiConverterBool.read(from: &buf), 
+                askedInVain: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HeldFront, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterOptionInt64.write(value.bearerUntilS, into: &buf)
+        FfiConverterOptionInt64.write(value.keyBoundUntilS, into: &buf)
+        FfiConverterBool.write(value.inUse, into: &buf)
+        FfiConverterBool.write(value.failing, into: &buf)
+        FfiConverterBool.write(value.unknown, into: &buf)
+        FfiConverterUInt32.write(value.askedInVain, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHeldFront_lift(_ buf: RustBuffer) throws -> HeldFront {
+    return try FfiConverterTypeHeldFront.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHeldFront_lower(_ value: HeldFront) -> RustBuffer {
+    return FfiConverterTypeHeldFront.lower(value)
+}
+
+
+/**
  * What a chat record asks of the receiver's chat with `peer_id`: that it exist, pinned if `pin`
  * (never unpinned), its unread count cleared.
  */
@@ -14400,6 +14513,62 @@ public func FfiConverterTypeStreamCursorSkip_lower(_ value: StreamCursorSkip) ->
 }
 
 
+/**
+ * What this process has seen on this network; a fresh process starts from `false`, `false`.
+ * Never written down.
+ */
+public struct StreamOpenMemory: Equatable, Hashable {
+    public var directFailed: Bool
+    public var veilFailed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(directFailed: Bool, veilFailed: Bool) {
+        self.directFailed = directFailed
+        self.veilFailed = veilFailed
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension StreamOpenMemory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamOpenMemory: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamOpenMemory {
+        return
+            try StreamOpenMemory(
+                directFailed: FfiConverterBool.read(from: &buf), 
+                veilFailed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamOpenMemory, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.directFailed, into: &buf)
+        FfiConverterBool.write(value.veilFailed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenMemory_lift(_ buf: RustBuffer) throws -> StreamOpenMemory {
+    return try FfiConverterTypeStreamOpenMemory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenMemory_lower(_ value: StreamOpenMemory) -> RustBuffer {
+    return FfiConverterTypeStreamOpenMemory.lower(value)
+}
+
+
 public struct WirePayload: Equatable, Hashable {
     public var dhPublicKey: Data
     public var messageNumber: UInt32
@@ -18282,6 +18451,88 @@ public func FfiConverterTypeEnvelopeKind_lower(_ value: EnvelopeKind) -> RustBuf
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum FrontAsk: Equatable, Hashable {
+    
+    case by(address: String, ticket: FrontTicket
+    )
+    /**
+     * No front to name: do what a device that holds none does.
+     */
+    case unnamed
+    /**
+     * Nothing to ask for now.
+     */
+    case noneDue
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontAsk: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontAsk: FfiConverterRustBuffer {
+    typealias SwiftType = FrontAsk
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontAsk {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .by(address: try FfiConverterString.read(from: &buf), ticket: try FfiConverterTypeFrontTicket.read(from: &buf)
+        )
+        
+        case 2: return .unnamed
+        
+        case 3: return .noneDue
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontAsk, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .by(address,ticket):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(address, into: &buf)
+            FfiConverterTypeFrontTicket.write(ticket, into: &buf)
+            
+        
+        case .unnamed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noneDue:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontAsk_lift(_ buf: RustBuffer) throws -> FrontAsk {
+    return try FfiConverterTypeFrontAsk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontAsk_lower(_ value: FrontAsk) -> RustBuffer {
+    return FfiConverterTypeFrontAsk.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What an offered pin means for a front.
  */
@@ -18398,6 +18649,87 @@ public func FfiConverterTypeFrontPinVerdict_lift(_ buf: RustBuffer) throws -> Fr
 #endif
 public func FfiConverterTypeFrontPinVerdict_lower(_ value: FrontPinVerdict) -> RustBuffer {
     return FfiConverterTypeFrontPinVerdict.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum FrontTicket: Equatable, Hashable {
+    
+    /**
+     * No ticket of any kind lives.
+     */
+    case bearer
+    /**
+     * The one bound to this device's key is missing or ends soon.
+     */
+    case keyBound
+    /**
+     * Nothing is due; the others that come with the answer are what is wanted.
+     */
+    case spares
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontTicket: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontTicket: FfiConverterRustBuffer {
+    typealias SwiftType = FrontTicket
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontTicket {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bearer
+        
+        case 2: return .keyBound
+        
+        case 3: return .spares
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontTicket, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bearer:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .keyBound:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .spares:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontTicket_lift(_ buf: RustBuffer) throws -> FrontTicket {
+    return try FfiConverterTypeFrontTicket.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontTicket_lower(_ value: FrontTicket) -> RustBuffer {
+    return FfiConverterTypeFrontTicket.lower(value)
 }
 
 
@@ -23330,6 +23662,172 @@ public func FfiConverterTypeStreamCursorOutcome_lower(_ value: StreamCursorOutco
 }
 
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum StreamOpenEvent: Equatable, Hashable {
+    
+    /**
+     * A stream failed on the direct path, over QUIC or H2.
+     */
+    case directStreamFailed
+    case veilStarted
+    /**
+     * Every front was tried. A start the client stopped itself is not one.
+     */
+    case veilStartFailed
+    case networkChanged
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamOpenEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamOpenEvent: FfiConverterRustBuffer {
+    typealias SwiftType = StreamOpenEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamOpenEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .directStreamFailed
+        
+        case 2: return .veilStarted
+        
+        case 3: return .veilStartFailed
+        
+        case 4: return .networkChanged
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamOpenEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .directStreamFailed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .veilStarted:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .veilStartFailed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .networkChanged:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenEvent_lift(_ buf: RustBuffer) throws -> StreamOpenEvent {
+    return try FfiConverterTypeStreamOpenEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenEvent_lower(_ value: StreamOpenEvent) -> RustBuffer {
+    return FfiConverterTypeStreamOpenEvent.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a message stream is about to open over.
+ */
+
+public enum StreamOpenPath: Equatable, Hashable {
+    
+    /**
+     * The server directly, over QUIC.
+     */
+    case fastUdp
+    /**
+     * The server directly, over H2.
+     */
+    case direct
+    case veil
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamOpenPath: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamOpenPath: FfiConverterRustBuffer {
+    typealias SwiftType = StreamOpenPath
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamOpenPath {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .fastUdp
+        
+        case 2: return .direct
+        
+        case 3: return .veil
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamOpenPath, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .fastUdp:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .direct:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .veil:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenPath_lift(_ buf: RustBuffer) throws -> StreamOpenPath {
+    return try FfiConverterTypeStreamOpenPath.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamOpenPath_lower(_ value: StreamOpenPath) -> RustBuffer {
+    return FfiConverterTypeStreamOpenPath.lower(value)
+}
+
+
 
 /**
  * A batch `TokenWallet.deposit_batch` does not finalize; the rule reads it as `Rejected`.
@@ -25203,6 +25701,31 @@ fileprivate struct FfiConverterSequenceTypeDeliveryTarget: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDeliveryTarget.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHeldFront: FfiConverterRustBuffer {
+    typealias SwiftType = [HeldFront]
+
+    public static func write(_ value: [HeldFront], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHeldFront.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HeldFront] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HeldFront]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHeldFront.read(from: &buf))
         }
         return seq
     }
@@ -27198,6 +27721,18 @@ public func newDeviceLinkSecret() -> Data  {
 })
 }
 /**
+ * Which front to ask the server by now, and for which ticket. `fronts`: newest first. How
+ * often to ask is the client's.
+ */
+public func nextFrontAsk(fronts: [HeldFront], nowS: Int64) -> FrontAsk  {
+    return try!  FfiConverterTypeFrontAsk_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_next_front_ask(
+        FfiConverterSequenceTypeHeldFront.lower(fronts),
+        FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+/**
  * The sealed copy beside the database, one chunk at a time, or nothing when this device has
  * no such file. Does not delete the file. Throws rather than reading `forbidden_cache`.
  */
@@ -27849,6 +28384,34 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
 })
 }
 /**
+ * What is remembered after an event, for `stream_open_deadline_ms`.
+ */
+public func streamOpenAfter(memory: StreamOpenMemory, event: StreamOpenEvent) -> StreamOpenMemory  {
+    return try!  FfiConverterTypeStreamOpenMemory_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_stream_open_after(
+        FfiConverterTypeStreamOpenMemory_lower(memory),
+        FfiConverterTypeStreamOpenEvent_lower(event),$0
+    )
+})
+}
+/**
+ * How long a message stream may take to open. Short only when the next attempt takes another
+ * way: VEIL is in Auto, `may_escalate` (no VPN), a front has a live ticket, and the last
+ * start of VEIL did not fail on every one.
+ */
+public func streamOpenDeadlineMs(path: StreamOpenPath, mode: RouteMode, mayEscalate: Bool, memory: StreamOpenMemory, fronts: [HeldFront], nowS: Int64) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_stream_open_deadline_ms(
+        FfiConverterTypeStreamOpenPath_lower(path),
+        FfiConverterTypeRouteMode_lower(mode),
+        FfiConverterBool.lower(mayEscalate),
+        FfiConverterTypeStreamOpenMemory_lower(memory),
+        FfiConverterSequenceTypeHeldFront.lower(fronts),
+        FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+/**
  * Order a local or imported row that has no server position.
  */
 public func transcriptLocalKey(timestampMs: Int64, messageId: String) -> String  {
@@ -28286,6 +28849,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_new_device_link_secret() != 40860) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_next_front_ask() != 55818) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_open_local_media() != 11853) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -28446,6 +29012,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_stream_open_after() != 53953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_stream_open_deadline_ms() != 27146) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_transcript_local_key() != 16629) {
