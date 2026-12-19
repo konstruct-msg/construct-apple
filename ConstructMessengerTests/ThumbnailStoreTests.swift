@@ -115,7 +115,7 @@ final class ThumbnailStoreTests: XCTestCase {
     }
 
     /// Bulk migration alone would still leave anything written between launches. Read-path
-    /// migration alone is the mistake that let OutgoingWirePayloadStore accumulate — a rule that
+    /// migration alone is the mistake that let the payloads kept for a retry accumulate — a rule that
     /// only runs when someone asks for that key never reaches what nobody asks for. Both exist.
     func testLoadFallsBackToLegacyKeyAndDrainsIt() {
         let image = Data(repeating: 0x7F, count: 128)

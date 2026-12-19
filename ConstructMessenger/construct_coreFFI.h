@@ -1055,6 +1055,21 @@ RustBuffer uniffi_construct_core_fn_method_localstore_get(uint64_t ptr, RustBuff
 RustBuffer uniffi_construct_core_fn_method_localstore_give_up_message_parts(uint64_t ptr, int64_t now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HELD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HELD_COPY
+RustBuffer uniffi_construct_core_fn_method_localstore_held_copy(uint64_t ptr, RustBuffer message_id, RustBuffer device_id, int64_t now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HELD_FRAME_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HELD_FRAME_TAKEN
+void uniffi_construct_core_fn_method_localstore_held_frame_taken(uint64_t ptr, RustBuffer message_id, RustBuffer device_id, uint32_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HOLD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_HOLD_COPY
+void uniffi_construct_core_fn_method_localstore_hold_copy(uint64_t ptr, RustBuffer message_id, RustBuffer device_id, RustBuffer frames, int64_t now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 RustBuffer uniffi_construct_core_fn_method_localstore_identity_key_pins(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -3064,6 +3079,11 @@ RustBuffer uniffi_construct_core_fn_func_seal_media(RustBuffer plaintext, RustCa
 RustBuffer uniffi_construct_core_fn_func_seal_to_device_key(RustBuffer plaintext, RustBuffer device_identity_public, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SEALED_COPY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SEALED_COPY_NAME
+RustBuffer uniffi_construct_core_fn_func_sealed_copy_name(RustBuffer message, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SEALED_SEAL_SENDER_CERT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SEALED_SEAL_SENDER_CERT
 RustBuffer uniffi_construct_core_fn_func_sealed_seal_sender_cert(RustBuffer cert_bytes, RustBuffer recipient_identity_key, RustCallStatus *_Nonnull out_status
@@ -4361,6 +4381,12 @@ uint16_t uniffi_construct_core_checksum_func_seal_to_device_key(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_COPY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_COPY_NAME
+uint16_t uniffi_construct_core_checksum_func_sealed_copy_name(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_SEAL_SENDER_CERT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_SEAL_SENDER_CERT
 uint16_t uniffi_construct_core_checksum_func_sealed_seal_sender_cert(void
@@ -5240,6 +5266,24 @@ uint16_t uniffi_construct_core_checksum_method_localstore_get(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_GIVE_UP_MESSAGE_PARTS
 uint16_t uniffi_construct_core_checksum_method_localstore_give_up_message_parts(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HELD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HELD_COPY
+uint16_t uniffi_construct_core_checksum_method_localstore_held_copy(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HELD_FRAME_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HELD_FRAME_TAKEN
+uint16_t uniffi_construct_core_checksum_method_localstore_held_frame_taken(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HOLD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_HOLD_COPY
+uint16_t uniffi_construct_core_checksum_method_localstore_hold_copy(void
     
 );
 #endif

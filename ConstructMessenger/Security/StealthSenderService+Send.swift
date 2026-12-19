@@ -73,7 +73,11 @@ extension StealthSenderService {
         }
         // `.generic` is UNSPECIFIED = 0, which proto3 omits — the field does not reach the wire.
         inner.contentType = contentType.proto
-        inner.deliveryTag = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+        // Named by what it carries, so a copy sent again after a lost answer is the same message to
+        // the server. A DECRYPTION_ERROR has no payload of its own: the envelope is what it is.
+        inner.deliveryTag = try sealedCopyName(
+            message: encryptedPayload.isEmpty ? sessionEnvelope ?? Data() : encryptedPayload
+        ).deliveryTag
         // Present only on multi-envelope messages. A nil unit leaves the field empty, which the
         // server reads as legacy per-envelope redemption — the path every single-envelope send
         // still takes, unchanged.
@@ -192,12 +196,16 @@ extension StealthSenderService {
         var firstFlight: Data?
         if sessionEnvelope == nil,
            let device = SessionAddressing.cryptoIdentity(ofIdentityKey: recipientIdentityKey) {
-            firstFlight = try CryptoManager.shared.sealFirstFlight(
-                forDevice: device,
-                recipientIdentityKey: recipientIdentityKey,
-                wirePayload: encryptedPayload,
-                certificate: certBytes
-            )
+            do {
+                firstFlight = try CryptoManager.shared.sealFirstFlight(
+                    forDevice: device,
+                    recipientIdentityKey: recipientIdentityKey,
+                    wirePayload: encryptedPayload,
+                    certificate: certBytes
+                )
+            } catch let error as CryptoError {
+                throw FirstFlightNotSealed(reason: "\(error)")
+            }
         }
         return try await StealthSenderService.shared.buildSealedInner(
             recipientUserId: recipientUserId,

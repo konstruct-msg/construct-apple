@@ -43,6 +43,7 @@ final class LocalStoreImportTests: XCTestCase {
             processedMessages: CoreDataProcessedMessageStore(container: container),
             calls: CoreDataCallStore(container: container),
             messageParts: LocalStoreMessagePartStore.inMemory,
+            heldCopies: LocalStoreHeldCopyStore(store: LocalStoreMessagePartStore.inMemory.store),
             keyValue: DefaultsKeyValueStore(defaults: defaults),
             issuedInvites: DefaultsIssuedInviteStore(defaults: defaults),
             notes: NoNotesStore(),

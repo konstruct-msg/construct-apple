@@ -26,6 +26,7 @@ enum LocalRepositories {
         let processedMessages: any ProcessedMessageStore
         let calls: any CallStore
         let messageParts: any MessagePartStore
+        let heldCopies: any HeldCopyStore
         let keyValue: any KeyValueStore
         let issuedInvites: any IssuedInviteStore
         let notes: any NotesStore
@@ -48,6 +49,7 @@ enum LocalRepositories {
                 processedMessages: CoreDataProcessedMessageStore(container: container),
                 calls: CoreDataCallStore(container: container),
                 messageParts: LocalStoreMessagePartStore.inMemory,
+                heldCopies: LocalStoreHeldCopyStore(store: LocalStoreMessagePartStore.inMemory.store),
                 keyValue: DefaultsKeyValueStore(),
                 issuedInvites: DefaultsIssuedInviteStore(),
                 notes: NoNotesStore(),
@@ -67,6 +69,7 @@ enum LocalRepositories {
                 processedMessages: LocalStoreProcessedMessageStore(session: session),
                 calls: LocalStoreCallStore(session: session),
                 messageParts: LocalStoreMessagePartStore(session: session),
+                heldCopies: LocalStoreHeldCopyStore(session: session),
                 keyValue: LocalStoreKeyValueStore(session: session),
                 issuedInvites: LocalStoreIssuedInviteStore(session: session),
                 notes: LocalStoreNotesStore(session: session),
@@ -251,6 +254,7 @@ enum LocalRepositories {
         _processedMessages = backing.processedMessages
         _calls = backing.calls
         _messageParts = backing.messageParts
+        _heldCopies = backing.heldCopies
         _keyValue = backing.keyValue
         _issuedInvites = backing.issuedInvites
         _notes = backing.notes
@@ -269,6 +273,7 @@ enum LocalRepositories {
     static var processedMessages: any ProcessedMessageStore { lock.withLock { _processedMessages } }
     static var calls: any CallStore { lock.withLock { _calls } }
     static var messageParts: any MessagePartStore { lock.withLock { _messageParts } }
+    static var heldCopies: any HeldCopyStore { lock.withLock { _heldCopies } }
     static var keyValue: any KeyValueStore { lock.withLock { _keyValue } }
     static var issuedInvites: any IssuedInviteStore { lock.withLock { _issuedInvites } }
     static var notes: any NotesStore { lock.withLock { _notes } }
@@ -284,6 +289,7 @@ enum LocalRepositories {
     nonisolated(unsafe) private static var _processedMessages: any ProcessedMessageStore = initial.processedMessages
     nonisolated(unsafe) private static var _calls: any CallStore = initial.calls
     nonisolated(unsafe) private static var _messageParts: any MessagePartStore = initial.messageParts
+    nonisolated(unsafe) private static var _heldCopies: any HeldCopyStore = initial.heldCopies
     nonisolated(unsafe) private static var _keyValue: any KeyValueStore = initial.keyValue
     nonisolated(unsafe) private static var _issuedInvites: any IssuedInviteStore = initial.issuedInvites
     nonisolated(unsafe) private static var _notes: any NotesStore = initial.notes
@@ -348,6 +354,10 @@ enum LocalRepositories {
 
     static func useMessagePartsForTesting(_ store: (any MessagePartStore)?) {
         _messageParts = store ?? initial.messageParts
+    }
+
+    static func useHeldCopiesForTesting(_ store: (any HeldCopyStore)?) {
+        _heldCopies = store ?? initial.heldCopies
     }
 
     static func useServerMessageIdsForTesting(_ store: (any ServerMessageIdStore)?) {

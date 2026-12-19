@@ -202,14 +202,14 @@ final class ChatSendCoordinator {
     ///
     /// - **Text** becomes a `.queued` Core Data row and is NOT kept in memory. `MessageRetryManager
     ///   .sendQueuedMessages` already fetches exactly that state, re-encrypts anything with
-    ///   recoverable plaintext and no wire payload, and defers while `hasSession` is false — which
+    ///   recoverable plaintext and nothing held, and defers while `hasSession` is false — which
     ///   is precisely this situation. Keeping the message in both places would send it twice: the
     ///   Core Data flush also runs on `connectionStatus == .connected` (`ChatViewModel`), which
     ///   overlaps session init constantly. It also stops being lost on app kill, which the
     ///   in-memory queue could not survive.
     ///
-    /// - **Media/files** stay in memory, because that flush cannot carry them: `reencryptAndSend`
-    ///   refuses `.media`, and at queue time there is no content to re-encrypt — the JSON is
+    /// - **Media/files** stay in memory, because that flush cannot carry them: a retry
+    ///   does not encrypt `.media` again, and at queue time there is no content to re-encrypt — the JSON is
     ///   produced by the upload. They get an upload placeholder purely so the send is visible, and
     ///   the replay deletes it before making its own.
     private func enqueueUntilSessionExists(
@@ -636,7 +636,6 @@ final class ChatSendCoordinator {
                         if aggregated.retryable {
                             Log.error("Server rejected message \(messageId): retryable=true\(ecStr)\(raStr)\(traceTag) — queued for retry", category: "ChatViewModel")
                         } else {
-                            OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
                             Log.error("Server rejected message \(messageId): retryable=false\(ecStr)\(traceTag)", category: "ChatViewModel")
                         }
                     default:
@@ -653,9 +652,6 @@ final class ChatSendCoordinator {
                     }
                     Log.info("Updating message status from sending → \(deliveryStatus) for \(messageId)\(traceTag)", category: "ChatViewModel")
                     self.updateMessageStatus(messageId: messageId, status: deliveryStatus)
-                    if deliveryStatus == .sent || deliveryStatus == .delivered {
-                        OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
-                    }
                     Log.info("Message sent via gRPC: \(messageId) status=\(aggregated.status)\(ecStr)\(traceTag)", category: "ChatViewModel")
                     SessionActivityTracker.shared.recordActivity(for: recipientId)
                 } catch let blocked as StealthDowngradeBlocked {
@@ -679,11 +675,8 @@ final class ChatSendCoordinator {
                         self.updateMessageStatus(messageId: messageId, status: .queued)
                     } else {
                         // The message says it failed — its mark and its retry — so no toast says
-                        // it again (TODO 128: one failure, one signal). Its ciphertext stays: no
-                        // server refused it, and it is the one thing a retry can send without
-                        // re-encrypting (TODO 165: dropped here, the retry found no plaintext to
-                        // re-encrypt from and the message stayed red for good). The store's TTL
-                        // takes it if nothing does.
+                        // it again (TODO 128: one failure, one signal). Its copies stay held:
+                        // no server refused them, and a retry sends the same bytes.
                         self.updateMessageStatus(messageId: messageId, status: .failed)
                     }
                 }

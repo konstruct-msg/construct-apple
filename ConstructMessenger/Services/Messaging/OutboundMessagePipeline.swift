@@ -143,6 +143,10 @@ final class OutboundMessagePipeline {
     /// not be built (`StealthDowngradeBlocked`, which callers queue on), a transport error that
     /// every copy hit. A failure on one device while another succeeded is in the report, not
     /// thrown — the message went, and the device is owed.
+    ///
+    /// Called again for a message, it sends what is held of each device's copy, as it was encrypted;
+    /// `encryptAgain` is for a device that said it could not read those bytes. `plan` may be empty
+    /// when the row cannot be rebuilt: then only a held copy goes.
     func sendToRecipientDevices(
         plan: ChunkedMessagePlan,
         baseMessageId: String,
@@ -151,7 +155,8 @@ final class OutboundMessagePipeline {
         timestamp: UInt64,
         kind: Kind = .message,
         spendUnit callerSpendUnit: TokenSpendUnit? = nil,
-        onlyDevices: [String]? = nil
+        onlyDevices: [String]? = nil,
+        encryptAgain: Bool = false
     ) async throws -> RecipientSendReport {
         if kind == .message {
             // Anything owed to this recipient rides out with the message instead of waiting for
@@ -229,7 +234,8 @@ final class OutboundMessagePipeline {
                         kind: kind,
                         stealthOn: stealthOn,
                         spendUnit: spendUnit,
-                        tagger: tagger
+                        tagger: tagger,
+                        encryptAgain: encryptAgain
                     )
                     sent.append(.init(deviceId: target.deviceId, response: response, error: nil))
                 } catch let blocked as StealthDowngradeBlocked {
@@ -430,7 +436,8 @@ final class OutboundMessagePipeline {
     // MARK: - One copy
 
     /// Every chunk of `plan` to one device: encrypt to its ratchet, seal to its key, send under a
-    /// wire id that names it to nobody but itself.
+    /// wire id that names it to nobody but itself. In what order, and what a second call sends, is
+    /// `HeldCopyDelivery`.
     private func sendCopy(
         to target: DeviceDeliveryTarget,
         plan: ChunkedMessagePlan,
@@ -441,72 +448,75 @@ final class OutboundMessagePipeline {
         kind: Kind,
         stealthOn: Bool,
         spendUnit: TokenSpendUnit?,
-        tagger: SenderSyncDeviceTag.Tagger?
+        tagger: SenderSyncDeviceTag.Tagger?,
+        encryptAgain: Bool
     ) async throws -> SendMessageResponse {
-        try await ensureSession(with: target, recipientId: recipientId)
-
         let tag = MultiDeviceSendCoordinator.senderSyncTag(
             baseMessageId: baseMessageId,
             targetDeviceId: target.deviceId,
             targetIdentityPublic: target.identityPublic,
             tagger: tagger
         )
-
-        var responses: [SendMessageResponse] = []
-        for (index, payload) in plan.payloads.enumerated() {
-            let chunkMessageId = DeviceDeliveryPlan.wireId(
+        func wireId(_ index: Int, of count: Int) -> String {
+            DeviceDeliveryPlan.wireId(
                 baseMessageId: baseMessageId, tag: tag, audience: target.audience,
-                chunkIndex: index, chunkCount: plan.payloads.count
+                chunkIndex: index, chunkCount: count
             )
+        }
 
-            // All encryption goes through the Rust orchestrator — PQXDH, DR state and wire-payload
-            // packing are handled inside handleEvent(.outgoingMessage). Addressed by device: the
-            // seam passes a device id through unchanged.
-            let encryptedPayload = try OutboundSessionService.shared.encryptOutgoing(
-                plaintext: payload,
-                messageId: chunkMessageId,
-                toDevice: target.deviceId
-            )
-            if kind == .message {
-                OutgoingWirePayloadStore.shared.saveChunk(
+        let delivery = HeldCopyDelivery(
+            messageId: kind == .message ? baseMessageId : nil,
+            deviceId: target.deviceId,
+            store: LocalRepositories.heldCopies,
+            encrypt: {
+                guard !plan.payloads.isEmpty else { throw NothingToSend() }
+                try await self.ensureSession(with: target, recipientId: recipientId)
+                // All encryption goes through the Rust orchestrator — PQXDH, DR state and
+                // wire-payload packing are handled inside handleEvent(.outgoingMessage). Addressed
+                // by device: the seam passes a device id through unchanged.
+                let frames = try plan.payloads.enumerated().map { index, payload in
+                    try OutboundSessionService.shared.encryptOutgoing(
+                        plaintext: payload,
+                        messageId: wireId(index, of: plan.payloads.count),
+                        toDevice: target.deviceId
+                    )
+                }
+                CryptoManager.shared.saveSessionToKeychain(forDevice: target.deviceId)
+                return frames
+            },
+            send: { encryptedPayload, index, count in
+                let response = try await Self.sendEncrypted(
+                    encryptedPayload,
+                    chunkMessageId: wireId(index, of: count),
                     baseMessageId: baseMessageId,
-                    chunkMessageId: chunkMessageId,
-                    wirePayload: encryptedPayload,
-                    recipientDeviceId: target.deviceId
+                    senderId: senderId,
+                    recipientId: recipientId,
+                    recipientDeviceId: target.deviceId,
+                    recipientIdentityKey: target.identityPublic,
+                    timestamp: timestamp,
+                    stealthOn: stealthOn,
+                    spendUnit: spendUnit
                 )
-            }
-
-            let response = try await Self.sendEncrypted(
-                encryptedPayload,
-                chunkMessageId: chunkMessageId,
-                baseMessageId: baseMessageId,
-                senderId: senderId,
-                recipientId: recipientId,
-                recipientDeviceId: target.deviceId,
-                recipientIdentityKey: target.identityPublic,
-                timestamp: timestamp,
-                stealthOn: stealthOn,
-                spendUnit: spendUnit
-            )
-            responses.append(response)
-
-            // Sealed path: the server reassigns wire ids — remember them so server-side delivery
-            // receipts can be matched back to the local message row. A control has no row.
-            if kind == .message, !response.messageId.isEmpty {
-                ServerMessageIdMap.shared.record(serverId: response.messageId, localId: baseMessageId)
-            }
-            // A partial set never reassembles, so a refused chunk owes the device the whole
-            // message; the remaining chunks would be ratchet advances for nothing.
-            if !RecipientSendReport.Copy(deviceId: target.deviceId, response: response, error: nil).accepted {
-                break
-            }
-
-            if index < plan.payloads.count - 1 {
+                // Recorded before the send too, with the copy that is held; here for an install on
+                // Core Data, whose map is not the store the copy is held in. A control has no row.
+                if kind == .message, !response.messageId.isEmpty {
+                    ServerMessageIdMap.shared.record(serverId: response.messageId, localId: baseMessageId)
+                }
+                return response
+            },
+            pause: {
                 let jitterMs = UInt64.random(in: ChunkedDeliveryConfig.chunkSendJitterMinMs...ChunkedDeliveryConfig.chunkSendJitterMaxMs)
                 try await Task.sleep(nanoseconds: jitterMs * 1_000_000)
             }
+        )
+        let responses: [SendMessageResponse]
+        do {
+            responses = try await delivery.deliver(encryptAgain: encryptAgain)
+        } catch let unsealed as FirstFlightNotSealed {
+            // Just encrypted and already unsealable: nothing a second attempt now would change.
+            PerformanceMetrics.shared.record(.stealthSealFailure, label: "chunked")
+            throw StealthDowngradeBlocked(reason: "first flight not sealed: \(unsealed.reason)")
         }
-        CryptoManager.shared.saveSessionToKeychain(forDevice: target.deviceId)
         return Self.aggregate(responses: responses, baseMessageId: baseMessageId)
     }
 
@@ -517,9 +527,9 @@ final class OutboundMessagePipeline {
     /// deanonymisation vector the sealed path exists to prevent. Fails closed with
     /// `StealthDowngradeBlocked` so the caller queues and retries.
     ///
-    /// Also the retry manager's reseal: a stored ciphertext is re-sent through here with the
-    /// device it was encrypted for, and the ratchet does not advance.
-    static func sendEncrypted(
+    /// Also how a held copy goes again: sealed anew, the same ciphertext, and the ratchet does not
+    /// advance.
+    private static func sendEncrypted(
         _ encryptedPayload: Data,
         chunkMessageId: String,
         baseMessageId: String,
@@ -557,6 +567,8 @@ final class OutboundMessagePipeline {
                 contentType: .generic,
                 spendUnit: spendUnit
             )
+        } catch let unsealed as FirstFlightNotSealed {
+            throw unsealed
         } catch {
             Log.error("STEALTH: seal failed under stealth-on — refusing identified downgrade, queueing: \(error)", category: "Outbound")
             PerformanceMetrics.shared.record(.stealthSealFailure, label: "chunked")
@@ -564,7 +576,7 @@ final class OutboundMessagePipeline {
         }
 
         // Sealed path with one-shot enforce recovery: on a privacy_pass rejection the wallet is
-        // force-replenished and the SealedInner rebuilt (fresh token + delivery tag; the DR
+        // force-replenished and the SealedInner rebuilt (fresh token, same delivery tag; the DR
         // payload is reused — the ratchet does not advance). Never downgrades to an identified
         // send (StealthSendRecovery invariant).
         return try await StealthSendRecovery.sendSealed(sealedInner, rebuild: { afterCredentialRejection in

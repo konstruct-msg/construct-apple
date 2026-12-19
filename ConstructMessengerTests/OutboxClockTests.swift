@@ -234,18 +234,10 @@ final class OutboxClockWiringTests: XCTestCase {
         XCTAssertTrue(MessageQueueManager.shared.clockForTesting.passIsDue())
     }
 
-    private func payload(for id: String) {
-        OutgoingWirePayloadStore.shared.saveChunk(
-            baseMessageId: id, chunkMessageId: id, wirePayload: Data([0x01]), recipientDeviceId: nil
-        )
-        addTeardownBlock { OutgoingWirePayloadStore.shared.remove(baseMessageId: id) }
-    }
-
     /// With no route a queued message stays for the next pass; what left, failed or is gone does
     /// not bring one.
     func testAPassKeepsWhatIsStillQueuedAndForgetsTheRest() throws {
         let queued = try message(.queued)
-        payload(for: queued)
         let sent = try message(.sent)
         let failed = try message(.failed)
         let still = MessageRetryManager.shared.processQueued(
@@ -259,7 +251,6 @@ final class OutboxClockWiringTests: XCTestCase {
     func testAChatWithoutASessionIsLeftToTheSessionsOwnTrigger() throws {
         MessageRetryManager.shared.useRouteForTesting(isRouted: { true }, waitForRoute: { true })
         let queued = try message(.queued)
-        payload(for: queued)
         XCTAssertEqual(MessageRetryManager.shared.processQueued([queued], currentUserId: "me"), [])
     }
 }

@@ -9,7 +9,7 @@
 //  (messaging-service TokenRejected; labels: missing_token / invalid_token /
 //  double_spent / decrypt_failed / redis_error / not_configured). The correct client
 //  reaction is: force a wallet replenish (the rejection proves any cooldown stale),
-//  rebuild the SealedInner — fresh token + fresh delivery tag; the Double-Ratchet
+//  rebuild the SealedInner — fresh token, the same delivery tag: the Double-Ratchet
 //  payload is reused, the ratchet does NOT advance — and retry the sealed path once.
 //
 //  INVARIANT (decisions/sealed-sender-anti-abuse-economics.md): NEVER downgrade to an
@@ -27,6 +27,13 @@ import GRPCCore
 /// (decisions/sealed-sender-anti-abuse-economics.md). Callers hold the message queued and retry once
 /// sealing becomes possible.
 struct StealthDowngradeBlocked: Error {
+    let reason: String
+}
+
+/// A first flight the core could not seal: the session it was written on has been replaced. It must
+/// not go any other way — its header names the sender — and can never be sealed later, so the
+/// message is encrypted again (`HeldCopyDelivery`).
+struct FirstFlightNotSealed: Error {
     let reason: String
 }
 

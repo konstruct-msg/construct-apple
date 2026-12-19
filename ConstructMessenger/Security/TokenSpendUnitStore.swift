@@ -107,9 +107,8 @@ enum TokenSpendUnitStore {
         UserDefaults.standard.removeObject(forKey: key(baseMessageId: baseMessageId, recipientId: recipientId))
     }
 
-    /// Drops every record past its window. Called once at launch, for the same reason
-    /// `OutgoingWirePayloadStore.sweepExpired` is: the per-key expiry check only ever runs for a
-    /// key someone asks for by id, so a message that was never retried is never even looked at.
+    /// Drops every record past its window. Called once at launch: the per-key
+    /// expiry check only ever runs for a key someone asks for by id, so a message that was never retried is never even looked at.
     static func sweepExpired(now: Date = Date()) {
         let defaults = UserDefaults.standard
         let keys = defaults.dictionaryRepresentation().keys

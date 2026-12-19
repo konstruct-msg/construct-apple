@@ -404,7 +404,6 @@ enum AccountWipeKeys {
         // Suite / container names. These identify a store; wiping its contents is the prefix sweep
         // above or the store's own teardown.
         "construct.app",
-        "construct.OutgoingWirePayloadStore",
         // A serial dispatch queue's label, not a defaults key. Its store is
         // `construct.fanoutRetryQueue.v2`, which is in `wiped` — the two live a few lines apart in
         // one file and mean opposite things here, which is why the scan reads literals rather than

@@ -11,12 +11,10 @@ import Foundation
 ///
 /// ## Why a queue of its own
 ///
-/// The primary send already has one — `Message.deliveryStatus` plus `OutgoingWirePayloadStore` —
-/// and this is deliberately not it. That store holds **ciphertext**, bound to the one ratchet it
-/// was produced under, which is exactly what a copy for a different device cannot reuse. And the
-/// unit differs: the primary send's queue asks "did this message reach the recipient", which is
-/// already true here. The question left over is "did it reach *all* of their devices", and until
-/// now nothing asked it.
+/// The message's own queue — `Message.deliveryStatus` — asks "did this message reach the
+/// recipient", which is already true here. The question left over is "did it reach *all* of their
+/// devices", and until now nothing asked it. What is held of an owed copy (`HeldCopyStore`) is
+/// sent as it was encrypted; a device the send never got to has nothing held, and is encrypted to.
 ///
 /// This queue dissolves when §D lands. Once a message names its sending device on the wire the
 /// primary send stops being a special copy, `MultiDeviceSendCoordinator` becomes a loop rather
