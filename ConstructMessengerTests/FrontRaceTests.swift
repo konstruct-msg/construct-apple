@@ -166,7 +166,7 @@ final class VeilSilentFrontTests: XCTestCase {
         _ = await start.result
     }
 
-    /// The only front: a second dial while the first is still silent, and both are given up by the
+    /// The only front: a second dial a second later, the first still silent, and both are given up by the
     /// same moment. Mutation: give the second its own 8 s.
     func testASilentFrontIsDialledTwiceAndGivenUpOnTime() async throws {
         let front = try await Listener()
@@ -183,8 +183,8 @@ final class VeilSilentFrontTests: XCTestCase {
         let took = ContinuousClock.now - began
         XCTAssertEqual(front.dials.count, 2)
         if front.dials.count == 2 {
-            XCTAssertGreaterThan(front.dials[1] - front.dials[0], .seconds(2))
-            XCTAssertLessThan(front.dials[1] - front.dials[0], .seconds(4.5))
+            XCTAssertGreaterThan(front.dials[1] - front.dials[0], .milliseconds(700))
+            XCTAssertLessThan(front.dials[1] - front.dials[0], .milliseconds(2_500))
         }
         XCTAssertGreaterThan(took, .seconds(7))
         XCTAssertLessThan(took, .seconds(9.5))

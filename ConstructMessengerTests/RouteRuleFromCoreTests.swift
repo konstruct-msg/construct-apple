@@ -36,13 +36,13 @@ final class RouteRuleFromCoreTests: XCTestCase {
     }
 
     /// The state survives the trip to the rule and back, the probe's winner with it. Mutation: drop
-    /// `frontFails` or `method` on either side.
+    /// `frontFails`, `streamFails` or `method` on either side.
     func testTheStateComesBackWhole() {
         let active = TransportState.veilActive(
             relay: "front", port: 7000, since: Date(unixMs: 1_700_000_000_123),
             softFails: .init(auth: 1, sealed: 2), frontFails: 2, method: .webTunnel
         )
-        for state in [active, .offline, .direct(consecutiveFails: 1), .veilProbing, .veilCooldown(until: Date(unixMs: 5))] {
+        for state in [active, .offline, .direct(consecutiveFails: 3, streamFails: 1), .veilProbing, .veilCooldown(until: Date(unixMs: 5))] {
             XCTAssertEqual(TransportState(state.core, method: state.veilMethod), state)
         }
         let after = TransportReducer.route(state: active, event: .streamOpened(method: .veil, via: veil), mode: .auto, now: Date())

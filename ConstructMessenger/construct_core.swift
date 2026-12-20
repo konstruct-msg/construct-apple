@@ -23756,7 +23756,11 @@ public func FfiConverterTypeRouteRpcFailure_lower(_ value: RouteRpcFailure) -> R
 public enum RouteState: Equatable, Hashable {
     
     case offline
-    case direct(fails: UInt32
+    /**
+     * `fails`: failures in a row. `stream_fails`: those of them that were the stream's, which only
+     * a stream that opened clears.
+     */
+    case direct(fails: UInt32, streamFails: UInt32
     )
     case veilProbing
     case veilActive(relay: String, port: UInt16, sinceMs: Int64, softFails: RouteSoftFails, frontFails: UInt32
@@ -23784,7 +23788,7 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
         
         case 1: return .offline
         
-        case 2: return .direct(fails: try FfiConverterUInt32.read(from: &buf)
+        case 2: return .direct(fails: try FfiConverterUInt32.read(from: &buf), streamFails: try FfiConverterUInt32.read(from: &buf)
         )
         
         case 3: return .veilProbing
@@ -23807,9 +23811,10 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .direct(fails):
+        case let .direct(fails,streamFails):
             writeInt(&buf, Int32(2))
             FfiConverterUInt32.write(fails, into: &buf)
+            FfiConverterUInt32.write(streamFails, into: &buf)
             
         
         case .veilProbing:
@@ -28618,7 +28623,8 @@ public func nextFrontAsk(fronts: [HeldFront], nowS: Int64) -> FrontAsk  {
 })
 }
 /**
- * What to dial now: the next front starts beside the last after a second of silence. `order`:
+ * What to dial now: the next front starts beside the last after a second of silence, and those
+ * still silent are dialled once more when every front was. `order`:
  * what `front_dial_order` gave. `dials`: those of this start, oldest first. Times are of one
  * clock that does not go back. The first dial that comes up with the pinned key wins; close
  * the others before they authenticate.

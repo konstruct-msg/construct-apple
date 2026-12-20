@@ -196,8 +196,8 @@ struct TransportDiagnosticsView: View {
         switch mirror.state {
         case .offline:
             return ["network unreachable"]
-        case .direct(let f):
-            return ["consecutive direct failures: \(f)"]
+        case .direct(let f, let s):
+            return ["consecutive direct failures: \(f), the stream's: \(s)"]
         case .veilProbing:
             return ["probing"]
         case .veilActive(let r, let p, let since, let soft, _, let method):

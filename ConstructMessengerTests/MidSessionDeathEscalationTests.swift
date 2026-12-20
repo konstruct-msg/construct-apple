@@ -146,7 +146,7 @@ final class MidSessionDeathEscalationTests: XCTestCase {
             .direct(consecutiveFails: 0),
             .streamFailed(method: .quic, kind: .openTimeout, via: .direct(.quic))
         )
-        XCTAssertEqual(afterFirst, .direct(consecutiveFails: 1))
+        XCTAssertEqual(afterFirst, .direct(consecutiveFails: 1, streamFails: 1))
         XCTAssertTrue(effects.isEmpty)
 
         let (afterSecond, _): (TransportState, [TransportEffect]) = reduce(afterFirst, .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)))
@@ -176,7 +176,7 @@ final class MidSessionDeathEscalationTests: XCTestCase {
             config: offConfig,
             now: now
         )
-        XCTAssertEqual(state, .direct(consecutiveFails: 2), "counted, but not acted on")
+        XCTAssertEqual(state, .direct(consecutiveFails: 2, streamFails: 2), "counted, but not acted on")
         XCTAssertTrue(effects.isEmpty)
     }
 

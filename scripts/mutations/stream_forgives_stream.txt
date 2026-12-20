@@ -1,0 +1,13 @@
+# Only a stream that opened forgives a stream that did not (todo 437): the count must reach the core and come back.
+
+name: the stream's failures do not reach the rule
+file: ConstructMessenger/Networking/Transport/TransportReducer.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find: streamFails: UInt32(clamping: streamFails))
+replace: streamFails: 0)
+
+name: the stream's failures do not come back
+file: ConstructMessenger/Networking/Transport/TransportReducer.swift
+tests: ConstructMessengerTests/RouteRuleFromCoreTests
+find: streamFails: Int(streamFails))
+replace: streamFails: 0)

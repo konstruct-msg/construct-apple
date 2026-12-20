@@ -184,7 +184,9 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertEqual(proxyStartCalls, 0)
     }
 
-    func testTransportRouter_AutoDeescalatesWhenDirectSucceedsUnderVEIL() async {
+    /// A call that left over the direct path answers after VEIL came up. iPhone, 2026-12-20 03:21:45:
+    /// VEIL was stopped 60 ms after it came up, and the stream opened 11 s later.
+    func testTransportRouter_ALateDirectAnswerLeavesVEILUp() async {
         VeilProxyStore.saveMode(.auto)
 
         let proxy = MockProxyEffector(startEvent: .proxyStarted(relay: "relay.example:443", port: 49262, restarted: false))
@@ -200,17 +202,16 @@ final class ConnectionLoopTests: XCTestCase {
 
         // Proxy start is an async follow-up off the router actor (6e86300a — the FSM must
         // stay responsive during a probe), so `send` returns while the state is still
-        // .veilProbing. De-escalation is guarded on .veilActive, so the success has to
-        // arrive after proxyStarted lands — which is also the real ordering on device.
+        // .veilProbing. The answer has to arrive after proxyStarted lands.
         let reachedActive = await waitForVeilActive(router)
         XCTAssertTrue(reachedActive, "Router never reached .veilActive — proxy start did not land")
 
         await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
 
         let snapshot = await router.snapshot()
-        XCTAssertEqual(snapshot.state, .direct(consecutiveFails: 0))
+        XCTAssertEqual(snapshot.state.currentRelay, "relay.example:443")
         let stopCalls = await proxy.stopCalls()
-        XCTAssertEqual(stopCalls, 1)
+        XCTAssertEqual(stopCalls, 0)
     }
 
     /// The pool is the effector's: what failed on one network is forgotten on the next.
@@ -269,7 +270,7 @@ final class ConnectionLoopTests: XCTestCase {
             config: .default,
             now: Date()
         )
-        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 1))
+        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 1, streamFails: 1))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
     }
 
@@ -302,7 +303,7 @@ final class ConnectionLoopTests: XCTestCase {
             config: .default,
             now: Date()
         )
-        XCTAssertEqual(first.state, .direct(consecutiveFails: 1))
+        XCTAssertEqual(first.state, .direct(consecutiveFails: 1, streamFails: 1))
 
         let second = TransportReducer.route(
             state: first.state,
@@ -313,6 +314,20 @@ final class ConnectionLoopTests: XCTestCase {
         )
         XCTAssertEqual(second.state, .veilProbing)
         XCTAssertTrue(second.effects.contains(.requestProxyStart))
+    }
+
+    /// The answer to a call between two streams that did not open forgives neither of them: a network
+    /// that filters lets the small answers through. Mutation: drop `streamFails` from the mapping.
+    func testTransportReducer_AnAnswerDoesNotForgiveAStream() {
+        var state = TransportState.direct(consecutiveFails: 0)
+        for event: TransportEvent in [
+            .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            .rpcSucceeded(via: .direct(.h2), latencyMs: 50),
+            .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2))
+        ] {
+            state = TransportReducer.route(state: state, event: event, mode: .auto, config: .default, now: Date()).state
+        }
+        XCTAssertEqual(state, .veilProbing)
     }
 
     /// mode=off must not escalate on stream failures either.
@@ -326,14 +341,14 @@ final class ConnectionLoopTests: XCTestCase {
             config: config,
             now: Date()
         )
-        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2))
+        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2, streamFails: 1))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
     }
 
     /// Successful stream open clears the fail streak (data plane recovered).
     func testTransportReducer_StreamOpened_ResetsDirectFails() {
         let outcome = TransportReducer.route(
-            state: .direct(consecutiveFails: 2),
+            state: .direct(consecutiveFails: 2, streamFails: 1),
             event: .streamOpened(method: .quic, via: .direct(.quic)),
             mode: .auto,
             config: .default,
