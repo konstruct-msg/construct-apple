@@ -1,16 +1,4 @@
-# A stream that opened and died is a death mid-session; one the server's edge reset is not (todo 437).
-
-name: the report reads the cleared flag
-file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
-tests: ConstructMessengerTests/MidSessionDeathEscalationTests
-find: wasConnected: lastStreamOpened)
-replace: wasConnected: isConnected)
-
-name: the stream before answers for this one
-file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
-tests: ConstructMessengerTests/MidSessionDeathEscalationTests
-find: lastStreamOpened = false
-replace: _ = lastStreamOpened
+# A stream the server's edge reset is not a death of the path (todo 437).
 
 name: a reset by the edge is a death of the path
 file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift

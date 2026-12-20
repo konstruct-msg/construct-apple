@@ -261,9 +261,7 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_StreamFailedQuic_CountsTowardDirectFails() {
         let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(
-                method: .quic,
-                kind: .openTimeout,
+            event: .streamFailed(kind: .openTimeout,
                 via: .direct(.quic)
             ),
             mode: .auto,
@@ -283,7 +281,7 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_StreamDiedMidSession_EscalatesOnTheFirstOne() {
         let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.quic)),
+            event: .streamFailed(kind: .midSessionTimeout, via: .direct(.quic)),
             mode: .auto,
             config: .default,
             now: Date()
@@ -298,7 +296,7 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_StreamFailedTwice_EscalatesToVeilProbing() {
         let first = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(method: .quic, kind: .openTimeout, via: .direct(.quic)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.quic)),
             mode: .auto,
             config: .default,
             now: Date()
@@ -307,7 +305,7 @@ final class ConnectionLoopTests: XCTestCase {
 
         let second = TransportReducer.route(
             state: first.state,
-            event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.h2)),
             mode: .auto,
             config: .default,
             now: Date()
@@ -321,9 +319,9 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_AnAnswerDoesNotForgiveAStream() {
         var state = TransportState.direct(consecutiveFails: 0)
         for event: TransportEvent in [
-            .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            .streamFailed(kind: .openTimeout, via: .direct(.h2)),
             .rpcSucceeded(via: .direct(.h2), latencyMs: 50),
-            .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2))
+            .streamFailed(kind: .openTimeout, via: .direct(.h2))
         ] {
             state = TransportReducer.route(state: state, event: event, mode: .auto, config: .default, now: Date()).state
         }
@@ -336,7 +334,7 @@ final class ConnectionLoopTests: XCTestCase {
         config.allowDirectToVeilEscalation = false
         let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
-            event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.h2)),
             mode: .auto,
             config: config,
             now: Date()
@@ -349,7 +347,7 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_StreamOpened_ResetsDirectFails() {
         let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 2, streamFails: 1),
-            event: .streamOpened(method: .quic, via: .direct(.quic)),
+            event: .streamOpened(via: .direct(.quic)),
             mode: .auto,
             config: .default,
             now: Date()
@@ -366,7 +364,7 @@ final class ConnectionLoopTests: XCTestCase {
         for _ in 0..<2 {
             let o = TransportReducer.route(
                 state: state,
-                event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.quic)),
+                event: .streamFailed(kind: .midSessionTimeout, via: .direct(.quic)),
                 mode: .auto,
                 config: .default,
                 now: Date()
@@ -376,49 +374,42 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertEqual(state, .veilProbing)
     }
 
-    func testTransportEvent_StreamLabels_AreStable() {
-        let fail = TransportEvent.streamFailed(
-            method: .quic,
-            kind: .midSessionTimeout,
-            via: .direct(.quic)
+    /// The stream hears of a new way once the channel manager would dial it, and of nothing else.
+    /// Mutations: tell it before the effects; tell it after every event; do not number the networks;
+    /// do not number the channels.
+    func testTheStreamHearsOfTheRouteOnceTheChannelTakesIt() async {
+        let channel = MockChannelEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: MockProxyEffector(), channelEffector: channel, uiEffector: MockUIEffector()
         )
-        XCTAssertTrue(fail.shortLabel.contains("stream-fail"))
-        XCTAssertTrue(fail.shortLabel.contains("quic"))
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        let before = await router.streamRoute
+        let told = Told()
+        await router.onStreamRouteMoved { told.add() }
 
-        let sup = TransportEvent.streamSuppressed(method: .quic, ttlSeconds: 300)
-        XCTAssertTrue(sup.shortLabel.contains("stream-suppress"))
-        XCTAssertTrue(sup.shortLabel.contains("300"))
+        await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
+        XCTAssertEqual(told.count, 0, "nothing moved")
+
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        var route = await router.streamRoute
+        XCTAssertEqual(route.network, before.network + 1)
+        XCTAssertEqual(told.count, 1)
+
+        await channel.duringInvalidation { [weak router] in await router?.streamRoute }
+        await router.send(.rpcFailed(kind: .wentSilent, via: .direct(.h2), foreground: true))
+        route = await router.streamRoute
+        XCTAssertEqual(route.state, .veilProbing)
+        XCTAssertGreaterThan(route.channel, before.channel)
+        let meanwhile = await channel.seen
+        XCTAssertNotEqual(meanwhile?.state, .veilProbing, "the channel still took the old way")
     }
 
-    // `mapStreamFailureKind` is a pure classifier but lives on the @MainActor
-    // `MessageStreamManager`, so the test has to be isolated to reach it synchronously.
-    @MainActor
-    func testMapStreamFailureKind_TimeoutAndWrite() {
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .streamTimeout,
-                error: nil,
-                wasConnected: false
-            ),
-            .openTimeout
-        )
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .streamTimeout,
-                error: nil,
-                wasConnected: true
-            ),
-            .midSessionTimeout
-        )
-        let writeErr = RPCError(code: .unavailable, message: "Write failed.")
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .transportUnknown,
-                error: writeErr,
-                wasConnected: true
-            ),
-            .writeFailed
-        )
+    /// Mutation: one label for both carriers of the direct path.
+    func testTransportEvent_StreamLabels_NameTheCarrier() {
+        XCTAssertEqual(TransportEvent.streamFailed(kind: .midSessionTimeout, via: .direct(.quic)).shortLabel,
+                       "stream-fail(kind=midSessionTimeout, via=direct-quic)")
+        XCTAssertEqual(TransportEvent.streamOpened(via: .direct(.h2)).shortLabel, "stream-open(via=direct-h2)")
+        XCTAssertEqual(TransportEvent.streamOpened(via: .veil(port: 1, relay: "front")).shortLabel, "stream-open(via=veil)")
     }
 }
 
@@ -448,8 +439,18 @@ private actor MockProxyEffector: ProxyEffector {
     func stopCalls() -> Int { stops }
 }
 
+private final class Told: @unchecked Sendable {
+    private let lock = NSLock()
+    private var told = 0
+    func add() { lock.withLock { told += 1 } }
+    var count: Int { lock.withLock { told } }
+}
+
 private actor MockChannelEffector: ChannelEffector {
-    func invalidateClient() async {}
+    private var look: (@Sendable () async -> StreamRoute?)?
+    private(set) var seen: StreamRoute?
+    func duringInvalidation(_ look: @escaping @Sendable () async -> StreamRoute?) { self.look = look }
+    func invalidateClient() async { if let look { seen = await look() } }
     func setVeilPort(_ port: UInt16?) async { _ = port }
 }
 

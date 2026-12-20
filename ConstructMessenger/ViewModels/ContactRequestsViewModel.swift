@@ -222,12 +222,6 @@ final class ContactRequestsViewModel {
             displayName: displayName
         )
 
-        // Rebuild the message-stream subscription set and prewarm the session for
-        // the freshly-accepted contact. Without this the stream stays subscribed
-        // to the pre-acceptance contact set, so the server delivers none of this
-        // contact's messages (ChatsViewModel observes this notification and calls
-        // forceReconnect). The sender side gets the same treatment via
-        // ContactRequestService.checkAndCreateContacts.
         NotificationCenter.default.post(name: .contactRequestAccepted, object: nil)
 
         return user

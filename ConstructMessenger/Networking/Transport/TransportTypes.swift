@@ -31,57 +31,25 @@ enum TransportTarget: Equatable, Sendable {
 
 enum DirectProtocol: Equatable, Sendable {
     case h2
-    /// The construct-transport QUIC stream (`StreamMethod.quic`). There is no HTTP/3 client.
+    /// The construct-transport QUIC stream. There is no HTTP/3 client.
     case quic
 }
 
 // MARK: - Routing key
 
 /// The string naming the path a gRPC connection was opened on: `veil:<port>` or
-/// `direct:<host>:<port>`. The connection is reused while the key stays the same, and the stream
-/// loop reads it to tell which path a failure happened on.
-///
-/// One spelling, written and read here only. Until 2026-11-03 the writer said `ice:<port>`
-/// while the stream-failure readers checked `veil:` (the 2026-05-30 rename changed one side), so
-/// every VEIL stream failure reached the router as a direct one.
+/// `direct:<host>:<port>`. The connection is reused while the key stays the same.
 enum TransportRoutingKey {
     private static let veilPrefix = "veil:"
     private static let directPrefix = "direct:"
 
     static func veil(port: UInt16) -> String { "\(veilPrefix)\(port)" }
     static func direct(host: String, port: Int) -> String { "\(directPrefix)\(host):\(port)" }
-
-    static func isVeil(_ key: String) -> Bool { key.hasPrefix(veilPrefix) }
-    static func isDirect(_ key: String) -> Bool { key.hasPrefix(directPrefix) }
-
-    /// Where a stream opened on `key` failed, for `streamFailed` / `RPCFailureClassifier`: the
-    /// VEIL target and its probe winner, or the direct path with no VEIL method.
-    static func failureRoute(
-        key: String,
-        veilPort: UInt16?,
-        state: TransportState
-    ) -> (via: TransportTarget, veilMethod: VeilMethod?) {
-        guard isVeil(key) else { return (.direct(.h2), nil) }
-        return (.veil(port: veilPort ?? 0, relay: state.currentRelay ?? ""), state.veilMethod)
-    }
 }
 
-// MARK: - Stream (data plane) method
+// MARK: - Stream failure
 
-/// Long-lived MessageStream carrier. Orthogonal to short unary RPCs (`rpcSucceeded` /
-/// `rpcFailed`). See decisions/transport-connection-health-and-escalation.md.
-enum StreamMethod: Equatable, Sendable {
-    /// Quinn/H3 path (`quic.konstruct.cc` / engine-QUIC). Preferred fast path where UDP
-    /// works (AU / Asia / EU confirmed); may be suppressed per-network after failure.
-    case quic
-    /// Classic HTTP/2 gRPC stream to the direct backend.
-    case h2
-    /// Stream tunneled through the local VEIL proxy.
-    case veil
-}
-
-/// Why a long-lived stream died or failed to open. Classified at the call site (MessageStream /
-/// QuicTransport). One that had opened and then died (`midSession…`, `writeFailed`) weighs in full:
+/// Why a long-lived stream died or failed to open, as the core's `StreamLink` found it. One that had opened and then died (`midSession…`, `writeFailed`) weighs in full:
 /// no later open refutes it. Measured 2026-08-11: fresh TCP+TLS+unary in 50-120 ms, and the same
 /// connection stops being acknowledged ~10 s in, with no reset.
 typealias StreamFailureKind = RouteStreamFailure
@@ -220,23 +188,14 @@ enum TransportEvent: Sendable, Equatable {
     /// - foreground: true for user-visible flows; false for background prefetch/maintenance.
     case rpcFailed(kind: RPCFailureKind, via: TransportTarget, foreground: Bool, lane: RPCLane = .auth)
 
-    // MARK: Data-plane (MessageStream) — must not bypass the router
-    // See decisions/transport-connection-health-and-escalation.md.
-    // Posted by MessageStreamManager (open / fail / suppress / heartbeat).
+    // The message stream's, in the core's words (`StreamLink`, `MessageStreamWork.report`).
 
-    /// Long-lived stream became ready (subscribe sent / first heartbeat path).
-    case streamOpened(method: StreamMethod, via: TransportTarget)
+    /// The stream brought its first frame.
+    case streamOpened(via: TransportTarget)
 
-    /// Periodic proof the stream is still live (optional; UI heartbeat SLO).
-    case streamHealthy(method: StreamMethod, heartbeatAgeMs: Int)
-
-    /// Stream open failed or died. Counts toward direct-path escalation like a
+    /// The stream did not open, or died. Counts toward direct-path escalation like a
     /// foreground transport `rpcFailed` when `via` is direct.
-    case streamFailed(method: StreamMethod, kind: StreamFailureKind, via: TransportTarget)
-
-    /// Method suppressed on this network for `ttlSeconds` (e.g. Fast-UDP 300s after QUIC fail).
-    /// Skeleton: logged / available for scorers; full per-network store is follow-up.
-    case streamSuppressed(method: StreamMethod, ttlSeconds: Int)
+    case streamFailed(kind: StreamFailureKind, via: TransportTarget)
 
     /// Network path changed (interface switch, VPN on/off, reachability flip).
     /// Carries the up-to-date snapshot of inputs the FSM needs to recompute its

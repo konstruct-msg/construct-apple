@@ -1,0 +1,181 @@
+# The message stream as the phone carries out what the core says (todo/440).
+
+name: the first route is not told
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:         inbox.yield(.routeMoved)\n        inbox.yield(.event(.start
+replace:         inbox.yield(.event(.start
+
+name: the next stream does not wait for the last
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:                 await stream.task.value
+replace: 
+
+name: the route is not asked after a report
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:                 last = await tellRoute()\n                commands += last.commands\n
+replace: 
+
+name: no timer is set
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:         guard let ms else { return }
+replace:         guard let ms, ms < 0 else { return }
+
+name: a timer that fired early is not set again
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:             case .wake:\n                // A timer may fire a millisecond early, and is then set for the same time again.\n                wake = nil\n
+replace: 
+
+name: frames of an open stream are dropped
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:             await carryOut(link.frame(attempt: attempt, nowMs: atMs))
+replace:             if standing != .open { await carryOut(link.frame(attempt: attempt, nowMs: atMs)) }
+
+name: a page never ends
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:                 inbox.yield(.event(.pageEnded(page: number)))
+replace: 
+
+name: a page outlives the stop
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:             case .stop:\n                page?.cancel()\n
+replace: 
+
+name: a migration is told the wrong way round
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find: kept: await work.migrate()
+replace: kept: !(await work.migrate())
+
+name: a renewal is not believed
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find: renewed: await work.renewToken()
+replace: renewed: !(await work.renewToken())
+
+name: a stream cut by us is an end
+file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
+tests: ConstructMessengerTests/StreamLinkRunnerTests
+find:                 if case .over(let failure) = end {\n                    inbox.yield(.event(.ended(attempt: attempt, failure: failure)))\n                }
+replace:                 var failure: RouteRpcFailure? = .transportUnknown\n                if case .over(let said) = end { failure = said }\n                inbox.yield(.event(.ended(attempt: attempt, failure: failure)))
+
+name: the cursor is not sent
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:         if let cursor { subscribe.sinceCursor = cursor }
+replace:         _ = cursor
+
+name: only what is read counts as a frame
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:                 onFrame()\n                self?.frameCame(attempt)\n                if let event { toReceiver.yield(event) }
+replace:                 self?.frameCame(attempt)\n                if let event { onFrame(); toReceiver.yield(event) }
+
+name: an ended token is tried
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:         if let end = held.expiresAt, end <= now { return nil }
+replace: 
+
+name: the call itself is waited for
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:                 try await UnstructuredWait.value(of: call)
+replace:                 try await call.value
+
+name: what comes after the close is handed on
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:         toReceiver.finish()\n        // Closed from this side: what it did not deliver comes again from the cursor.\n        if Task.isCancelled { delivery.cancel() }\n        await delivery.value\n
+replace:         if !Task.isCancelled {\n            toReceiver.finish()\n            await delivery.value\n        }\n
+
+name: it opens the way the channel still takes
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:         guard await channelTakes(over) else { return .superseded }
+replace: 
+
+name: our own change of route is blamed
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find:  || channels.currentRoutingKey != routeBefore
+replace: 
+
+name: a silent connection is used again
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find: why == .openTimeout || why == .silent {
+replace: why == .openTimeout {
+
+name: every close drops the connection
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find: if here.over != .fastUdp, why == .openTimeout || why == .silent {
+replace: if here.over != .fastUdp {
+
+name: a probe goes to any stream
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/MessageStreamWorkTests
+find: connection?.attempt == attempt ? connection?.outbound : nil
+replace: connection?.outbound
+
+name: the QUIC connection outlives its stream
+file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
+tests: ConstructMessengerTests/VeilOnNeverDirectTests
+find: if over == .fastUdp { channels.forceInvalidateEngineQuicConnection() }
+replace: 
+
+name: it writes after the sign-out
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/MessageStreamManagerTests
+find:         // Signed out or paused: the server still has it.\n        guard isWanted else { return }\n
+replace: 
+
+name: each word of an open stream connects again
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/MessageStreamManagerTests
+find:         guard !isConnected else { return }\n        isConnected = true
+replace:         isConnected = true
+
+name: any standing is open
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/MessageStreamManagerTests
+find: guard standing == .open, isWanted
+replace: guard isWanted
+
+name: a word said before the stop counts
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/MessageStreamManagerTests
+find: guard standing == .open, isWanted
+replace: guard standing == .open
+
+name: the stream hears before the effects
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find:         state = nextState\n        if case .networkPathChanged
+replace:         state = nextState\n        tellStream()\n        if case .networkPathChanged
+
+name: the stream hears of every event
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find:         guard route != streamRoute else { return }\n
+replace: 
+
+name: networks are not numbered
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find:             networks += 1\n
+replace: 
+
+name: channels are not numbered
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find:         if effects.contains(.invalidateGrpcClient) { channels += 1 }\n
+replace: 

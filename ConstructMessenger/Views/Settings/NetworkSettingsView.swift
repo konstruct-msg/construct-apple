@@ -275,7 +275,7 @@ struct NetworkSettingsView: View {
                     .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
                     .onChange(of: engineQuicOn) { _, newValue in
                         FeatureFlags.engineQuicExperimental = newValue
-                        streamManager.reconnectForTransportChange()
+                        streamManager.reopen(reason: "QUIC switched")
                     }
 
                     #if DEBUG
@@ -301,7 +301,7 @@ struct NetworkSettingsView: View {
                     .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
                     .onChange(of: engineQuicObfOn) { _, newValue in
                         FeatureFlags.engineQuicObfuscated = newValue
-                        streamManager.reconnectForTransportChange()
+                        streamManager.reopen(reason: "QUIC switched")
                     }
                     #endif
                 }

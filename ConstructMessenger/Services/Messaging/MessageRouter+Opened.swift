@@ -55,7 +55,9 @@ extension MessageRouter {
                 try write(envelope)
             }
             try CryptoManager.shared.openedHandled(messageId)
+            unhandled.remove(messageId)
         } catch {
+            unhandled.insert(messageId)
             Log.error(
                 "Opened \(messageId.prefix(8))… from \(envelope.account.prefix(8))… not handled: \(error) — the core hands it out again",
                 category: "MessageRouter"

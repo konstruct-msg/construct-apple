@@ -36,6 +36,9 @@ final class MessageRouter {
 
     private var processingMessageIds: Set<String> = []
 
+    /// Opened, and not written: the core keeps them and hands them out again (`handleOpened`).
+    var unhandled: Set<String> = []
+
     /// The account each device that has a message waiting in the core's queue claimed to be of, by
     /// device. At first contact this is the only place that says it. Never cleared: whether a
     /// message still waits is the core's to say (`peerHandshakeHeld`).
@@ -102,43 +105,6 @@ final class MessageRouter {
     /// certificates named them.
     func claimedDevicesAwaitingCore(ofPeer peerId: String) -> [String] {
         accountOfWaitingDevice.filter { $0.value == peerId }.map(\.key)
-    }
-
-    /// Whether a redelivery can be dropped without unsealing it.
-    ///
-    /// The expensive part of routing an incoming message is recovering the sealed sender — an
-    /// Ed25519 verification — and it runs before anything knows the message is a duplicate. At 51
-    /// redeliveries a second that is a saturated core (build 584: CPU 100–128 %, thermal
-    /// nominal → fair, 99.6 % of incoming already processed).
-    ///
-    /// The one reason the full path still has work to do for a duplicate can be answered from the
-    /// envelope, without opening the seal: **the receipt resend.** A duplicate re-sends a delivery
-    /// receipt at most once per window, and the throttle is keyed on the message id. While it is
-    /// still suppressing, there is no receipt to send and therefore no need for the sender the
-    /// unseal would recover. (A msgNum-0 message was kept on the full path for the orphaned-init
-    /// exception until 2026-11-08; that exception is gone, todo/252.)
-    ///
-    /// Deliberately *not* keyed on "is this sealed": an identified redelivery has the same nothing
-    /// to do, and a rule that applies to one wire form and not the other is the kind of split this
-    /// codebase keeps paying for.
-    nonisolated static func canSkipRedeliveryBeforeUnseal(
-        isProcessed: Bool,
-        receiptStillThrottled: Bool
-    ) -> Bool {
-        isProcessed && receiptStillThrottled
-    }
-
-    /// A message the peer is still redelivering is already in the transcript, and re-sending the
-    /// receipt is the only thing that can move their checkmark off "sent" if our first one was
-    /// lost. Once per message per window, not once per redelivery: a receipt is itself a message,
-    /// and answering every redelivery turned 6236 duplicates into 3754 sends on 2026-08-04.
-    /// Moved here from the app's own duplicate check when that went (todo/252).
-    private func resendReceiptForDuplicate(_ messageId: String, to otherUserId: String) {
-        if ReceiptResendThrottle.shared.shouldSend(messageId: messageId) {
-            OutboundSessionService.sendDeliveryReceipt(for: [messageId], to: otherUserId)
-        } else {
-            PerformanceMetrics.shared.record(.receiptResendThrottled, label: "duplicate_delivery")
-        }
     }
 
     /// The carrier the core's router never reads, so its "handled before?" is asked here: a
@@ -241,15 +207,13 @@ final class MessageRouter {
         // reaching the duplicate check that threw the result away. The redelivery is the server's
         // defect; burning a core on it is ours.
         //
-        // Nothing is lost by leaving early: the one thing the full path still does for a duplicate,
-        // the receipt resend, is already suppressed by the throttle, which is keyed on the message
-        // id. (The orphaned-init exception kept msgNum 0 off this path until 2026-11-08, todo/252.) The exit is `.durable`, exactly as the
-        // duplicate branch below produces, so cursor bookkeeping is unchanged — the `defer` above
-        // still reports.
-        if Self.canSkipRedeliveryBeforeUnseal(
-            isProcessed: PersistentACKStore.shared.isProcessed(message.id),
-            receiptStillThrottled: ReceiptResendThrottle.shared.isThrottled(messageId: message.id)
-        ) {
+        // Nothing is lost by leaving early: a duplicate is not answered. Until 2026-12-20 its receipt
+        // went again, in case the first was lost. A receipt waits on disk until the server takes it
+        // now (`DeliveryReceiptBatcher`), and a sealed redelivery bears the name of its envelope,
+        // which the sender does not know. Android never answered one.
+        //
+        // One whose row was refused is let through: the core still has it and hands it out again.
+        if !unhandled.contains(message.id), PersistentACKStore.shared.isProcessed(message.id) {
             PerformanceMetrics.shared.record(.redeliverySkippedBeforeUnseal, label: "processed")
             return
         }
@@ -669,10 +633,8 @@ final class MessageRouter {
             accountOfWaitingDevice[device] = otherUserId
             Log.info("SESSION_STATE[queued_in_core]: \(message.id.prefix(8))… waits for a session with \(device.prefix(8))…", category: "SessionInit")
             return .deferred
-        case .duplicate(let recorded):
-            // Handled before, or its key is spent and nothing says what for (`recorded` false): the
-            // executor counts that one, and "delivered" would hide it from the sender.
-            if recorded { resendReceiptForDuplicate(message.id, to: otherUserId) }
+        case .duplicate:
+            // Handled before, or its key is spent and nothing says what for, which the executor counts.
             return .durable
         case .malformed:
             // Can never open: decrypt uses the parser that just refused it. Nothing is answered —

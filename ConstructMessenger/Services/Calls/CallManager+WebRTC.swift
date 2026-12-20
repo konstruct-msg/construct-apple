@@ -21,6 +21,9 @@ extension CallManager {
     /// in `deadlinePassed` as `.restartIce`.
     private func iceDisconnected() {
         guard let active else { return }
+        // The same network carries the stream the peer's next signal comes down: one dead with it
+        // would bring the hang-up a minute late (Android, 2026-10-03).
+        MessageStreamManager.shared.check()
         switch withMachine({ $0.mediaQuality(reconnecting: true, nowMs: Self.nowMs()) }) {
         case .schedule:
             Log.info("ICE disconnected — scheduling restart for call_id=\(active.session.id.prefix(8))…", category: "Calls")

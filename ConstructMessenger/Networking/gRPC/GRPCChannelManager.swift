@@ -77,7 +77,8 @@ final class GRPCChannelManager: Sendable {
         )
     }
 
-    private init() {
+    /// One per process outside the tests.
+    init() {
         publishEndpoint()
         VeilProxyStore.publishForExtension(VeilProxyStore.loadMode())
         // Builds that ran the GeoIP lookup (removed 2026-10-14) kept the public IP a STUN
@@ -158,13 +159,6 @@ final class GRPCChannelManager: Sendable {
     // Set by GRPCChannelEffector via setDirectProxyPort(). veilProxyPort() returns this value.
     private nonisolated(unsafe) var _overrideProxyPort: UInt16? = nil
     private let _overrideProxyPortLock = NSLock()
-
-    // Last routing key we posted `.grpcServerChanged` for. Lets the routing-changed
-    // notification fire on every real route change (direct ⇄ veil:port) independent of
-    // whether a live `_conn` existed to tear down, while deduping repeat invalidations of
-    // the same route. See `invalidatePersistentClientIfRoutingChanged()`.
-    private nonisolated(unsafe) var _lastNotifiedRoutingKey: String = ""
-    private let _lastNotifiedRoutingKeyLock = NSLock()
 
     // Sealed-sender (stealth-sealed-sender-v2 Phase 2) persistent connection — same
     // H2 transport and VEIL/direct routing as `_conn`, but built with NO AuthInterceptor.
@@ -284,25 +278,6 @@ final class GRPCChannelManager: Sendable {
             Log.debug("Persistent gRPC connection invalidated (routing: \(oldKey) → \(newKey), gen=\(_connLock.withLock { _connGeneration }))", category: "GRPCChannel")
             invalidateSealedPersistentClient()
         }
-        // Notify subscribers (MessageStreamManager etc.) that routing changed so they can
-        // force-reconnect long-lived streams — driven by the routing key ACTUALLY changing,
-        // NOT by whether there was a live `_conn` to tear down. A stream sitting in reconnect
-        // backoff has `_conn == nil`, yet that is exactly the case that most needs to hear
-        // "routing changed" (e.g. the VEIL port just became available): otherwise it waits out
-        // its whole backoff on the dead path — up to the 10-min degraded sleep — while unary
-        // RPCs (which re-dial per call) quietly migrate to VEIL. That split is the "sends work,
-        // receives don't after VEIL comes up" bug: the old `guard didInvalidate` swallowed the
-        // notification precisely when the channel had already been invalidated moments earlier
-        // (the `.invalidateGRPCClient` effect + mid-RPC failures). Dedup on the last-notified
-        // key so a no-op re-invalidation of the same route stays silent.
-        let routingChanged = _lastNotifiedRoutingKeyLock.withLock { () -> Bool in
-            guard _lastNotifiedRoutingKey != newKey else { return false }
-            _lastNotifiedRoutingKey = newKey
-            return true
-        }
-        if routingChanged {
-            NotificationCenter.default.post(name: .grpcServerChanged, object: nil)
-        }
     }
 
     /// Invalidates the persistent connection so the next RPC gets a fresh one.
@@ -337,15 +312,14 @@ final class GRPCChannelManager: Sendable {
     }
 
     /// VEIL `on` with no tunnel: nothing open on the direct path may carry another byte — the
-    /// cached channels, the QUIC connection under the message stream, and the stream itself,
-    /// told the route changed so it reconnects (and finds the tunnel, or waits for it).
+    /// cached channels and the QUIC connection under the message stream. The stream itself is
+    /// closed by the core, which the router tells the new route.
     func dropDirectPath() {
         invalidatePersistentClient()
         invalidateSealedPersistentClient()
         #if os(iOS)
         forceInvalidateEngineQuicConnection()
         #endif
-        NotificationCenter.default.post(name: .grpcServerChanged, object: nil)
         Log.info("VEIL on — direct connections closed", category: "GRPCChannel")
     }
 
@@ -754,6 +728,7 @@ enum GRPCLane: Sendable {
 }
 
 extension Notification.Name {
+    /// Another server was chosen in the settings.
     static let grpcServerChanged = Notification.Name("grpcServerChanged")
     /// Posted when VEIL recovers and routing switches back to a relay.
     static let veilRelayRecovered = Notification.Name("veilRelayRecovered")

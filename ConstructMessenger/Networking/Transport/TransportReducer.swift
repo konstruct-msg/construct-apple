@@ -20,9 +20,8 @@ enum TransportReducer {
         config: TransportConfig = .default,
         now: Date
     ) -> Outcome {
-        guard let said = event.core else { return (state, []) }
         let outcome = routeStep(
-            state: state.core, event: said, mode: mode.routeMode, config: config, nowMs: now.unixMs
+            state: state.core, event: event.core, mode: mode.routeMode, config: config, nowMs: now.unixMs
         )
         // Which way of VEIL won the probe is ours to show; the rule does not read it.
         var method = state.veilMethod
@@ -66,15 +65,14 @@ extension TransportState {
 }
 
 extension TransportEvent {
-    /// The event as the rule reads it; nil for one kept only for the log.
-    var core: RouteEvent? {
+    /// The event as the rule reads it.
+    var core: RouteEvent {
         switch self {
         case .rpcSucceeded(let via, _, let lane): return .rpcSucceeded(via: via.core, lane: lane)
         case .rpcFailed(let kind, let via, let foreground, let lane):
             return .rpcFailed(failure: kind, via: via.core, foreground: foreground, lane: lane)
-        case .streamOpened(_, let via): return .streamOpened(via: via.core)
-        case .streamFailed(_, let kind, let via): return .streamFailed(failure: kind, via: via.core)
-        case .streamHealthy, .streamSuppressed: return nil
+        case .streamOpened(let via): return .streamOpened(via: via.core)
+        case .streamFailed(let kind, let via): return .streamFailed(failure: kind, via: via.core)
         case .networkPathChanged(let reachable, _, _): return .networkPathChanged(reachable: reachable)
         case .veilModeChanged: return .veilModeChanged
         case .veilConfigChanged: return .veilConfigChanged
@@ -98,14 +96,10 @@ extension TransportEvent {
             return "rpc-ok(via=\(via.isVEIL ? "veil" : "direct"), \(ms)ms)"
         case .rpcFailed(let kind, let via, let fg, _):
             return "rpc-fail(kind=\(kind), via=\(via.isVEIL ? "veil" : "direct"), fg=\(fg))"
-        case .streamOpened(let method, let via):
-            return "stream-open(method=\(method.shortLabel), via=\(via.isVEIL ? "veil" : "direct"))"
-        case .streamHealthy(let method, let age):
-            return "stream-healthy(method=\(method.shortLabel), age=\(age)ms)"
-        case .streamFailed(let method, let kind, let via):
-            return "stream-fail(method=\(method.shortLabel), kind=\(kind), via=\(via.isVEIL ? "veil" : "direct"))"
-        case .streamSuppressed(let method, let ttl):
-            return "stream-suppress(method=\(method.shortLabel), ttl=\(ttl)s)"
+        case .streamOpened(let via):
+            return "stream-open(via=\(via.streamLabel))"
+        case .streamFailed(let kind, let via):
+            return "stream-fail(kind=\(kind), via=\(via.streamLabel))"
         case .networkPathChanged(let r, let c, let m):
             return "network-path(reachable=\(r), censored=\(c), mode=\(m.rawValue))"
         case .veilModeChanged(let m, let c):
@@ -126,12 +120,22 @@ extension TransportEvent {
     }
 }
 
-extension StreamMethod {
-    var shortLabel: String {
+extension TransportTarget {
+    var streamLabel: String {
         switch self {
-        case .quic: return "quic"
-        case .h2: return "h2"
         case .veil: return "veil"
+        case .direct(.h2): return "direct-h2"
+        case .direct(.quic): return "direct-quic"
+        }
+    }
+}
+
+extension VeilMode {
+    var routeMode: RouteMode {
+        switch self {
+        case .off: return .off
+        case .auto: return .auto
+        case .on: return .on
         }
     }
 }

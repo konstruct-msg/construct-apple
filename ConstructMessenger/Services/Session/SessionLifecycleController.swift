@@ -15,8 +15,8 @@ final class SessionLifecycleController {
 
     // MARK: - Setup
 
-    func configure(streamManager: MessageStreamManager) {
-        coordinator.configure(streamManager: streamManager)
+    func configure() {
+        coordinator.configure()
     }
 
     func setContext(_ context: NSManagedObjectContext) {

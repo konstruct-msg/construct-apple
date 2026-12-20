@@ -41,7 +41,6 @@ final class MessageLossWindowTests: XCTestCase {
         savedCursor = StreamCursorStore.load()
         StreamCursorTracker.shared.reset()
         router = MessageRouter()
-        ReceiptResendThrottle.shared.resetForTesting()
     }
 
     override func tearDown() async throws {
@@ -51,7 +50,6 @@ final class MessageLossWindowTests: XCTestCase {
         StreamCursorTracker.shared.reset()
         if let savedCursor { StreamCursorStore.save(savedCursor) } else { StreamCursorStore.clear() }
         AuthSessionManager.shared.restoreUserIdForTesting(savedUserId)
-        ReceiptResendThrottle.shared.resetForTesting()
         try await super.tearDown()
     }
 
@@ -114,25 +112,26 @@ final class MessageLossWindowTests: XCTestCase {
         XCTAssertNil(StreamCursorTracker.shared.headBlocker(), "and the stream goes on past it")
     }
 
-    /// A message we did handle is answered with the receipt again, and not counted.
+    /// A message we did handle is left before its seal is opened, and is not counted as a loss.
     ///
-    /// Mutation: count, or hold the receipt, whatever the core says is recorded.
-    func testARedeliveryOfASavedMessageIsAnsweredAndNotCounted() throws {
+    /// Mutation: open it all the same.
+    func testARedeliveryOfASavedMessageIsLeftUnopenedAndNotCounted() throws {
         let (message, rowId) = try incomingMessage()
         let before = PerformanceMetrics.shared.count(event: .duplicateWithoutMark)
 
         route(message)
         XCTAssertNotNil(try LocalRepositories.messages.message(rowId), "the fixture")
+        let skipped = PerformanceMetrics.shared.count(event: .redeliverySkippedBeforeUnseal)
         route(message)
 
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before)
-        XCTAssertTrue(ReceiptResendThrottle.shared.isThrottled(messageId: message.id), "the receipt went again")
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .redeliverySkippedBeforeUnseal), skipped + 1)
     }
 
-    /// A key spent with nothing saying what for is counted, and the sender is not told "delivered".
+    /// A key spent with nothing saying what for is counted.
     ///
-    /// Mutations: send the receipt either way; do not count.
-    func testAKeySpentWithNoRecordIsCountedAndNotAnswered() throws {
+    /// Mutation: do not count.
+    func testAKeySpentWithNoRecordIsCounted() throws {
         let (message, _) = try incomingMessage()
         _ = try mine.decryptWirePayload(contactId: message.senderDeviceId, wirePayload: message.rawPayload)
         let before = PerformanceMetrics.shared.count(event: .duplicateWithoutMark)
@@ -140,7 +139,18 @@ final class MessageLossWindowTests: XCTestCase {
         route(message)
 
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before + 1)
-        XCTAssertFalse(ReceiptResendThrottle.shared.isThrottled(messageId: message.id), "no receipt for a message we may have lost")
+    }
+
+    /// A duplicate the app did not know (its record could not be read) and the core did: nothing is lost.
+    ///
+    /// Mutation: count every duplicate.
+    func testADuplicateTheCoreHasARecordOfIsNotCounted() {
+        let before = PerformanceMetrics.shared.count(event: .duplicateWithoutMark)
+
+        SessionActionExecutor.shared.execute([.duplicateDropped(messageId: "known", recorded: true)])
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before)
+        SessionActionExecutor.shared.execute([.duplicateDropped(messageId: "unknown", recorded: false)])
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before + 1)
     }
 
     // MARK: - Helpers

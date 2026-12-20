@@ -138,9 +138,6 @@ struct APIConstants {
     static let longPollingTimeout: TimeInterval = NetworkTiming.LongPolling.timeout
     static let longPollingResourceTimeout: TimeInterval = NetworkTiming.LongPolling.resourceTimeout
 
-    // gRPC routing failover ("happy eyeballs") (forwarded)
-    static let grpcFastFallbackDirectTimeout: TimeInterval = NetworkTiming.GRPC.fastFallbackDirectTimeout
-    static let streamOpenAcceptPollInterval: TimeInterval = NetworkTiming.GRPC.streamOpenAcceptPollInterval
     
     // Retry Configuration
     static let maxRetryAttempts: Int = 3  // Max retry attempts for transient failures
@@ -624,6 +621,8 @@ extension Notification.Name {
     /// A history snapshot (nearby or file) was applied: chats and contacts this device did not have
     /// a moment ago are in Core Data. The message stream subscribes per chat, so it has to look again.
     static let historyImported = Notification.Name("constructHistoryImported")
+    /// The crypto core exists: messages can be opened.
+    static let cryptoCoreReady = Notification.Name("constructCryptoCoreReady")
     /// The Core Data store was replaced by an empty one (`PersistenceController.replaceStoreWithEmpty`).
     /// Every object a view still holds from the old store is dead: reading one raises.
     static let localStoreReplaced = Notification.Name("constructLocalStoreReplaced")

@@ -66,34 +66,27 @@ final class VeilOnNeverDirectTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// The stream that moves into the tunnel takes the QUIC connection it left with it
-    /// (2026-11-25: under Auto it stayed up beside the tunnel, and `on` chosen later kept it).
-    func testAStreamOpenedThroughTheTunnelLeavesNoQuicConnection() async throws {
+    /// The QUIC connection carries the stream alone and goes with it (2026-11-25: under Auto it stayed
+    /// up beside the tunnel the stream had moved into, and `on` chosen later kept it).
+    func testAStreamLeavesNoQuicConnectionBehind() async throws {
         let manager = GRPCChannelManager.shared
         try XCTSkipIf(manager.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
         UserDefaults.standard.set(VeilMode.auto.rawValue, forKey: VeilProxyStore.modeKey)
+        GRPCAuthCache.shared.update(AuthSnapshot(token: "t", userId: "u", deviceId: "d", expiresAt: nil))
+        defer { GRPCAuthCache.shared.invalidate() }
         _ = try XCTUnwrap(manager.acquireEngineQuicChannel())
         XCTAssertTrue(manager.holdsEngineQuicConnection)
-        manager.setDirectProxyPort(1)
-        defer {
-            manager.setDirectProxyPort(nil)
-            manager.invalidateEngineQuicConnection()
-        }
-        // Nothing listens on port 1: the open itself goes nowhere.
-        let (outbound, outboundCont) = AsyncStream<Shared_Proto_Services_V1_MessageStreamRequest>.makeStream()
-        let (_, events) = AsyncStream<StreamEvent>.makeStream()
-        let opening = Task {
-            try? await GRPCStreamTransport().open(
-                outbound: outbound, metricsLabel: "test", useH2Fallback: true,
-                onAccepted: { _ in }, events: events
-            )
-        }
-        for _ in 0..<100 where manager.holdsEngineQuicConnection {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+
+        _ = await MessageStreamWork(transport: EndedAtOnce(), router: .shared).stream(attempt: 1, over: .fastUdp) {}
+
         XCTAssertFalse(manager.holdsEngineQuicConnection)
-        outboundCont.finish()
-        opening.cancel()
+    }
+
+    private final class EndedAtOnce: StreamTransport {
+        func open(
+            over: StreamOpenPath, outbound: AsyncStream<Shared_Proto_Services_V1_MessageStreamRequest>,
+            onFrame: @escaping @Sendable (StreamEvent?) -> Void
+        ) async throws {}
     }
     #endif
 

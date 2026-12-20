@@ -39,8 +39,6 @@ actor TransportRouter {
     private let proxyEffector: any ProxyEffector
     private let channelEffector: any ChannelEffector
     private let uiEffector: any UIEffector
-    /// Told what became of VEIL: it decides how long a direct stream may take to open.
-    private let streamOpenWait: StreamOpenWait
 
     // MARK: - State
 
@@ -57,25 +55,33 @@ actor TransportRouter {
     /// `veil_stop` still runs via the effector for the actual abort.
     private var proxyStartTask: Task<Void, Never>?
 
+    /// Numbers the phone's networks and the connections calls travel on, for the message stream.
+    private var networks: UInt64 = 0
+    private var channels: UInt64 = 0
+    /// Where calls go now, as of the last event whose effects are done: before that the channel
+    /// manager would still dial the old way.
+    private(set) var streamRoute: StreamRoute
+    private var routeMoved: (@Sendable () -> Void)?
+
     // MARK: - Init
 
     init(
         config: TransportConfig = .default,
         proxyEffector: any ProxyEffector,
         channelEffector: any ChannelEffector,
-        uiEffector: any UIEffector,
-        streamOpenWait: StreamOpenWait = .shared
+        uiEffector: any UIEffector
     ) {
         self.config = config
         self.proxyEffector = proxyEffector
         self.channelEffector = channelEffector
         self.uiEffector = uiEffector
-        self.streamOpenWait = streamOpenWait
         let mode = VeilProxyStore.loadMode()
         self.currentMode = mode
         let censored = CensoredNetworkDetector.isCensored
         let reachable = NetworkReachabilityManager.shared.isReachable
-        self.state = .initial(mode: mode, reachable: reachable)
+        let state = TransportState.initial(mode: mode, reachable: reachable)
+        self.state = state
+        self.streamRoute = StreamRoute(network: 0, channel: 0, state: state.core)
         Log.info("TransportRouter init → \(state.shortLabel) (mode=\(mode), censored=\(censored), reachable=\(reachable))", category: "Transport")
     }
 
@@ -99,13 +105,9 @@ actor TransportRouter {
         let effects = outcome.effects
 
         state = nextState
-        switch event {
-        case .proxyStarted: streamOpenWait.note(.veilStarted)
-        case .proxyStartFailed: streamOpenWait.note(.veilStartFailed)
-        case .networkPathChanged:
-            streamOpenWait.note(.networkChanged)
+        if case .networkPathChanged = event {
+            networks += 1
             await proxyEffector.networkChanged()
-        default: break
         }
 
         let entry = TransitionLogEntry(
@@ -123,6 +125,8 @@ actor TransportRouter {
         // Apply the synchronous effects first so the channel reflects the new state
         // before any external observer (e.g. the next RPC) reads it.
         await applySync(effects)
+        if effects.contains(.invalidateGrpcClient) { channels += 1 }
+        tellStream()
 
         // Proxy start runs OFF the router actor. Awaiting `veil_start` here used to
         // freeze the entire FSM for the full probe (8s+ network, previously +30s
@@ -133,6 +137,21 @@ actor TransportRouter {
             beginProxyStart()
         }
     }
+
+    /// `moved` is called after every change of `streamRoute`, and reads it itself.
+    func onStreamRouteMoved(_ moved: @escaping @Sendable () -> Void) {
+        routeMoved = moved
+    }
+
+    private func tellStream() {
+        let route = StreamRoute(network: networks, channel: channels, state: state.core)
+        guard route != streamRoute else { return }
+        streamRoute = route
+        routeMoved?()
+    }
+
+    /// Whether a failing direct path may go to VEIL.
+    var mayEscalate: Bool { config.allowDirectToVeilEscalation }
 
     /// Replace a VEIL listener that iOS reclaimed while the process was suspended,
     /// and wait until the new one is bound (or the probe has failed).
@@ -287,6 +306,14 @@ actor TransportRouter {
             return currentMode
         }
     }
+}
+
+/// Where calls go now, for the message stream (`StreamLinkRunner`). `network` moves with the phone's
+/// network, `channel` when the route replaced the connections calls travel on.
+struct StreamRoute: Equatable, Sendable {
+    let network: UInt64
+    let channel: UInt64
+    let state: RouteState
 }
 
 // MARK: - Relay snapshot

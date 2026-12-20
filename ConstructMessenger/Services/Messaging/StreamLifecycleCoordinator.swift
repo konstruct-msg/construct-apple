@@ -2,13 +2,9 @@
 //  StreamLifecycleCoordinator.swift
 //  Construct Messenger
 //
-//  Owns the stream connection lifecycle that previously lived in ChatsViewModel:
-//  app lifecycle observers (background/foreground/network/ICE/silent-push), the
-//  connection-status polling loop, start/stop/forceReconnect, OTPK startup check,
-//  ephemeral subscriptions, incoming message dispatch, and delivery receipt marking.
-//
-//  ChatsViewModel keeps UI state and thin operation wrappers; this class keeps
-//  everything that is about *when* and *how* the stream runs.
+//  When messages are wanted: signed in, the crypto core up, the app not in the background. Opening
+//  the stream and keeping it open is the core's (`MessageStreamManager`, `StreamLinkRunner`). Also
+//  here: the startup key check, incoming message dispatch and delivery receipt marking.
 //
 
 import Foundation
@@ -30,21 +26,17 @@ final class StreamLifecycleCoordinator {
     // MARK: - Task management
 
     private var observationTasks: [Task<Void, Never>] = []
-    private var reconnectDebounceTask: Task<Void, Never>?
     private var backgroundDisconnectTask: Task<Void, Never>?
     private var foregroundSettleTask: Task<Void, Never>?
     private var isStarted = false
-    /// Subscription set at the last completed reconnect — skip redundant teardowns.
-    private var lastReconnectSubscriptionSet: Set<String> = []
-    /// Coalescing window for bursty reconnect triggers (prune + END_SESSION + push).
-    private static let reconnectDebounceDelay: Duration = .seconds(2)
 
     /// Coalescing window for `appDidBecomeActive`. CallKit UI, Control Center and system alerts
     /// emit bursts of active/inactive transitions (observed 3 in one second during an incoming
-    /// call); without this, each one re-ran VEIL startup + reconnect, thrashing the proxy.
+    /// call); without this, each one re-ran the VEIL startup, thrashing the proxy. The stream does
+    /// not wait for it.
     ///
     /// Build 587 thermal storm: active/background flaps every few seconds still drove VEIL
-    /// verify + stream resume after only 400ms of quiet. 1.2s covers a Control Center dismiss
+    /// verify after only 400ms of quiet. 1.2s covers a Control Center dismiss
     /// / app switch bounce without delaying a real foreground by much.
     private static let foregroundSettleDelay: Duration = .milliseconds(1_200)
 
@@ -59,10 +51,9 @@ final class StreamLifecycleCoordinator {
     // MARK: - Key health state
 
     private var hasPerformedStartupOtpkCheck = false
+    private var hasPrewarmedSessions = false
     private var lastForegroundKeyCheckAt: TimeInterval = 0
     private static let foregroundKeyCheckCooldownSeconds: TimeInterval = 300
-
-    // MARK: - Polling state
 
     /// A push launch is already `.background`. `didEnterBackground` does not
     /// fire, so the grace timer — the thing that closes the stream — never starts.
@@ -72,16 +63,6 @@ final class StreamLifecycleCoordinator {
         #else
         false
         #endif
-    }
-
-    private var pollingStateHadToken = false
-    private var lastPolledStatus: ConnectionStatusManager.ConnectionStatus = .unknown
-    private let connectionStatusManager = ConnectionStatusManager.shared
-
-    private struct PollingState: Equatable {
-        let hasToken: Bool
-        let status: ConnectionStatusManager.ConnectionStatus
-        let pushEnabled: Bool
     }
 
     // MARK: - Init
@@ -95,6 +76,7 @@ final class StreamLifecycleCoordinator {
 
     func setContext(_ context: NSManagedObjectContext) {
         viewContext = context
+        followSession()
     }
 
     func start() {
@@ -108,14 +90,14 @@ final class StreamLifecycleCoordinator {
         }
         Self.activeCoordinator = self
         isStarted = true
-        setupSubscribers()
+        watchSession()
         setupAppLifecycleObservers()
         startIntakeRecheck()
     }
 
     /// Intake tags: what *our contacts* present to be let through without a token, so a window
     /// that drains does not degrade this device — it quietly puts everyone who writes to us back
-    /// on the wallet. Published on every stream start (`startMessageStream`) and rechecked here
+    /// on the wallet. Published on every open stream (`onStreamConnected`) and rechecked here
     /// while the process lives, because a process can outlive the window it published: Konstruct
     /// Desktop runs for days with its window closed, and this coordinator belongs to the app, not
     /// to a window. Once per epoch is decided inside the call.
@@ -131,8 +113,6 @@ final class StreamLifecycleCoordinator {
 
     func stop() {
         isStarted = false
-        reconnectDebounceTask?.cancel()
-        reconnectDebounceTask = nil
         foregroundSettleTask?.cancel()
         foregroundSettleTask = nil
         backgroundDisconnectTask?.cancel()
@@ -147,22 +127,29 @@ final class StreamLifecycleCoordinator {
 
     // MARK: - Stream control
 
-    func startMessageStream(reason: String = "?") {
-        guard !streamManager.isPaused else {
-            Log.debug("Stream paused — skipping startMessageStream", category: "StreamLifecycle")
+    /// Signed in with the core up, or not any more. Called on every change of either; a call that
+    /// changes nothing does nothing.
+    private func followSession() {
+        guard isStarted else { return }
+        guard AuthSessionManager.shared.sessionToken != nil else {
+            streamManager.disconnect()
             return
         }
-        let ids = currentConversationIds()
-        guard !ids.isEmpty || streamManager.subscriptionUserIds.isEmpty else {
-            Log.debug("startMessageStream — skipping empty ids (would clear \(streamManager.subscriptionUserIds.count) active subscriptions)", category: "StreamLifecycle")
+        startMessageStream()
+    }
+
+    private func startMessageStream() {
+        // Without the core a message cannot be opened; `cryptoCoreReady` brings us back.
+        guard viewContext != nil, CryptoManager.shared.isCoreReady else { return }
+        guard !streamManager.isPaused else { return }
+        guard shouldOpenMessageStream(applicationIsBackground: applicationIsBackground) else {
+            Log.info("Background — not opening a MessageStream. A stream opened on a push launch stays online after iOS suspends the process, and the server skips the next push until that socket dies.", category: "StreamLifecycle")
             return
         }
         wireStreamCallbacks()
-        streamManager.connect(contactUserIds: ids, trigger: "startMessageStream(\(reason))") { [weak self] message in
+        streamManager.connect(reason: "signed in") { [weak self] message in
             self?.handleIncomingMessage(message)
         }
-        // Every (re)connect, not only the first: a no-op RPC-wise within an epoch.
-        Task { await IntakeCredentialService.shared.publishTagWindowIfNeeded() }
         if !hasPerformedStartupOtpkCheck {
             hasPerformedStartupOtpkCheck = true
             Task { [weak self] in
@@ -202,68 +189,9 @@ final class StreamLifecycleCoordinator {
         }
     }
 
-    func stopMessageStream() {
-        streamManager.disconnect()
-    }
-
-    /// Reconnect only when the subscription set changed or the stream is down.
-    /// Bursty triggers (prune + END_SESSION + silent push) coalesce into one reconnect.
-    func reconnectIfSubscriptionsChanged(force: Bool = false) {
-        guard AuthSessionManager.shared.sessionToken != nil else {
-            Log.debug("No session — skipping reconnect", category: "StreamLifecycle")
-            return
-        }
-        let ids = currentConversationIds()
-        let idSet = Set(ids)
-        if !force,
-           streamManager.isConnected,
-           idSet == lastReconnectSubscriptionSet {
-            Log.debug(
-                "Reconnect skipped — subscriptions unchanged (\(idSet.count)), stream live",
-                category: "StreamLifecycle"
-            )
-            return
-        }
-        scheduleReconnect()
-    }
-
-    func forceReconnect() {
-        reconnectIfSubscriptionsChanged(force: true)
-    }
-
-    private func scheduleReconnect() {
-        reconnectDebounceTask?.cancel()
-        reconnectDebounceTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.reconnectDebounceDelay)
-            guard !Task.isCancelled, let self else { return }
-            let ids = self.currentConversationIds()
-            let idSet = Set(ids)
-            // Coalesce: if a connect is already in flight with the same subscription set,
-            // do not kill a mid-handshake QUIC/H2 open just to start another (device logs:
-            // openStream QUIC → forceReconnect 1–2s later → second QUIC timeout).
-            if self.streamManager.isActivelyConnecting || self.streamManager.isConnected {
-                let current = Set(self.streamManager.subscriptionUserIds)
-                if idSet == current || (current.isEmpty == false && ids.isEmpty) {
-                    Log.info(
-                        "Reconnect coalesced — stream \(self.streamManager.isConnected ? "live" : "connecting") with same subscriptions (\(current.count))",
-                        category: "StreamLifecycle"
-                    )
-                    self.lastReconnectSubscriptionSet = current.isEmpty ? idSet : current
-                    return
-                }
-            }
-            self.lastReconnectSubscriptionSet = idSet
-            self.wireStreamCallbacks()
-            self.streamManager.forceReconnect(contactUserIds: ids) { [weak self] message in
-                self?.handleIncomingMessage(message)
-            }
-            self.sessionCoordinator.prewarmSessions(for: self.prewarmEligibleContactIds())
-        }
-    }
-
     /// Runs the foreground-settle work once per burst of `appDidBecomeActive` events.
     /// Each event reschedules the task; only the final one (after `foregroundSettleDelay` of
-    /// quiet) performs VEIL startup + a conditional reconnect + key health.
+    /// quiet) performs the VEIL startup and the key health check.
     private func scheduleForegroundSettle() {
         foregroundSettleTask?.cancel()
         foregroundSettleTask = Task { [weak self] in
@@ -271,114 +199,44 @@ final class StreamLifecycleCoordinator {
             guard !Task.isCancelled, let self else { return }
             await VeilProxyManager.shared.verifyAliveOrRestart()
             await VeilProxyManager.shared.startIfNeeded()
-            if self.streamManager.isPaused {
-                Log.info("App became active — stream was paused, resuming", category: "StreamLifecycle")
-                self.wireStreamCallbacks()
-                let ids = self.currentConversationIds()
-                self.streamManager.resume { [weak self] message in
-                    self?.handleIncomingMessage(message)
-                }
-                if ids.isEmpty {
-                    Log.debug("Resume used cached subscriptions — CoreData ids empty", category: "StreamLifecycle")
-                }
-            } else if self.streamManager.isConnected {
-                Log.info("App became active — stream still alive, skipping reconnect", category: "StreamLifecycle")
-            } else if self.streamManager.isActivelyConnecting {
-                Log.info("App became active — stream is connecting, skipping forceReconnect", category: "StreamLifecycle")
-            } else {
-                Log.info("App became active — stream is down, reconnecting", category: "StreamLifecycle")
-                self.forceReconnect()
-            }
             await self.checkKeyHealthInBackground()
         }
     }
 
-    // MARK: - Connection status polling
-
-    private func setupSubscribers() {
-        let streamTask = Task { [weak self] in
-            var lastState: PollingState? = nil
-            while !Task.isCancelled {
-                guard let self else { return }
-                await withCheckedContinuation { continuation in
-                    withObservationTracking {
-                        _ = AuthSessionManager.shared.sessionToken
-                        _ = self.connectionStatusManager.connectionStatus
-                        #if canImport(UIKit)
-                        _ = PushNotificationManager.shared.isPushEnabled
-                        #endif
-                    } onChange: {
-                        continuation.resume()
-                    }
-                }
-                await Task.yield()
-                let settled = PollingState(
-                    hasToken: AuthSessionManager.shared.sessionToken != nil,
-                    status: self.connectionStatusManager.connectionStatus,
-                    pushEnabled: {
-                        #if canImport(UIKit)
-                        PushNotificationManager.shared.isPushEnabled
-                        #else
-                        false
-                        #endif
-                    }()
-                )
-                guard settled != lastState else { continue }
-                lastState = settled
-                Log.debug("Stream state: token=\(settled.hasToken ? "present" : "nil"), status=\(settled.status.text()), push=\(settled.pushEnabled)", category: "StreamLifecycle")
-                self.handlePollingState(settled)
-            }
+    /// The person came back: messages at once, the rest of the foreground work after it settles.
+    private func cameToForeground() {
+        if streamManager.isPaused {
+            wireStreamCallbacks()
+            streamManager.resume { [weak self] message in self?.handleIncomingMessage(message) }
+        } else {
+            startMessageStream()
+            // Without the rest of a pause. An open one is let be: the seconds it was out of sight say
+            // nothing, and a frame at each return would tell an observer of the returns.
+            if !streamManager.isConnected { streamManager.check() }
         }
-        observationTasks.append(streamTask)
     }
 
-    private func handlePollingState(_ state: PollingState) {
-        let didJustConnect = lastPolledStatus != .connected && state.status == .connected
-        lastPolledStatus = state.status
+    // MARK: - Session
 
-        if didJustConnect && PreKeyRotationService.shared.hasPendingRetry {
-            Task {
-                let deviceId = KeychainManager.shared.loadDeviceID() ?? ""
-                guard !deviceId.isEmpty else { return }
-                Log.info("Stream reconnected — retrying pending SPK rotation", category: "SPKRotation")
-                await PreKeyRotationService.shared.rotateIfNeeded(deviceId: deviceId)
+    private func watchSession() {
+        observationTasks.append(Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .cryptoCoreReady) {
+                self?.followSession()
+            }
+        })
+        watchToken()
+    }
+
+    private func watchToken() {
+        withObservationTracking {
+            _ = AuthSessionManager.shared.sessionToken
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isStarted else { return }
+                self.watchToken()
             }
         }
-
-        if state.hasToken && state.status != ConnectionStatusManager.ConnectionStatus.disconnected {
-            // A push launch is already in the background, so didEnterBackground
-            // never fires and the 15s grace never closes the socket. Opening a
-            // stream here is what kept ffeeddc6 "online" for 86s on 2026-09-24
-            // while the next message waited for the heartbeat timeout.
-            guard shouldOpenMessageStream(applicationIsBackground: applicationIsBackground) else {
-                Log.info("Background — not opening a MessageStream. A stream opened on a push launch stays online after iOS suspends the process, and the server skips the next push until that socket dies.", category: "StreamLifecycle")
-                pollingStateHadToken = true
-                return
-            }
-            if state.pushEnabled {
-                Log.info("Push active — stream connected", category: "StreamLifecycle")
-            } else {
-                Log.info("Connecting message stream", category: "StreamLifecycle")
-            }
-            if !pollingStateHadToken {
-                pollingStateHadToken = true
-                if streamManager.isActivelyConnecting || streamManager.isConnected {
-                    startMessageStream(reason: "pollingFirstToken")
-                } else {
-                    forceReconnect()
-                }
-            } else {
-                startMessageStream(reason: "pollingStatusChange(\(state.status.text()))")
-            }
-        } else {
-            pollingStateHadToken = false
-            if !state.hasToken {
-                Log.info("No session — stream stopped", category: "StreamLifecycle")
-            } else {
-                Log.info("Disconnected (\(state.status.text())) — stream stopped", category: "StreamLifecycle")
-            }
-            stopMessageStream()
-        }
+        followSession()
     }
 
     // MARK: - App lifecycle
@@ -395,11 +253,7 @@ final class StreamLifecycleCoordinator {
                         self?.streamManager.pause()
                         GRPCChannelManager.shared.invalidatePersistentClient()
                     }
-                    defer {
-                        Task { @MainActor in
-                            UIApplication.shared.endBackgroundTask(bgTaskId)
-                        }
-                    }
+                    defer { UIApplication.shared.endBackgroundTask(bgTaskId) }
                     do {
                         try await Task.sleep(for: Self.backgroundGracePeriod)
                     } catch {
@@ -408,6 +262,9 @@ final class StreamLifecycleCoordinator {
                     guard let self else { return }
                     Log.info("App backgrounded (grace expired) — pausing stream", category: "StreamLifecycle")
                     self.streamManager.pause()
+                    // Closed before iOS suspends the process, not after it wakes.
+                    await self.streamManager.settled()
+                    guard self.streamManager.isPaused else { return }
                     GRPCChannelManager.shared.invalidatePersistentClient()
                 }
             }
@@ -421,8 +278,9 @@ final class StreamLifecycleCoordinator {
                 // Cancel the pending background pause immediately — we're back, don't tear down.
                 self.backgroundDisconnectTask?.cancel()
                 self.backgroundDisconnectTask = nil
-                // Debounce the heavy foreground work (VEIL startup + reconnect + key health) so a
-                // burst of active/inactive flaps (CallKit, Control Center, alerts) runs it once.
+                self.cameToForeground()
+                // Debounce the heavy foreground work (VEIL startup + key health) so a burst of
+                // active/inactive flaps (CallKit, Control Center, alerts) runs it once.
                 self.scheduleForegroundSettle()
             }
         }
@@ -432,22 +290,18 @@ final class StreamLifecycleCoordinator {
             for await _ in NotificationCenter.default.notifications(named: .networkPathChanged) {
                 guard let self else { continue }
                 if let bgTask = self.backgroundDisconnectTask, !bgTask.isCancelled {
-                    Log.info("Network changed during background grace — deferring reconnect to foreground", category: "StreamLifecycle")
+                    Log.info("Network changed during background grace — stream closed until the foreground", category: "StreamLifecycle")
                     bgTask.cancel()
                     self.backgroundDisconnectTask = nil
                     self.streamManager.pause()
                     GRPCChannelManager.shared.invalidatePersistentClient()
                     continue
                 }
-                Log.info("Network interface changed — scheduling coalesced routing reconnect", category: "StreamLifecycle")
-                self.streamManager.resetDegradedModeOnNetworkChange()
-                Task { @MainActor in
+                // The stream hears of the new network from the router.
+                Task {
                     await VeilProxyManager.shared.verifyAliveOrRestart()
                     await VeilProxyManager.shared.startIfNeeded()
                 }
-                self.streamManager.scheduleReconnectAfterRoutingChange(
-                    reason: MessageStreamManager.networkPathChangeReason
-                )
             }
         }
         observationTasks.append(pathTask)
@@ -479,29 +333,13 @@ final class StreamLifecycleCoordinator {
                 }
                 guard !Task.isCancelled else { break }
                 if PushNotificationManager.shared.lastSilentPushDate != nil {
-                    // A silent push that lands while the app is foreground with a LIVE stream is
-                    // redundant — the stream already delivered the message. Reconnecting here was
-                    // the residual churn driver (one full reconnect per incoming message; device
-                    // logs showed "Silent push — reconnecting stream" → forceReconnect on every
-                    // push). This mirrors the same guard on the BackgroundFetchManager path in
-                    // AppDelegate. Background does not reconnect: the unary fetch is the
-                    // wake, and a stream opened here is what the server treats as presence.
-                    // Foreground with the stream down still reconnects.
-                    let background = UIApplication.shared.applicationState == .background
-                    let foregroundLive = UIApplication.shared.applicationState == .active
-                        && self.streamManager.isConnected
-                    if !shouldReconnectStreamOnSilentPush(
-                        applicationIsBackground: background,
-                        foregroundLiveStream: foregroundLive
-                    ) {
-                        if background {
-                            Log.info("Silent push — background, fetching without opening a stream", category: "StreamLifecycle")
-                        } else {
-                            Log.info("Silent push — foreground stream live, skipping reconnect", category: "StreamLifecycle")
-                        }
+                    // Background: the unary fetch is the wake, and a stream opened here is what the
+                    // server treats as presence. Foreground: the server pushes to a device it thinks
+                    // is away, so the stream is down or dead without saying so — prove it.
+                    if shouldCheckStreamOnSilentPush(applicationIsBackground: applicationIsBackground) {
+                        self.streamManager.check()
                     } else {
-                        Log.info("Silent push — reconnecting stream to fetch pending messages", category: "StreamLifecycle")
-                        self.forceReconnect()
+                        Log.info("Silent push — background, fetching without opening a stream", category: "StreamLifecycle")
                     }
                 }
                 #else
@@ -580,13 +418,17 @@ final class StreamLifecycleCoordinator {
         await PreKeyRotationService.shared.rotateIfNeeded(deviceId: deviceId)
     }
 
-    // MARK: - Contact helpers
-
-    private func currentContactIds() -> [String] {
-        guard viewContext != nil else { return [] }
-        let rows = (try? LocalRepositories.contacts.everyContact(except: AuthSessionManager.shared.currentUserId)) ?? []
-        return Array(Set(rows.map(\.id))).sorted()
+    private func retryKeyRotationIfOwed() {
+        guard PreKeyRotationService.shared.hasPendingRetry else { return }
+        Task {
+            let deviceId = KeychainManager.shared.loadDeviceID() ?? ""
+            guard !deviceId.isEmpty else { return }
+            Log.info("Stream open — retrying pending SPK rotation", category: "SPKRotation")
+            await PreKeyRotationService.shared.rotateIfNeeded(deviceId: deviceId)
+        }
     }
+
+    // MARK: - Contact helpers
 
     private func prewarmEligibleContactIds() -> [String] {
         guard viewContext != nil else { return [] }
@@ -594,11 +436,6 @@ final class StreamLifecycleCoordinator {
         guard !myId.isEmpty else { return [] }
         let chats = (try? LocalRepositories.chats.chats()) ?? []
         return chats.filter { $0.lastMessageTime != nil && $0.peerId != myId }.map(\.peerId)
-    }
-
-    private func currentConversationIds() -> [String] {
-        let myId = AuthSessionManager.shared.currentUserId ?? ""
-        return currentContactIds().map { ConversationId.direct(myUserId: myId, theirUserId: $0) }
     }
 
     // MARK: - Callback wiring
@@ -611,9 +448,17 @@ final class StreamLifecycleCoordinator {
             self?.sessionCoordinator.handleKeySyncRequest(for: userId)
         }
         streamManager.onStreamConnected = { [weak self] in
-            self?.sessionCoordinator.networkReconnected()
+            guard let self else { return }
+            sessionCoordinator.networkReconnected()
             MessageQueueManager.shared.pathIsBack()
             DeliveryReceiptBatcher.shared.pathIsBack()
+            if !hasPrewarmedSessions {
+                hasPrewarmedSessions = true
+                sessionCoordinator.prewarmSessions(for: prewarmEligibleContactIds())
+            }
+            // Within an epoch it asks nothing of the server.
+            Task { await IntakeCredentialService.shared.publishTagWindowIfNeeded() }
+            retryKeyRotationIfOwed()
         }
         sessionCoordinator.onE2EDeliveryReceiptDecrypted = { [weak self] messageIds, peerId in
             self?.handleDeliveryReceipts(messageIds, from: .peerE2E, of: peerId)
@@ -621,7 +466,7 @@ final class StreamLifecycleCoordinator {
     }
 }
 
-/// Whether a status change may open a MessageStream.
+/// Whether a MessageStream may be opened.
 ///
 /// Opening one while the app is already in the background marks the account
 /// online (`track_user_online`). The server then skips the silent push. A push
@@ -633,15 +478,7 @@ func shouldOpenMessageStream(applicationIsBackground: Bool) -> Bool {
     !applicationIsBackground
 }
 
-/// Whether a silent push may reconnect the stream.
-///
-/// Background: no. The unary fetch is the wake; a reconnect is the stream the
-/// server treats as presence. Foreground with a live stream: no — that was the
-/// reconnect storm. Anything else (foreground, stream down): yes.
-func shouldReconnectStreamOnSilentPush(
-    applicationIsBackground: Bool,
-    foregroundLiveStream: Bool
-) -> Bool {
-    if applicationIsBackground { return false }
-    return !foregroundLiveStream
+/// Whether a silent push asks the stream to prove itself (and opens one that is down).
+func shouldCheckStreamOnSilentPush(applicationIsBackground: Bool) -> Bool {
+    !applicationIsBackground
 }

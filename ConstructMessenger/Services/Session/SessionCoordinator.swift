@@ -93,7 +93,6 @@ final class SessionCoordinator: MessageRouterDelegate {
     // MARK: - Injected references
 
     private var viewContext: NSManagedObjectContext?
-    private weak var streamManager: MessageStreamManager?
 
     // MARK: - Setup
 
@@ -102,9 +101,8 @@ final class SessionCoordinator: MessageRouterDelegate {
         publicKeyBundleHandler.setContext(context)
     }
 
-    /// Call once after init to wire MessageRouter delegate and the stream manager reference.
-    func configure(streamManager: MessageStreamManager) {
-        self.streamManager = streamManager
+    /// Call once after init to wire the MessageRouter delegate.
+    func configure() {
         messageRouter.delegate = self
         // The core's initiation plan needs to know whether the peer's own init is already in our
         // hands. The evidence is in the pending queue and `SessionInitializationService` does not
@@ -214,7 +212,7 @@ final class SessionCoordinator: MessageRouterDelegate {
         // hasSession returns false for every contact — prewarming here would decide about a
         // perfectly healthy session that simply hasn't been imported yet (startup race, esp.
         // with delayed auth refresh). Until 2026-09-27 that decision sent END_SESSION.
-        // A later forceReconnect/network event re-triggers prewarm once the core is ready.
+        // The session opens on the first send then.
         let coreReady = CryptoManager.shared.isCoreReady
         guard coreReady else {
             Log.info("Session prewarm deferred — crypto core not ready yet", category: "SessionInit")

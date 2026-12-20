@@ -15,19 +15,9 @@
 //  group returns only once every child has completed. The configured timeout and the observed
 //  timeout were different numbers for 29 seconds and nothing said so.
 //
-//  These tests are written against the shape rather than against MessageStreamManager: the defect
+//  These tests are written against the shape rather than against the message stream: the defect
 //  is in how a group is composed, and it reproduces in eight lines with no network.
-//
-//  NOT COVERED: that `openStream` actually calls this. `openStream` is a 400-line @MainActor
-//  method over a gRPC client, a QUIC channel and four singletons; nothing here would notice if
-//  someone put the bare `try await streamTask.value` back. What answers it is one line in a device
-//  log — the failover latency the timeout claims to enforce:
-//
-//      MessageStream reconnecting in 1.7s (attempt #1, took 31740ms)
-//
-//  On a network where the direct path is blocked, "took" should now read roughly the accept
-//  timeout (1.5s H3 / 2.0s H2 / 20s VEIL) plus the fetch cap, not tens of seconds. A five-figure
-//  "took" against a four-second budget means this wiring came undone again.
+//  That the stream waits this way is `MessageStreamWorkTests.testClosedItReturnsThoughTheCallDoesNot`.
 //
 
 import XCTest
@@ -74,10 +64,7 @@ final class UnstructuredWaitTests: XCTestCase {
     }
 
     func testTheStuckStreamSurvivesTheGroupItNoLongerBlocks() async throws {
-        // Walking away from the wait must not be a statement about the work. openStream tears the
-        // stream down deliberately afterwards (invalidateFastUdpConnection + streamTask.cancel);
-        // if the wait cancelled it implicitly, that teardown would be racing something already dead
-        // and the QUIC/H2 distinction in the catch block would stop meaning anything.
+        // Walking away from the wait must not be a statement about the work: its owner cancels it.
         let finished = Sentinel()
         let stream = Task<Void, Error> {
             try? await Task.sleep(for: .seconds(0.4))
@@ -150,28 +137,6 @@ final class UnstructuredWaitTests: XCTestCase {
         let value = try await UnstructuredWait.value(of: done)
         XCTAssertEqual(value, 7)
     }
-
-    // MARK: - The cancelling variant
-
-    func testCancellingVariantTearsDownTheStreamItOwns() async throws {
-        // Used where openStream awaits a live stream: cancelling openStream means "tear this down".
-        let streamWasCancelled = Sentinel()
-        let stream = Task<Void, Error> {
-            do { try await Task.sleep(for: .seconds(2.0)) }
-            catch { await streamWasCancelled.mark(); throw error }
-        }
-
-        let waiter = Task { try await UnstructuredWait.cancellingValue(of: stream) }
-        try await Task.sleep(for: .seconds(0.1))
-        waiter.cancel()
-        _ = try? await waiter.value
-
-        try await Task.sleep(for: .seconds(0.1))
-        let cancelled = await streamWasCancelled.value
-        XCTAssertTrue(cancelled, "cancellingValue must propagate cancellation into the task")
-    }
-
-    // MARK: -
 
     private actor Sentinel {
         private(set) var value = false

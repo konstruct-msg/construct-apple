@@ -37,7 +37,6 @@ enum MetricEvent: String {
     case grpcConnectEnd         = "grpc_connect_end"
     case veilProxyStartBegin     = "veil_proxy_start_begin"
     case veilProxyStartEnd       = "veil_proxy_start_end"
-    case streamOpenStart        = "stream_open_start"
     case streamOpenEnd          = "stream_open_end"
 
     // Routing/failover
@@ -113,11 +112,6 @@ enum MetricEvent: String {
     /// of early-exiting. The core would unpack the sentinel as a wire payload and never archive the
     /// session — a desync that only heals by luck. `label` = the content type that got through.
     case controlCarrierReachedWirePath = "control_carrier_reached_wire_path"
-
-    /// A delivery receipt was NOT re-sent because one for the same message went out inside the
-    /// window (`ReceiptResendThrottle`). Under a healthy stream this stays near zero; a large
-    /// number is the redelivery storm being absorbed instead of amplified. `label` = call site.
-    case receiptResendThrottled = "receipt_resend_throttled"
 
     /// More than one message id rode out in a single receipt (`DeliveryReceiptBatcher`). Every tick
     /// is `label - 1` encrypt+ratchet+RPC cycles that did not happen; on a healthy stream this
@@ -282,15 +276,6 @@ enum MetricEvent: String {
     /// set was not known in this process yet, so the question could not be answered. The label
     /// used to be the call site, of which there is one.
     case stealthCopyForSibling = "stealth_copy_for_sibling"
-
-    /// The fast-UDP transport (engine-QUIC / native H3) was suppressed on this network because it
-    /// failed to carry data. `label` = the ladder rung just armed (`rung1` 5min · `rung2` 1h ·
-    /// `rung3` 24h), which is the gauge for "how permanently is QUIC blocked where this user is".
-    ///
-    /// Benign by itself — it means the fallback worked — so it stays a counter, not an ERROR (1a).
-    /// What it answers is whether the ladder converges: a device that keeps re-arming `rung1` is a
-    /// device whose evidence is being erased between attempts, which is the defect this replaced.
-    case quicSuppressed = "quic_suppressed"
 
     /// A network path change reached a live fast-UDP stream. `migrated` = the QUIC connection was
     /// carried across and the stream kept running · `reconnected` = the migration was not confirmed

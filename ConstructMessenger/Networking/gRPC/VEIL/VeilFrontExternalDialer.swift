@@ -500,63 +500,12 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
-    /// Whether the leaf's key is the pinned one. Until 2026-12-20 the SPKI was rebuilt from the raw key
-    /// behind a P-256 header; a front set up again with a P-384 key read as a forged one.
+    /// Whether the leaf's key is the pinned one, whatever its type (`checkFrontKey` in the core).
     private static func spkiMatchesPin(_ trust: sec_trust_t, pinHex: String) -> Bool {
         let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
         guard let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate],
               let leaf = chain.first else { return false }
-        return spkiSha256(ofCertificate: SecCertificateCopyData(leaf) as Data) == pinHex.lowercased()
-    }
-
-    /// SHA-256 of the SubjectPublicKeyInfo as the certificate carries it, whatever the key's type;
-    /// nil when it does not read. RFC 5280, 4.1: Certificate { TBSCertificate { [0] version, serial,
-    /// signature, issuer, validity, subject, subjectPublicKeyInfo, … } … }.
-    static func spkiSha256(ofCertificate der: Data) -> String? {
-        var outer = DerReader(der)
-        guard var certificate = outer.enter(0x30), var tbs = certificate.enter(0x30) else { return nil }
-        if tbs.nextTag == 0xA0 { guard tbs.element() != nil else { return nil } }
-        for tag: UInt8 in [0x02, 0x30, 0x30, 0x30, 0x30] {
-            guard tbs.nextTag == tag, tbs.element() != nil else { return nil }
-        }
-        guard tbs.nextTag == 0x30, let spki = tbs.element() else { return nil }
-        return SHA256.hash(data: spki).map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// DER elements one after another, as far as a certificate needs: one-byte tags, lengths up to
-    /// four bytes. What runs past the end is nil.
-    private struct DerReader {
-        private var rest: Data
-        init(_ data: Data) { rest = data }
-
-        var nextTag: UInt8? { rest.first }
-
-        /// The next element, its tag and length included.
-        mutating func element() -> Data? {
-            guard let size = measure() else { return nil }
-            defer { rest = rest.dropFirst(size.header + size.content) }
-            return rest.prefix(size.header + size.content)
-        }
-
-        /// What is inside the next element, if its tag is this one.
-        mutating func enter(_ tag: UInt8) -> DerReader? {
-            guard nextTag == tag, let size = measure(), let whole = element() else { return nil }
-            return DerReader(whole.dropFirst(size.header))
-        }
-
-        private func measure() -> (header: Int, content: Int)? {
-            let head = [UInt8](rest.prefix(6))
-            guard head.count >= 2 else { return nil }
-            var (header, content) = (2, Int(head[1]))
-            if head[1] >= 0x80 {
-                let count = Int(head[1] & 0x7F)
-                guard (1...4).contains(count), head.count >= 2 + count else { return nil }
-                header += count
-                content = head[2..<(2 + count)].reduce(0) { $0 << 8 | Int($1) }
-            }
-            guard content <= rest.count - header else { return nil }
-            return (header, content)
-        }
+        return checkFrontKey(certificate: SecCertificateCopyData(leaf) as Data, pin: pinHex) == .pinned
     }
 
     // MARK: - Local listener

@@ -16,7 +16,7 @@ struct ConnectionStatusEffector: UIEffector {
             TransportRouterMirror.shared.update(state: state, transition: transition)
 
             switch event {
-            case .rpcSucceeded:
+            case .rpcSucceeded, .streamOpened:
                 ConnectionStatusManager.shared.markRequestSucceeded()
             case .rpcFailed(let kind, _, _, _) where kind.isTransportFailure:
                 ConnectionStatusManager.shared.setLastError("transport: \(kind)")

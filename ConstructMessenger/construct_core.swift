@@ -7772,6 +7772,156 @@ public func FfiConverterTypeStreamCursorState_lower(_ value: StreamCursorState) 
 
 
 /**
+ * Opens the message stream and keeps it open: when to try, over what, how long to wait, what an
+ * end means and what comes next. The app reports what happened and does what the step says, one
+ * event at a time. A stream is open once its first frame came, not once the call was accepted.
+ * What is reported of an attempt or a page that is over changes nothing.
+ */
+public protocol StreamLinkProtocol: AnyObject, Sendable {
+    
+    /**
+     * A frame of any kind came on this attempt. `now_ms`: as in `StreamLinkNow`.
+     */
+    func frame(attempt: UInt64, nowMs: Int64)  -> StreamLinkStep
+    
+    func step(event: StreamLinkEvent, now: StreamLinkNow)  -> StreamLinkStep
+    
+}
+/**
+ * Opens the message stream and keeps it open: when to try, over what, how long to wait, what an
+ * end means and what comes next. The app reports what happened and does what the step says, one
+ * event at a time. A stream is open once its first frame came, not once the call was accepted.
+ * What is reported of an attempt or a page that is over changes nothing.
+ */
+open class StreamLink: StreamLinkProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_streamlink(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_streamlink_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_streamlink(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A frame of any kind came on this attempt. `now_ms`: as in `StreamLinkNow`.
+     */
+open func frame(attempt: UInt64, nowMs: Int64) -> StreamLinkStep  {
+    return try!  FfiConverterTypeStreamLinkStep_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_streamlink_frame(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(attempt),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
+open func step(event: StreamLinkEvent, now: StreamLinkNow) -> StreamLinkStep  {
+    return try!  FfiConverterTypeStreamLinkStep_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_streamlink_step(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeStreamLinkEvent_lower(event),
+        FfiConverterTypeStreamLinkNow_lower(now),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamLink: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = StreamLink
+
+    public static func lift(_ handle: UInt64) throws -> StreamLink {
+        return StreamLink(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: StreamLink) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamLink {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: StreamLink, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLink_lift(_ handle: UInt64) throws -> StreamLink {
+    return try FfiConverterTypeStreamLink.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLink_lower(_ value: StreamLink) -> UInt64 {
+    return FfiConverterTypeStreamLink.lower(value)
+}
+
+
+
+
+
+
+/**
  * The blinded half of one `IssueTokens` call. Single use: `deposit_batch` takes it.
  */
 public protocol TokenBatchProtocol: AnyObject, Sendable {
@@ -14918,6 +15068,159 @@ public func FfiConverterTypeStreamCursorSkip_lower(_ value: StreamCursorSkip) ->
 
 
 /**
+ * What is so when an event is reported to `StreamLink`.
+ */
+public struct StreamLinkNow: Equatable, Hashable {
+    /**
+     * Of a clock that does not go back and runs while the phone sleeps.
+     */
+    public var ms: Int64
+    public var unixS: Int64
+    public var mode: RouteMode
+    /**
+     * False under a VPN.
+     */
+    public var mayEscalate: Bool
+    /**
+     * Asked only in Auto with `may_escalate`; may be left empty otherwise.
+     */
+    public var fronts: [HeldFront]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Of a clock that does not go back and runs while the phone sleeps.
+         */ms: Int64, unixS: Int64, mode: RouteMode, 
+        /**
+         * False under a VPN.
+         */mayEscalate: Bool, 
+        /**
+         * Asked only in Auto with `may_escalate`; may be left empty otherwise.
+         */fronts: [HeldFront]) {
+        self.ms = ms
+        self.unixS = unixS
+        self.mode = mode
+        self.mayEscalate = mayEscalate
+        self.fronts = fronts
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension StreamLinkNow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamLinkNow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamLinkNow {
+        return
+            try StreamLinkNow(
+                ms: FfiConverterInt64.read(from: &buf), 
+                unixS: FfiConverterInt64.read(from: &buf), 
+                mode: FfiConverterTypeRouteMode.read(from: &buf), 
+                mayEscalate: FfiConverterBool.read(from: &buf), 
+                fronts: FfiConverterSequenceTypeHeldFront.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamLinkNow, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.ms, into: &buf)
+        FfiConverterInt64.write(value.unixS, into: &buf)
+        FfiConverterTypeRouteMode.write(value.mode, into: &buf)
+        FfiConverterBool.write(value.mayEscalate, into: &buf)
+        FfiConverterSequenceTypeHeldFront.write(value.fronts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkNow_lift(_ buf: RustBuffer) throws -> StreamLinkNow {
+    return try FfiConverterTypeStreamLinkNow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkNow_lower(_ value: StreamLinkNow) -> RustBuffer {
+    return FfiConverterTypeStreamLinkNow.lower(value)
+}
+
+
+public struct StreamLinkStep: Equatable, Hashable {
+    /**
+     * To be done in this order.
+     */
+    public var commands: [StreamLinkCommand]
+    /**
+     * Report `Wake` then; it replaces the time given before. Null: no timer.
+     */
+    public var wakeAtMs: Int64?
+    public var standing: StreamStanding
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * To be done in this order.
+         */commands: [StreamLinkCommand], 
+        /**
+         * Report `Wake` then; it replaces the time given before. Null: no timer.
+         */wakeAtMs: Int64?, standing: StreamStanding) {
+        self.commands = commands
+        self.wakeAtMs = wakeAtMs
+        self.standing = standing
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension StreamLinkStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamLinkStep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamLinkStep {
+        return
+            try StreamLinkStep(
+                commands: FfiConverterSequenceTypeStreamLinkCommand.read(from: &buf), 
+                wakeAtMs: FfiConverterOptionInt64.read(from: &buf), 
+                standing: FfiConverterTypeStreamStanding.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StreamLinkStep, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeStreamLinkCommand.write(value.commands, into: &buf)
+        FfiConverterOptionInt64.write(value.wakeAtMs, into: &buf)
+        FfiConverterTypeStreamStanding.write(value.standing, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkStep_lift(_ buf: RustBuffer) throws -> StreamLinkStep {
+    return try FfiConverterTypeStreamLinkStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkStep_lower(_ value: StreamLinkStep) -> RustBuffer {
+    return FfiConverterTypeStreamLinkStep.lower(value)
+}
+
+
+/**
  * What this process has seen on this network; a fresh process starts from `false`, `false`.
  * Never written down.
  */
@@ -19074,6 +19377,90 @@ public func FfiConverterTypeFrontDialWay_lift(_ buf: RustBuffer) throws -> Front
 #endif
 public func FfiConverterTypeFrontDialWay_lower(_ value: FrontDialWay) -> RustBuffer {
     return FfiConverterTypeFrontDialWay.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * The key a front showed against the one it is pinned to.
+ */
+
+public enum FrontKeyCheck: Equatable, Hashable {
+    
+    case pinned
+    /**
+     * `spki`: the hex SHA-256 of the key met.
+     */
+    case another(spki: String
+    )
+    /**
+     * Not a certificate: refuse it as another key.
+     */
+    case unreadable
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontKeyCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontKeyCheck: FfiConverterRustBuffer {
+    typealias SwiftType = FrontKeyCheck
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontKeyCheck {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .pinned
+        
+        case 2: return .another(spki: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .unreadable
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontKeyCheck, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .pinned:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .another(spki):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(spki, into: &buf)
+            
+        
+        case .unreadable:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontKeyCheck_lift(_ buf: RustBuffer) throws -> FrontKeyCheck {
+    return try FfiConverterTypeFrontKeyCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontKeyCheck_lower(_ value: FrontKeyCheck) -> RustBuffer {
+    return FfiConverterTypeFrontKeyCheck.lower(value)
 }
 
 
@@ -24255,6 +24642,94 @@ public func FfiConverterTypeStaleSpkPlan_lower(_ value: StaleSpkPlan) -> RustBuf
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum StreamCloseReason: Equatable, Hashable {
+    
+    /**
+     * No frame came in the time it had.
+     */
+    case openTimeout
+    /**
+     * It was open and went silent.
+     */
+    case silent
+    /**
+     * It runs on a way calls no longer take.
+     */
+    case routeChanged
+    case stopped
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamCloseReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamCloseReason: FfiConverterRustBuffer {
+    typealias SwiftType = StreamCloseReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamCloseReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .openTimeout
+        
+        case 2: return .silent
+        
+        case 3: return .routeChanged
+        
+        case 4: return .stopped
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamCloseReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .openTimeout:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .silent:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .routeChanged:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamCloseReason_lift(_ buf: RustBuffer) throws -> StreamCloseReason {
+    return try FfiConverterTypeStreamCloseReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamCloseReason_lower(_ value: StreamCloseReason) -> RustBuffer {
+    return FfiConverterTypeStreamCloseReason.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Why the entry at the front holds the cursor.
  */
@@ -24402,6 +24877,301 @@ public func FfiConverterTypeStreamCursorOutcome_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeStreamCursorOutcome_lower(_ value: StreamCursorOutcome) -> RustBuffer {
     return FfiConverterTypeStreamCursorOutcome.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum StreamLinkCommand: Equatable, Hashable {
+    
+    case `open`(attempt: UInt64, over: StreamOpenPath
+    )
+    case close(attempt: UInt64, why: StreamCloseReason
+    )
+    /**
+     * Send a heartbeat: the server answers it at once.
+     */
+    case probe(attempt: UInt64
+    )
+    /**
+     * Carry the QUIC connection over to the new network; answer `Migrated`.
+     */
+    case migrate(attempt: UInt64
+    )
+    /**
+     * Ask once for the messages missed, from the kept cursor; answer `PageEnded`.
+     */
+    case fetchPage(page: UInt64
+    )
+    /**
+     * Answer `Token`.
+     */
+    case renewToken
+    /**
+     * Give this to the route (`route_step`), then answer `Route`, changed or not.
+     */
+    case report(event: RouteEvent
+    )
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamLinkCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamLinkCommand: FfiConverterRustBuffer {
+    typealias SwiftType = StreamLinkCommand
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamLinkCommand {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .`open`(attempt: try FfiConverterUInt64.read(from: &buf), over: try FfiConverterTypeStreamOpenPath.read(from: &buf)
+        )
+        
+        case 2: return .close(attempt: try FfiConverterUInt64.read(from: &buf), why: try FfiConverterTypeStreamCloseReason.read(from: &buf)
+        )
+        
+        case 3: return .probe(attempt: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 4: return .migrate(attempt: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 5: return .fetchPage(page: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 6: return .renewToken
+        
+        case 7: return .report(event: try FfiConverterTypeRouteEvent.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamLinkCommand, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .`open`(attempt,over):
+            writeInt(&buf, Int32(1))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            FfiConverterTypeStreamOpenPath.write(over, into: &buf)
+            
+        
+        case let .close(attempt,why):
+            writeInt(&buf, Int32(2))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            FfiConverterTypeStreamCloseReason.write(why, into: &buf)
+            
+        
+        case let .probe(attempt):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            
+        
+        case let .migrate(attempt):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            
+        
+        case let .fetchPage(page):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt64.write(page, into: &buf)
+            
+        
+        case .renewToken:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .report(event):
+            writeInt(&buf, Int32(7))
+            FfiConverterTypeRouteEvent.write(event, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkCommand_lift(_ buf: RustBuffer) throws -> StreamLinkCommand {
+    return try FfiConverterTypeStreamLinkCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkCommand_lower(_ value: StreamLinkCommand) -> RustBuffer {
+    return FfiConverterTypeStreamLinkCommand.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum StreamLinkEvent: Equatable, Hashable {
+    
+    /**
+     * Messages are wanted. `fast_udp`: QUIC may be tried; another value starts over.
+     */
+    case start(fastUdp: Bool
+    )
+    /**
+     * The app went to the background or signed out.
+     */
+    case stop
+    /**
+     * Where calls go now: at the start, after every change of it, and after every `Report`.
+     * `network` moves with the network the phone is on, `channel` when the connections calls
+     * travel on are replaced.
+     */
+    case route(network: UInt64, channel: UInt64, state: RouteState
+    )
+    /**
+     * The stream is over. `failure`: null when the server ended it without an error;
+     * `AuthRejected` also when it was not begun because the token is known to have expired.
+     */
+    case ended(attempt: UInt64, failure: RouteRpcFailure?
+    )
+    /**
+     * Whether the QUIC connection moved to the new network.
+     */
+    case migrated(attempt: UInt64, kept: Bool
+    )
+    case pageEnded(page: UInt64
+    )
+    case token(renewed: Bool
+    )
+    /**
+     * Something hangs on the stream now: a call whose media dropped, a person who came back.
+     */
+    case check
+    /**
+     * `wake_at_ms` has come.
+     */
+    case wake
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamLinkEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamLinkEvent: FfiConverterRustBuffer {
+    typealias SwiftType = StreamLinkEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamLinkEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .start(fastUdp: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 2: return .stop
+        
+        case 3: return .route(network: try FfiConverterUInt64.read(from: &buf), channel: try FfiConverterUInt64.read(from: &buf), state: try FfiConverterTypeRouteState.read(from: &buf)
+        )
+        
+        case 4: return .ended(attempt: try FfiConverterUInt64.read(from: &buf), failure: try FfiConverterOptionTypeRouteRpcFailure.read(from: &buf)
+        )
+        
+        case 5: return .migrated(attempt: try FfiConverterUInt64.read(from: &buf), kept: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 6: return .pageEnded(page: try FfiConverterUInt64.read(from: &buf)
+        )
+        
+        case 7: return .token(renewed: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 8: return .check
+        
+        case 9: return .wake
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamLinkEvent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .start(fastUdp):
+            writeInt(&buf, Int32(1))
+            FfiConverterBool.write(fastUdp, into: &buf)
+            
+        
+        case .stop:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .route(network,channel,state):
+            writeInt(&buf, Int32(3))
+            FfiConverterUInt64.write(network, into: &buf)
+            FfiConverterUInt64.write(channel, into: &buf)
+            FfiConverterTypeRouteState.write(state, into: &buf)
+            
+        
+        case let .ended(attempt,failure):
+            writeInt(&buf, Int32(4))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            FfiConverterOptionTypeRouteRpcFailure.write(failure, into: &buf)
+            
+        
+        case let .migrated(attempt,kept):
+            writeInt(&buf, Int32(5))
+            FfiConverterUInt64.write(attempt, into: &buf)
+            FfiConverterBool.write(kept, into: &buf)
+            
+        
+        case let .pageEnded(page):
+            writeInt(&buf, Int32(6))
+            FfiConverterUInt64.write(page, into: &buf)
+            
+        
+        case let .token(renewed):
+            writeInt(&buf, Int32(7))
+            FfiConverterBool.write(renewed, into: &buf)
+            
+        
+        case .check:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .wake:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkEvent_lift(_ buf: RustBuffer) throws -> StreamLinkEvent {
+    return try FfiConverterTypeStreamLinkEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamLinkEvent_lower(_ value: StreamLinkEvent) -> RustBuffer {
+    return FfiConverterTypeStreamLinkEvent.lower(value)
 }
 
 
@@ -24568,6 +25338,115 @@ public func FfiConverterTypeStreamOpenPath_lift(_ buf: RustBuffer) throws -> Str
 #endif
 public func FfiConverterTypeStreamOpenPath_lower(_ value: StreamOpenPath) -> RustBuffer {
     return FfiConverterTypeStreamOpenPath.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * For the screen and the log.
+ */
+
+public enum StreamStanding: Equatable, Hashable {
+    
+    case stopped
+    /**
+     * No network, or VEIL is On and not up.
+     */
+    case noWay
+    /**
+     * VEIL is coming up.
+     */
+    case comingUp
+    case opening
+    case `open`
+    case renewingToken
+    case paused
+
+
+
+}
+
+#if compiler(>=6)
+extension StreamStanding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamStanding: FfiConverterRustBuffer {
+    typealias SwiftType = StreamStanding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamStanding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .stopped
+        
+        case 2: return .noWay
+        
+        case 3: return .comingUp
+        
+        case 4: return .opening
+        
+        case 5: return .`open`
+        
+        case 6: return .renewingToken
+        
+        case 7: return .paused
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamStanding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .noWay:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .comingUp:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .opening:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .`open`:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .renewingToken:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .paused:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamStanding_lift(_ buf: RustBuffer) throws -> StreamStanding {
+    return try FfiConverterTypeStreamStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamStanding_lower(_ value: StreamStanding) -> RustBuffer {
+    return FfiConverterTypeStreamStanding.lower(value)
 }
 
 
@@ -26255,6 +27134,30 @@ fileprivate struct FfiConverterOptionTypeReactionIncoming: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRouteRpcFailure: FfiConverterRustBuffer {
+    typealias SwiftType = RouteRpcFailure?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRouteRpcFailure.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRouteRpcFailure.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionCallbackInterfaceLocalStoreObserver: FfiConverterRustBuffer {
     typealias SwiftType = LocalStoreObserver?
 
@@ -27451,6 +28354,31 @@ fileprivate struct FfiConverterSequenceTypeRouteEffect: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStreamLinkCommand: FfiConverterRustBuffer {
+    typealias SwiftType = [StreamLinkCommand]
+
+    public static func write(_ value: [StreamLinkCommand], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStreamLinkCommand.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StreamLinkCommand] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StreamLinkCommand]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStreamLinkCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [[String]]
 
@@ -27730,6 +28658,19 @@ public func callSignalTargets(chosen: String?, offered: [String], pinned: String
 public func callTimings() -> CallTimings  {
     return try!  FfiConverterTypeCallTimings_lift(try! rustCall() {
     uniffi_construct_core_fn_func_call_timings($0
+    )
+})
+}
+/**
+ * Whether this certificate (the first of the chain, DER) carries the key the front is pinned
+ * to, whatever the key's type. `pin`: hex SHA-256 of the SubjectPublicKeyInfo. No authority
+ * and no date is checked: the pin is all a front is known by.
+ */
+public func checkFrontKey(certificate: Data, pin: String) -> FrontKeyCheck  {
+    return try!  FfiConverterTypeFrontKeyCheck_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_check_front_key(
+        FfiConverterData.lower(certificate),
+        FfiConverterString.lower(pin),$0
     )
 })
 }
@@ -29512,6 +30453,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_call_timings() != 7056) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_check_front_key() != 61558) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_compute_pow() != 30246) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30943,6 +31887,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_streamcursorstate_track_resolved() != 7693) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_streamlink_frame() != 38722) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_streamlink_step() != 15193) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_tokenbatch_blinded_points() != 18221) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31037,6 +31987,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_streamcursorstate_new() != 13541) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_streamlink_new() != 40998) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_tokenbatch_new() != 14155) {

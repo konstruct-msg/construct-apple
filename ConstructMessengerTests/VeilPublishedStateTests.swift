@@ -75,7 +75,7 @@ final class VeilPublishedStateTests: XCTestCase {
             for event in [
                 TransportEvent.rpcFailed(kind: .streamTimeout, via: via, foreground: true),
                 .rpcSucceeded(via: via, latencyMs: 1),
-                .streamOpened(method: .veil, via: via)
+                .streamOpened(via: via)
             ] {
                 state = TransportReducer.route(state: state, event: event, mode: .on, now: Date()).state
                 XCTAssertEqual(state.veilMethod, method)
