@@ -114,7 +114,7 @@ final class MessageLossWindowTests: XCTestCase {
 
     /// A message we did handle is left before its seal is opened, and is not counted as a loss.
     ///
-    /// Mutation: count whatever the core says is recorded.
+    /// Mutation: open it all the same.
     func testARedeliveryOfASavedMessageIsLeftUnopenedAndNotCounted() throws {
         let (message, rowId) = try incomingMessage()
         let before = PerformanceMetrics.shared.count(event: .duplicateWithoutMark)
@@ -138,6 +138,18 @@ final class MessageLossWindowTests: XCTestCase {
 
         route(message)
 
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before + 1)
+    }
+
+    /// A duplicate the app did not know (its record could not be read) and the core did: nothing is lost.
+    ///
+    /// Mutation: count every duplicate.
+    func testADuplicateTheCoreHasARecordOfIsNotCounted() {
+        let before = PerformanceMetrics.shared.count(event: .duplicateWithoutMark)
+
+        SessionActionExecutor.shared.execute([.duplicateDropped(messageId: "known", recorded: true)])
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before)
+        SessionActionExecutor.shared.execute([.duplicateDropped(messageId: "unknown", recorded: false)])
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateWithoutMark), before + 1)
     }
 

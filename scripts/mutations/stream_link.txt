@@ -15,7 +15,7 @@ replace:
 name: the route is not asked after a report
 file: ConstructMessenger/Services/Messaging/StreamLinkRunner.swift
 tests: ConstructMessengerTests/StreamLinkRunnerTests
-find:                 last = await tellRoute()\n
+find:                 last = await tellRoute()\n                commands += last.commands\n
 replace: 
 
 name: no timer is set

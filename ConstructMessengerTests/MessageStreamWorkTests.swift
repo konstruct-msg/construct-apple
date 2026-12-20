@@ -233,7 +233,8 @@ private final class ScriptedServer: StreamTransport, @unchecked Sendable {
 
     var frames: [StreamEvent?] = []
     var error: RPCError?
-    /// Neither an end nor a cancellation moves it, until `letGo`.
+    /// Neither an end nor a cancellation moves it, until `letGo` — or four seconds, so that a
+    /// caller who waits for it fails its test instead of hanging the run.
     var hangs = false
 
     var heard: [Shared_Proto_Services_V1_MessageStreamRequest] { lock.withLock { _heard } }
@@ -251,6 +252,11 @@ private final class ScriptedServer: StreamTransport, @unchecked Sendable {
         let listening = Task { for await request in outbound { lock.withLock { _heard.append(request) } } }
         frames.forEach(onFrame)
         if hangs {
+            let limit = Task {
+                try await Task.sleep(for: .seconds(4))
+                letGo()
+            }
+            defer { limit.cancel() }
             await withCheckedContinuation { hanging in
                 let gone = lock.withLock { () -> Bool in
                     if !released { self.hanging = hanging }
