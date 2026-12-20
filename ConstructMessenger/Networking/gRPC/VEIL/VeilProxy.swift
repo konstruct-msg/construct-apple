@@ -33,12 +33,16 @@ struct VeilProxyEnsureResult: Sendable {
 enum VeilProxyError: Error, Sendable {
     /// Rust FFI returned a non-zero code.
     case startFailed(underlying: VeilProxyRuntimeError)
+    /// The front answered with another key than the one pinned. No other way to dial it would end
+    /// differently.
+    case anotherKey
     /// `stop()` arrived while this start was dialing; the start tore down what it brought up.
     case stopped
 
     var localizedDescription: String {
         switch self {
         case .startFailed(let e): return e.userFacingMessage
+        case .anotherKey: return "the front answered with another key"
         case .stopped: return "stopped while starting"
         }
     }
@@ -163,7 +167,7 @@ actor VeilProxy {
         // coordinator when the flag is off, the relay carries no veil-front material,
         // or the dial fails — connectivity is never sacrificed to this path.
         if VeilProxyStore.veilFrontEnabled, VeilProxyStore.veilFrontNativeTLS,
-           let outcome = await startNativeVeilFront(relay: relay, epoch: epoch) {
+           let outcome = try await startNativeVeilFront(relay: relay, epoch: epoch) {
             return outcome
         }
 
@@ -192,9 +196,9 @@ actor VeilProxy {
     }
 
     /// Host-terminated TLS path. Returns nil to fall back to the rustls coordinator
-    /// (no relay material, or the dial failed); never throws — an experimental
-    /// fingerprint path must not cost connectivity.
-    private func startNativeVeilFront(relay: VeilRelay, epoch: UInt64) async -> VeilStartOutcome? {
+    /// (no relay material, or the dial failed): this path must not cost connectivity. Throws only
+    /// `.anotherKey`, which rustls to the same front would find too.
+    private func startNativeVeilFront(relay: VeilRelay, epoch: UInt64) async throws -> VeilStartOutcome? {
         guard let spki = relay.pinnedSpki, !spki.isEmpty,
               let (host, port) = Self.splitHostPort(relay.address) else { return nil }
         let capabilityV2 = relay.veilCapabilityV2 ?? ""
@@ -205,7 +209,10 @@ actor VeilProxy {
         let dialer = VeilFrontExternalDialer(
             host: host, port: port, sni: relay.tlsServerName ?? host,
             pinnedSpkiHex: spki, capabilityV2B64: capabilityV2,
-            veilSkHex: veilSk, ticketB64: ticket
+            veilSkHex: veilSk, ticketB64: ticket,
+            met: { [address = relay.address] in
+                VeilLearnedFrontStore.shared.met(address, pin: spki, itsKey: $0)
+            }
         )
         do {
             // The dial is internally bounded (VeilFrontExternalDialer.start caps the
@@ -226,6 +233,7 @@ actor VeilProxy {
         } catch {
             dialer.stop()
             guard stopEpoch == epoch else { return nil }   // stopped: `bringUp` goes no further
+            if case VeilFrontExternalDialer.DialError.pinMismatch = error { throw VeilProxyError.anotherKey }
             Log.error("VEIL native-TLS dial failed/timeout, falling back to rustls: \(error)", category: "VEIL")
             return nil
         }

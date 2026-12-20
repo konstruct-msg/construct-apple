@@ -1,0 +1,61 @@
+# A front that answers with another key ends the dial at once and is learned again (todo 319).
+
+name: a refused key waits for the timeout
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilFrontExternalDialer.swift
+tests: ConstructMessengerTests/VeilChangedKeyDialTests
+find: if refused.withLock({ $0 }) {
+replace: if false, refused.withLock({ $0 }) {
+
+name: rustls is tried on another key
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilChangedKeyDialTests
+find: if case VeilFrontExternalDialer.DialError.pinMismatch = error { throw VeilProxyError.anotherKey }
+replace: if case VeilFrontExternalDialer.DialError.stopped = error { throw VeilProxyError.anotherKey }
+
+name: what a dial met is not told
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilChangedKeyDialTests
+find: VeilLearnedFrontStore.shared.met(address, pin: spki, itsKey: $0)
+replace: VeilLearnedFrontStore.shared.met(address, pin: spki, itsKey: true || $0)
+
+name: a signature moves any front
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilRelayTrust.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: disputed = VeilLearnedFrontStore.shared.isDisputed(address)
+replace: disputed = true
+
+name: a disputed front is never learned again
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilRelayTrust.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: disputed = VeilLearnedFrontStore.shared.isDisputed(address)
+replace: disputed = false
+
+name: a front learned again is the newest
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilRelayTrust.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: case .repin: learnedAt = pins.learned?.learnedAt ?? now
+replace: case .repin: learnedAt = now
+
+name: an unsigned key counts
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilRelayTrust.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: switch pins.judge(spki, vouched: vouched) {
+replace: switch pins.judge(spki, vouched: vouched || true) {
+
+name: a forged ticket moves the pin
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilRelayTrust.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: if let rejection = capabilityRejection(capabilityB64, capabilityVersion, publicKeyHex) { return rejection }
+replace: if learnedAt == nil, let rejection = capabilityRejection(capabilityB64, capabilityVersion, publicKeyHex) { return rejection }
+
+name: a handshake does not settle the dispute
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilLearnedFrontStore.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: if disputed[key] == pin { disputed[key] = nil }
+replace: if disputed[key] == nil { disputed[key] = nil }
+
+name: a late dial disputes the new pin
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilLearnedFrontStore.swift
+tests: ConstructMessengerTests/VeilRepinTests
+find: return loadLocked().first { $0.address == key }?.spki == pin
+replace: return !pin.isEmpty
