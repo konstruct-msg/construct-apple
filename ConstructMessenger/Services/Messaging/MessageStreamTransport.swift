@@ -505,7 +505,7 @@ extension MessageStreamManager {
                     // this, so only the H2 path invalidates the H2 client.
                     GRPCChannelManager.shared.invalidatePersistentClient()
                 }
-                throw RPCError(code: .unavailable, message: "Stream open timed out — retrying with VEIL")
+                throw Self.openTimedOut
             }
         }
 
@@ -529,16 +529,15 @@ extension MessageStreamManager {
         // server heartbeat ack inside the same second, well under the 5s window — but if healthy
         // QUIC streams start reporting "DPI likely dropping UDP", this is the change that armed it.
         if isFastUdpTransport {
-            let firstEventWatchdog = Task { [weak self] in
+            let firstEventWatchdog = Task { [weak self] () -> Bool in
                 try? await Task.sleep(for: .seconds(NetworkTiming.Stream.firstServerEventWatchdogFastUdp))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else { return false }
                 let shouldFallback: Bool = await MainActor.run { [weak self] in
                     guard let self,
                           self.activeStreamGeneration == generation,
                           !self.firstServerEventReceived
                     else { return false }
                     Log.info("MessageStream QUIC silent for \(Int(NetworkTiming.Stream.firstServerEventWatchdogFastUdp))s after accept — DPI likely dropping UDP, forcing H2 fallback", category: "MessageStream")
-                    self.shouldFallbackToH2Direct = true
                     // Accepted-then-silent is the *most* conclusive failure this transport has —
                     // the handshake was allowed through and the data was not. It goes through the
                     // same ladder as an open timeout rather than bumping the raw counter, which
@@ -546,23 +545,49 @@ extension MessageStreamManager {
                     self.noteFastUdpOpenFailure(context: "silent_after_accept")
                     return true
                 }
-                guard shouldFallback else { return }
+                guard shouldFallback else { return false }
                 // Tear down QUIC hard. Force-invalidation closes the connection
-                // immediately; streamTask.cancel propagates to the gRPC client. The outer
-                // connectLoop sees a CancellationError and re-enters openStream with
-                // shouldFallbackToH2Direct=true, which routes to H2.
+                // immediately; streamTask.cancel propagates to the gRPC client, whose `open` then
+                // returns without an error — so the answer below says why it ended.
                 invalidateFastUdpConnection()
                 streamTask.cancel()
+                return true
             }
             defer { firstEventWatchdog.cancel() }
-            // Cancelling variant here: cancellation of openStream means "tear this stream down",
-            // which is what the `defer { streamTask.cancel() }` above already intends — it just
-            // could not run while a bare `.value` await was ignoring the cancellation.
-            try await UnstructuredWait.cancellingValue(of: streamTask)
+            if try await Self.endedInSilence(streamTask, watchdog: firstEventWatchdog) {
+                // A stream that brought nothing did not open: the loop goes to H2 at once, and the
+                // router counts it as an open that failed, not as one that worked.
+                lastStreamOpened = false
+                throw Self.openTimedOut
+            }
             return
         }
 
         // Wait until the stream ends (disconnect, server close, etc.)
         try await UnstructuredWait.cancellingValue(of: streamTask)
+    }
+
+    /// The stream did not open in time. `connectLoop` knows it by its words ("retrying with VEIL").
+    static let openTimedOut = RPCError(code: .unavailable, message: "Stream open timed out — retrying with VEIL")
+
+    /// Waits for the stream to end. True: `watchdog` ended it because nothing came over it.
+    ///
+    /// The transport returns without an error when it is cancelled, so a stream torn down for
+    /// silence read as one the server had closed: the loop forgot that QUIC had failed, told the
+    /// router that the direct path works and dialled QUIC again (todo/441, 2026-12-20).
+    ///
+    /// A cancelled caller throws `CancellationError`: that is "tear this stream down", not silence.
+    static func endedInSilence(_ stream: Task<Void, Error>, watchdog: Task<Bool, Never>) async throws -> Bool {
+        let ended: Result<Void, Error>
+        do {
+            ended = .success(try await UnstructuredWait.cancellingValue(of: stream))
+        } catch {
+            ended = .failure(error)
+        }
+        watchdog.cancel()
+        try Task.checkCancellation()
+        if await watchdog.value { return true }
+        try ended.get()
+        return false
     }
 }

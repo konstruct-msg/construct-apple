@@ -15,6 +15,7 @@
 //      settle forceReconnect'd a live connectLoop.
 //
 
+import GRPCCore
 import XCTest
 @testable import Construct_Messenger
 
@@ -71,6 +72,87 @@ final class MessageStreamReconnectPolicyTests: XCTestCase {
             ),
             .exponentialBackoff
         )
+    }
+
+    // MARK: - A stream that opened and brought nothing
+
+    private struct PathBroke: Error {}
+
+    /// What `GRPCStreamTransport.open` does when it is cancelled: it returns, without an error.
+    private func streamThatReturnsWhenCancelled() -> Task<Void, Error> {
+        Task { try? await Task.sleep(for: .seconds(60)) }
+    }
+
+    private func watchdog(ending stream: Task<Void, Error>) -> Task<Bool, Never> {
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return false }
+            stream.cancel()
+            return true
+        }
+    }
+
+    private func watchdogStillWaiting() -> Task<Bool, Never> {
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            return !Task.isCancelled
+        }
+    }
+
+    /// Device log 2026-12-20 15:27:31: "QUIC silent for 5s after accept" and, the same second,
+    /// "ended cleanly" — then QUIC again.
+    func testSilentStreamThatReturnsCleanly_IsSilence() async throws {
+        let stream = streamThatReturnsWhenCancelled()
+        let silent = try await MessageStreamManager.endedInSilence(stream, watchdog: watchdog(ending: stream))
+        XCTAssertTrue(silent)
+    }
+
+    /// The cancellation may also come out as an error. `connectLoop` leaves for good on a
+    /// `CancellationError`, so it must not get this one.
+    func testSilentStreamThatThrowsCancellation_IsSilence() async throws {
+        let stream = Task<Void, Error> { try await Task.sleep(for: .seconds(60)) }
+        let silent = try await MessageStreamManager.endedInSilence(stream, watchdog: watchdog(ending: stream))
+        XCTAssertTrue(silent)
+    }
+
+    /// The server closed it: not silence, and known at once, not when the watchdog would fire.
+    func testStreamTheServerClosed_IsNotSilence() async throws {
+        let start = Date()
+        let silent = try await MessageStreamManager.endedInSilence(Task {}, watchdog: watchdogStillWaiting())
+        XCTAssertFalse(silent)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+    }
+
+    func testStreamThatBroke_KeepsItsError() async {
+        let stream = Task<Void, Error> { throw PathBroke() }
+        do {
+            _ = try await MessageStreamManager.endedInSilence(stream, watchdog: watchdogStillWaiting())
+            XCTFail("the error was lost")
+        } catch {
+            XCTAssertTrue(error is PathBroke, "\(error)")
+        }
+    }
+
+    /// The loop was stopped: it must see the cancellation, or it would dial again.
+    func testCancelledCaller_IsNotSilence() async {
+        let stream = streamThatReturnsWhenCancelled()
+        let waiting = watchdogStillWaiting()
+        let caller = Task { try await MessageStreamManager.endedInSilence(stream, watchdog: waiting) }
+        try? await Task.sleep(for: .milliseconds(50))
+        caller.cancel()
+        do {
+            let silent = try await caller.value
+            XCTFail("answered \(silent)")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
+    /// The loop goes to the next transport only for this error's words.
+    @MainActor
+    func testOpenTimedOut_IsTheErrorTheLoopFailsOverOn() {
+        XCTAssertEqual(MessageStreamManager.openTimedOut.code, .unavailable)
+        XCTAssertTrue(MessageStreamManager.openTimedOut.message.contains("retrying with VEIL"))
     }
 
     // MARK: - Live-stream action on a path change
