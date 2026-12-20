@@ -340,7 +340,7 @@ class MessageRetryManager {
         // read it yet, and what can no longer be sealed is encrypted again then.
         //
         // If the core is NOT ready, hasSession returns false for every contact (startup race);
-        // a plain defer is correct — a later forceReconnect re-triggers us once the core builds.
+        // a plain defer is correct — the stream opens once the core is up, and that re-triggers us.
         guard CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: recipientId) else {
             if CryptoManager.shared.isCoreReady {
                 Log.info("sendQueuedMessages: no session for \(recipientId.prefix(8))… (core ready) — \(sendable.count) waiting, forcing re-establish", category: "MessageRetryManager")

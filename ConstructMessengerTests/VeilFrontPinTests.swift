@@ -4,7 +4,7 @@
 //
 //  A front is known by the hash of its public key, whatever the key's type. 2026-12-20: a front set up
 //  again got a P-384 key, the check knew P-256 only, and the iPhone read its own front as a forged one
-//  while the Redmi went through it. The certificates are `openssl req -x509`, the pins
+//  while the Redmi went through it. The core reads the key now (`checkFrontKey`). The certificates are `openssl req -x509`, the pins
 //  `openssl x509 -pubkey | openssl pkey -pubin -outform der | shasum -a 256`.
 //
 
@@ -16,7 +16,9 @@ final class VeilFrontPinTests: XCTestCase {
     func testTheKeyIsReadWhateverItsType() throws {
         for (name, certificate, pin) in Self.fronts {
             let der = try XCTUnwrap(Data(base64Encoded: certificate, options: .ignoreUnknownCharacters), name)
-            XCTAssertEqual(VeilFrontExternalDialer.spkiSha256(ofCertificate: der), pin, name)
+            XCTAssertEqual(checkFrontKey(certificate: der, pin: pin), .pinned, name)
+            XCTAssertEqual(checkFrontKey(certificate: der, pin: pin.uppercased()), .pinned, name)
+            XCTAssertNotEqual(checkFrontKey(certificate: der, pin: String(pin.reversed())), .pinned, name)
         }
     }
 
@@ -25,10 +27,8 @@ final class VeilFrontPinTests: XCTestCase {
     func testACutCertificateIsNoKey() throws {
         let der = try XCTUnwrap(Data(base64Encoded: Self.fronts[0].1, options: .ignoreUnknownCharacters))
         for length in 0..<der.count {
-            XCTAssertNil(VeilFrontExternalDialer.spkiSha256(ofCertificate: der.prefix(length)), "\(length)")
+            XCTAssertNotEqual(checkFrontKey(certificate: der.prefix(length), pin: Self.fronts[0].2), .pinned, "\(length)")
         }
-        XCTAssertNil(VeilFrontExternalDialer.spkiSha256(ofCertificate: Data([0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF])))
-        XCTAssertNil(VeilFrontExternalDialer.spkiSha256(ofCertificate: Data([0x30, 0x88, 1, 1, 1, 1, 1, 1, 1, 1])))
     }
 
     private static let fronts: [(String, String, String)] = [

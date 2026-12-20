@@ -14,48 +14,27 @@ import UIKit
 @Observable
 @MainActor
 class ChatsViewModel {
-    private static let sharedStreamManager = MessageStreamManager.shared
     private static let sharedStreamLifecycle: StreamLifecycleCoordinator = {
         let controller = SessionLifecycleController.shared
         let lifecycle = StreamLifecycleCoordinator(
             streamManager: MessageStreamManager.shared,
             sessionCoordinator: controller.coordinator
         )
-        controller.configure(streamManager: MessageStreamManager.shared)
+        controller.configure()
         if !PreviewDetector.isRunningInPreview {
             lifecycle.start()
         }
         return lifecycle
     }()
-    private static let sharedContactAcceptedObserver: NSObjectProtocol? = {
-        guard !PreviewDetector.isRunningInPreview else { return nil }
-        return NotificationCenter.default.addObserver(
-            forName: .contactRequestAccepted, object: nil, queue: nil
-        ) { _ in
-            Task { @MainActor in
-                ChatsViewModel.sharedStreamLifecycle.reconnectIfSubscriptionsChanged()
-            }
-        }
-    }()
 
-    /// An imported history brings chats this device was not subscribed to. The stream is opened at
-    /// launch with whatever chats existed then — on a freshly linked device, none — and nothing else
-    /// asks it to look again: a stand run logged `subscriptions=[]` for the rest of the session.
-    ///
-    /// The subscription set is the chats with a `lastMessageTime`, and the importer writes
-    /// messages without touching the chat's preview, so an imported chat would stay out of it
-    /// even after a reconnect. The preview is rebuilt from the transcript first.
+    /// The importer writes messages without touching the chat's preview; it is rebuilt from the
+    /// transcript.
     private static let sharedHistoryImportedObserver: NSObjectProtocol? = {
         guard !PreviewDetector.isRunningInPreview else { return nil }
         return NotificationCenter.default.addObserver(
             forName: .historyImported, object: nil, queue: nil
         ) { _ in
-            Task {
-                await ChatsViewModel.stampImportedChatPreviews()
-                await MainActor.run {
-                    ChatsViewModel.sharedStreamLifecycle.reconnectIfSubscriptionsChanged()
-                }
-            }
+            Task { await ChatsViewModel.stampImportedChatPreviews() }
         }
     }()
 
@@ -63,7 +42,7 @@ class ChatsViewModel {
         let unstamped = ((try? LocalRepositories.chats.chats()) ?? []).filter { $0.lastMessageTime == nil }
         let stamped = unstamped.filter { MessagePersistenceService.reconcilePreview(ofChat: $0) }.count
         guard stamped > 0 else { return }
-        Log.info("history_import: stamped \(stamped) chat preview(s) so the stream subscribes to them", category: "HistorySync")
+        Log.info("history_import: stamped \(stamped) chat preview(s)", category: "HistorySync")
     }
 
     // MARK: - UI state
@@ -80,14 +59,12 @@ class ChatsViewModel {
 
     // MARK: - Core dependencies
 
-    private let streamManager: MessageStreamManager
     private let chatManagementService = ChatManagementService()
     private let streamLifecycle: StreamLifecycleCoordinator
 
     // MARK: - Setup state
 
     private var viewContext: NSManagedObjectContext?
-    private var didPerformFirstContextSetup = false
 
     // Persistent lastMessageId (survives app restart)
     private var lastMessageId: String? {
@@ -104,9 +81,7 @@ class ChatsViewModel {
     // MARK: - Init
 
     init() {
-        self.streamManager = Self.sharedStreamManager
         self.streamLifecycle = Self.sharedStreamLifecycle
-        _ = Self.sharedContactAcceptedObserver
         _ = Self.sharedHistoryImportedObserver
 
         self.lastMessageId = UserDefaults.standard.string(forKey: "construct.lastMessageId")
@@ -122,25 +97,11 @@ class ChatsViewModel {
         self.viewContext = context
         SessionLifecycleController.shared.setContext(context)
         streamLifecycle.setContext(context)
-        if !didPerformFirstContextSetup && streamManager.subscriptionUserIds.isEmpty {
-            didPerformFirstContextSetup = true
-            streamLifecycle.forceReconnect()
-        }
         // `SessionHealingService.restoreQueueState` / `pruneExpired` stood here until 2026-09-23.
         // Both served a second healing queue this app kept beside the core's; the core restores
         // and prunes its own with the orchestrator state. What is left is the rows a previous
         // build wrote — see `HealingMessage`.
         HealingMessagePurge.runOnce(in: context)
-    }
-
-    // MARK: - Stream (pass-throughs for external callers)
-
-    func startMessageStream() {
-        streamLifecycle.startMessageStream()
-    }
-
-    func stopMessageStream() {
-        streamLifecycle.stopMessageStream()
     }
 
     // MARK: - Chat operations
@@ -182,7 +143,6 @@ class ChatsViewModel {
             identityPublicKey: identityPublicKey,
             accountAddress: accountAddress
         )
-        streamLifecycle.reconnectIfSubscriptionsChanged()
 
         if SessionReducer.chatStartRetiresExistingSession(origin: origin) {
             // Redeeming an invite means the two sides are establishing a session now, so what is
@@ -246,7 +206,6 @@ class ChatsViewModel {
             "Synapse pruned: \(userId.prefix(8))… — forgot \(peerDevices.count) device session(s)",
             category: "ChatsViewModel"
         )
-        streamLifecycle.reconnectIfSubscriptionsChanged()
     }
 
     /// Open the chat with the contact `contactId`, adding it if there is none. The contact's row
@@ -284,6 +243,5 @@ class ChatsViewModel {
         if let userId = requestedFor {
             chatManagementService.discardSessions(ofPeer: userId)
         }
-        streamLifecycle.reconnectIfSubscriptionsChanged()
     }
 }

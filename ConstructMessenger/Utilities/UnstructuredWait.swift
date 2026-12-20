@@ -22,10 +22,8 @@
 //  Everything in between — a send that failed "Stream unexpectedly closed", a background fetch
 //  that gave up, VEIL escalation — ran in a window the app had already decided to abandon.
 //
-//  Two existing sites in this codebase had already paid for this lesson and written it down
-//  (`GRPCCallExecutor.executeOnPersistentClient`, `MessageStreamManager.connectLoop`); each
-//  solved it locally with a bespoke sleep-plus-watcher. This is that idiom with a name, so the
-//  third site doesn't have to rediscover it and a test can reach it.
+//  `GRPCCallExecutor.executeOnPersistentClient` solved the same with a sleep and a watcher of its
+//  own. This is that idiom with a name.
 //
 
 import Foundation
@@ -35,8 +33,6 @@ enum UnstructuredWait {
     /// Wait for `task` to finish, and stop waiting if *this* task is cancelled.
     ///
     /// The awaited task is left running — cancelling the wait is not a statement about the work.
-    /// Use this inside a task group, where `cancelAll()` on the success path must not reach
-    /// through and kill the very task the group just decided had succeeded.
     ///
     /// Throws `CancellationError` when the caller is cancelled, otherwise whatever `task` threw.
     static func value<T: Sendable>(of task: Task<T, Error>) async throws -> T {
@@ -52,17 +48,5 @@ enum UnstructuredWait {
         if Task.isCancelled { throw CancellationError() }
         // The watcher only finishes after `task` has completed, so this returns immediately.
         return try await task.value
-    }
-
-    /// Wait for `task`, and cancel it too if *this* task is cancelled.
-    ///
-    /// Use this where the wait and the work share a fate — a caller awaiting a stream it owns,
-    /// whose cancellation means "tear this down", not "stop watching".
-    static func cancellingValue<T: Sendable>(of task: Task<T, Error>) async throws -> T {
-        try await withTaskCancellationHandler {
-            try await value(of: task)
-        } onCancel: {
-            task.cancel()
-        }
     }
 }

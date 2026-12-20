@@ -2174,6 +2174,32 @@ void uniffi_construct_core_fn_method_streamcursorstate_track(uint64_t ptr, RustB
 RustBuffer uniffi_construct_core_fn_method_streamcursorstate_track_resolved(uint64_t ptr, RustBuffer cursor, int64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_STREAMLINK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_STREAMLINK
+uint64_t uniffi_construct_core_fn_clone_streamlink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FREE_STREAMLINK
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FREE_STREAMLINK
+void uniffi_construct_core_fn_free_streamlink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_STREAMLINK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CONSTRUCTOR_STREAMLINK_NEW
+uint64_t uniffi_construct_core_fn_constructor_streamlink_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_STREAMLINK_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_STREAMLINK_FRAME
+RustBuffer uniffi_construct_core_fn_method_streamlink_frame(uint64_t ptr, uint64_t attempt, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_STREAMLINK_STEP
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_STREAMLINK_STEP
+RustBuffer uniffi_construct_core_fn_method_streamlink_step(uint64_t ptr, RustBuffer event, RustBuffer now, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_TOKENBATCH
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_CLONE_TOKENBATCH
 uint64_t uniffi_construct_core_fn_clone_tokenbatch(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -2436,6 +2462,11 @@ RustBuffer uniffi_construct_core_fn_func_call_signal_targets(RustBuffer chosen, 
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CALL_TIMINGS
 RustBuffer uniffi_construct_core_fn_func_call_timings(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHECK_FRONT_KEY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHECK_FRONT_KEY
+RustBuffer uniffi_construct_core_fn_func_check_front_key(RustBuffer certificate, RustBuffer pin, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_COMPUTE_POW
@@ -3643,6 +3674,12 @@ uint16_t uniffi_construct_core_checksum_func_call_signal_targets(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_TIMINGS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_TIMINGS
 uint16_t uniffi_construct_core_checksum_func_call_timings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CHECK_FRONT_KEY
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CHECK_FRONT_KEY
+uint16_t uniffi_construct_core_checksum_func_check_front_key(void
     
 );
 #endif
@@ -6508,6 +6545,18 @@ uint16_t uniffi_construct_core_checksum_method_streamcursorstate_track_resolved(
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_STREAMLINK_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_STREAMLINK_FRAME
+uint16_t uniffi_construct_core_checksum_method_streamlink_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_STREAMLINK_STEP
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_STREAMLINK_STEP
+uint16_t uniffi_construct_core_checksum_method_streamlink_step(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_TOKENBATCH_BLINDED_POINTS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_TOKENBATCH_BLINDED_POINTS
 uint16_t uniffi_construct_core_checksum_method_tokenbatch_blinded_points(void
@@ -6697,6 +6746,12 @@ uint16_t uniffi_construct_core_checksum_constructor_readmarkerstate_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_STREAMCURSORSTATE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_STREAMCURSORSTATE_NEW
 uint16_t uniffi_construct_core_checksum_constructor_streamcursorstate_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_STREAMLINK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_STREAMLINK_NEW
+uint16_t uniffi_construct_core_checksum_constructor_streamlink_new(void
     
 );
 #endif

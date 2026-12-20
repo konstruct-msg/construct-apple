@@ -34,7 +34,11 @@ class CryptoManager: @unchecked Sendable {
             // With the store from the start: before its first event the core must know where to keep
             // what it opens (`keepOpenedMessages`).
             newValue?.keepOpenedIn(store: LocalRepositories.coreStore)
-            withCoreLock { orchestratorCoreStorage = newValue }
+            let cameUp = withCoreLock {
+                defer { orchestratorCoreStorage = newValue }
+                return orchestratorCoreStorage == nil && newValue != nil
+            }
+            if cameUp { NotificationCenter.default.post(name: .cryptoCoreReady, object: nil) }
         }
     }
     private var orchestratorCoreStorage: OrchestratorCore?

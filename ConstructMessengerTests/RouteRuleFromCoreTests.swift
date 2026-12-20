@@ -14,12 +14,12 @@ final class RouteRuleFromCoreTests: XCTestCase {
 
     /// Mutation: swap the two paths, send `foreground` as true, or one lane for both.
     func testEveryEventReachesTheRuleAsItHappened() {
-        let sent: [(TransportEvent, RouteEvent?)] = [
+        let sent: [(TransportEvent, RouteEvent)] = [
             (.rpcSucceeded(via: veil, latencyMs: 12, lane: .sealed), .rpcSucceeded(via: .veil, lane: .sealed)),
             (.rpcFailed(kind: .streamTimeout, via: .direct(.h2), foreground: false, lane: .sealed),
              .rpcFailed(failure: .streamTimeout, via: .direct, foreground: false, lane: .sealed)),
-            (.streamOpened(method: .veil, via: veil), .streamOpened(via: .veil)),
-            (.streamFailed(method: .quic, kind: .writeFailed, via: .direct(.quic)), .streamFailed(failure: .writeFailed, via: .direct)),
+            (.streamOpened(via: veil), .streamOpened(via: .veil)),
+            (.streamFailed(kind: .writeFailed, via: .direct(.quic)), .streamFailed(failure: .writeFailed, via: .direct)),
             (.networkPathChanged(reachable: false, censored: true, mode: .auto), .networkPathChanged(reachable: false)),
             (.veilModeChanged(.on, censored: false), .veilModeChanged),
             (.veilConfigChanged, .veilConfigChanged),
@@ -28,9 +28,7 @@ final class RouteRuleFromCoreTests: XCTestCase {
              .proxyStarted(relay: "front", port: 65_535, restarted: true)),
             (.proxyStartFailed(relay: "front", reason: "no answer"), .proxyStartFailed),
             (.cooldownElapsed, .cooldownElapsed),
-            (.manualReset, .manualReset),
-            (.streamHealthy(method: .h2, heartbeatAgeMs: 1), nil),
-            (.streamSuppressed(method: .quic, ttlSeconds: 1), nil)
+            (.manualReset, .manualReset)
         ]
         for (ours, theirs) in sent { XCTAssertEqual(ours.core, theirs) }
     }
@@ -45,7 +43,7 @@ final class RouteRuleFromCoreTests: XCTestCase {
         for state in [active, .offline, .direct(consecutiveFails: 3, streamFails: 1), .veilProbing, .veilCooldown(until: Date(unixMs: 5))] {
             XCTAssertEqual(TransportState(state.core, method: state.veilMethod), state)
         }
-        let after = TransportReducer.route(state: active, event: .streamOpened(method: .veil, via: veil), mode: .auto, now: Date())
+        let after = TransportReducer.route(state: active, event: .streamOpened(via: veil), mode: .auto, now: Date())
         XCTAssertEqual(after.state, active)
     }
 

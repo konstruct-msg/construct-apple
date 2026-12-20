@@ -1,19 +1,7 @@
-# A front is known by the hash of its key, whatever the key's type (todo 437).
+# A front is known by the hash of its key; the core reads it (todo 437, 440).
 
-name: another field is hashed for the key
+name: any certificate that reads is the front's
 file: ConstructMessenger/Networking/gRPC/VEIL/VeilFrontExternalDialer.swift
-tests: ConstructMessengerTests/VeilFrontPinTests
-find: for tag: UInt8 in [0x02, 0x30, 0x30, 0x30, 0x30] {
-replace: for tag: UInt8 in [0x02, 0x30, 0x30, 0x30] {
-
-name: the version is not stepped over
-file: ConstructMessenger/Networking/gRPC/VEIL/VeilFrontExternalDialer.swift
-tests: ConstructMessengerTests/VeilFrontPinTests
-find: if tbs.nextTag == 0xA0 {
-replace: if tbs.nextTag == 0xA1 {
-
-name: an element may run past the end
-file: ConstructMessenger/Networking/gRPC/VEIL/VeilFrontExternalDialer.swift
-tests: ConstructMessengerTests/VeilFrontPinTests
-find: guard content <= rest.count - header else { return nil }
-replace: guard header <= rest.count else { return nil }
+tests: ConstructMessengerTests/VeilChangedKeyDialTests
+find: pin: pinHex) == .pinned
+replace: pin: pinHex) != .unreadable

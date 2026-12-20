@@ -47,29 +47,11 @@ enum NetworkTiming {
     // MARK: - gRPC
 
     enum GRPC {
-        // Routing failover ("happy eyeballs")
-        static let fastFallbackDirectTimeout: TimeInterval = 4.0
-        /// Hard deadline for H3/QUIC stream accept.
-        /// Apple's NWConnection may not honour Swift task cancellation while the QUIC
-        /// handshake is in progress — the NWConnection keeps its DispatchQueue callback
-        /// registered until a ~70s system timeout fires.  This task explicitly cancels
-        /// the H3 runConnections() task (closing NWConnection) so the stuck streamTask
-        /// fails within ~200ms instead of 70s.  Fires only when the soft 1.5s timeout
-        /// (the core's, `StreamOpenWait`) didn't resolve the hung channel.
-        static let streamOpenAcceptTimeoutFastUdpHard: TimeInterval = 5.0
-        static let streamOpenAcceptPollInterval: TimeInterval = 0.05
-
         // Transport keepalive (HTTP/2)
         // Keepalive detects dead TCP connections. On mobile, interfaces go down silently
         // (WiFi → airplane mode, VPN toggle) without a TCP RST. The sum of keepaliveTime +
         // keepaliveTimeout is the worst-case detection latency before the client gives up and
         // creates a fresh channel.
-        //
-        // CRITICAL: keepaliveTime MUST be longer than our stream heartbeat interval
-        // (NetworkTiming.Stream.heartbeatInterval = 25s). Otherwise the HTTP/2 PING fires
-        // before the first heartbeat arrives, and PING→PONG round-trip through an obfs4
-        // relay can easily exceed the 3s ACK timeout — killing the channel every 8s. This
-        // was the exact failure mode observed on RU networks 2026-05-29.
         //
         // Direct path: 15s ping ±30% (10.5–19.5s) + 5s ack ≤ 24.5s detection, inside the 30s a
         //   carrier NAT gives an idle TCP flow. It was 10.0s exactly until 2026-10-18 — a ping
@@ -79,8 +61,8 @@ enum NetworkTiming {
         //   Observed 2026-05-29: gRPC-swift v2's keepalive timer does NOT seem to reset on
         //   outgoing DATA frames — only on incoming. With our stream-accept being slow on
         //   bidi RPCs, no inbound activity → PING fires → no ACK through obfs4+relay+TLS
-        //   round-trip → connection killed every ~50s. The heartbeat-watchdog at the
-        //   application layer (NetworkTiming.Stream heartbeatInterval × multiplier = ~60s)
+        //   round-trip → connection killed every ~50s. The silence of
+        //   the message stream (the core's `stream_link`, 60 s; the server speaks every 30 s)
         //   is the real dead-stream detector on the VEIL path; HTTP/2 keepalive is just a
         //   safety net for when even that doesn't fire.
         static let maxIdleTimeSeconds: Int64 = 300
@@ -211,31 +193,6 @@ enum NetworkTiming {
         static let latencyCacheEWMAAlpha: Double = 0.3
         /// Latency cache entries older than this are considered stale and re-probed.
         static let latencyCacheValidity: TimeInterval = 5 * 60  // 5 min
-    }
-
-    // MARK: - Stream
-
-    enum Stream {
-        static let heartbeatInterval: TimeInterval = 25
-        static let watchdogMinRestartInterval: TimeInterval = 30
-        static let maxRetryDelay: TimeInterval = 60
-        static let cleanEndReconnectDelay: TimeInterval = 3
-        static let backoffBaseDelay: TimeInterval = 2
-        /// Wall-clock cap for fetchMissedMessages before the stream opens.
-        /// Reduced from 1.5s: if the server is reachable the fetch completes in <200ms;
-        /// if it isn't, waiting longer only delays stream open on every retry cycle.
-        static let fetchMissedMessagesWallClockCap: TimeInterval = 1.0
-        /// Faster cap used when the relay is already verified. On a warm relay the
-        /// fetchMissedMessages RPC should complete in <100ms; 0.3s gives ample headroom while
-        /// keeping the overall broken-relay detection window at ≤1.3s (0.3 + 1.0 stream timeout).
-        static let fetchMissedMessagesWallClockCapVerified: TimeInterval = 0.3
-        /// After the stream is accepted (server-side ACK), the server should push *something*
-        /// (heartbeat ack, queued message, presence update) within this window. If nothing
-        /// arrives, the connection is alive at the TLS layer but data isn't flowing — most
-        /// often DPI silently dropping UDP after the QUIC handshake. Triggers H2 fallback.
-        /// The server answers the subscription and the first heartbeat at once: in device logs the
-        /// first frame comes within the same second as the accept. Was 5 s until 2026-12-20.
-        static let firstServerEventWatchdogFastUdp: TimeInterval = 2
     }
 
     // MARK: - Media

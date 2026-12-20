@@ -32,31 +32,13 @@ final class PushWakeTests: XCTestCase {
         XCTAssertTrue(shouldOpenMessageStream(applicationIsBackground: false))
     }
 
-    /// The unary fetch is the wake. Reconnecting would mark the account online.
+    /// In the background the unary fetch is the wake; a stream opened there would mark the account
+    /// online. In the foreground the push asks the stream to prove itself.
     ///
-    /// Mutation: drop the background term — `return !foregroundLiveStream`.
-    func testABackgroundSilentPushDoesNotReconnectTheStream() {
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: true, foregroundLiveStream: false)
-        )
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: true, foregroundLiveStream: true)
-        )
-    }
-
-    /// The reconnect-storm skip stays. A live foreground stream is not torn down
-    /// by the push that the message itself produced.
-    func testALiveForegroundStreamIsNotReconnectedByASilentPush() {
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: false, foregroundLiveStream: true)
-        )
-    }
-
-    /// Foreground, stream down: the push is the signal to reconnect.
-    func testADownForegroundStreamStillReconnects() {
-        XCTAssertTrue(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: false, foregroundLiveStream: false)
-        )
+    /// Mutation: `return true`.
+    func testASilentPushChecksTheStreamInTheForegroundOnly() {
+        XCTAssertFalse(shouldCheckStreamOnSilentPush(applicationIsBackground: true))
+        XCTAssertTrue(shouldCheckStreamOnSilentPush(applicationIsBackground: false))
     }
 
     /// The wake replaces a dead VEIL listener. It does not count as a background
