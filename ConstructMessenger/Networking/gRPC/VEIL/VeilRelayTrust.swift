@@ -77,24 +77,9 @@ enum VeilRelayTrust {
         capabilityB64: String,
         capabilityVersion: UInt32
     ) -> Rejection? {
-        let trusted = VeilCertFetcher.spkiPinSync(for: relayAddress)
-            ?? VEILConfig.hardcodedRelaySPKIs[relayAddress]
-            ?? learnedPin(relayAddress)
-        guard let trustedSpki = trusted, !trustedSpki.isEmpty else {
-            return .unknownRelay
-        }
-        guard !spki.isEmpty, trustedSpki.lowercased() == spki.lowercased() else {
-            return .spkiMismatch(trusted: trustedSpki, offered: spki)
-        }
-        do {
-            switch capabilityVersion {
-            case 2:  _ = try VeilConfigImporter.parseCapabilityV2(capabilityB64)
-            default: _ = try VeilConfigImporter.parseCapability(capabilityB64)
-            }
-        } catch {
-            return .invalidCapability("\(error)")
-        }
-        return nil
+        let pins = Pins(relayAddress)
+        guard pins.judge(spki, vouched: false) == .same else { return pins.rejection(of: spki) }
+        return capabilityRejection(capabilityB64, capabilityVersion, VEILConfig.relayConfigSigningKey)
     }
 
     /// `verify`, plus the fourth anchor: an issuer signature over the coordinate tuple.
@@ -104,14 +89,14 @@ enum VeilRelayTrust {
     /// over `{exp, relay, sni, spki}` does — and the front is written to the learned
     /// store so later dials of the same address find a pin without another round-trip.
     ///
-    /// A signature never overrides a public anchor. If the manifest or the binary already
-    /// pins this address, that pin decides and a signed tuple offering a different SPKI
-    /// still fails gate 2 — otherwise the live server could re-point a published front by
-    /// signing over it, which is the whole thing the manifest exists to prevent.
+    /// What an offered pin means is the core's rule (`judgeFrontPin`). A signature never overrides
+    /// a public anchor, and moves a front learned here to another key only once a dial has met
+    /// another key on it: the live server could otherwise re-point any front by signing over it,
+    /// and a front whose operator changed its key would otherwise be lost to everyone who had
+    /// learned it (decisions/a-front-that-does-not-answer-is-left.md).
     ///
-    /// The pin is written *before* the capability check and rolled back if that check
-    /// fails, mirroring `VeilConfigImporter.importBlob`: refusing a coordinate must not
-    /// leave a trusted address behind.
+    /// The pin is written only after the capability has passed: refusing a coordinate must not
+    /// leave a trusted address behind, nor lose the pin that was there.
     ///
     /// `publicKeyHex` is injectable for tests only — they cannot sign with the pinned
     /// key, and without it the signature branch could never be reached under test.
@@ -126,49 +111,68 @@ enum VeilRelayTrust {
         now: Date = Date(),
         publicKeyHex: String = VEILConfig.relayConfigSigningKey
     ) -> Rejection? {
-        let hasPublicAnchor = VeilCertFetcher.spkiPinSync(for: relayAddress) != nil
-            || VEILConfig.hardcodedRelaySPKIs[relayAddress] != nil
-        let alreadyLearned = VeilLearnedFrontStore.shared.pin(for: relayAddress) != nil
-
-        var provisional = false
-        if !hasPublicAnchor, !alreadyLearned,
-           notAfter > Int64(now.timeIntervalSince1970),
-           VeilEntryPointSignature.verify(
-               signature: signature,
-               relay: relayAddress,
-               sni: sni,
-               spki: spki,
-               exp: notAfter,
-               publicKeyHex: publicKeyHex
-           ) {
-            provisional = VeilLearnedFrontStore.shared.save(
-                address: relayAddress, sni: sni, spki: spki
-            )
-        }
-
-        let rejection = verify(
-            relayAddress: relayAddress,
+        let pins = Pins(relayAddress)
+        let vouched = notAfter > Int64(now.timeIntervalSince1970) && VeilEntryPointSignature.verify(
+            signature: signature,
+            relay: relayAddress,
+            sni: sni,
             spki: spki,
-            capabilityB64: capabilityB64,
-            capabilityVersion: capabilityVersion
+            exp: notAfter,
+            publicKeyHex: publicKeyHex
         )
-        if rejection != nil, provisional {
-            VeilLearnedFrontStore.shared.remove(relayAddress)
+        let learnedAt: Date?
+        switch pins.judge(spki, vouched: vouched) {
+        case .same: learnedAt = nil
+        case .learn: learnedAt = now
+        // A front already held keeps its age: the newest is dialled first.
+        case .repin: learnedAt = pins.learned?.learnedAt ?? now
+        case .malformed, .differsFromAnchor, .differsFromHeld, .unsigned: return pins.rejection(of: spki)
         }
-        return rejection
+        if let rejection = capabilityRejection(capabilityB64, capabilityVersion, publicKeyHex) { return rejection }
+        guard let learnedAt else { return nil }
+        return VeilLearnedFrontStore.shared.save(address: relayAddress, sni: sni, spki: spki, now: learnedAt)
+            ? nil : .unknownRelay
     }
 
-    /// The third anchor: a front this device learned from a signature.
-    ///
-    /// Consulted last so a bundled or manifest pin still wins for a seed relay — order
-    /// is otherwise irrelevant to security, since all three yield a pin that must then
-    /// equal the offered SPKI. This does not widen trust on its own: the store is only
-    /// ever written by a path that has already verified an Ed25519 signature over the
-    /// coordinate tuple (`VeilConfigImporter.importBlob`, `verifyAndLearn` above).
+    /// What vouches for an address now: a public anchor, and what this device learned of it.
     ///
     /// Deliberately per-address. See `VeilLearnedFrontStore` for why a learned pin must
     /// never join the address-free `VeilLocalDiscovery.trustedSPKIs()` set.
-    private static func learnedPin(_ relayAddress: String) -> String? {
-        VeilLearnedFrontStore.shared.pin(for: relayAddress)
+    private struct Pins {
+        let anchor: String?
+        let learned: VeilLearnedFront?
+        let disputed: Bool
+
+        init(_ address: String) {
+            anchor = [VeilCertFetcher.spkiPinSync(for: address), VEILConfig.hardcodedRelaySPKIs[address]]
+                .compactMap { $0 }.first { !$0.isEmpty }
+            learned = VeilLearnedFrontStore.shared.entry(for: address)
+            disputed = VeilLearnedFrontStore.shared.isDisputed(address)
+        }
+
+        func judge(_ offered: String, vouched: Bool) -> FrontPinVerdict {
+            judgeFrontPin(
+                anchor: anchor, held: learned.map { FrontHeldPin(spki: $0.spki, disputed: disputed) },
+                offered: offered, vouched: vouched
+            )
+        }
+
+        /// Why `offered` was refused: nothing vouches for the address, or what does names another key.
+        func rejection(of offered: String) -> Rejection {
+            guard let trusted = anchor ?? learned?.spki else { return .unknownRelay }
+            return .spkiMismatch(trusted: trusted, offered: offered)
+        }
+    }
+
+    private static func capabilityRejection(_ blob: String, _ version: UInt32, _ keyHex: String) -> Rejection? {
+        do {
+            switch version {
+            case 2:  _ = try VeilConfigImporter.parseCapabilityV2(blob, signingKeyHex: keyHex)
+            default: _ = try VeilConfigImporter.parseCapability(blob, signingKeyHex: keyHex)
+            }
+            return nil
+        } catch {
+            return .invalidCapability("\(error)")
+        }
     }
 }

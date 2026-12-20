@@ -158,6 +158,10 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     private let lock = NSLock()
     private let persistence: VeilLearnedFrontPersistence
     private var cache: [VeilLearnedFront]?
+    /// Address → the pin a dial to it did not meet. Of this process only: whether a network forges
+    /// certificates is the network's doing (decisions/no-client-side-network-learning.md), and the
+    /// next dial finds out again.
+    private var disputed: [String: String] = [:]
 
     /// Non-private so tests can inject in-memory persistence.
     init(persistence: VeilLearnedFrontPersistence) {
@@ -198,6 +202,34 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
         lock.withLock { loadLocked().first }
     }
 
+    // MARK: What a dial met
+
+    /// Whether a dial to `address` met another key than the one held, and none since met this one.
+    /// Only then does a signed offer with a new key count (`judgeFrontPin`). The front is not
+    /// deleted: whoever can answer for its address with a certificate of their own could otherwise
+    /// delete every front a device has.
+    func isDisputed(_ address: String) -> Bool {
+        let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lock.withLock {
+            guard let pin = disputed[key] else { return false }
+            return loadLocked().first { $0.address == key }?.spki == pin
+        }
+    }
+
+    /// A handshake with `address` ended: the front showed the key of `pin`, or another one.
+    func met(_ address: String, pin: String, itsKey: Bool) {
+        let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let pin = pin.lowercased()
+        let news = lock.withLock { () -> Bool in
+            if itsKey {
+                if disputed[key] == pin { disputed[key] = nil }
+                return false
+            }
+            return disputed.updateValue(pin, forKey: key) != pin
+        }
+        if news { Log.error("VEIL learned: \(address) answers with another key", category: "VEIL") }
+    }
+
     // MARK: Writes
 
     /// Pin a coordinate tuple that has already passed signature verification.
@@ -231,6 +263,7 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     func remove(_ address: String) -> Bool {
         let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return lock.withLock {
+            disputed[key] = nil
             let remaining = loadLocked().filter { $0.address != key }
             return persistLocked(remaining)
         }
@@ -240,6 +273,7 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     func clear() {
         lock.withLock {
             cache = []
+            disputed = [:]
             persistence.clear()
         }
     }

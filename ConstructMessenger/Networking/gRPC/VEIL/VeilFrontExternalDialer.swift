@@ -42,6 +42,7 @@ import Foundation
 import Network
 import Security
 import CryptoKit
+import os
 
 /// Owns the host-terminated veil-front session: one stable local gRPC listener
 /// plus one native NWConnection per accepted connection. Retain the instance for
@@ -116,11 +117,14 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
     private let capabilityV2B64: String
     private let veilSkHex: String
     private let ticketB64: String
+    /// Told after each handshake that got as far as the front's key: whether it was the pinned one.
+    private let met: @Sendable (_ itsKey: Bool) -> Void
 
     /// - Parameters mirror `VeilRelay`: `host:port` split out, `sni` = tlsServerName,
     ///   `pinnedSpkiHex` = pinnedSpki, and the AUTH material (v3 capability+sk, or v2 ticket).
     init(host: String, port: UInt16, sni: String, pinnedSpkiHex: String,
-         capabilityV2B64: String, veilSkHex: String, ticketB64: String) {
+         capabilityV2B64: String, veilSkHex: String, ticketB64: String,
+         met: @escaping @Sendable (_ itsKey: Bool) -> Void = { _ in }) {
         self.host = host
         self.port = port
         self.sni = sni
@@ -128,6 +132,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         self.capabilityV2B64 = capabilityV2B64
         self.veilSkHex = veilSkHex
         self.ticketB64 = ticketB64
+        self.met = met
     }
 
     deinit { stop() }
@@ -377,7 +382,11 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         // blocking accept() — a verify block dispatched there would never run and the
         // handshake would stall to the timeout.
         let connQueue = DispatchQueue(label: "veil.front.external.conn", qos: .userInitiated)
-        let conn = makeConnection(callbackQueue: connQueue)
+        let refused = OSAllocatedUnfairLock(initialState: false)
+        let conn = makeConnection(callbackQueue: connQueue) { [met] itsKey in
+            if !itsKey { refused.withLock { $0 = true } }
+            met(itsKey)
+        }
         let dialStarted = Date()
 
         do {
@@ -399,6 +408,17 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
                     }
                     connQueue.asyncAfter(deadline: .now() + timeout, execute: deadline)
                     conn.stateUpdateHandler = { [weak self] state in
+                        // A refused key ends the dial here. Network.framework puts the connection
+                        // into `.waiting` instead of `.failed` and would sit there until the
+                        // deadline: 15 s for every VEIL start, rustls included, on a front whose
+                        // key had changed (iPhone, 2026-12-20).
+                        if refused.withLock({ $0 }) {
+                            deadline.cancel()
+                            conn.stateUpdateHandler = nil
+                            conn.cancel()
+                            cont.resume(throwing: DialError.pinMismatch)
+                            return
+                        }
                         switch state {
                         case .ready:
                             deadline.cancel()
@@ -455,7 +475,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         return "\(path.status)[\(kinds.joined(separator: ","))]"
     }
 
-    private func makeConnection(callbackQueue: DispatchQueue) -> NWConnection {
+    private func makeConnection(
+        callbackQueue: DispatchQueue, checked: @escaping @Sendable (_ itsKey: Bool) -> Void
+    ) -> NWConnection {
         let tls = NWProtocolTLS.Options()
         // Offer TLS 1.2+1.3 (not 1.3-only) so our ClientHello sits in the largest
         // iOS crowd — a plain Safari/NWConnection hello — rather than a rarer
@@ -477,7 +499,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         sec_protocol_options_set_verify_block(
             tls.securityProtocolOptions,
             { [pinnedSpkiHex] _, trust, complete in
-                complete(Self.spkiMatchesPin(trust, pinHex: pinnedSpkiHex))
+                let itsKey = Self.spkiMatchesPin(trust, pinHex: pinnedSpkiHex)
+                checked(itsKey)
+                complete(itsKey)
             },
             callbackQueue
         )

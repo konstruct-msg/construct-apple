@@ -262,7 +262,9 @@ enum VeilConfigImporter {
     /// The issuer-signed message is `"veil-cap-v1" ‖ blob[0..<65] ‖ scope` (the fixed
     /// fields without scope_len, plus the scope bytes). We verify that Ed25519
     /// signature against `relayConfigSigningKey` — the same offline check the relay does.
-    static func parseCapability(_ capabilityBase64: String) throws -> ParsedCapability {
+    static func parseCapability(
+        _ capabilityBase64: String, signingKeyHex: String = VEILConfig.relayConfigSigningKey
+    ) throws -> ParsedCapability {
         guard let blob = Data(base64Encoded: capabilityBase64) else { throw ImportError.malformed }
         let bytes = [UInt8](blob)
         let fixed = 16 + 32 + 8 + 8 + 1 + 1   // 66 — through scope_len
@@ -281,7 +283,7 @@ enum VeilConfigImporter {
         var msg = Data("veil-cap-v1".utf8)
         msg.append(Data(bytes[0..<65]))
         msg.append(Data(scopeBytes))
-        guard let pubKeyData = Data(veilHexString: VEILConfig.relayConfigSigningKey),
+        guard let pubKeyData = Data(veilHexString: signingKeyHex),
               let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: pubKeyData),
               publicKey.isValidSignature(sig, for: msg) else {
             throw ImportError.badSignature
@@ -318,7 +320,9 @@ enum VeilConfigImporter {
     /// veil_pk ‖ role ‖ not_before ‖ not_after ‖ suite_id, plus the scope bytes). We
     /// verify that Ed25519 signature against `relayConfigSigningKey` — the same offline
     /// check the relay does.
-    static func parseCapabilityV2(_ capabilityBase64: String) throws -> ParsedCapabilityV2 {
+    static func parseCapabilityV2(
+        _ capabilityBase64: String, signingKeyHex: String = VEILConfig.relayConfigSigningKey
+    ) throws -> ParsedCapabilityV2 {
         guard let blob = Data(base64Encoded: capabilityBase64) else { throw ImportError.malformed }
         let bytes = [UInt8](blob)
         let fixed = 16 + 32 + 1 + 8 + 8 + 1 + 1   // 67 — through scope_len
@@ -339,7 +343,7 @@ enum VeilConfigImporter {
         var msg = Data("veil-cap-v2".utf8)
         msg.append(Data(bytes[0..<66]))
         msg.append(Data(scopeBytes))
-        guard let pubKeyData = Data(veilHexString: VEILConfig.relayConfigSigningKey),
+        guard let pubKeyData = Data(veilHexString: signingKeyHex),
               let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: pubKeyData),
               publicKey.isValidSignature(sig, for: msg) else {
             throw ImportError.badSignature
