@@ -576,7 +576,7 @@ extension MessageStreamManager {
     /// silence read as one the server had closed: the loop forgot that QUIC had failed, told the
     /// router that the direct path works and dialled QUIC again (todo/441, 2026-12-20).
     ///
-    /// A cancelled caller throws `CancellationError`: that is "tear this stream down", not silence.
+    /// A cancelled caller gets `CancellationError` from the wait: "tear this stream down", not silence.
     static func endedInSilence(_ stream: Task<Void, Error>, watchdog: Task<Bool, Never>) async throws -> Bool {
         let ended: Result<Void, Error>
         do {
@@ -585,7 +585,6 @@ extension MessageStreamManager {
             ended = .failure(error)
         }
         watchdog.cancel()
-        try Task.checkCancellation()
         if await watchdog.value { return true }
         try ended.get()
         return false

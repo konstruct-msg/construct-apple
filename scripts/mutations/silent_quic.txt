@@ -6,11 +6,11 @@ tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
 find: if await watchdog.value { return true }
 replace: _ = await watchdog.value
 
-name: a cancelled caller is told of silence or a clean end
+name: a cancelled caller is told of a clean end
 file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
 tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
-find: try Task.checkCancellation()
-replace: 
+find: ended = .failure(error)
+replace: ended = error is CancellationError ? .success(()) : .failure(error)
 
 name: the watchdog is waited for
 file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
