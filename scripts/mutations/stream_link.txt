@@ -93,8 +93,8 @@ replace:                 try await call.value
 name: what comes after the close is handed on
 file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
 tests: ConstructMessengerTests/MessageStreamWorkTests
-find:         toReceiver.finish()\n        // Closed
-replace:         // Closed
+find:         toReceiver.finish()\n        // Closed from this side: what it did not deliver comes again from the cursor.\n        if Task.isCancelled { delivery.cancel() }\n        await delivery.value\n
+replace:         if !Task.isCancelled {\n            toReceiver.finish()\n            await delivery.value\n        }\n
 
 name: it opens the way the channel still takes
 file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
