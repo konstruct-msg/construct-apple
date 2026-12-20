@@ -27,6 +27,8 @@ final class VeilTicketKeeper {
         /// When each ticket for an address ends; nil when there is none or it does not read.
         var bearerUntil: (String) -> Int64?
         var keyBoundUntil: (String) -> Int64?
+        /// A dial to it met another key than its pin (`VeilLearnedFrontStore.isDisputed`).
+        var isDisputed: (String) -> Bool
         var isSignedIn: () -> Bool
         /// Ask by a front's address and store what comes; the addresses tickets were stored for.
         var ask: (_ address: String, _ ticket: FrontTicket) async throws -> [String]
@@ -76,6 +78,7 @@ final class VeilTicketKeeper {
                     keyBoundUntilS: deps.keyBoundUntil(address),
                     inUse: address == inUse,
                     failing: failing.contains(address),
+                    disputed: deps.isDisputed(address),
                     unknown: unknown.contains(address),
                     askedInVain: askedInVain[address] ?? 0
                 )
@@ -192,6 +195,7 @@ extension VeilTicketKeeper.Dependencies {
             addresses: { VeilLearnedFrontStore.shared.all().map(\.address) + VEILConfig.hardcodedRelayAddresses },
             bearerUntil: { VeilTicketStore.ticket(for: $0).flatMap(VeilTicketReading.bearerUntil) },
             keyBoundUntil: { VeilCapabilityV2Store.capability(for: $0).flatMap(VeilTicketReading.keyBoundUntil) },
+            isDisputed: { VeilLearnedFrontStore.shared.isDisputed($0) },
             isSignedIn: { KeychainManager.shared.loadSessionToken() != nil },
             ask: { try await VeilTicketIssue.ask(by: $0, for: $1) },
             askUnnamed: { try await VeilTicketIssue.askUnnamed() },

@@ -26,7 +26,7 @@ final class VeilChangedKeyDialTests: XCTestCase {
 
         let began = ContinuousClock.now
         do {
-            _ = try await dialer.start()
+            _ = try await dialer.handshake(timeout: .seconds(8))
             XCTFail("a front with another key must not come up")
         } catch VeilFrontExternalDialer.DialError.pinMismatch {}
         XCTAssertLessThan(ContinuousClock.now - began, .seconds(2))
@@ -40,7 +40,7 @@ final class VeilChangedKeyDialTests: XCTestCase {
         let dialer = front.dialer(pin: TLSFront.pin) { itsKey in met.withLock { $0.append(itsKey) } }
         defer { dialer.stop() }
 
-        let port = try await dialer.start()
+        let port = try dialer.startListening(first: try await dialer.handshake(timeout: .seconds(8)))
         XCTAssertGreaterThan(port, 0)
         XCTAssertEqual(met.withLock { $0 }, [true])
     }
@@ -59,12 +59,12 @@ final class VeilChangedKeyDialTests: XCTestCase {
         let proxy = VeilProxy(runtime: runtime, fingerprint: { Data() })
 
         do {
-            _ = try await proxy.ensure(relay: VeilRelay(
+            _ = try await proxy.ensure([VeilRelay(
                 address: address, bridgeCert: "", tlsServerName: "front.test",
                 pinnedSpki: held, veilFrontTicket: "ticket"
-            ))
+            )])
             XCTFail("a front with another key must not come up")
-        } catch VeilProxyError.anotherKey {}
+        } catch VeilProxyError.allFailed(VeilFrontExternalDialer.DialError.pinMismatch, _) {}
         XCTAssertEqual(runtime.starts, 0, "rustls would meet the same key")
         XCTAssertTrue(store.isDisputed(address))
     }

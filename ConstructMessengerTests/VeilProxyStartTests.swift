@@ -24,9 +24,9 @@ final class VeilProxyStartTests: XCTestCase {
         let gate = Gate()
         let proxy = VeilProxy(runtime: runtime, fingerprint: { await gate.pass(); return Data() })
 
-        let a = Task { try await proxy.ensure(relay: self.relay("a:443")) }
+        let a = Task { try await proxy.ensure([self.relay("a:443")]) }
         await gate.untilHeld()
-        let b = Task { try await proxy.ensure(relay: self.relay("b:443")) }
+        let b = Task { try await proxy.ensure([self.relay("b:443")]) }
         try await Task.sleep(nanoseconds: 100_000_000)
         await gate.release()
 
@@ -45,7 +45,7 @@ final class VeilProxyStartTests: XCTestCase {
         let gate = Gate()
         let proxy = VeilProxy(runtime: runtime, fingerprint: { await gate.pass(); return Data() })
 
-        let a = Task { try await proxy.ensure(relay: self.relay("a:443")) }
+        let a = Task { try await proxy.ensure([self.relay("a:443")]) }
         await gate.untilHeld()
         await proxy.stop()
         await gate.release()
@@ -73,7 +73,7 @@ final class VeilProxyStartTests: XCTestCase {
             pinnedSpki: String(repeating: "a", count: 64), veilFrontTicket: "ticket"
         )
 
-        let start = Task { try await proxy.ensure(relay: front) }
+        let start = Task { try await proxy.ensure([front]) }
         let dialed = await silent.untilDialed()
         XCTAssertTrue(dialed, "the dial must be under way, or the stop has nothing to end")
         let stopped = Date()
@@ -85,6 +85,19 @@ final class VeilProxyStartTests: XCTestCase {
         } catch VeilProxyError.stopped {}
         XCTAssertLessThan(Date().timeIntervalSince(stopped), 2)
         XCTAssertEqual(runtime.calls, [], "no second dial by the other way")
+    }
+
+    /// The router asks again for the front it has. Mutation: start whatever is up.
+    func testTheFrontThatLeadsAndRunsIsKept() async throws {
+        let runtime = RecordingRuntime()
+        let proxy = VeilProxy(runtime: runtime, fingerprint: { Data() })
+        let first = try await proxy.ensure([relay("a:443"), relay("b:443")])
+        let again = try await proxy.ensure([relay("a:443"), relay("b:443")])
+        XCTAssertEqual([first.restarted, again.restarted], [true, false])
+        XCTAssertEqual(again.port, first.port)
+        let other = try await proxy.ensure([relay("b:443"), relay("a:443")])
+        XCTAssertEqual(other.relay, "b:443")
+        XCTAssertEqual(runtime.calls, ["start a:443", "stop", "start b:443"])
     }
 
     /// Mutation: stop the proxy on a stale `proxyStarted` (the old router) — a second stop reddens.
@@ -216,6 +229,7 @@ private actor GatedProxyEffector: ProxyEffector {
     func stop() async { stops += 1 }
     func demote(relay address: String) async { _ = address }
     func updateRelays(_ relays: [VeilRelay]) async { _ = relays }
+    func networkChanged() async {}
     func stopCalls() -> Int { stops }
 }
 

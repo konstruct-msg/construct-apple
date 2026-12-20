@@ -2531,6 +2531,16 @@ uint32_t uniffi_construct_core_fn_func_fanout_retry_max_attempts(RustCallStatus 
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FRONT_DIAL_ORDER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FRONT_DIAL_ORDER
+RustBuffer uniffi_construct_core_fn_func_front_dial_order(RustBuffer fronts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FRONT_DIAL_RESULTS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_FRONT_DIAL_RESULTS
+RustBuffer uniffi_construct_core_fn_func_front_dial_results(RustBuffer dials, RustBuffer won, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_MNEMONIC
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_GENERATE_MNEMONIC
 RustBuffer uniffi_construct_core_fn_func_generate_mnemonic(uint8_t word_count, RustCallStatus *_Nonnull out_status
@@ -2884,6 +2894,11 @@ RustBuffer uniffi_construct_core_fn_func_new_device_link_secret(RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_ASK
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_ASK
 RustBuffer uniffi_construct_core_fn_func_next_front_ask(RustBuffer fronts, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_DIAL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_NEXT_FRONT_DIAL
+RustBuffer uniffi_construct_core_fn_func_next_front_dial(RustBuffer order, RustBuffer dials, int64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_OPEN_LOCAL_MEDIA
@@ -3739,6 +3754,18 @@ uint16_t uniffi_construct_core_checksum_func_fanout_retry_max_attempts(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FRONT_DIAL_ORDER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FRONT_DIAL_ORDER
+uint16_t uniffi_construct_core_checksum_func_front_dial_order(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FRONT_DIAL_RESULTS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_FRONT_DIAL_RESULTS
+uint16_t uniffi_construct_core_checksum_func_front_dial_results(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_MNEMONIC
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_GENERATE_MNEMONIC
 uint16_t uniffi_construct_core_checksum_func_generate_mnemonic(void
@@ -4150,6 +4177,12 @@ uint16_t uniffi_construct_core_checksum_func_new_device_link_secret(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_ASK
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_ASK
 uint16_t uniffi_construct_core_checksum_func_next_front_ask(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_DIAL
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_NEXT_FRONT_DIAL
+uint16_t uniffi_construct_core_checksum_func_next_front_dial(void
     
 );
 #endif

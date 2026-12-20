@@ -11,96 +11,108 @@ import XCTest
 
 final class RelayPoolFailoverTests: XCTestCase {
 
-    private func relay(_ address: String) -> VeilRelay {
-        VeilRelay(address: address, bridgeCert: "")
+    private func relay(_ address: String, pin: String? = nil, ticket: String? = nil) -> VeilRelay {
+        VeilRelay(address: address, bridgeCert: "", pinnedSpki: pin, veilFrontTicket: ticket)
     }
 
-    func testOneFailureMovesSelectionToTheNextFront() {
-        var pool = RelayPool(relays: [relay("a.example:443"), relay("b.example:443")])
-        XCTAssertEqual(pool.best()?.address, "a.example:443")
-        pool.recordFailure(address: "a.example:443")
-        XCTAssertEqual(pool.best()?.address, "b.example:443")
+    private func order(_ pool: RelayPool, disputed: Set<String> = []) -> [String] {
+        pool.order(of: pool.relays, isDisputed: disputed.contains).map(\.address)
+    }
+
+    private static func up(_ relay: String, silent: String? = nil) -> VeilProxyEnsureResult {
+        VeilProxyEnsureResult(
+            relay: relay, port: 4242, restarted: true, method: nil, latencyMs: nil,
+            results: (silent.map { [FrontResult(address: $0, standing: .silent)] } ?? []) + [FrontResult(address: relay, standing: .cameUp)]
+        )
+    }
+
+    /// What the dials showed reaches the core's order. Mutation: pass any of the three as nothing.
+    func testWhatWentWrongMovesAFrontBack() {
+        var pool = RelayPool(relays: [relay("a:443"), relay("b:443")])
+        XCTAssertEqual(order(pool), ["a:443", "b:443"])
+        XCTAssertEqual(order(pool, disputed: ["a:443"]), ["b:443", "a:443"])
+        pool.note([FrontResult(address: "a:443", standing: .silent)])
+        XCTAssertEqual(order(pool), ["b:443", "a:443"])
+        pool.recordFailure(address: "b:443")
+        XCTAssertEqual(order(pool), ["a:443", "b:443"])
+    }
+
+    /// Mutation: forgive only the failures, or only the silence.
+    func testAFrontThatComesUpIsForgivenAndSoIsEveryOneOnAnotherNetwork() {
+        var pool = RelayPool(relays: [relay("a:443"), relay("b:443")])
+        let wrong = [FrontResult(address: "a:443", standing: .failed), FrontResult(address: "a:443", standing: .silent)]
+        pool.note(wrong)
+        pool.note([FrontResult(address: "a:443", standing: .cameUp)])
+        XCTAssertEqual(order(pool), ["a:443", "b:443"])
+        for one in wrong {
+            pool.note([one])
+            XCTAssertEqual(order(pool), ["b:443", "a:443"])
+            pool.networkChanged()
+            XCTAssertEqual(order(pool), ["a:443", "b:443"])
+        }
+    }
+
+    /// Fronts of one key are one machine, and it is tried last under its second name. Those with
+    /// no pin are not one machine for that. Mutation: an empty pin for both.
+    func testTheSecondNameOfAMachineGoesLast() {
+        let pin = String(repeating: "a", count: 64)
+        let pool = RelayPool(relays: [relay("a:443", pin: pin), relay("b:443", pin: pin.uppercased()), relay("c:443"), relay("d:443")])
+        XCTAssertEqual(order(pool), ["a:443", "c:443", "d:443"])
+    }
+
+    /// Mutation: take them all — three dead names leave no place for the front with a ticket.
+    func testAFrontWithNoTicketTakesNoPlaceFromOneThatHasIt() {
+        let pool = RelayPool(relays: [relay("a:443"), relay("b:443"), relay("c:443"), relay("d:443", ticket: "t")])
+        XCTAssertEqual(order(pool), ["d:443"])
     }
 
     /// The rebuild an enable, a discovery change or a voucher makes keeps what failed.
-    func testARebuiltPoolKeepsTheFailuresOfFrontsStillListed() async {
-        let effector = NativeProxyEffector(initialRelays: [relay("a.example:443"), relay("b.example:443")], blockedPenalty: [:])
-        await effector.recordFailureForTesting(address: "a.example:443")
-        await effector.updateRelays([relay("a.example:443"), relay("b.example:443"), relay("c.example:443")])
-        let chosen = await effector.bestForTesting()
-        XCTAssertNotEqual(chosen, "a.example:443", "the failed front stays behind the others")
+    func testARebuiltPoolKeepsWhatWasSeenOfFrontsStillListed() async {
+        let effector = NativeProxyEffector(initialRelays: [relay("a:443"), relay("b:443")]) { _ in Self.up("b:443", silent: "a:443") }
+        await effector.demote(relay: "a:443")
+        await effector.updateRelays([relay("a:443"), relay("b:443"), relay("c:443")])
+        let afterFailure = await effector.orderForTesting()
+        XCTAssertEqual(afterFailure, ["b:443", "c:443", "a:443"], "the failed front stays behind the others")
+
+        await effector.networkChanged()
+        _ = await effector.start()
+        await effector.updateRelays([relay("a:443"), relay("c:443")])
+        let afterSilence = await effector.orderForTesting()
+        XCTAssertEqual(afterSilence, ["c:443", "a:443"], "and so does the silent one")
     }
 
     /// TODO 159: a front that takes the connection and carries nothing comes up on every start,
     /// so a rotation without blame restarted on it. The demotion moves the next start elsewhere.
-    /// Mutation: make `demote(relay:)` a no-op — the second start lands on a.example again.
+    /// Mutation: make `demote(relay:)` a no-op — the second start leads with a again.
     func testARotationThatBlamesTheFrontStartsOnAnother() async {
-        let effector = NativeProxyEffector(initialRelays: [relay("a.example:443"), relay("b.example:443")]) { _ in
-            VeilProxyEnsureResult(port: 4242, restarted: true, method: nil, latencyMs: nil)
-        }
+        let effector = NativeProxyEffector(initialRelays: [relay("a:443"), relay("b:443")]) { order in Self.up(order[0].address) }
         let first = await effector.start()
-        XCTAssertEqual(first, .proxyStarted(relay: "a.example:443", port: 4242, restarted: true))
-        await effector.demote(relay: "a.example:443")
+        XCTAssertEqual(first, .proxyStarted(relay: "a:443", port: 4242, restarted: true))
+        await effector.demote(relay: "a:443")
         let second = await effector.start()
-        XCTAssertEqual(second, .proxyStarted(relay: "b.example:443", port: 4242, restarted: true))
+        XCTAssertEqual(second, .proxyStarted(relay: "b:443", port: 4242, restarted: true))
     }
-
-    /// Forgiven once it comes up again, so one bad hour does not bury a front for good.
-    /// Mutation: drop `recordSuccess` from `start` — b.example keeps its demotion and a.example wins.
-    /// Mutation: the old `while let best(), !tried.contains` loop — after a fails the two tie, `best()`
-    /// answers a again, the loop stops and b is never dialled.
-    func testADemotedFrontThatComesUpIsForgiven() async {
-        let effector = NativeProxyEffector(initialRelays: [relay("a.example:443"), relay("b.example:443")]) { relay in
-            if relay.address == "a.example:443" { throw Down() }
-            return VeilProxyEnsureResult(port: 4242, restarted: true, method: nil, latencyMs: nil)
-        }
-        await effector.demote(relay: "b.example:443")
-        _ = await effector.start()   // a fails (1), b comes up and is forgiven (0)
-        let chosen = await effector.bestForTesting()
-        XCTAssertEqual(chosen, "b.example:443")
-    }
-
-    func testFailuresOfFrontsNoLongerListedAreDropped() {
-        let pool = RelayPool(relays: [relay("b.example:443")], failures: ["a.example:443": 3, "b.example:443": 1])
-        XCTAssertEqual(pool.failureCounts, ["b.example:443": 1])
-    }
-
-    // MARK: - One start tries every front once
 
     private struct Down: Error {}
 
-    private func ok(_ port: UInt16) -> VeilProxyEnsureResult {
-        VeilProxyEnsureResult(port: port, restarted: true, method: nil, latencyMs: nil)
-    }
-
-    /// A front that fails is followed by the next in the same start — no cooldown between them
-    /// (2026-10-14: 29 s lost with three working fronts beside the dead one).
-    func testAFailedFrontIsFollowedByTheNextInTheSameStart() async {
-        let effector = NativeProxyEffector(initialRelays: [relay("dead.example:443"), relay("live.example:443")]) { relay in
-            if relay.address == "dead.example:443" { throw Down() }
-            return VeilProxyEnsureResult(port: 4242, restarted: true, method: nil, latencyMs: nil)
+    /// Only when every front failed does the router hear a failure, and each is held against its
+    /// front. Mutation: drop the results of a start in which none came up.
+    func testEveryFrontFailingIsOneFailure() async {
+        let effector = NativeProxyEffector(initialRelays: [relay("a:443"), relay("b:443"), relay("c:443"), relay("d:443")]) { order in
+            throw VeilProxyError.allFailed(last: Down(), results: order.map { FrontResult(address: $0.address, standing: .failed) })
         }
-        let event = await effector.start()
-        XCTAssertEqual(event, .proxyStarted(relay: "live.example:443", port: 4242, restarted: true))
+        guard case .proxyStartFailed = await effector.start() else { return XCTFail("none came up") }
+        let next = await effector.orderForTesting()
+        XCTAssertEqual(next.first, "d:443", "the one not tried yet leads")
     }
 
-    /// Only when every front failed does the router hear a failure — and each was tried once.
-    func testEveryFrontFailingIsOneFailureAfterOneTryEach() async {
-        let tries = TryCounter()
-        let effector = NativeProxyEffector(initialRelays: [relay("a.example:443"), relay("b.example:443"), relay("c.example:443")]) { relay in
-            await tries.add(relay.address)
-            throw Down()
-        }
-        let event = await effector.start()
-        guard case .proxyStartFailed = event else { return XCTFail("\(event)") }
-        let seen = await tries.all
-        XCTAssertEqual(seen.sorted(), ["a.example:443", "b.example:443", "c.example:443"])
+    /// Mutation: count a stop as a failure.
+    func testAStopHoldsNothingAgainstAFront() async {
+        let effector = NativeProxyEffector(initialRelays: [relay("a:443"), relay("b:443")]) { _ in throw VeilProxyError.stopped }
+        guard case .proxyStartFailed = await effector.start() else { return XCTFail("it was stopped") }
+        let next = await effector.orderForTesting()
+        XCTAssertEqual(next, ["a:443", "b:443"])
     }
-}
-
-private actor TryCounter {
-    private(set) var all: [String] = []
-    func add(_ address: String) { all.append(address) }
 }
 
 // MARK: - An upload waits for the tunnel

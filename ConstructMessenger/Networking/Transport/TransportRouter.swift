@@ -106,7 +106,9 @@ actor TransportRouter {
         switch event {
         case .proxyStarted: streamOpenWait.note(.veilStarted)
         case .proxyStartFailed: streamOpenWait.note(.veilStartFailed)
-        case .networkPathChanged: streamOpenWait.note(.networkChanged)
+        case .networkPathChanged:
+            streamOpenWait.note(.networkChanged)
+            await proxyEffector.networkChanged()
         default: break
         }
 

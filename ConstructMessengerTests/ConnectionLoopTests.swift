@@ -213,6 +213,18 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertEqual(stopCalls, 1)
     }
 
+    /// The pool is the effector's: what failed on one network is forgotten on the next.
+    func testTransportRouter_TellsTheEffectorOfAnotherNetwork() async {
+        let proxy = MockProxyEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: proxy, channelEffector: MockChannelEffector(), uiEffector: MockUIEffector()
+        )
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .off))
+        await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
+        let heard = await proxy.networkChangesHeard()
+        XCTAssertEqual(heard, 1)
+    }
+
     func testTransportRouter_AutoCensored_StaysDirectUntilRealFailure() async {
         VeilProxyStore.saveMode(.auto)
 
@@ -398,6 +410,7 @@ final class ConnectionLoopTests: XCTestCase {
 private actor MockProxyEffector: ProxyEffector {
     private var starts = 0
     private var stops = 0
+    private var networkChanges = 0
     private let startEvent: TransportEvent
 
     init(startEvent: TransportEvent = .proxyStartFailed(relay: nil, reason: "unexpected")) {
@@ -414,6 +427,8 @@ private actor MockProxyEffector: ProxyEffector {
     func stop() async { stops += 1 }
     func demote(relay address: String) async { _ = address }
     func updateRelays(_ relays: [VeilRelay]) async { _ = relays }
+    func networkChanged() async { networkChanges += 1 }
+    func networkChangesHeard() -> Int { networkChanges }
     func startCalls() -> Int { starts }
     func stopCalls() -> Int { stops }
 }

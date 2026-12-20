@@ -3,11 +3,8 @@
 //  Construct Messenger
 //
 //  Concrete `ProxyEffector` that owns an `VeilProxy` actor and a `RelayPool` to
-//  pick the next relay candidate. This is the bridge between the FSM and the
-//  Rust VEIL proxy lifecycle.
-//
-//  Selection logic here is intentionally minimal — `RelayPool.best()`. A geo-aware
-//  selector is deferred; the FSM would remain unchanged.
+//  remember what the dials showed of each front. This is the bridge between the FSM
+//  and the VEIL proxy lifecycle. Which front is dialled, and when, is the core's rule.
 //
 
 import Foundation
@@ -15,8 +12,8 @@ import Foundation
 actor NativeProxyEffector: ProxyEffector {
     private let proxy: VeilProxy
     private var pool: RelayPool
-    /// Brings the proxy up on one relay — `proxy.ensure`, or a test's stand-in.
-    private let ensure: @Sendable (VeilRelay) async throws -> VeilProxyEnsureResult
+    /// Brings the proxy up on one of these, in this order — `proxy.ensure`, or a test's stand-in.
+    private let ensure: @Sendable ([VeilRelay]) async throws -> VeilProxyEnsureResult
     /// Tells `VeilProxyManager` about failures and errors; off in a test, where that would ask the
     /// server by made-up addresses.
     private let reportsToManager: Bool
@@ -25,12 +22,12 @@ actor NativeProxyEffector: ProxyEffector {
         let proxy = VeilProxy()
         self.proxy = proxy
         self.pool = RelayPool(relays: initialRelays, blockedPenalty: blockedPenalty)
-        self.ensure = { try await proxy.ensure(relay: $0) }
+        self.ensure = { try await proxy.ensure($0) }
         self.reportsToManager = true
     }
 
     #if DEBUG
-    init(initialRelays: [VeilRelay], ensure: @escaping @Sendable (VeilRelay) async throws -> VeilProxyEnsureResult) {
+    init(initialRelays: [VeilRelay], ensure: @escaping @Sendable ([VeilRelay]) async throws -> VeilProxyEnsureResult) {
         self.proxy = VeilProxy()
         self.pool = RelayPool(relays: initialRelays)
         self.ensure = ensure
@@ -48,63 +45,61 @@ actor NativeProxyEffector: ProxyEffector {
         return LocalListenerProbe.isHeld(port: port)
     }
 
-    /// Bring the proxy up on the best relay, and on a failure try the next one at once — each
-    /// relay once per call. Only when every one has failed does the router see a failure and
-    /// cool down: on 2026-10-14 a phone sat out a 29 s cooldown after its first front failed,
-    /// with three working fronts configured beside it.
+    /// Bring the proxy up on the first front that answers (`FrontRace`). Only when every one
+    /// tried has failed does the router see a failure and cool down: on 2026-10-14 a phone sat out
+    /// a 29 s cooldown after its first front failed, with three working fronts configured beside it.
     func start() async -> TransportEvent {
         guard !pool.isEmpty else {
             return .proxyStartFailed(relay: nil, reason: "relay pool empty")
         }
-        var tried = Set<String>()
-        var last: TransportEvent = .proxyStartFailed(relay: nil, reason: "no usable relay")
-        while let relay = pool.best(notIn: tried) {
-            tried.insert(relay.address)
-            guard let outcome = await start(relay) else {
-                // Stopped on purpose, not the relay's fault: no failure counted, no next relay.
-                return .proxyStartFailed(relay: relay.address, reason: VeilProxyError.stopped.localizedDescription)
-            }
-            last = outcome
-            if case .proxyStarted = last { return last }
+        let store = VeilLearnedFrontStore.shared
+        // Last gate before a dial. If this device learned a pin for the address, the relay
+        // handed to the proxy must carry that exact pin — anything else means the pin was lost
+        // or overwritten somewhere in the build path, and dialing a vouched front unpinned would
+        // hand its traffic to whoever answers on that address.
+        let (pinned, unpinned) = pool.relays.reduce(into: ([VeilRelay](), [VeilRelay]())) { split, relay in
+            let learned = store.pin(for: relay.address)
+            if learned == nil || learned == relay.pinnedSpki?.lowercased() { split.0.append(relay) } else { split.1.append(relay) }
         }
-        return last
-    }
+        for relay in unpinned { await failed(relay.address) }
+        guard !pinned.isEmpty else {
+            return .proxyStartFailed(relay: unpinned.first?.address, reason: "learned front offered without its pin")
+        }
 
-    /// nil when the proxy was stopped while this start dialed.
-    private func start(_ relay: VeilRelay) async -> TransportEvent? {
-        // Last gate before `veil_start`. If this device learned a pin for the address, the
-        // relay handed to the proxy must carry that exact pin — anything else means the
-        // pin was lost or overwritten somewhere in the build path, and dialing a vouched
-        // front unpinned would hand its traffic to whoever answers on that address.
-        // Fail loudly and let the pool rotate rather than connect.
-        if let learnedPin = VeilLearnedFrontStore.shared.pin(for: relay.address),
-           (relay.pinnedSpki ?? "").lowercased() != learnedPin {
-            pool.recordFailure(relay)
-            if reportsToManager { await VeilProxyManager.shared.handleRelayUnavailable(relay.address) }
-            return .proxyStartFailed(relay: relay.address, reason: "learned front offered without its pin")
-        }
+        let order = pool.order(of: pinned, isDisputed: store.isDisputed)
         do {
-            let result = try await ensure(relay)
-            // Up again: forgive it, as Android does. A front demoted by a rotation stays behind
-            // the others until it is next chosen and comes up.
-            pool.recordSuccess(relay)
+            let up = try await ensure(order)
+            await note(up.results)
             if reportsToManager {
                 await VeilProxyManager.shared.reportLastError(nil)
-                await VeilProxyManager.shared.handleRelayUp(relay.address)
+                await VeilProxyManager.shared.handleRelayUp(up.relay)
             }
-            return .proxyStarted(relay: relay.address, port: result.port, restarted: result.restarted, method: result.method)
+            return .proxyStarted(relay: up.relay, port: up.port, restarted: up.restarted, method: up.method)
         } catch VeilProxyError.stopped {
-            return nil
+            // On purpose, not a front's fault: nothing is held against any.
+            return .proxyStartFailed(relay: order.first?.address, reason: VeilProxyError.stopped.localizedDescription)
         } catch {
-            pool.recordFailure(relay)
-            if reportsToManager { await VeilProxyManager.shared.handleRelayUnavailable(relay.address) }
+            if case VeilProxyError.allFailed(_, let results) = error { await note(results) }
             // Prefer the clean, real reason (veil_last_error → VeilProxyRuntimeError)
             // over the raw nested enum description.
             let reason = (error as? VeilProxyError)?.localizedDescription ?? "\(error)"
             if reportsToManager { await VeilProxyManager.shared.reportLastError(reason) }
-            Log.info("VEIL: \(relay.address) failed — \(reason)", category: "VEIL")
-            return .proxyStartFailed(relay: relay.address, reason: reason)
+            Log.info("VEIL: no front came up — \(reason)", category: "VEIL")
+            return .proxyStartFailed(relay: order.last?.address, reason: reason)
         }
+    }
+
+    private func note(_ results: [FrontResult]) async {
+        pool.note(results)
+        guard reportsToManager else { return }
+        for result in results where result.standing == .failed {
+            await VeilProxyManager.shared.handleRelayUnavailable(result.address)
+        }
+    }
+
+    private func failed(_ address: String) async {
+        pool.recordFailure(address: address)
+        if reportsToManager { await VeilProxyManager.shared.handleRelayUnavailable(address) }
     }
 
     func stop() async {
@@ -112,22 +107,19 @@ actor NativeProxyEffector: ProxyEffector {
     }
 
     func demote(relay address: String) async {
-        pool.recordFailure(address: address)
-        if reportsToManager { await VeilProxyManager.shared.handleRelayUnavailable(address) }
+        await failed(address)
         Log.info("VEIL: \(address) demoted — the rotation blames it", category: "VEIL")
     }
 
     func updateRelays(_ relays: [VeilRelay]) async {
-        // Penalties and failure counts both carry over for the relays still listed. The counts
-        // did not until 2026-10-14: the pool is rebuilt on every VEIL enable, every change in
-        // local discovery and every voucher, and each rebuild put a front this network cannot
-        // reach back at the head of the list — one phone retried it for 16 minutes with three
-        // working fronts configured beside it.
-        pool = RelayPool(relays: relays, blockedPenalty: pool.blockedPenalty, failures: pool.failureCounts)
+        pool = pool.with(relays: relays)
+    }
+
+    func networkChanged() async {
+        pool.networkChanged()
     }
 
     #if DEBUG
-    func recordFailureForTesting(address: String) { pool.recordFailure(address: address) }
-    func bestForTesting() -> String? { pool.best()?.address }
+    func orderForTesting() -> [String] { pool.order(of: pool.relays, isDisputed: { _ in false }).map(\.address) }
     #endif
 }

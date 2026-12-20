@@ -75,29 +75,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
-    /// Upper bound on each TLS handshake to the relay. The happy path reaches
-    /// .ready in well under a second; this ceiling ensures a stalled/censored
-    /// handshake fails over (at start, to the rustls coordinator; per connection,
-    /// by dropping just that connection) instead of hanging.
-    static let handshakeTimeout: TimeInterval = 8
-
-    /// How long a handshake may stay silent before a second connection is dialed beside it, to the
-    /// same front with the same hello. Measured over the field exports of 2026-10-29 … 11-23
-    /// (todo 328): 188 of 192 native handshakes were ready within 3 s, and after a silent 8 s the
-    /// next native connection to the same front was ready at once in most cases — so a second one
-    /// is dialed, not the front's native path written off in favour of rustls, whose hello is the
-    /// one that stands out.
-    static let silenceBeforeSecondDial: TimeInterval = 3
-
-    /// What is left of `handshakeTimeout` when attempt `index` starts: both end together, and a
-    /// front that answers nobody still falls over to rustls after 8 s, not 11.
-    static func timeout(forAttempt index: Int) -> TimeInterval {
-        index == 0 ? handshakeTimeout : handshakeTimeout - silenceBeforeSecondDial
-    }
-
     /// A handshaken, pin-verified native connection plus the exporter Rust binds
     /// AUTH to for it.
-    private struct Prepared: Sendable {
+    struct Prepared: Sendable {
         let conn: NWConnection
         let exporter: Data
     }
@@ -137,16 +117,12 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     deinit { stop() }
 
-    /// Validates the native path, binds the stable local gRPC listener, and returns
-    /// its port. Throws `DialError` on any failure (everything left torn down), so
-    /// the caller can fall back to the rustls coordinator.
-    func start() async throws -> UInt16 {
-        // 1. Validate one native dial up front: reachability + SPKI pin + exporter.
-        //    On failure the caller falls back to rustls before committing veil-active.
-        let prepared = try await dialAndValidate()
-
-        // 2. Bind the stable local gRPC listener. This port outlives any single
-        //    gRPC connection — each accept below dials its own fresh NWConnection.
+    /// Binds the stable local gRPC listener and returns its port. `prepared` is the connection
+    /// that showed the front reachable and its key the pinned one; it serves the first gRPC
+    /// connection. Throws `DialError` on any failure, everything left torn down.
+    func startListening(first prepared: Prepared) throws -> UInt16 {
+        // This port outlives any single gRPC connection — each later accept dials its own
+        // fresh NWConnection.
         let bound: (fd: Int32, port: UInt16)
         do {
             bound = try Self.bindLoopbackListener()
@@ -161,13 +137,13 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
             throw DialError.stopped
         }
 
-        // 3. Serve the validated connection as the first accepted, then loop.
+        // Serve the validated connection as the first accepted, then loop.
         acceptQueue.async { [weak self] in self?.runAcceptLoop(first: prepared) }
         return bound.port
     }
 
     /// Publishes the bound listener fd unless `stop()` already ran. Kept synchronous
-    /// because `start()` is async and an NSLock must not be held across a suspension.
+    /// so the lock is never held across a suspension.
     private func adoptListener(_ fd: Int32) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -252,13 +228,13 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
             guard let self else { close(localFD); return }
 
             // A fresh connection per accept — except the very first, which reuses
-            // the connection start() already validated (saves one handshake).
+            // the connection that won the race (saves one handshake).
             let ready: Prepared
             if let prepared {
                 ready = prepared
             } else {
                 do {
-                    ready = try await self.dialAndValidate()
+                    ready = try await self.connect()
                 } catch {
                     Log.info("VEIL native-TLS: per-connection dial failed, dropping gRPC conn: \(error)",
                              category: "VEIL")
@@ -356,27 +332,19 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     // MARK: - TLS dial (fresh native NWConnection, handshaken, pin-verified)
 
-    /// Dials the front natively: one connection, and a second beside it if the first stays silent
-    /// (`silenceBeforeSecondDial`). Bounded by `handshakeTimeout` in all. Returns a `Prepared`
-    /// ready to ferry, or throws.
-    private func dialAndValidate() async throws -> Prepared {
-        try await HedgedAttempt.first(
-            after: .seconds(Self.silenceBeforeSecondDial),
+    /// One more connection to a front that is up, and a second beside it if the first stays silent.
+    func connect() async throws -> Prepared {
+        let outcome = try await FrontRace<Prepared>(
+            native: { [self] _, timeout in try await handshake(timeout: timeout) },
             discard: { $0.conn.cancel() }
-        ) { [self] index in
-            let started = Date()
-            let prepared = try await dialOnce(timeout: Self.timeout(forAttempt: index))
-            if index > 0 {
-                let ms = Int(Date().timeIntervalSince(started) * 1000)
-                Log.info("VEIL native-TLS: second dial ready in \(ms)ms, the first was silent", category: "VEIL")
-            }
-            return prepared
-        }
+        ).run([host])
+        if let prepared = outcome.value { return prepared }
+        throw outcome.error ?? DialError.handshakeFailed("not dialed")
     }
 
     /// Opens one native NWConnection, waits for the pinned TLS 1.3 handshake, and
     /// derives the exporter. Cancelling the task cancels the connection.
-    private func dialOnce(timeout: TimeInterval) async throws -> Prepared {
+    func handshake(timeout: Duration) async throws -> Prepared {
         // Per-connection serial queue for the verify block, handshake handler, and
         // NWConnection callbacks. It must NOT be `acceptQueue`, which is parked in a
         // blocking accept() — a verify block dispatched there would never run and the
@@ -404,9 +372,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
                         // waited on the one that had just gone.
                         Log.info("VEIL native-TLS: handshake timed out on path \(Self.describe(conn.currentPath))", category: "VEIL")
                         conn.cancel()
-                        cont.resume(throwing: DialError.handshakeFailed("timeout after \(timeout)s"))
+                        cont.resume(throwing: DialError.handshakeFailed("timeout after \(timeout)"))
                     }
-                    connQueue.asyncAfter(deadline: .now() + timeout, execute: deadline)
+                    connQueue.asyncAfter(deadline: .now() + timeout / .seconds(1), execute: deadline)
                     conn.stateUpdateHandler = { [weak self] state in
                         // A refused key ends the dial here. Network.framework puts the connection
                         // into `.waiting` instead of `.failed` and would sit there until the
@@ -451,6 +419,8 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
                 conn.cancel()
             }
             guard exporter.count == 32 else { conn.cancel(); throw DialError.invalidExporter }
+            let ms = Int(Date().timeIntervalSince(dialStarted) * 1000)
+            Log.info("VEIL native-TLS: \(host) handshake in \(ms)ms", category: "VEIL")
             return Prepared(conn: conn, exporter: exporter)
         } catch {
             conn.cancel()
