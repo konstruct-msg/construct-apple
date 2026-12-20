@@ -77,7 +77,8 @@ final class GRPCChannelManager: Sendable {
         )
     }
 
-    private init() {
+    /// One per process outside the tests.
+    init() {
         publishEndpoint()
         VeilProxyStore.publishForExtension(VeilProxyStore.loadMode())
         // Builds that ran the GeoIP lookup (removed 2026-10-14) kept the public IP a STUN

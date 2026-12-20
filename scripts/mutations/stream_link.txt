@@ -105,7 +105,7 @@ replace:
 name: our own change of route is blamed
 file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
 tests: ConstructMessengerTests/MessageStreamWorkTests
-find:  || GRPCChannelManager.shared.currentRoutingKey != routeBefore
+find:  || channels.currentRoutingKey != routeBefore
 replace: 
 
 name: a silent connection is used again
@@ -129,7 +129,7 @@ replace: connection?.outbound
 name: the QUIC connection outlives its stream
 file: ConstructMessenger/Services/Messaging/MessageStreamWork.swift
 tests: ConstructMessengerTests/VeilOnNeverDirectTests
-find: if over == .fastUdp { GRPCChannelManager.shared.forceInvalidateEngineQuicConnection() }
+find: if over == .fastUdp { channels.forceInvalidateEngineQuicConnection() }
 replace: 
 
 name: it writes after the sign-out

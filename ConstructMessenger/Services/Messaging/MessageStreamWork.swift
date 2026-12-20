@@ -30,6 +30,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
 
     private let transport: any StreamTransport
     private let router: TransportRouter
+    private let channels: GRPCChannelManager
     private let lock = NSLock()
     /// The last stream asked for, under way or over. Under `lock`.
     private var connection: Connection?
@@ -40,9 +41,10 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
     private let standingsTold: AsyncStream<(StreamStanding, StreamOpenPath?)>
     @MainActor private weak var receiver: (any MessageStreamReceiver)?
 
-    init(transport: any StreamTransport, router: TransportRouter) {
+    init(transport: any StreamTransport, router: TransportRouter, channels: GRPCChannelManager = .shared) {
         self.transport = transport
         self.router = router
+        self.channels = channels
         (standingsTold, standings) = AsyncStream.makeStream()
     }
 
@@ -89,7 +91,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
         let delivery = Task { @MainActor [weak self] in
             for await event in events where !Task.isCancelled { self?.receiver?.received(event) }
         }
-        let routeBefore = GRPCChannelManager.shared.currentRoutingKey
+        let routeBefore = channels.currentRoutingKey
         // Waited for, not run here: a QUIC handshake does not heed a cancelled caller (2026-08-10,
         // 29 s), and the next stream must not wait for that.
         let call = Task { [transport] in
@@ -121,9 +123,9 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
         await MainActor.run { StreamReplayAudit.shared.streamClosed() }
 #if os(iOS)
         // That connection carries the stream alone and goes with it.
-        if over == .fastUdp { GRPCChannelManager.shared.forceInvalidateEngineQuicConnection() }
+        if over == .fastUdp { channels.forceInvalidateEngineQuicConnection() }
 #endif
-        if Task.isCancelled || GRPCChannelManager.shared.currentRoutingKey != routeBefore || failure is VeilTunnelNotUp {
+        if Task.isCancelled || channels.currentRoutingKey != routeBefore || failure is VeilTunnelNotUp {
             return .superseded
         }
         Log.info(
@@ -137,7 +139,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
     /// The route is told once its effects are done, and two events may cross there: the channel is
     /// then a moment behind. False: cancelled, the core has another plan.
     private func channelTakes(_ over: StreamOpenPath) async -> Bool {
-        while (GRPCChannelManager.shared.veilProxyPort() != nil) != (over == .veil) {
+        while (channels.veilProxyPort() != nil) != (over == .veil) {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
         }
         return !Task.isCancelled
@@ -171,7 +173,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
             return connection?.placedAtMs
         }
         guard let placed else { return }
-        PerformanceMetrics.shared.record(.streamOpenEnd, label: GRPCChannelManager.shared.currentRoutingKey, value: Double(now - placed))
+        PerformanceMetrics.shared.record(.streamOpenEnd, label: channels.currentRoutingKey, value: Double(now - placed))
         Log.info("Attempt \(attempt): stream connected in \(now - placed)ms", category: "MessageStream")
     }
 
@@ -186,12 +188,12 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
         guard let here = lock.withLock({ connection }), here.attempt == attempt else { return }
         Log.info("Attempt \(attempt): closed after \(livedMs())ms (\(why))", category: "MessageStream")
         if why == .openTimeout {
-            PerformanceMetrics.shared.record(.streamOpenFastFailover, label: GRPCChannelManager.shared.currentRoutingKey)
+            PerformanceMetrics.shared.record(.streamOpenFastFailover, label: channels.currentRoutingKey)
         }
         // The connection under it took the bytes and brought nothing back. Reused, it would give the
         // next attempt the same silence.
         if here.over != .fastUdp, why == .openTimeout || why == .silent {
-            GRPCChannelManager.shared.invalidatePersistentClient()
+            channels.invalidatePersistentClient()
         }
     }
 
@@ -205,7 +207,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
 
     func migrate() async -> Bool {
 #if os(iOS)
-        let kept = await GRPCChannelManager.shared.migrateEngineQuicConnection()
+        let kept = await channels.migrateEngineQuicConnection()
         PerformanceMetrics.shared.record(.quicPathMigration, label: kept ? "migrated" : "reconnected")
         Log.info("The network changed under QUIC — \(kept ? "stream kept" : "opening another")", category: "MessageStream")
         return kept
@@ -260,7 +262,7 @@ final class MessageStreamWork: StreamLinkWork, @unchecked Sendable {
         case .fastUdp: return .direct(.quic)
         case .direct: return .direct(.h2)
         case .veil:
-            return .veil(port: GRPCChannelManager.shared.veilProxyPort() ?? 0, relay: await router.state.currentRelay ?? "")
+            return .veil(port: channels.veilProxyPort() ?? 0, relay: await router.state.currentRelay ?? "")
         }
     }
 

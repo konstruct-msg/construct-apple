@@ -14,7 +14,9 @@ final class MessageStreamWorkTests: XCTestCase {
 
     private let server = ScriptedServer()
     private let receiver = Receiver()
-    private lazy var work = MessageStreamWork(transport: server, router: .shared)
+    /// Its own: the app the tests run in is signed in, and its route moves the shared one.
+    private let channels = GRPCChannelManager()
+    private lazy var work = MessageStreamWork(transport: server, router: .shared, channels: channels)
     private var savedMode: String?
     private var savedCursor: String?
 
@@ -28,7 +30,6 @@ final class MessageStreamWorkTests: XCTestCase {
 
     override func tearDown() async throws {
         GRPCAuthCache.shared.invalidate()
-        GRPCChannelManager.shared.setDirectProxyPort(nil)
         if let savedCursor { StreamCursorStore.save(savedCursor) } else { StreamCursorStore.clear() }
         if let savedMode {
             UserDefaults.standard.set(savedMode, forKey: VeilProxyStore.modeKey)
@@ -112,7 +113,7 @@ final class MessageStreamWorkTests: XCTestCase {
         let stream = Task { await work.stream(attempt: 1, over: .veil) {} }
         try? await Task.sleep(for: .milliseconds(120))
         XCTAssertEqual(server.ways, [])
-        GRPCChannelManager.shared.setDirectProxyPort(1)
+        channels.setDirectProxyPort(1)
         _ = await stream.value
         XCTAssertEqual(server.ways, [.veil])
     }
@@ -124,7 +125,7 @@ final class MessageStreamWorkTests: XCTestCase {
         server.error = RPCError(code: .unavailable, message: "Stream unexpectedly closed.")
         let stream = Task { await work.stream(attempt: 1, over: .direct) {} }
         await server.placed()
-        GRPCChannelManager.shared.setDirectProxyPort(1)
+        channels.setDirectProxyPort(1)
         server.letGo()
         guard case .superseded = await stream.value else { return XCTFail("blamed") }
     }
@@ -132,7 +133,6 @@ final class MessageStreamWorkTests: XCTestCase {
     /// A connection that took the bytes and brought nothing back gives the next attempt the same
     /// silence. Mutations: keep it; drop it on every close.
     func testASilentConnectionIsNotUsedAgain() async throws {
-        let channels = GRPCChannelManager.shared
         for (why, replaced) in [(StreamCloseReason.openTimeout, true), (.silent, true), (.routeChanged, false), (.stopped, false)] {
             _ = await work.stream(attempt: 1, over: .direct) {}
             let held = try channels.acquirePersistentClient()
