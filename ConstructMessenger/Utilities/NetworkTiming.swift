@@ -233,9 +233,9 @@ enum NetworkTiming {
         /// (heartbeat ack, queued message, presence update) within this window. If nothing
         /// arrives, the connection is alive at the TLS layer but data isn't flowing — most
         /// often DPI silently dropping UDP after the QUIC handshake. Triggers H2 fallback.
-        /// 5s chosen as the trade-off between false positives on slow networks and the 23s+
-        /// silent-H3 case observed on RU networks.
-        static let firstServerEventWatchdogFastUdp: TimeInterval = 5
+        /// The server answers the subscription and the first heartbeat at once: in device logs the
+        /// first frame comes within the same second as the accept. Was 5 s until 2026-12-20.
+        static let firstServerEventWatchdogFastUdp: TimeInterval = 2
     }
 
     // MARK: - Media

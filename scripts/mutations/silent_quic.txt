@@ -1,0 +1,25 @@
+# A QUIC stream that opened and brought nothing is a failed open (MessageStreamTransport, todo/441).
+
+name: silence reads as a clean end
+file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
+tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
+find: if await watchdog.value { return true }
+replace: _ = await watchdog.value
+
+name: a cancelled caller is told of a clean end
+file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
+tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
+find: ended = .failure(error)
+replace: ended = error is CancellationError ? .success(()) : .failure(error)
+
+name: the watchdog is waited for
+file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
+tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
+find: watchdog.cancel()
+replace: 
+
+name: the stream's own error is lost
+file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
+tests: ConstructMessengerTests/MessageStreamReconnectPolicyTests
+find: try ended.get()
+replace: _ = ended
