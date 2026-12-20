@@ -23,6 +23,7 @@ final class VeilTicketKeeperTests: XCTestCase {
         var addresses: [String] = []
         var bearer: [String: Int64] = [:]
         var keyBound: [String: Int64] = [:]
+        var disputed: Set<String> = []
         var signedIn = true
         var answer: (String, FrontTicket) async throws -> [String] = { _, _ in [] }
         var unnamedAnswer: () async throws -> String? = { nil }
@@ -35,6 +36,7 @@ final class VeilTicketKeeperTests: XCTestCase {
                 addresses: { self.addresses },
                 bearerUntil: { self.bearer[$0] },
                 keyBoundUntil: { self.keyBound[$0] },
+                isDisputed: { self.disputed.contains($0) },
                 isSignedIn: { self.signedIn },
                 ask: { self.asked.append("\($0) \($1)"); return try await self.answer($0, $1) },
                 askUnnamed: { self.unnamedAsks += 1; return try await self.unnamedAnswer() },
@@ -53,6 +55,20 @@ final class VeilTicketKeeperTests: XCTestCase {
 
     private static let notFound = RPCError(code: .notFound, message: "unknown relay")
     private static let unavailable = RPCError(code: .unavailable, message: "no route")
+
+    /// iPhone, 2026-12-20: the front that came back with a new key was not asked by, since two
+    /// others passed for spares. Mutation: say no front is disputed.
+    func testAFrontThatChangedItsKeyIsAskedBySparesOrNot() async {
+        let world = World()
+        world.addresses = ["a:443", "b:443", "changed:443"]
+        for address in world.addresses { world.bearer[address] = Self.farAhead; world.keyBound[address] = Self.farAhead }
+        let keeper = world.keeper()
+        await world.look(keeper)
+        XCTAssertEqual(world.asked, [])
+        world.disputed = ["changed:443"]
+        await world.look(keeper, after: 600)
+        XCTAssertEqual(world.asked, ["changed:443 spares"])
+    }
 
     /// The owner's phone, 2026-12-19: the retired front was asked for at every look.
     func testAFrontTheServerDoesNotHaveIsNotAskedByAgain() async {

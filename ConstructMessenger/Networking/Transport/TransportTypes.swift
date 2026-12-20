@@ -98,8 +98,9 @@ enum TransportState: Equatable, Sendable {
 
     /// Using the direct path. `consecutiveFails` tracks how many transport-level
     /// failures occurred in a row; reaching `TransportConfig.directFailThreshold`
-    /// transitions to `veilProbing`.
-    case direct(consecutiveFails: Int)
+    /// transitions to `veilProbing`. `streamFails` of them are the stream's: an answer to a call
+    /// forgives the others, only a stream that opened forgives these.
+    case direct(consecutiveFails: Int, streamFails: Int = 0)
 
     /// Asking the proxy effector to bring up a VEIL relay via a single `veil_start`.
     /// The Rust coordinator does the actual happy-eyeballs probing + retries inside
@@ -175,7 +176,7 @@ enum TransportState: Equatable, Sendable {
     var shortLabel: String {
         switch self {
         case .offline:                              return "offline"
-        case .direct(let f):                        return "direct(fails=\(f))"
+        case .direct(let f, let s):                 return "direct(fails=\(f)\(s > 0 ? ", stream=\(s)" : ""))"
         case .veilProbing:                           return "veil-probing"
         case .veilActive(let r, _, _, _, _, _):         return "veil-active(\(r))"
         case .veilCooldown(let until):               return "veil-cooldown(until=\(Int(until.timeIntervalSinceNow))s)"

@@ -65,7 +65,7 @@ final class MessageStreamManager {
 
     let transport: any StreamTransport
 
-    private init(transport: any StreamTransport = GRPCStreamTransport()) {
+    init(transport: any StreamTransport = GRPCStreamTransport()) {
         self.transport = transport
     }
 
@@ -81,6 +81,9 @@ final class MessageStreamManager {
     // MARK: - State
 
     var isConnected = false
+    /// Whether the stream of the last `openStream()` was accepted. `isConnected` does not say it once
+    /// that stream ended: `openStream()` clears it on its way out, before the failure is reported.
+    var lastStreamOpened = false
     /// Set to the current time whenever a heartbeat ack is received from the server.
     var lastHeartbeatDate: Date?
     /// Transport protocol of the active stream connection ("QUIC" = construct-transport QUIC, "H2" = HTTP/2, "" = not connected).
@@ -1143,7 +1146,7 @@ final class MessageStreamManager {
         } else {
             reportVia = via
         }
-        let streamKind = Self.mapStreamFailureKind(rpcKind: kind, error: error, wasConnected: isConnected)
+        let streamKind = streamFailureKind(rpcKind: kind, error: error)
         Log.info(
             "Stream transport failure → router method=\(method.shortLabel) kind=\(streamKind) (rpcKind=\(kind))",
             category: "MessageStream"
@@ -1152,6 +1155,11 @@ final class MessageStreamManager {
         await TransportRouter.shared.send(
             .streamFailed(method: method, kind: streamKind, via: reportVia)
         )
+    }
+
+    /// How the stream of the last `openStream()` ended, for the router.
+    func streamFailureKind(rpcKind: RPCFailureKind, error: Error?) -> StreamFailureKind {
+        Self.mapStreamFailureKind(rpcKind: rpcKind, error: error, wasConnected: lastStreamOpened)
     }
 
     private func streamMethod(wasH3: Bool, routingKey: String, via: TransportTarget) -> StreamMethod {

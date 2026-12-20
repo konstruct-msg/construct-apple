@@ -1,0 +1,121 @@
+# The next front is dialled beside the last, and what the dials showed orders the next start (todo 437).
+
+name: nobody is woken to dial the next
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/FrontRaceTests
+find: if let untilMs, untilMs != wakesAt {
+replace: if let untilMs, untilMs == wakesAt {
+
+name: a late handshake is kept
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/FrontRaceTests
+find: if case .ended(_, .success(let late)) = step { discard(late) }
+replace: if case .ended(_, .success(let late)) = step { _ = late }
+
+name: the losers go on dialling
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/FrontRaceTests
+find: group.cancelAll()
+replace: _ = group
+
+name: a cancelled race goes on
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/FrontRaceTests
+find: race: while !Task.isCancelled {
+replace: race: while true {
+
+name: the winner is told as nobody
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/FrontRaceTests
+find: results: frontDialResults(dials: dials, won: won, nowMs: nowMs())
+replace: results: frontDialResults(dials: dials, won: nil, nowMs: nowMs())
+
+name: the start does not race
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilSilentFrontTests
+find: try await race.run(order.map(\.address))
+replace: try await race.run(Array(order.map(\.address).prefix(1)))
+
+name: a stop waits the race out
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilProxyStartTests
+find: racing?.cancel()
+replace: _ = racing
+
+name: a stopped start runs rustls
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilProxyStartTests
+find: guard stopEpoch == epoch else { throw VeilProxyError.stopped }
+replace: guard stopEpoch == epoch || true else { throw VeilProxyError.stopped }
+
+name: the running front is kept though another leads
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
+tests: ConstructMessengerTests/VeilProxyStartTests
+find: running == order.first?.address {
+replace: !running.isEmpty {
+
+name: silence is not passed on
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: silent: silent.contains($0.address),
+replace: silent: false,
+
+name: a dispute is not passed on
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: disputed: isDisputed($0.address)
+replace: disputed: false
+
+name: unpinned fronts are one machine
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: $0.pinnedSpki?.lowercased() ?? $0.address,
+replace: $0.pinnedSpki?.lowercased() ?? "",
+
+name: a front with no ticket takes a place
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: let from = ticketed.isEmpty ? candidates : ticketed
+replace: let from = candidates
+
+name: silence is not forgiven
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: silent.remove(result.address)
+replace: _ = silent
+
+name: failures are not forgiven
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: failures[result.address] = nil
+replace: _ = failures
+
+name: failures go with the old list
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: pool.failures = failures.filter { present.contains($0.key) }
+replace: pool.failures = [:]
+
+name: silence goes with the old list
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: pool.silent = silent.intersection(present)
+replace: pool.silent = []
+
+name: a failed start teaches nothing
+file: ConstructMessenger/Networking/Transport/Effectors/NativeProxyEffector.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: if case VeilProxyError.allFailed(_, let results) = error { await note(results) }
+replace: if case VeilProxyError.allFailed(_, let results) = error { _ = results }
+
+name: another network forgives nothing
+file: ConstructMessenger/Networking/gRPC/VEIL/RelayPool.swift
+tests: ConstructMessengerTests/RelayPoolFailoverTests
+find: failures = [:]
+replace: _ = failures
+
+name: the router keeps a change of network to itself
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find: await proxyEffector.networkChanged()
+replace: _ = proxyEffector

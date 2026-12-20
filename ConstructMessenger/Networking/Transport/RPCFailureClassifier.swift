@@ -54,6 +54,7 @@ enum RPCFailureClassifier {
         if method != .webTunnel, let rpc = error as? RPCError, let status = edgeHTTPStatus(rpc.message), (500...599).contains(status) {
             return .serverNotReady
         }
+        if method != .webTunnel, let rpc = error as? RPCError, isEdgeReset(rpc.message) { return .serverNotReady }
 
         if let reason = VeilFailurePolicy.classify(error, method: method) {
             return translate(reason)
@@ -82,6 +83,14 @@ enum RPCFailureClassifier {
         let digits = message[start...].prefix(3)
         guard digits.count == 3, digits.allSatisfy(\.isNumber) else { return nil }
         return Int(digits)
+    }
+
+    /// The server's edge ended an open stream because the server behind it went away: an RST_STREAM
+    /// with INTERNAL_ERROR, in grpc-swift's words (`GRPCStreamStateMachine`). The frame came over the
+    /// path, so the path works. A connection that broke says "Stream unexpectedly closed." and no
+    /// more. grpc-java gives INTERNAL for the same frame, which Android reads as an answer too.
+    static func isEdgeReset(_ message: String) -> Bool {
+        message.contains("received RST_STREAM frame (0x2:")
     }
 
     /// Public variant of the VeilFailureReason→RPCFailureKind translation, for code

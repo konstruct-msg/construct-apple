@@ -30,6 +30,9 @@ protocol ProxyEffector: Sendable {
 
     /// Replace the relay candidate set (e.g. after a manifest refresh from the server).
     func updateRelays(_ relays: [VeilRelay]) async
+
+    /// Another network: what failed on the one before says nothing about this one.
+    func networkChanged() async
 }
 
 // MARK: - Channel effector

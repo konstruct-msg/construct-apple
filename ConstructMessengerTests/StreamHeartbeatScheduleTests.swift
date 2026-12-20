@@ -51,7 +51,7 @@ final class StreamHeartbeatScheduleTests: XCTestCase {
         // cares about: it must hear from us inside the shortest wait a direct stream ever gets.
         let front = HeldFront(
             address: "a:443", bearerUntilS: .max, keyBoundUntilS: nil,
-            inUse: false, failing: false, unknown: false, askedInVain: 0
+            inUse: false, failing: false, disputed: false, unknown: false, askedInVain: 0
         )
         let shortest = streamOpenDeadlineMs(
             path: .direct, mode: .auto, mayEscalate: true,

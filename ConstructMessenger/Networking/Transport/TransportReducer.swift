@@ -41,7 +41,8 @@ extension TransportState {
     var core: RouteState {
         switch self {
         case .offline: return .offline
-        case .direct(let fails): return .direct(fails: UInt32(clamping: fails))
+        case .direct(let fails, let streamFails):
+            return .direct(fails: UInt32(clamping: fails), streamFails: UInt32(clamping: streamFails))
         case .veilProbing: return .veilProbing
         case .veilActive(let relay, let port, let since, let softFails, let frontFails, _):
             return .veilActive(relay: relay, port: port, sinceMs: since.unixMs, softFails: softFails, frontFails: frontFails)
@@ -52,7 +53,7 @@ extension TransportState {
     init(_ core: RouteState, method: VeilMethod? = nil) {
         switch core {
         case .offline: self = .offline
-        case .direct(let fails): self = .direct(consecutiveFails: Int(fails))
+        case .direct(let fails, let streamFails): self = .direct(consecutiveFails: Int(fails), streamFails: Int(streamFails))
         case .veilProbing: self = .veilProbing
         case .veilActive(let relay, let port, let sinceMs, let softFails, let frontFails):
             self = .veilActive(

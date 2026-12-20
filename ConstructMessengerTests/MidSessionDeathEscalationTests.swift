@@ -85,7 +85,59 @@ final class MidSessionDeathEscalationTests: XCTestCase {
         )
     }
 
+    // MARK: - What the manager says of a stream it opened
+
+    /// An iPhone on a network that freezes connections, 2026-12-19 11:08: four streams in a row
+    /// opened and died after 16-30 s, each was reported as one that never opened, and Auto stayed on
+    /// the direct path. `openStream()` clears `isConnected` on its way out, and the report read it after.
+    @MainActor
+    func testAStreamThatOpenedAndDiedIsReportedAsADeathMidSession() async {
+        let closed = RPCError(code: .unavailable, message: "Stream unexpectedly closed.")
+        let transport = ScriptedStream([.openThenFail(closed), .fail(closed)])
+        let manager = MessageStreamManager(transport: transport)
+        transport.isOpen = { manager.isConnected }
+
+        await openAndExpect(closed, manager)
+        XCTAssertFalse(manager.isConnected)
+        XCTAssertEqual(manager.streamFailureKind(rpcKind: .transportUnknown, error: closed), .midSessionClosed)
+
+        await openAndExpect(closed, manager)
+        XCTAssertEqual(
+            manager.streamFailureKind(rpcKind: .transportUnknown, error: closed), .closed,
+            "this one never opened; the stream before it did"
+        )
+    }
+
+    @MainActor
+    private func openAndExpect(_ expected: RPCError, _ manager: MessageStreamManager) async {
+        do {
+            try await manager.openStream()
+            XCTFail("the stream was to fail")
+        } catch {
+            XCTAssertEqual((error as? RPCError)?.message, expected.message)
+        }
+    }
+
     // MARK: - What must NOT happen
+
+    /// A deploy of the server ends every open stream, and the edge says so with a frame of its own
+    /// (device 2026-12-04 12:42:21, then 502). The path carried the frame: counted as a death, each
+    /// deploy would send every phone on Auto to VEIL.
+    @MainActor
+    func testAStreamTheServersEdgeResetSaysNothingOfThePath() {
+        let reset = RPCError(
+            code: .unavailable,
+            message: "Stream unexpectedly closed: received RST_STREAM frame (0x2: internal error)."
+        )
+        for method in [nil, VeilMethod.veilFront] {
+            let kind = RPCFailureClassifier.classify(reset, method: method)
+            XCTAssertFalse(MessageStreamManager.streamFailureReachesRouter(kind), "\(String(describing: method))")
+        }
+        XCTAssertTrue(
+            MessageStreamManager.streamFailureReachesRouter(RPCFailureClassifier.classify(reset, method: .webTunnel)),
+            "a middlebox can answer a WebTunnel itself"
+        )
+    }
 
     func testAnOpenFailureStillTakesTwo() {
         // Unchanged behaviour, and deliberately so: an open failure IS refuted by the next
@@ -94,7 +146,7 @@ final class MidSessionDeathEscalationTests: XCTestCase {
             .direct(consecutiveFails: 0),
             .streamFailed(method: .quic, kind: .openTimeout, via: .direct(.quic))
         )
-        XCTAssertEqual(afterFirst, .direct(consecutiveFails: 1))
+        XCTAssertEqual(afterFirst, .direct(consecutiveFails: 1, streamFails: 1))
         XCTAssertTrue(effects.isEmpty)
 
         let (afterSecond, _): (TransportState, [TransportEffect]) = reduce(afterFirst, .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)))
@@ -124,7 +176,7 @@ final class MidSessionDeathEscalationTests: XCTestCase {
             config: offConfig,
             now: now
         )
-        XCTAssertEqual(state, .direct(consecutiveFails: 2), "counted, but not acted on")
+        XCTAssertEqual(state, .direct(consecutiveFails: 2, streamFails: 2), "counted, but not acted on")
         XCTAssertTrue(effects.isEmpty)
     }
 
@@ -134,4 +186,37 @@ final class MidSessionDeathEscalationTests: XCTestCase {
         let (state, _): (TransportState, [TransportEffect]) = reduce(.direct(consecutiveFails: 1), .streamOpened(method: .h2, via: .direct(.h2)))
         XCTAssertEqual(state, .direct(consecutiveFails: 0))
     }
+}
+
+/// A stream transport that does what it is told, one step for each `open`.
+private final class ScriptedStream: StreamTransport, @unchecked Sendable {
+    enum Step { case fail(RPCError), openThenFail(RPCError) }
+
+    @MainActor private var steps: [Step]
+    @MainActor var isOpen: @MainActor @Sendable () -> Bool = { false }
+
+    @MainActor init(_ steps: [Step]) { self.steps = steps }
+
+    func open(
+        outbound: AsyncStream<Shared_Proto_Services_V1_MessageStreamRequest>,
+        metricsLabel: String,
+        useH2Fallback: Bool,
+        onAccepted: @Sendable @escaping (String) -> Void,
+        events: AsyncStream<StreamEvent>.Continuation
+    ) async throws {
+        defer { events.finish() }
+        switch await next() {
+        case .fail(let error):
+            throw error
+        case .openThenFail(let error):
+            onAccepted("H2")
+            while await !opened() { try await Task.sleep(for: .milliseconds(5)) }
+            // Long enough for `openStream` to see it open and go on to wait for its end.
+            try await Task.sleep(for: .milliseconds(300))
+            throw error
+        }
+    }
+
+    @MainActor private func opened() -> Bool { isOpen() }
+    @MainActor private func next() -> Step { steps.removeFirst() }
 }

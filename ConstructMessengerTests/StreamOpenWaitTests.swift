@@ -16,7 +16,7 @@ final class StreamOpenWaitTests: XCTestCase {
     private func front(until: Int64 = 2_000) -> HeldFront {
         HeldFront(
             address: "a:443", bearerUntilS: until, keyBoundUntilS: nil,
-            inUse: false, failing: false, unknown: false, askedInVain: 0
+            inUse: false, failing: false, disputed: false, unknown: false, askedInVain: 0
         )
     }
 
@@ -89,6 +89,7 @@ private actor IdleProxyEffector: ProxyEffector {
     func stop() async {}
     func demote(relay address: String) async { _ = address }
     func updateRelays(_ relays: [VeilRelay]) async { _ = relays }
+    func networkChanged() async {}
 }
 
 private actor IdleChannelEffector: ChannelEffector {

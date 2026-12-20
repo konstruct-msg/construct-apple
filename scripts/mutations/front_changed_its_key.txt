@@ -7,10 +7,10 @@ find: if refused.withLock({ $0 }) {
 replace: if false, refused.withLock({ $0 }) {
 
 name: rustls is tried on another key
-file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
-tests: ConstructMessengerTests/VeilChangedKeyDialTests
-find: if case VeilFrontExternalDialer.DialError.pinMismatch = error { throw VeilProxyError.anotherKey }
-replace: if case VeilFrontExternalDialer.DialError.stopped = error { throw VeilProxyError.anotherKey }
+file: ConstructMessenger/Networking/gRPC/VEIL/FrontRace.swift
+tests: ConstructMessengerTests/VeilChangedKeyDialTests ConstructMessengerTests/FrontRaceTests
+find: if case VeilFrontExternalDialer.DialError.pinMismatch = error { return .anotherKey }
+replace: if case VeilFrontExternalDialer.DialError.stopped = error { return .anotherKey }
 
 name: what a dial met is not told
 file: ConstructMessenger/Networking/gRPC/VEIL/VeilProxy.swift
@@ -59,3 +59,9 @@ file: ConstructMessenger/Networking/gRPC/VEIL/VeilLearnedFrontStore.swift
 tests: ConstructMessengerTests/VeilRepinTests
 find: return loadLocked().first { $0.address == key }?.spki == pin
 replace: return !pin.isEmpty
+
+name: a changed front is not asked by
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilTicketKeeper.swift
+tests: ConstructMessengerTests/VeilTicketKeeperTests
+find: disputed: deps.isDisputed(address),
+replace: disputed: false,

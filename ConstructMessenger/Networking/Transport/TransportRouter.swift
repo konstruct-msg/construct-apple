@@ -97,16 +97,14 @@ actor TransportRouter {
         )
         let nextState = outcome.state
         let effects = outcome.effects
-        if case .auto = modeForEvent, case .veilActive = oldState, nextState == .direct(consecutiveFails: 0),
-           case .rpcSucceeded(let via, _, _) = event, !via.isVEIL {
-            Log.info("Transport: auto de-escalation — direct path confirmed, stopping VEIL", category: "Transport")
-        }
 
         state = nextState
         switch event {
         case .proxyStarted: streamOpenWait.note(.veilStarted)
         case .proxyStartFailed: streamOpenWait.note(.veilStartFailed)
-        case .networkPathChanged: streamOpenWait.note(.networkChanged)
+        case .networkPathChanged:
+            streamOpenWait.note(.networkChanged)
+            await proxyEffector.networkChanged()
         default: break
         }
 

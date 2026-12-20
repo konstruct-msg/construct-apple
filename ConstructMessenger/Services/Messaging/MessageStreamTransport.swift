@@ -126,6 +126,7 @@ extension MessageStreamManager {
         activeStreamGeneration = generation
         // Reset for the first-event watchdog (see below).
         firstServerEventReceived = false
+        lastStreamOpened = false
 
         // Consume the one-shot H2 fallback flag (set when the previous fast-UDP attempt timed
         // out on a direct path), and the session bit set by the first fast-UDP open failure.
@@ -349,6 +350,7 @@ extension MessageStreamManager {
                 let streamMs = PerformanceMetrics.shared.end(.streamOpenStart, endEvent: .streamOpenEnd, label: metricsLabel)
                 ConnectionStatusManager.shared.markRequestSucceeded()
                 self.isConnected = true
+                self.lastStreamOpened = true
                 self.activeTransport = label
                 self.lastActiveTransport = label
                 self.activeRoutingKey = metricsLabel

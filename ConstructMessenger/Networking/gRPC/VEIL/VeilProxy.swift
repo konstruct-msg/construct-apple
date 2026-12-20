@@ -13,19 +13,23 @@ import Foundation
 
 // MARK: - Result
 
-/// Outcome of `VeilProxy.ensure(relay:)`.
+/// Outcome of `VeilProxy.ensure(_:)`.
 ///
 /// `restarted == true` means a new Rust proxy instance was started. The previously
 /// listening OS socket has been closed; even if the new instance happened to bind
 /// the same ephemeral port, any TCP connection an upstream caller may already hold
 /// to `127.0.0.1:port` is dead and must be re-established.
 struct VeilProxyEnsureResult: Sendable {
+    /// The front that came up.
+    let relay: String
     let port: UInt16
     let restarted: Bool
     /// Which obfuscator won the probe race, also retained when reusing the listener.
     let method: VeilMethod?
     /// Probe latency reported by Rust, in milliseconds. nil when reusing a prior session.
     let latencyMs: UInt32?
+    /// What the dials showed of each front; empty when the running proxy was kept.
+    var results: [FrontResult] = []
 }
 
 // MARK: - Error
@@ -33,16 +37,18 @@ struct VeilProxyEnsureResult: Sendable {
 enum VeilProxyError: Error, Sendable {
     /// Rust FFI returned a non-zero code.
     case startFailed(underlying: VeilProxyRuntimeError)
-    /// The front answered with another key than the one pinned. No other way to dial it would end
-    /// differently.
-    case anotherKey
+    /// The relay has no pin or no ticket for a native handshake, or native TLS is switched off.
+    case noNativePath
+    /// No front came up. `last`: why the last one tried did not.
+    case allFailed(last: any Error, results: [FrontResult])
     /// `stop()` arrived while this start was dialing; the start tore down what it brought up.
     case stopped
 
     var localizedDescription: String {
         switch self {
         case .startFailed(let e): return e.userFacingMessage
-        case .anotherKey: return "the front answered with another key"
+        case .noNativePath: return "no native path"
+        case .allFailed(let last, _): return (last as? VeilProxyError)?.localizedDescription ?? "\(last)"
         case .stopped: return "stopped while starting"
         }
     }
@@ -54,8 +60,7 @@ enum VeilProxyError: Error, Sendable {
 ///
 /// Usage:
 /// ```swift
-/// let port = try await proxy.start(relay: relay)   // start for relay
-/// let port = try await proxy.ensure(relay: relay)  // reuse if same relay
+/// let up = try await proxy.ensure(order)  // reuse if the first is the one running
 /// await proxy.stop()
 /// ```
 actor VeilProxy {
@@ -84,8 +89,8 @@ actor VeilProxy {
     /// then overwrote `externalDialer` without stopping the first one's listener (TODO 164).
     private var inFlight: Task<Void, Never>?
 
-    /// The native dial of the start in flight; `stop()` ends it rather than wait out its timeout.
-    private var dialing: Task<UInt16, any Error>?
+    /// The race of the start in flight; `stop()` ends it rather than wait out its timeouts.
+    private var racing: Task<FrontRace<Tunnel>.Outcome, any Error>?
 
     /// Bumped by `stop()`. A start that sees it change has been stopped while it dialed.
     private var stopEpoch: UInt64 = 0
@@ -102,40 +107,29 @@ actor VeilProxy {
 
     // MARK: - Public API
 
-    /// Returns the current port if `relay` is already running.
-    /// Restarts the proxy for `relay` otherwise.
+    /// Returns the current port if the first of `order` is already running. Otherwise dials them
+    /// in this order (`FrontRace`) and starts the proxy for the first that comes up.
     ///
-    /// The `restarted` flag is `true` whenever a fresh Rust proxy instance was started;
+    /// The `restarted` flag is `true` whenever a fresh proxy instance was started;
     /// callers must treat any existing TCP connection to `127.0.0.1:port` as dead in
     /// that case, even if the new instance was assigned the same ephemeral port.
-    @discardableResult
-    func ensure(relay: VeilRelay) async throws -> VeilProxyEnsureResult {
+    func ensure(_ order: [VeilRelay]) async throws -> VeilProxyEnsureResult {
         await waitForInFlight()
-        if let p = port, currentRelay?.address == relay.address {
-            return VeilProxyEnsureResult(port: p, restarted: false, method: activeMethod, latencyMs: nil)
+        if let p = port, let running = currentRelay?.address, running == order.first?.address {
+            return VeilProxyEnsureResult(relay: running, port: p, restarted: false, method: activeMethod, latencyMs: nil)
         }
-        let outcome = try await start(relay: relay)
-        return VeilProxyEnsureResult(port: outcome.port, restarted: true, method: outcome.method, latencyMs: outcome.latencyMs)
-    }
-
-    /// Starts the proxy for `relay`, stopping any currently running proxy first.
-    ///
-    /// The Rust coordinator probes obfs4 + WebTunnel in parallel and binds the winner.
-    @discardableResult
-    func start(relay: VeilRelay) async throws -> VeilStartOutcome {
-        await waitForInFlight()
-        let work = Task { try await self.startNow(relay: relay) }
+        let work = Task { try await self.startNow(order) }
         let mine = Task { _ = try? await work.value }
         inFlight = mine
         defer { if inFlight == mine { inFlight = nil } }
         return try await work.value
     }
 
-    /// Stops the proxy unconditionally, and any start in flight: a native dial at once, a probe
-    /// race once it has ended.
+    /// Stops the proxy unconditionally, and any start in flight: a native dial at once, rustls
+    /// once it has ended.
     func stop() {
         stopEpoch &+= 1
-        dialing?.cancel()
+        racing?.cancel()
         stopIfRunning()
     }
 
@@ -150,42 +144,84 @@ actor VeilProxy {
         }
     }
 
-    private func startNow(relay: VeilRelay) async throws -> VeilStartOutcome {
+    private func startNow(_ order: [VeilRelay]) async throws -> VeilProxyEnsureResult {
         stopIfRunning()
         let epoch = stopEpoch
-        let outcome = try await bringUp(relay: relay, epoch: epoch)
+        let outcome = try await race(order, epoch: epoch)
+        guard let won = order.first(where: { $0.address == outcome.won }), let tunnel = outcome.value else {
+            throw VeilProxyError.allFailed(last: outcome.error ?? VeilProxyError.noNativePath, results: outcome.results)
+        }
+        let up = try putToWork(tunnel, for: won)
         guard stopEpoch == epoch else {
             stopIfRunning()
             throw VeilProxyError.stopped
         }
-        return outcome
+        return VeilProxyEnsureResult(
+            relay: won.address, port: up.port, restarted: true, method: up.method, latencyMs: up.latencyMs, results: outcome.results
+        )
     }
 
-    private func bringUp(relay: VeilRelay, epoch: UInt64) async throws -> VeilStartOutcome {
-        // Host-terminated TLS veil-front (opt-in): terminate TLS in Network.framework
-        // for the native Apple ClientHello fingerprint. Falls through to the rustls
-        // coordinator when the flag is off, the relay carries no veil-front material,
-        // or the dial fails — connectivity is never sacrificed to this path.
-        if VeilProxyStore.veilFrontEnabled, VeilProxyStore.veilFrontNativeTLS,
-           let outcome = try await startNativeVeilFront(relay: relay, epoch: epoch) {
-            return outcome
-        }
+    /// What a front came up by.
+    private enum Tunnel: Sendable {
+        /// TLS terminated here, in Network.framework, for the native Apple ClientHello.
+        case handshaken(VeilFrontExternalDialer, VeilFrontExternalDialer.Prepared)
+        /// The rustls coordinator, already listening.
+        case rustls(VeilStartOutcome)
+    }
 
-        let fingerprint = await fingerprint()
-        // Stopped while dialing natively or reading the fingerprint: do not run the probe race.
-        guard stopEpoch == epoch else { throw VeilProxyError.stopped }
-        let scoresPath  = NetworkFingerprint.scoresDatabasePath
+    private func race(_ order: [VeilRelay], epoch: UInt64) async throws -> FrontRace<Tunnel>.Outcome {
+        let relays = Dictionary(order.map { ($0.address, $0) }, uniquingKeysWith: { first, _ in first })
+        let native = VeilProxyStore.veilFrontEnabled && VeilProxyStore.veilFrontNativeTLS
+        let dialers = native ? relays.compactMapValues(Self.dialer(for:)) : [:]
+        let race = FrontRace<Tunnel>(
+            native: { address, timeout in
+                guard let dialer = dialers[address] else { throw VeilProxyError.noNativePath }
+                return .handshaken(dialer, try await dialer.handshake(timeout: timeout))
+            },
+            fallback: { address in
+                guard let relay = relays[address] else { throw VeilProxyError.noNativePath }
+                return .rustls(try await self.startRustls(relay, epoch: epoch))
+            },
+            discard: { [runtime] in
+                switch $0 {
+                case .handshaken(_, let prepared): prepared.conn.cancel()
+                case .rustls: runtime.stop()
+                }
+            }
+        )
+        let racing = Task { try await race.run(order.map(\.address)) }
+        self.racing = racing
+        defer { self.racing = nil }
+        // Only a cancelled race throws, and only `stop()` cancels it.
+        do { return try await racing.value } catch { throw VeilProxyError.stopped }
+    }
 
-        switch runtime.startUnified(relay: relay, fingerprint: fingerprint, scoresPath: scoresPath) {
-        case .success(let outcome):
+    private func putToWork(_ tunnel: Tunnel, for relay: VeilRelay) throws -> VeilStartOutcome {
+        switch tunnel {
+        case .handshaken(let dialer, let prepared):
+            let localPort = try dialer.startListening(first: prepared)
+            externalDialer = dialer
+            commit(port: localPort, relay: relay, method: .veilFront)
+            Log.info("VEIL: relay=\(relay.address) method=veil-front(native-TLS) port=\(localPort)", category: "VEIL")
+            return VeilStartOutcome(port: localPort, method: .veilFront, latencyMs: 0)
+        case .rustls(let outcome):
             commit(port: outcome.port, relay: relay, method: outcome.method)
             Log.info(
                 "VEIL: relay=\(relay.address) method=\(outcome.method.label) port=\(outcome.port) latency=\(outcome.latencyMs)ms",
                 category: "VEIL"
             )
             return outcome
-        case .failure(let err):
-            throw VeilProxyError.startFailed(underlying: err)
+        }
+    }
+
+    private func startRustls(_ relay: VeilRelay, epoch: UInt64) async throws -> VeilStartOutcome {
+        let fingerprint = await fingerprint()
+        // Stopped while dialing natively or reading the fingerprint: do not run the probe race.
+        guard stopEpoch == epoch else { throw VeilProxyError.stopped }
+        let scoresPath = NetworkFingerprint.scoresDatabasePath
+        switch runtime.startUnified(relay: relay, fingerprint: fingerprint, scoresPath: scoresPath) {
+        case .success(let outcome): return outcome
+        case .failure(let error): throw VeilProxyError.startFailed(underlying: error)
         }
     }
 
@@ -195,48 +231,18 @@ actor VeilProxy {
         activeMethod = method
     }
 
-    /// Host-terminated TLS path. Returns nil to fall back to the rustls coordinator
-    /// (no relay material, or the dial failed): this path must not cost connectivity. Throws only
-    /// `.anotherKey`, which rustls to the same front would find too.
-    private func startNativeVeilFront(relay: VeilRelay, epoch: UInt64) async throws -> VeilStartOutcome? {
-        guard let spki = relay.pinnedSpki, !spki.isEmpty,
-              let (host, port) = Self.splitHostPort(relay.address) else { return nil }
-        let capabilityV2 = relay.veilCapabilityV2 ?? ""
-        let veilSk       = relay.veilSkHex ?? ""
-        let ticket       = relay.veilFrontTicket ?? ""
-        guard !(capabilityV2.isEmpty && ticket.isEmpty) else { return nil }  // no AUTH material
-
-        let dialer = VeilFrontExternalDialer(
+    /// nil when the relay has no pin or no AUTH material for a native handshake.
+    private static func dialer(for relay: VeilRelay) -> VeilFrontExternalDialer? {
+        guard let spki = relay.pinnedSpki, !spki.isEmpty, relay.hasTicket,
+              let (host, port) = splitHostPort(relay.address) else { return nil }
+        return VeilFrontExternalDialer(
             host: host, port: port, sni: relay.tlsServerName ?? host,
-            pinnedSpkiHex: spki, capabilityV2B64: capabilityV2,
-            veilSkHex: veilSk, ticketB64: ticket,
+            pinnedSpkiHex: spki, capabilityV2B64: relay.veilCapabilityV2 ?? "",
+            veilSkHex: relay.veilSkHex ?? "", ticketB64: relay.veilFrontTicket ?? "",
             met: { [address = relay.address] in
                 VeilLearnedFrontStore.shared.met(address, pin: spki, itsKey: $0)
             }
         )
-        do {
-            // The dial is internally bounded (VeilFrontExternalDialer.start caps the
-            // otherwise-unbounded NWConnection handshake), so a stalled/censored
-            // handshake surfaces here as a throw and falls back to rustls rather than
-            // wedging the whole VEIL start in veil-probing — connectivity first.
-            let dial = Task { try await dialer.start() }
-            dialing = dial
-            defer { dialing = nil }
-            let localPort = try await dial.value
-            externalDialer = dialer
-            commit(port: localPort, relay: relay, method: .veilFront)
-            Log.info(
-                "VEIL: relay=\(relay.address) method=veil-front(native-TLS) port=\(localPort)",
-                category: "VEIL"
-            )
-            return VeilStartOutcome(port: localPort, method: .veilFront, latencyMs: 0)
-        } catch {
-            dialer.stop()
-            guard stopEpoch == epoch else { return nil }   // stopped: `bringUp` goes no further
-            if case VeilFrontExternalDialer.DialError.pinMismatch = error { throw VeilProxyError.anotherKey }
-            Log.error("VEIL native-TLS dial failed/timeout, falling back to rustls: \(error)", category: "VEIL")
-            return nil
-        }
     }
 
     /// Splits `"host:port"` (host may be an IPv4/hostname; last colon wins).

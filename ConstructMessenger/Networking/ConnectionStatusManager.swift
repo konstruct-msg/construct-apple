@@ -180,7 +180,7 @@ class ConnectionStatusManager {
         switch state {
         case .offline:
             return nil
-        case .direct(let fails) where fails > 0:
+        case .direct(let fails, _) where fails > 0:
             return "retry direct (\(fails))"
         case .direct:
             return nil

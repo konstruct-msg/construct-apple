@@ -196,8 +196,7 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     }
 
     /// The most recently learned front — the one a fresh import means to be used, which
-    /// `RelayPool.best()` would not otherwise pick (it prefers fewest failures, and a
-    /// seed relay starts at zero).
+    /// `RelayPool.order` would not lead with once it has failed.
     func mostRecent() -> VeilLearnedFront? {
         lock.withLock { loadLocked().first }
     }

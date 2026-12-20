@@ -68,7 +68,7 @@ final class VeilPublishedStateTests: XCTestCase {
         for method in [VeilMethod.webTunnel, .veilFront] {
             let relay = VeilRelay(address: "front.example:443", bridgeCert: "", wtPath: "/ws")
             let effector = NativeProxyEffector(initialRelays: [relay]) { _ in
-                VeilProxyEnsureResult(port: 4242, restarted: true, method: method, latencyMs: 1)
+                VeilProxyEnsureResult(relay: "front.example:443", port: 4242, restarted: true, method: method, latencyMs: 1)
             }
             var state = TransportReducer.route(state: .veilProbing, event: await effector.start(), mode: .on, now: Date()).state
             let via = TransportTarget.veil(port: 4242, relay: relay.address)

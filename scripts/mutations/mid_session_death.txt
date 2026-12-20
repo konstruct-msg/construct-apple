@@ -1,0 +1,31 @@
+# A stream that opened and died is a death mid-session; one the server's edge reset is not (todo 437).
+
+name: the report reads the cleared flag
+file: ConstructMessenger/Services/Messaging/MessageStreamManager.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: wasConnected: lastStreamOpened)
+replace: wasConnected: isConnected)
+
+name: the stream before answers for this one
+file: ConstructMessenger/Services/Messaging/MessageStreamTransport.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: lastStreamOpened = false
+replace: _ = lastStreamOpened
+
+name: a reset by the edge is a death of the path
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: message.contains("received RST_STREAM frame (0x2:")
+replace: message.contains("received RST_STREAM frame (0xFF:")
+
+name: a WebTunnel reset is believed
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: if method != .webTunnel, let rpc = error as? RPCError, isEdgeReset(rpc.message)
+replace: if let rpc = error as? RPCError, isEdgeReset(rpc.message)
+
+name: any reset is the edge's
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: message.contains("received RST_STREAM frame (0x2:")
+replace: message.contains("received RST_STREAM frame (")

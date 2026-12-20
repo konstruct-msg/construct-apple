@@ -9642,6 +9642,160 @@ public func FfiConverterTypeFirstFlightOpened_lower(_ value: FirstFlightOpened) 
 
 
 /**
+ * A front that could be dialled now: it has a live ticket. All of it is of this process.
+ */
+public struct FrontCandidate: Equatable, Hashable {
+    public var address: String
+    /**
+     * The pin held for it. Fronts of one key are one machine: its second name goes last.
+     */
+    public var spki: String
+    /**
+     * Failures since it last came up, on this network.
+     */
+    public var failures: UInt32
+    /**
+     * `FrontStanding` `Silent` was the last said of it.
+     */
+    public var silent: Bool
+    /**
+     * As in `FrontHeldPin`.
+     */
+    public var disputed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(address: String, 
+        /**
+         * The pin held for it. Fronts of one key are one machine: its second name goes last.
+         */spki: String, 
+        /**
+         * Failures since it last came up, on this network.
+         */failures: UInt32, 
+        /**
+         * `FrontStanding` `Silent` was the last said of it.
+         */silent: Bool, 
+        /**
+         * As in `FrontHeldPin`.
+         */disputed: Bool) {
+        self.address = address
+        self.spki = spki
+        self.failures = failures
+        self.silent = silent
+        self.disputed = disputed
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension FrontCandidate: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontCandidate: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontCandidate {
+        return
+            try FrontCandidate(
+                address: FfiConverterString.read(from: &buf), 
+                spki: FfiConverterString.read(from: &buf), 
+                failures: FfiConverterUInt32.read(from: &buf), 
+                silent: FfiConverterBool.read(from: &buf), 
+                disputed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FrontCandidate, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterString.write(value.spki, into: &buf)
+        FfiConverterUInt32.write(value.failures, into: &buf)
+        FfiConverterBool.write(value.silent, into: &buf)
+        FfiConverterBool.write(value.disputed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontCandidate_lift(_ buf: RustBuffer) throws -> FrontCandidate {
+    return try FfiConverterTypeFrontCandidate.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontCandidate_lower(_ value: FrontCandidate) -> RustBuffer {
+    return FfiConverterTypeFrontCandidate.lower(value)
+}
+
+
+/**
+ * A dial of this start. `ended`: null while it is under way.
+ */
+public struct FrontDial: Equatable, Hashable {
+    public var address: String
+    public var way: FrontDialWay
+    public var startedMs: Int64
+    public var ended: FrontDialEnd?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(address: String, way: FrontDialWay, startedMs: Int64, ended: FrontDialEnd?) {
+        self.address = address
+        self.way = way
+        self.startedMs = startedMs
+        self.ended = ended
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension FrontDial: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontDial: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontDial {
+        return
+            try FrontDial(
+                address: FfiConverterString.read(from: &buf), 
+                way: FfiConverterTypeFrontDialWay.read(from: &buf), 
+                startedMs: FfiConverterInt64.read(from: &buf), 
+                ended: FfiConverterOptionTypeFrontDialEnd.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FrontDial, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterTypeFrontDialWay.write(value.way, into: &buf)
+        FfiConverterInt64.write(value.startedMs, into: &buf)
+        FfiConverterOptionTypeFrontDialEnd.write(value.ended, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDial_lift(_ buf: RustBuffer) throws -> FrontDial {
+    return try FfiConverterTypeFrontDial.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDial_lower(_ value: FrontDial) -> RustBuffer {
+    return FfiConverterTypeFrontDial.lower(value)
+}
+
+
+/**
  * The pin kept for a front this device learned. `disputed`: a dial to it met another key, and
  * none since met this one; kept for the life of the process. A disputed front is dialled last, is
  * not a usable one, and is not deleted.
@@ -9698,6 +9852,58 @@ public func FfiConverterTypeFrontHeldPin_lower(_ value: FrontHeldPin) -> RustBuf
 }
 
 
+public struct FrontResult: Equatable, Hashable {
+    public var address: String
+    public var standing: FrontStanding
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(address: String, standing: FrontStanding) {
+        self.address = address
+        self.standing = standing
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension FrontResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontResult {
+        return
+            try FrontResult(
+                address: FfiConverterString.read(from: &buf), 
+                standing: FfiConverterTypeFrontStanding.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FrontResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.address, into: &buf)
+        FfiConverterTypeFrontStanding.write(value.standing, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontResult_lift(_ buf: RustBuffer) throws -> FrontResult {
+    return try FfiConverterTypeFrontResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontResult_lower(_ value: FrontResult) -> RustBuffer {
+    return FfiConverterTypeFrontResult.lower(value)
+}
+
+
 /**
  * A front this device holds, and what it knows of it. Times are Unix seconds.
  */
@@ -9719,6 +9925,10 @@ public struct HeldFront: Equatable, Hashable {
      * The last dial to it failed, or met another key.
      */
     public var failing: Bool
+    /**
+     * As in `FrontHeldPin`: it is asked by until its new key has come.
+     */
+    public var disputed: Bool
     /**
      * The server answered NOT_FOUND for it, and has issued no ticket for it since. Kept for the
      * life of the process and never written down; it does not keep the front from being dialled.
@@ -9745,6 +9955,9 @@ public struct HeldFront: Equatable, Hashable {
          * The last dial to it failed, or met another key.
          */failing: Bool, 
         /**
+         * As in `FrontHeldPin`: it is asked by until its new key has come.
+         */disputed: Bool, 
+        /**
          * The server answered NOT_FOUND for it, and has issued no ticket for it since. Kept for the
          * life of the process and never written down; it does not keep the front from being dialled.
          */unknown: Bool, 
@@ -9756,6 +9969,7 @@ public struct HeldFront: Equatable, Hashable {
         self.keyBoundUntilS = keyBoundUntilS
         self.inUse = inUse
         self.failing = failing
+        self.disputed = disputed
         self.unknown = unknown
         self.askedInVain = askedInVain
     }
@@ -9779,6 +9993,7 @@ public struct FfiConverterTypeHeldFront: FfiConverterRustBuffer {
                 keyBoundUntilS: FfiConverterOptionInt64.read(from: &buf), 
                 inUse: FfiConverterBool.read(from: &buf), 
                 failing: FfiConverterBool.read(from: &buf), 
+                disputed: FfiConverterBool.read(from: &buf), 
                 unknown: FfiConverterBool.read(from: &buf), 
                 askedInVain: FfiConverterUInt32.read(from: &buf)
         )
@@ -9790,6 +10005,7 @@ public struct FfiConverterTypeHeldFront: FfiConverterRustBuffer {
         FfiConverterOptionInt64.write(value.keyBoundUntilS, into: &buf)
         FfiConverterBool.write(value.inUse, into: &buf)
         FfiConverterBool.write(value.failing, into: &buf)
+        FfiConverterBool.write(value.disputed, into: &buf)
         FfiConverterBool.write(value.unknown, into: &buf)
         FfiConverterUInt32.write(value.askedInVain, into: &buf)
     }
@@ -18721,6 +18937,148 @@ public func FfiConverterTypeFrontAsk_lower(_ value: FrontAsk) -> RustBuffer {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum FrontDialEnd: Equatable, Hashable {
+    
+    /**
+     * Refused, broken off, or silent for all the time it had.
+     */
+    case failed
+    /**
+     * It answered with another key than the pinned one.
+     */
+    case anotherKey
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontDialEnd: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontDialEnd: FfiConverterRustBuffer {
+    typealias SwiftType = FrontDialEnd
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontDialEnd {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .failed
+        
+        case 2: return .anotherKey
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontDialEnd, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .anotherKey:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDialEnd_lift(_ buf: RustBuffer) throws -> FrontDialEnd {
+    return try FfiConverterTypeFrontDialEnd.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDialEnd_lower(_ value: FrontDialEnd) -> RustBuffer {
+    return FfiConverterTypeFrontDialEnd.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum FrontDialWay: Equatable, Hashable {
+    
+    /**
+     * The platform's own TLS.
+     */
+    case native
+    /**
+     * rustls.
+     */
+    case fallback
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontDialWay: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontDialWay: FfiConverterRustBuffer {
+    typealias SwiftType = FrontDialWay
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontDialWay {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .native
+        
+        case 2: return .fallback
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontDialWay, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .native:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fallback:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDialWay_lift(_ buf: RustBuffer) throws -> FrontDialWay {
+    return try FfiConverterTypeFrontDialWay.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontDialWay_lower(_ value: FrontDialWay) -> RustBuffer {
+    return FfiConverterTypeFrontDialWay.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What an offered pin means for a front.
  */
@@ -18842,6 +19200,90 @@ public func FfiConverterTypeFrontPinVerdict_lower(_ value: FrontPinVerdict) -> R
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a start of VEIL showed of a front.
+ */
+
+public enum FrontStanding: Equatable, Hashable {
+    
+    /**
+     * It carries the traffic: no failures, not silent.
+     */
+    case cameUp
+    /**
+     * One failure more.
+     */
+    case failed
+    /**
+     * Still silent when another came up, and closed by us. Not a failure.
+     */
+    case silent
+
+
+
+}
+
+#if compiler(>=6)
+extension FrontStanding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFrontStanding: FfiConverterRustBuffer {
+    typealias SwiftType = FrontStanding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FrontStanding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .cameUp
+        
+        case 2: return .failed
+        
+        case 3: return .silent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FrontStanding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .cameUp:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .silent:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontStanding_lift(_ buf: RustBuffer) throws -> FrontStanding {
+    return try FfiConverterTypeFrontStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFrontStanding_lower(_ value: FrontStanding) -> RustBuffer {
+    return FfiConverterTypeFrontStanding.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum FrontTicket: Equatable, Hashable {
     
@@ -18854,7 +19296,7 @@ public enum FrontTicket: Equatable, Hashable {
      */
     case keyBound
     /**
-     * Nothing is due; the others that come with the answer are what is wanted.
+     * No ticket is due; wanted are the others that come with the answer, or the front's new key.
      */
     case spares
 
@@ -21130,6 +21572,107 @@ public func FfiConverterTypeMlsError_lower(_ value: MlsError) -> RustBuffer {
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
+public enum NextFrontDial: Equatable, Hashable {
+    
+    /**
+     * Start this dial, give it up after `timeout_ms`, and ask again at once.
+     */
+    case native(address: String, timeoutMs: UInt32
+    )
+    /**
+     * Try this front through rustls, which bounds itself, and ask again when it ended.
+     */
+    case fallback(address: String
+    )
+    /**
+     * Ask again when a dial ends, or at `until_ms` if that comes first.
+     */
+    case wait(untilMs: Int64?
+    )
+    /**
+     * Every front was tried and none came up.
+     */
+    case allFailed
+
+
+
+}
+
+#if compiler(>=6)
+extension NextFrontDial: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNextFrontDial: FfiConverterRustBuffer {
+    typealias SwiftType = NextFrontDial
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NextFrontDial {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .native(address: try FfiConverterString.read(from: &buf), timeoutMs: try FfiConverterUInt32.read(from: &buf)
+        )
+        
+        case 2: return .fallback(address: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .wait(untilMs: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        case 4: return .allFailed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NextFrontDial, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .native(address,timeoutMs):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(address, into: &buf)
+            FfiConverterUInt32.write(timeoutMs, into: &buf)
+            
+        
+        case let .fallback(address):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(address, into: &buf)
+            
+        
+        case let .wait(untilMs):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionInt64.write(untilMs, into: &buf)
+            
+        
+        case .allFailed:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNextFrontDial_lift(_ buf: RustBuffer) throws -> NextFrontDial {
+    return try FfiConverterTypeNextFrontDial.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNextFrontDial_lower(_ value: NextFrontDial) -> RustBuffer {
+    return FfiConverterTypeNextFrontDial.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 public enum OpenedSealed: Equatable, Hashable {
     
     /**
@@ -23213,7 +23756,11 @@ public func FfiConverterTypeRouteRpcFailure_lower(_ value: RouteRpcFailure) -> R
 public enum RouteState: Equatable, Hashable {
     
     case offline
-    case direct(fails: UInt32
+    /**
+     * `fails`: failures in a row. `stream_fails`: those of them that were the stream's, which only
+     * a stream that opened clears.
+     */
+    case direct(fails: UInt32, streamFails: UInt32
     )
     case veilProbing
     case veilActive(relay: String, port: UInt16, sinceMs: Int64, softFails: RouteSoftFails, frontFails: UInt32
@@ -23241,7 +23788,7 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
         
         case 1: return .offline
         
-        case 2: return .direct(fails: try FfiConverterUInt32.read(from: &buf)
+        case 2: return .direct(fails: try FfiConverterUInt32.read(from: &buf), streamFails: try FfiConverterUInt32.read(from: &buf)
         )
         
         case 3: return .veilProbing
@@ -23264,9 +23811,10 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .direct(fails):
+        case let .direct(fails,streamFails):
             writeInt(&buf, Int32(2))
             FfiConverterUInt32.write(fails, into: &buf)
+            FfiConverterUInt32.write(streamFails, into: &buf)
             
         
         case .veilProbing:
@@ -25611,6 +26159,30 @@ fileprivate struct FfiConverterOptionTypeDeviceLinkQr: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFrontDialEnd: FfiConverterRustBuffer {
+    typealias SwiftType = FrontDialEnd?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFrontDialEnd.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFrontDialEnd.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeKtVerdict: FfiConverterRustBuffer {
     typealias SwiftType = KtVerdict?
 
@@ -25896,6 +26468,81 @@ fileprivate struct FfiConverterSequenceTypeDeliveryTarget: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDeliveryTarget.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFrontCandidate: FfiConverterRustBuffer {
+    typealias SwiftType = [FrontCandidate]
+
+    public static func write(_ value: [FrontCandidate], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFrontCandidate.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FrontCandidate] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FrontCandidate]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFrontCandidate.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFrontDial: FfiConverterRustBuffer {
+    typealias SwiftType = [FrontDial]
+
+    public static func write(_ value: [FrontDial], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFrontDial.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FrontDial] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FrontDial]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFrontDial.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFrontResult: FfiConverterRustBuffer {
+    typealias SwiftType = [FrontResult]
+
+    public static func write(_ value: [FrontResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFrontResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FrontResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FrontResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFrontResult.read(from: &buf))
         }
         return seq
     }
@@ -27261,6 +27908,29 @@ public func fanoutRetryMaxAttempts() -> UInt32  {
     )
 })
 }
+/**
+ * The fronts one start of VEIL tries, first to dial first. `fronts`: newest first.
+ */
+public func frontDialOrder(fronts: [FrontCandidate]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_front_dial_order(
+        FfiConverterSequenceTypeFrontCandidate.lower(fronts),$0
+    )
+})
+}
+/**
+ * What to remember of the fronts dialled once a start came up on `won` or failed on every
+ * one. Not for a start the client stopped itself. A front it says nothing of is as it was.
+ */
+public func frontDialResults(dials: [FrontDial], won: String?, nowMs: Int64) -> [FrontResult]  {
+    return try!  FfiConverterSequenceTypeFrontResult.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_front_dial_results(
+        FfiConverterSequenceTypeFrontDial.lower(dials),
+        FfiConverterOptionString.lower(won),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
 public func generateMnemonic(wordCount: UInt8)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_generate_mnemonic(
@@ -27949,6 +28619,22 @@ public func nextFrontAsk(fronts: [HeldFront], nowS: Int64) -> FrontAsk  {
     uniffi_construct_core_fn_func_next_front_ask(
         FfiConverterSequenceTypeHeldFront.lower(fronts),
         FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+/**
+ * What to dial now: the next front starts beside the last after a second of silence, and those
+ * still silent are dialled once more when every front was. `order`:
+ * what `front_dial_order` gave. `dials`: those of this start, oldest first. Times are of one
+ * clock that does not go back. The first dial that comes up with the pinned key wins; close
+ * the others before they authenticate.
+ */
+public func nextFrontDial(order: [String], dials: [FrontDial], nowMs: Int64) -> NextFrontDial  {
+    return try!  FfiConverterTypeNextFrontDial_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_next_front_dial(
+        FfiConverterSequenceString.lower(order),
+        FfiConverterSequenceTypeFrontDial.lower(dials),
+        FfiConverterInt64.lower(nowMs),$0
     )
 })
 }
@@ -28880,6 +29566,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_fanout_retry_max_attempts() != 42892) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_front_dial_order() != 32188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_front_dial_results() != 13995) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_generate_mnemonic() != 45721) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -29085,6 +29777,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_next_front_ask() != 55818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_next_front_dial() != 32809) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_open_local_media() != 11853) {

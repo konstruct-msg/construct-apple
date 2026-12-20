@@ -46,15 +46,9 @@ enum VeilRelaySelector {
     static func cachedRelayAddresses() -> [String] {
         let base = VeilProxyStore.cachedRelayAddresses(fallback: VEILConfig.hardcodedRelayAddresses)
         let discovered = DiscoveredRelayStore.shared.addresses()
-        // Fronts learned from a signature lead, newest first. Order is the tie-break the
-        // pool actually uses: `RelayPool.best()` is `min(by:)` on the failure score, and
-        // `min(by:)` keeps the earliest element among equals — while `updateRelays`
-        // rebuilds the pool with an empty failure map. So after an import every candidate
-        // scores zero and position decides, which is how a freshly vouched front gets
-        // tried before a seed relay instead of after it.
-        //
-        // A learned front that is dead loses this on its first failure and the pool
-        // rotates, so leading costs at most one probe.
+        // Fronts learned from a signature lead, newest first: among fronts that did not fail,
+        // position decides (`RelayPool.order`), so a freshly vouched front is tried before a
+        // seed relay instead of after it.
         let learned = VeilLearnedFrontStore.shared.addresses()
         // Probed and logged before any `VeilRelay` is made of them (TODO 135).
         LogRedaction.register(learned + base + discovered)

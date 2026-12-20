@@ -2,12 +2,9 @@
 //  RelayPool.swift
 //  Construct Messenger
 //
-//  Relay selection and failure tracking for the transport router.
-//
-//  Replaces the blacklist TTL / cooldown / quality-score system with a simple
-//  consecutive-failure counter per relay. `best()` always returns a relay —
-//  the one with fewest failures — so the connection loop never stalls waiting
-//  for a blacklist to expire.
+//  The fronts VEIL may dial and what the dials of this process showed of each, for the order of
+//  the next start. The order itself is the core's (`frontDialOrder`). A front is only put behind
+//  the others, never dropped, so the connection loop never stalls on an empty list.
 //
 
 import Foundation
@@ -16,107 +13,84 @@ struct RelayPool {
 
     // MARK: - State
 
-    /// Relays ordered by TCP latency (fastest first). Set once at init.
-    private let relays: [VeilRelay]
+    /// Newest first: `VeilRelaySelector.cachedRelayAddresses`.
+    let relays: [VeilRelay]
 
-    /// Consecutive failure count per relay address. Resets to 0 on `recordSuccess` or `resetFailures`.
+    /// Failures since the front last came up, on this network.
     private var failures: [String: Int] = [:]
 
-    /// Persistent deprioritisation weight for relays whose WebTunnel endpoint is carrier-blocked
-    /// (HTTP 404 response). Survives `resetFailures()` because WebTunnel blocking is a network-level
-    /// policy that doesn't clear on a simple path change. Cleared on `recordSuccess`.
-    private var webTunnelBlockedPenalty: [String: Int] = [:]
+    /// Fronts still silent when another came up, that have not come up since.
+    private var silent: Set<String> = []
 
-    /// Weight added each time a relay's WebTunnel endpoint returns a 404. Capped at `maxBlockedPenalty`.
-    private static let blockedPenaltyStep = 5
-    private static let maxBlockedPenalty  = 50
+    /// Persistent deprioritisation weight for relays whose WebTunnel endpoint is carrier-blocked
+    /// (HTTP 404 response), as stored by `WebTunnelPenaltyStore`. Survives `networkChanged()`.
+    private var webTunnelBlockedPenalty: [String: Int] = [:]
 
     // MARK: - Init
 
-    init(relays: [VeilRelay], blockedPenalty: [String: Int] = [:], failures: [String: Int] = [:]) {
+    init(relays: [VeilRelay], blockedPenalty: [String: Int] = [:]) {
         self.relays = relays
         self.webTunnelBlockedPenalty = blockedPenalty
+    }
+
+    /// The same memory over another list: the pool is rebuilt on every VEIL enable, every change in
+    /// local discovery and every voucher, and a front this network cannot reach must not come back
+    /// to the head of it each time (2026-10-14: one phone retried it for 16 minutes with three
+    /// working fronts configured beside it).
+    func with(relays: [VeilRelay]) -> RelayPool {
         let present = Set(relays.map(\.address))
-        self.failures = failures.filter { present.contains($0.key) }
+        var pool = RelayPool(relays: relays, blockedPenalty: webTunnelBlockedPenalty)
+        pool.failures = failures.filter { present.contains($0.key) }
+        pool.silent = silent.intersection(present)
+        return pool
     }
 
-    // MARK: - Selection
+    // MARK: - Order
 
-    private func effectiveScore(for address: String) -> Int {
-        failures[address, default: 0] + webTunnelBlockedPenalty[address, default: 0]
-    }
-
-    /// Returns the relay with fewest effective failures (transient + persistent penalty).
-    /// Returns nil only when the pool is empty.
-    func best() -> VeilRelay? {
-        relays.min { effectiveScore(for: $0.address) < effectiveScore(for: $1.address) }
-    }
-
-    /// Returns the best relay excluding `address`, or falls back to `best()` if
-    /// no alternatives exist (single-relay pool).
-    func best(excluding address: String) -> VeilRelay? {
-        let alternatives = relays.filter { $0.address != address }
-        return alternatives.min { effectiveScore(for: $0.address) < effectiveScore(for: $1.address) }
-            ?? best()
-    }
-
-    /// The best relay not in `tried`, or nil once every one is. Not `best()` in a loop that stops
-    /// at the first repeat: after a failure two fronts can tie, `best()` answers the one already
-    /// tried, and the untried one behind it was never dialled.
-    func best(notIn tried: Set<String>) -> VeilRelay? {
-        relays.filter { !tried.contains($0.address) }
-            .min { effectiveScore(for: $0.address) < effectiveScore(for: $1.address) }
+    /// The fronts one start tries, first to dial first. One with no ticket cannot carry a tunnel
+    /// and takes no place from those that have one.
+    func order(of candidates: [VeilRelay], isDisputed: (String) -> Bool) -> [VeilRelay] {
+        let ticketed = candidates.filter(\.hasTicket)
+        let from = ticketed.isEmpty ? candidates : ticketed
+        let order = frontDialOrder(fronts: from.map {
+            FrontCandidate(
+                address: $0.address,
+                // Unpinned, it is known by its address alone: no other front is the same machine.
+                spki: $0.pinnedSpki?.lowercased() ?? $0.address,
+                failures: UInt32(failures[$0.address, default: 0] + webTunnelBlockedPenalty[$0.address, default: 0]),
+                silent: silent.contains($0.address),
+                disputed: isDisputed($0.address)
+            )
+        })
+        return order.compactMap { address in from.first { $0.address == address } }
     }
 
     // MARK: - Feedback
 
-    mutating func recordSuccess(_ relay: VeilRelay) {
-        failures[relay.address] = 0
-        webTunnelBlockedPenalty[relay.address] = 0
-    }
-
-    mutating func recordSuccess(address: String) {
-        failures[address] = 0
-        webTunnelBlockedPenalty[address] = 0
-    }
-
-    mutating func recordFailure(_ relay: VeilRelay) {
-        failures[relay.address, default: 0] += 1
+    mutating func note(_ results: [FrontResult]) {
+        for result in results {
+            switch result.standing {
+            case .cameUp:
+                failures[result.address] = nil
+                silent.remove(result.address)
+                webTunnelBlockedPenalty[result.address] = nil
+            case .failed:
+                recordFailure(address: result.address)
+            case .silent:
+                silent.insert(result.address)
+            }
+        }
     }
 
     mutating func recordFailure(address: String) {
         failures[address, default: 0] += 1
     }
 
-    /// Records a carrier-level WebTunnel block. The penalty accumulates across `resetFailures()`
-    /// calls so a reset to a new network path doesn't immediately retry a known-blocked relay.
-    mutating func recordWebTunnelBlocked(_ relay: VeilRelay) {
-        let current = webTunnelBlockedPenalty[relay.address, default: 0]
-        webTunnelBlockedPenalty[relay.address] = min(current + Self.blockedPenaltyStep, Self.maxBlockedPenalty)
-    }
-
-    /// Clears transient failure counts. Called on network path change.
-    /// Does NOT clear `webTunnelBlockedPenalty` — carrier-level WebTunnel blocks persist.
-    mutating func resetFailures() {
+    /// What was seen on the network before says nothing about this one.
+    mutating func networkChanged() {
         failures = [:]
+        silent = []
     }
-
-    // MARK: - Info
 
     var isEmpty: Bool { relays.isEmpty }
-    var count: Int { relays.count }
-
-    /// Consecutive failures per relay — carried into a rebuilt pool (`NativeProxyEffector.updateRelays`).
-    var failureCounts: [String: Int] { failures }
-
-    /// Current WebTunnel block penalties — read by the router to persist across launches.
-    var blockedPenalty: [String: Int] { webTunnelBlockedPenalty }
-
-    func failureCount(for relay: VeilRelay) -> Int {
-        failures[relay.address, default: 0]
-    }
-
-    func failureCount(for address: String) -> Int {
-        failures[address, default: 0]
-    }
 }
