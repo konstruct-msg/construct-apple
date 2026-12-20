@@ -4,8 +4,8 @@
 name: a message whose write failed is let go
 file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
 tests: ConstructMessengerTests/MessageLossWindowTests
-find:             try CryptoManager.shared.openedHandled(messageId)\n        } catch {
-replace:         } catch {\n            try? CryptoManager.shared.openedHandled(messageId)
+find:             try CryptoManager.shared.openedHandled(messageId)\n            unhandled.remove(messageId)\n        } catch {
+replace:             unhandled.remove(messageId)\n        } catch {\n            try? CryptoManager.shared.openedHandled(messageId)
 
 name: a handled message is never let go
 file: ConstructMessenger/Services/Messaging/MessageRouter+Opened.swift
@@ -24,12 +24,6 @@ file: ConstructMessenger/Services/Messaging/MessageRouter.swift
 tests: ConstructMessengerTests/MessageLossWindowTests
 find:             Log.error("The store took nothing for \(message.id.prefix(8))…: \(detail) — held for redelivery", category: "MessageRouter")\n            return .deferred\n        } catch {\n            Log.error("handleEvent
 replace:             PersistentACKStore.shared.markProcessed(message.id, senderId: detail)\n            return .durable\n        } catch {\n            Log.error("handleEvent
-
-name: a message possibly lost is receipted
-file: ConstructMessenger/Services/Messaging/MessageRouter.swift
-tests: ConstructMessengerTests/MessageLossWindowTests
-find: if recorded { resendReceiptForDuplicate(
-replace: if recorded || true { resendReceiptForDuplicate(
 
 name: every duplicate is counted as a loss
 file: ConstructMessenger/Services/Session/SessionActionExecutor.swift
@@ -120,3 +114,15 @@ file: ConstructMessenger/Services/Messaging/MessageRouter.swift
 tests: ConstructMessengerTests/SenderSyncOpensTheDeviceItNamesTests
 find: streamOutcome = receiveDecryptionError(message, from: currentUserId)
 replace: streamOutcome = .durable
+
+name: a message whose row was refused is skipped as processed
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find: if !unhandled.contains(message.id), PersistentACKStore
+replace: if PersistentACKStore
+
+name: a processed redelivery is unsealed
+file: ConstructMessenger/Services/Messaging/MessageRouter.swift
+tests: ConstructMessengerTests/MessageLossWindowTests
+find: if !unhandled.contains(message.id), PersistentACKStore.shared.isProcessed(message.id) {
+replace: if false {

@@ -107,8 +107,7 @@ final class DeliveryReceiptBatcher {
         #endif
     }
 
-    /// A message of `contactId` is in the transcript under `messageId`. Callers have already asked
-    /// `ReceiptResendThrottle`.
+    /// A message of `contactId` is in the transcript under `messageId`.
     func owe(messageId: String, to contactId: String) {
         guard enabled() else { return }
         guard changing({ $0.owe(peerId: contactId, messageId: messageId, nowMs: now()) }) else { return }
