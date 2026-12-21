@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import Network
 
 // MARK: - Result
 
@@ -241,6 +242,12 @@ actor VeilProxy {
             veilSkHex: relay.veilSkHex ?? "", ticketB64: relay.veilFrontTicket ?? "",
             met: { [address = relay.address] in
                 VeilLearnedFrontStore.shared.met(address, pin: spki, itsKey: $0)
+            },
+            dialFinished: { [address = relay.address] listenerPort, connected in
+                let event: TransportEvent = connected
+                    ? .frontDialed(relay: address, port: listenerPort)
+                    : .frontDialFailed(relay: address, port: listenerPort)
+                Task { await TransportRouter.shared.send(event) }
             }
         )
     }

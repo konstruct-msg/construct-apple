@@ -48,7 +48,7 @@ final class StreamLinkRunnerTests: XCTestCase {
         await start()
         phone.onReport = { phone in
             phone.set(route: StreamRoute(network: 0, channel: 1, state: .veilActive(
-                relay: "front", port: 7, sinceMs: 0, softFails: .init(auth: 0, sealed: 0), frontFails: 0
+                relay: "front", port: 7, sinceMs: 0, softFails: .init(auth: 0, sealed: 0), frontFails: 0, recoveringSilentStream: false
             )))
         }
         await phone.end(1, .transportUnknown, runner)
@@ -72,7 +72,9 @@ final class StreamLinkRunnerTests: XCTestCase {
         await phone.frame(1, runner)
         await phone.fireEarly(runner)
         XCTAssertEqual(phone.sleeping, 1, "one timer, set anew")
-        await phone.pass(60_000, runner)
+        await phone.pass(45_000, runner)
+        XCTAssertEqual(phone.probed, [1])
+        await phone.pass(8_000, runner)
         XCTAssertTrue(phone.log.contains("closed 1 silent"), "\(phone.log)")
     }
 

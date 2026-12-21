@@ -27,6 +27,8 @@ final class RouteRuleFromCoreTests: XCTestCase {
             (.proxyStarted(relay: "front", port: 65_535, restarted: true, method: .veilFront),
              .proxyStarted(relay: "front", port: 65_535, restarted: true)),
             (.proxyStartFailed(relay: "front", reason: "no answer"), .proxyStartFailed),
+            (.frontDialed(relay: "front", port: 65_535), .frontDialed(relay: "front", port: 65_535)),
+            (.frontDialFailed(relay: "front", port: 65_535), .frontDialFailed(relay: "front", port: 65_535)),
             (.cooldownElapsed, .cooldownElapsed),
             (.manualReset, .manualReset)
         ]
@@ -45,6 +47,13 @@ final class RouteRuleFromCoreTests: XCTestCase {
         }
         let after = TransportReducer.route(state: active, event: .streamOpened(via: veil), mode: .auto, now: Date())
         XCTAssertEqual(after.state, active)
+        let silent = TransportReducer.route(
+            state: active, event: .streamFailed(kind: .midSessionTimeout, via: veil), mode: .auto, now: Date()
+        )
+        let next = TransportReducer.route(
+            state: silent.state, event: .frontDialFailed(relay: "front", port: 7000), mode: .auto, now: Date()
+        )
+        XCTAssertEqual(next.state, .veilProbing)
     }
 
     /// What the sealed connection reports when it freezes moves Auto to VEIL the first time.

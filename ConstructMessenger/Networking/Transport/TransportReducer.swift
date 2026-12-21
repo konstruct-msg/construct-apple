@@ -43,8 +43,11 @@ extension TransportState {
         case .direct(let fails, let streamFails):
             return .direct(fails: UInt32(clamping: fails), streamFails: UInt32(clamping: streamFails))
         case .veilProbing: return .veilProbing
-        case .veilActive(let relay, let port, let since, let softFails, let frontFails, _):
-            return .veilActive(relay: relay, port: port, sinceMs: since.unixMs, softFails: softFails, frontFails: frontFails)
+        case .veilActive(let relay, let port, let since, let softFails, let frontFails, let recoveringSilentStream, _):
+            return .veilActive(
+                relay: relay, port: port, sinceMs: since.unixMs, softFails: softFails,
+                frontFails: frontFails, recoveringSilentStream: recoveringSilentStream
+            )
         case .veilCooldown(let until): return .veilCooldown(untilMs: until.unixMs)
         }
     }
@@ -54,10 +57,10 @@ extension TransportState {
         case .offline: self = .offline
         case .direct(let fails, let streamFails): self = .direct(consecutiveFails: Int(fails), streamFails: Int(streamFails))
         case .veilProbing: self = .veilProbing
-        case .veilActive(let relay, let port, let sinceMs, let softFails, let frontFails):
+        case .veilActive(let relay, let port, let sinceMs, let softFails, let frontFails, let recoveringSilentStream):
             self = .veilActive(
                 relay: relay, port: port, since: Date(unixMs: sinceMs),
-                softFails: softFails, frontFails: frontFails, method: method
+                softFails: softFails, frontFails: frontFails, recoveringSilentStream: recoveringSilentStream, method: method
             )
         case .veilCooldown(let untilMs): self = .veilCooldown(until: Date(unixMs: untilMs))
         }
@@ -80,6 +83,8 @@ extension TransportEvent {
         case .proxyStarted(let relay, let port, let restarted, _):
             return .proxyStarted(relay: relay, port: port, restarted: restarted)
         case .proxyStartFailed: return .proxyStartFailed
+        case .frontDialed(let relay, let port): return .frontDialed(relay: relay, port: port)
+        case .frontDialFailed(let relay, let port): return .frontDialFailed(relay: relay, port: port)
         case .cooldownElapsed: return .cooldownElapsed
         case .manualReset: return .manualReset
         }
@@ -112,6 +117,10 @@ extension TransportEvent {
             return "proxy-started(\(r):\(p)\(restarted ? ",new" : ",reuse"))"
         case .proxyStartFailed(let r, let why):
             return "proxy-failed(\(r ?? "?"): \(why))"
+        case .frontDialed:
+            return "front-dialed"
+        case .frontDialFailed:
+            return "front-dial-failed"
         case .cooldownElapsed:
             return "cooldown-elapsed"
         case .manualReset:

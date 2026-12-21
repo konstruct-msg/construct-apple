@@ -79,7 +79,7 @@ enum TransportState: Equatable, Sendable {
     ///
     /// `softFails` counts consecutive foreground soft failures (stream timeout, unknown transport
     /// error) per channel, `frontFails` dials to this front that failed in a row.
-    case veilActive(relay: String, port: UInt16, since: Date, softFails: RouteSoftFails = .init(auth: 0, sealed: 0), frontFails: UInt32 = 0, method: VeilMethod? = nil)
+    case veilActive(relay: String, port: UInt16, since: Date, softFails: RouteSoftFails = .init(auth: 0, sealed: 0), frontFails: UInt32 = 0, recoveringSilentStream: Bool = false, method: VeilMethod? = nil)
 
     /// All probing attempts failed; suspended until `until`. Then we drop back to direct.
     case veilCooldown(until: Date)
@@ -97,7 +97,7 @@ enum TransportState: Equatable, Sendable {
     /// The current relay address, if any.
     var currentRelay: String? {
         switch self {
-        case .veilActive(let r, _, _, _, _, _):
+        case .veilActive(let r, _, _, _, _, _, _):
             return r
         case .offline, .direct, .veilProbing, .veilCooldown:
             return nil
@@ -107,7 +107,7 @@ enum TransportState: Equatable, Sendable {
     /// The current VEIL proxy port, if any (nil when no proxy is running).
     var veilPort: UInt16? {
         switch self {
-        case .veilActive(_, let p, _, _, _, _):
+        case .veilActive(_, let p, _, _, _, _, _):
             return p
         case .offline, .direct, .veilProbing, .veilCooldown:
             return nil
@@ -116,7 +116,7 @@ enum TransportState: Equatable, Sendable {
 
     /// The actual probe winner, carried from the runtime rather than inferred from relay config.
     var veilMethod: VeilMethod? {
-        guard case .veilActive(_, _, _, _, _, let method) = self else { return nil }
+        guard case .veilActive(_, _, _, _, _, _, let method) = self else { return nil }
         return method
     }
 
@@ -127,9 +127,9 @@ enum TransportState: Equatable, Sendable {
 
     var trafficPath: TrafficPath {
         switch self {
-        case .veilActive(let relay, _, _, _, _, .webTunnel):
+        case .veilActive(let relay, _, _, _, _, _, .webTunnel):
             return .veilWebTunnel(relay: relay)
-        case .veilActive(let relay, _, _, _, _, _):
+        case .veilActive(let relay, _, _, _, _, _, _):
             return .veilFront(relay: relay)
         case .veilProbing:
             return .veilConnecting
@@ -146,7 +146,7 @@ enum TransportState: Equatable, Sendable {
         case .offline:                              return "offline"
         case .direct(let f, let s):                 return "direct(fails=\(f)\(s > 0 ? ", stream=\(s)" : ""))"
         case .veilProbing:                           return "veil-probing"
-        case .veilActive(let r, _, _, _, _, _):         return "veil-active(\(r))"
+        case .veilActive(let r, _, _, _, _, _, _):         return "veil-active(\(r))"
         case .veilCooldown(let until):               return "veil-cooldown(until=\(Int(until.timeIntervalSinceNow))s)"
         }
     }
@@ -225,6 +225,9 @@ enum TransportEvent: Sendable, Equatable {
 
     /// Effector reports proxy start failed. `relay` may be nil if no relay was selectable.
     case proxyStartFailed(relay: String?, reason: String)
+
+    case frontDialed(relay: String, port: UInt16)
+    case frontDialFailed(relay: String, port: UInt16)
 
     /// Cooldown timer fired.
     case cooldownElapsed

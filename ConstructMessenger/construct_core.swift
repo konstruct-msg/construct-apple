@@ -23696,13 +23696,13 @@ public enum RouteEvent: Equatable, Hashable {
     /**
      * A new connection to this front came up: handshake and pin.
      */
-    case frontDialed(relay: String
+    case frontDialed(relay: String, port: UInt16
     )
     /**
      * A new connection to this front did not come up. One per dial, whatever it tried inside; a
      * dial the client stopped itself is not one.
      */
-    case frontDialFailed(relay: String
+    case frontDialFailed(relay: String, port: UInt16
     )
     case cooldownElapsed
     case manualReset
@@ -23751,10 +23751,10 @@ public struct FfiConverterTypeRouteEvent: FfiConverterRustBuffer {
         
         case 10: return .proxyStartFailed
         
-        case 11: return .frontDialed(relay: try FfiConverterString.read(from: &buf)
+        case 11: return .frontDialed(relay: try FfiConverterString.read(from: &buf), port: try FfiConverterUInt16.read(from: &buf)
         )
         
-        case 12: return .frontDialFailed(relay: try FfiConverterString.read(from: &buf)
+        case 12: return .frontDialFailed(relay: try FfiConverterString.read(from: &buf), port: try FfiConverterUInt16.read(from: &buf)
         )
         
         case 13: return .cooldownElapsed
@@ -23822,14 +23822,16 @@ public struct FfiConverterTypeRouteEvent: FfiConverterRustBuffer {
             writeInt(&buf, Int32(10))
         
         
-        case let .frontDialed(relay):
+        case let .frontDialed(relay,port):
             writeInt(&buf, Int32(11))
             FfiConverterString.write(relay, into: &buf)
+            FfiConverterUInt16.write(port, into: &buf)
             
         
-        case let .frontDialFailed(relay):
+        case let .frontDialFailed(relay,port):
             writeInt(&buf, Int32(12))
             FfiConverterString.write(relay, into: &buf)
+            FfiConverterUInt16.write(port, into: &buf)
             
         
         case .cooldownElapsed:
@@ -24150,7 +24152,7 @@ public enum RouteState: Equatable, Hashable {
     case direct(fails: UInt32, streamFails: UInt32
     )
     case veilProbing
-    case veilActive(relay: String, port: UInt16, sinceMs: Int64, softFails: RouteSoftFails, frontFails: UInt32
+    case veilActive(relay: String, port: UInt16, sinceMs: Int64, softFails: RouteSoftFails, frontFails: UInt32, recoveringSilentStream: Bool
     )
     case veilCooldown(untilMs: Int64
     )
@@ -24180,7 +24182,7 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
         
         case 3: return .veilProbing
         
-        case 4: return .veilActive(relay: try FfiConverterString.read(from: &buf), port: try FfiConverterUInt16.read(from: &buf), sinceMs: try FfiConverterInt64.read(from: &buf), softFails: try FfiConverterTypeRouteSoftFails.read(from: &buf), frontFails: try FfiConverterUInt32.read(from: &buf)
+        case 4: return .veilActive(relay: try FfiConverterString.read(from: &buf), port: try FfiConverterUInt16.read(from: &buf), sinceMs: try FfiConverterInt64.read(from: &buf), softFails: try FfiConverterTypeRouteSoftFails.read(from: &buf), frontFails: try FfiConverterUInt32.read(from: &buf), recoveringSilentStream: try FfiConverterBool.read(from: &buf)
         )
         
         case 5: return .veilCooldown(untilMs: try FfiConverterInt64.read(from: &buf)
@@ -24208,13 +24210,14 @@ public struct FfiConverterTypeRouteState: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case let .veilActive(relay,port,sinceMs,softFails,frontFails):
+        case let .veilActive(relay,port,sinceMs,softFails,frontFails,recoveringSilentStream):
             writeInt(&buf, Int32(4))
             FfiConverterString.write(relay, into: &buf)
             FfiConverterUInt16.write(port, into: &buf)
             FfiConverterInt64.write(sinceMs, into: &buf)
             FfiConverterTypeRouteSoftFails.write(softFails, into: &buf)
             FfiConverterUInt32.write(frontFails, into: &buf)
+            FfiConverterBool.write(recoveringSilentStream, into: &buf)
             
         
         case let .veilCooldown(untilMs):
