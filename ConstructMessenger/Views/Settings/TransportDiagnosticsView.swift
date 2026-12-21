@@ -200,7 +200,7 @@ struct TransportDiagnosticsView: View {
             return ["consecutive direct failures: \(f), the stream's: \(s)"]
         case .veilProbing:
             return ["probing"]
-        case .veilActive(let r, let p, let since, let soft, _, let method):
+        case .veilActive(let r, let p, let since, let soft, _, _, let method):
             let s = Int(now.timeIntervalSince(since))
             return ["relay: \(r)", "local port: \(p)", "active for: \(s)s",
                     "method: \(method?.label ?? "unknown")", "soft failures: auth \(soft.auth), sealed \(soft.sealed)"]

@@ -99,12 +99,14 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
     private let ticketB64: String
     /// Told after each handshake that got as far as the front's key: whether it was the pinned one.
     private let met: @Sendable (_ itsKey: Bool) -> Void
+    private let dialFinished: @Sendable (_ listenerPort: UInt16, _ connected: Bool) -> Void
 
     /// - Parameters mirror `VeilRelay`: `host:port` split out, `sni` = tlsServerName,
     ///   `pinnedSpkiHex` = pinnedSpki, and the AUTH material (v3 capability+sk, or v2 ticket).
     init(host: String, port: UInt16, sni: String, pinnedSpkiHex: String,
          capabilityV2B64: String, veilSkHex: String, ticketB64: String,
-         met: @escaping @Sendable (_ itsKey: Bool) -> Void = { _ in }) {
+         met: @escaping @Sendable (_ itsKey: Bool) -> Void = { _ in },
+         dialFinished: @escaping @Sendable (UInt16, Bool) -> Void = { _, _ in }) {
         self.host = host
         self.port = port
         self.sni = sni
@@ -113,6 +115,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         self.veilSkHex = veilSkHex
         self.ticketB64 = ticketB64
         self.met = met
+        self.dialFinished = dialFinished
     }
 
     deinit { stop() }
@@ -138,7 +141,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
 
         // Serve the validated connection as the first accepted, then loop.
-        acceptQueue.async { [weak self] in self?.runAcceptLoop(first: prepared) }
+        acceptQueue.async { [weak self] in self?.runAcceptLoop(first: prepared, listenerPort: bound.port) }
         return bound.port
     }
 
@@ -170,7 +173,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     // MARK: - Accept loop
 
-    private func runAcceptLoop(first: Prepared?) {
+    private func runAcceptLoop(first: Prepared?, listenerPort: UInt16) {
         var first = first
         while true {
             let fd = currentListenFD()
@@ -193,7 +196,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
             }
             let prepared = first
             first = nil
-            serve(localFD: localFD, prepared: prepared)
+            serve(localFD: localFD, prepared: prepared, listenerFD: fd, listenerPort: listenerPort)
         }
         // A validated-but-never-served connection (stop() before any accept) is dropped.
         first?.conn.cancel()
@@ -223,7 +226,7 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     /// Wire one accepted local gRPC socket to a native NWConnection (the validated
     /// one for the first connection, a fresh dial otherwise) and hand the pair to Rust.
-    private func serve(localFD: Int32, prepared: Prepared?) {
+    private func serve(localFD: Int32, prepared: Prepared?, listenerFD: Int32, listenerPort: UInt16) {
         Task { [weak self] in
             guard let self else { close(localFD); return }
 
@@ -235,7 +238,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
             } else {
                 do {
                     ready = try await self.connect()
+                    if currentListenFD() == listenerFD { dialFinished(listenerPort, true) }
                 } catch {
+                    if currentListenFD() == listenerFD { dialFinished(listenerPort, false) }
                     Log.info("VEIL native-TLS: per-connection dial failed, dropping gRPC conn: \(error)",
                              category: "VEIL")
                     close(localFD)
