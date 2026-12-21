@@ -578,7 +578,9 @@ final class LocalStoreContactStore: ContactStore, OwnProfileStore, @unchecked Se
         try store.markContact(id: id, addedAt: addedAt.unixMs)
     }
     func setBlocked(_ id: String, _ blocked: Bool) throws -> Bool {
-        try store.setContactBlocked(id: id, blocked: blocked)
+        let changed = try store.setContactBlocked(id: id, blocked: blocked)
+        if changed && blocked { session.collectPhotoFiles() }
+        return changed
     }
     func setAlias(_ id: String, _ alias: String?) throws -> Bool {
         try store.setContactAlias(id: id, alias: alias)
@@ -629,7 +631,9 @@ final class LocalStoreContactStore: ContactStore, OwnProfileStore, @unchecked Se
     }
 
     func delete(_ id: String) throws -> Bool {
-        try store.deleteContact(id: id)
+        let changed = try store.deleteContact(id: id)
+        if changed { session.collectPhotoFiles() }
+        return changed
     }
 
     // MARK: Our profile

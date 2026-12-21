@@ -228,36 +228,43 @@ class MessagePersistenceService {
         chatId: String,
         in context: NSManagedObjectContext
     ) {
-        // The gallery (`ChatView.mediaMessages`) skips this row too, by the same flag.
-        let placeholderJson = Self.placeholderBody(caption: caption, items: items)
+        let row = Self.uploadPlaceholder(
+            id: id, fromUserId: fromUserId, toUserId: toUserId, caption: caption, items: items,
+            replyTo: replyTo, replyToContentOverride: replyToContentOverride, chatId: chatId
+        )
+        Self.storeUploadThumbnails(items, for: row.id)
+        insertOwn(row)
+        Self.refreshPreview(ofChat: chatId)
+        Log.debug("Saved upload placeholder \(id.prefix(8))…", category: "MessagePersistence")
+    }
 
+    /// The rendered placeholder is shared with live uploads; upload permission is not in its body.
+    static func uploadPlaceholder(
+        id: String, fromUserId: String, toUserId: String, caption: String, items: [UploadPlaceholderItem],
+        replyTo: TranscriptRow?, replyToContentOverride: String?, chatId: String
+    ) -> MessageRecord {
         let now = Date()
         let rowId = id.lowercased()
-        for (index, item) in items.enumerated() {
-            if let thumb = item.thumbnail {
-                MediaManager.shared.storeThumbnail(thumb, for: rowId, at: index)
-            }
-        }
-        // `contentType` MUST stay `.regular`: `ChatMessageStore`'s FRC filters the transcript on
-        // `contentTypeRaw == 0`, so a `.media` row is fetched by nothing and the bubble never
-        // appears — the upload ran invisibly and the media only showed up once the real
-        // (`.regular`) message replaced the placeholder. `MessageContentType.infer` deliberately
-        // maps media payloads to `.regular` for the same reason.
-        insertOwn(MessageRecord(
+        // The transcript fetches .regular rows. The gallery skips placeholders by their body.
+        return MessageRecord(
             id: rowId, chatId: chatId, fromUserId: fromUserId, toUserId: toUserId, isSentByMe: true,
             timestamp: now, orderKey: ServerMessageOrder.composing(localMessageId: rowId),
-            body: Data(placeholderJson.utf8), contentType: .regular, deliveryStatus: .sending,
-            retryCount: 0, suiteId: 0, isEdited: false, editedAt: nil,
-            replyToMessageId: replyTo?.id.lowercased(),
+            body: Data(placeholderBody(caption: caption, items: items).utf8),
+            contentType: .regular, deliveryStatus: .sending, retryCount: 0, suiteId: 0,
+            isEdited: false, editedAt: nil, replyToMessageId: replyTo?.id.lowercased(),
             replyQuote: replyTo.flatMap {
                 ReplyPreviewPayload.projecting(originalContent: $0.legacyBody, textOverride: replyToContentOverride)?.storedContent
             },
             transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
-        ))
+        )
+    }
 
-        Self.refreshPreview(ofChat: chatId)
-
-        Log.debug("Saved upload placeholder \(id.prefix(8))…", category: "MessagePersistence")
+    static func storeUploadThumbnails(_ items: [UploadPlaceholderItem], for id: String) {
+        for (index, item) in items.enumerated() {
+            if let thumb = item.thumbnail {
+                MediaManager.shared.storeThumbnail(thumb, for: id, at: index)
+            }
+        }
     }
 
     /// Save a voice-upload placeholder so the voice UI appears immediately while upload is in progress.

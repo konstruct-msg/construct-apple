@@ -315,5 +315,6 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
 
     func delete(_ id: String) throws {
         try store.deleteChat(id: id)
+        session.collectPhotoFiles()
     }
 }

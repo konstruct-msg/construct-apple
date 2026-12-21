@@ -126,6 +126,9 @@ class MessageQueueManager {
     /// when no chat is opened.
     func pathIsBack() {
         clock.pathIsBack()
+        if let userId = AuthSessionManager.shared.currentUserId {
+            DurablePhotoUploads.shared.resume(currentUserId: userId)
+        }
     }
 
 #if DEBUG
@@ -203,6 +206,7 @@ class MessageQueueManager {
             Log.debug("Cannot process queued messages - no current user", category: "MessageQueue")
             return
         }
+        DurablePhotoUploads.shared.resume(currentUserId: currentUserId)
         MessageRetryManager.shared.processAllQueuedMessages(currentUserId: currentUserId)
         // The second queue, and a different question. The one above asks whether a message reached
         // the recipient; this one asks whether it reached all of their devices, which a message

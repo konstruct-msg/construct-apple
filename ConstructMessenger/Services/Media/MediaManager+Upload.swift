@@ -20,93 +20,75 @@ import GRPCCore
 extension MediaManager {
     // MARK: - Upload Operations
     
-    /// Upload image for chat message
-    /// - Parameters:
-    ///   - image: UIImage to upload
-    ///   - recipientId: User ID to encrypt media key for
-    /// - Returns: Media metadata for message content
+    struct PreparedPhoto {
+        let bytes: Data
+        let mimeType: String
+        let width: Int?
+        let height: Int?
+        let thumbnail: Data?
+        let blurhash: String?
+
+        /// Without an upload reply, this describes only the album item, not its remote reference.
+        func descriptor(upload result: MediaServiceClient.UploadedMedia? = nil) -> MediaMessageData {
+            MediaMessageData(
+                mediaId: result?.mediaId ?? "",
+                mediaUrl: result?.mediaUrl ?? "",
+                mediaKey: result?.encryptionKey ?? Data(),
+                mediaType: mimeType,
+                size: result?.encryptedSize ?? 0,
+                width: width,
+                height: height,
+                duration: nil,
+                thumbnail: thumbnail,
+                hash: result?.hash ?? "",
+                filename: nil,
+                blurhash: blurhash
+            )
+        }
+    }
+
+    /// The same prepared bytes feed live uploads and the durable photo job.
+    static func preparePhoto(_ attachment: MediaAttachment) throws -> PreparedPhoto {
+        if attachment.quality == .original {
+            // Keep HEIC/PNG/JPEG without the source's GPS, capture time and camera metadata.
+            guard let data = ImageMetadataStripper.strip(attachment.originalData) else {
+                throw MediaOptimizationError.conversionFailed
+            }
+            guard Int64(data.count) <= MessageSizeLimits.maxUploadBytes else {
+                throw MediaUploadError.fileTooLarge(data.count, Int(MessageSizeLimits.maxUploadBytes))
+            }
+            let thumbnail = attachment.displayImage.flatMap {
+                try? MediaOptimizer.generateThumbnail(from: $0, budget: ThumbnailBudget.wireMaxBytes)
+            }
+            let (width, height) = Self.pixelDimensions(of: attachment.displayImage)
+            return PreparedPhoto(
+                bytes: data, mimeType: attachment.mimeType, width: width, height: height,
+                thumbnail: thumbnail, blurhash: attachment.displayImage.flatMap { BlurHash.encode($0) }
+            )
+        }
+
+        guard let image = attachment.displayImage ?? PlatformImage(data: attachment.originalData) else {
+            throw MediaOptimizationError.conversionFailed
+        }
+        let optimized = try MediaOptimizer.optimizeImage(image)
+        return PreparedPhoto(
+            bytes: optimized.data, mimeType: optimized.metadata.mimeType,
+            width: optimized.metadata.width, height: optimized.metadata.height,
+            thumbnail: optimized.thumbnail, blurhash: BlurHash.encode(image)
+        )
+    }
+
     func uploadImage(
         _ attachment: MediaAttachment,
         for recipientId: String,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> MediaMessageData {
-        // Original-quality: upload the source bytes untouched (preserve HEIC/PNG + mime).
-        if attachment.quality == .original {
-            return try await uploadOriginalImage(attachment, for: recipientId, onProgress: onProgress)
-        }
-
-        Log.info("Uploading image for recipient: \(recipientId) (compressed)", category: "MediaManager")
-        guard let image = attachment.displayImage ?? PlatformImage(data: attachment.originalData) else {
-            throw MediaOptimizationError.conversionFailed
-        }
-        let optimized = try MediaOptimizer.optimizeImage(image)
-
-        // Upload with 1 automatic retry on stream failure
-        let uploadResult = try await Self.uploadWithRetry(data: optimized.data, mimeType: optimized.metadata.mimeType, reuse: .forSend(to: recipientId, forwarded: attachment.isForwarded), onProgress: onProgress)
-        Log.info("Image uploaded: \(uploadResult.mediaId)", category: "MediaManager")
-
-        let width = optimized.metadata.width
-        let height = optimized.metadata.height
-        let blurhash = BlurHash.encode(image)
-
-        return MediaMessageData(
-            mediaId: uploadResult.mediaId,
-            mediaUrl: uploadResult.mediaUrl,
-            mediaKey: uploadResult.encryptionKey,
-            mediaType: uploadResult.mimeType,
-            size: uploadResult.encryptedSize,
-            width: width,
-            height: height,
-            duration: nil,
-            thumbnail: optimized.thumbnail,
-            hash: uploadResult.hash,
-            filename: nil,
-            blurhash: blurhash
+        let photo = try Self.preparePhoto(attachment)
+        let result = try await Self.uploadWithRetry(
+            data: photo.bytes, mimeType: photo.mimeType,
+            reuse: .forSend(to: recipientId, forwarded: attachment.isForwarded), onProgress: onProgress
         )
-    }
-
-    /// Upload the original picture (no JPEG re-encode), preserving the real mime
-    /// (HEIC/PNG/JPEG) — without its metadata: the library's file carries GPS, capture time and
-    /// camera, and went out with them until 2026-09-30 (`ImageMetadataStripper`). A small JPEG
-    /// thumbnail + pixel dimensions are still derived from the display image so bubbles render
-    /// before the full download.
-    private func uploadOriginalImage(
-        _ attachment: MediaAttachment,
-        for recipientId: String,
-        onProgress: (@Sendable (Double) -> Void)? = nil
-    ) async throws -> MediaMessageData {
-        guard let data = ImageMetadataStripper.strip(attachment.originalData) else {
-            throw MediaOptimizationError.conversionFailed
-        }
-        Log.info("Uploading ORIGINAL image for recipient: \(recipientId) (mime=\(attachment.mimeType), \(data.count) bytes)", category: "MediaManager")
-        guard Int64(data.count) <= MessageSizeLimits.maxUploadBytes else {
-            throw MediaUploadError.fileTooLarge(data.count, Int(MessageSizeLimits.maxUploadBytes))
-        }
-        let uploadResult = try await Self.uploadWithRetry(data: data, mimeType: attachment.mimeType, reuse: .forSend(to: recipientId, forwarded: attachment.isForwarded), onProgress: onProgress)
-        Log.info("Original image uploaded: \(uploadResult.mediaId)", category: "MediaManager")
-
-        // Wire budget: this thumbnail's only consumer is `MediaWireCodec.albumContent`. The local
-        // placeholder copy is generated separately in MediaUploadManager at the disk budget.
-        let thumbnail = attachment.displayImage.flatMap {
-            try? MediaOptimizer.generateThumbnail(from: $0, budget: ThumbnailBudget.wireMaxBytes)
-        }
-        let (width, height) = Self.pixelDimensions(of: attachment.displayImage)
-        let blurhash = attachment.displayImage.flatMap { BlurHash.encode($0) }
-
-        return MediaMessageData(
-            mediaId: uploadResult.mediaId,
-            mediaUrl: uploadResult.mediaUrl,
-            mediaKey: uploadResult.encryptionKey,
-            mediaType: attachment.mimeType,
-            size: uploadResult.encryptedSize,
-            width: width,
-            height: height,
-            duration: nil,
-            thumbnail: thumbnail,
-            hash: uploadResult.hash,
-            filename: nil,
-            blurhash: blurhash
-        )
+        return photo.descriptor(upload: result)
     }
 
     // MARK: - Video upload
