@@ -34,6 +34,7 @@ struct RecoveryGated<Content: View>: View {
                 NavigationStack {
                     RecoveryGateView(reason: .contacts) { ready = true }
                 }
+                .softTopScrollEdge()
             }
         }
         // Once per opening, not per invite: the QR is re-minted every few seconds. A key the

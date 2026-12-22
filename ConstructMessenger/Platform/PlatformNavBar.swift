@@ -25,12 +25,14 @@ extension View {
         #endif
     }
 
-    /// The soft edge under the system bar, for a screen whose scroll view is UIKit's — the chat's
-    /// transcript (`ChatTranscriptScrollView`). iOS 27 gives such a scroll view the hard edge, a
-    /// blurred band with a dividing line under the bar, where iOS 26 gave it the soft one every
-    /// SwiftUI list still gets (seen on device and on both simulators, 2026-10-09). Setting the
-    /// UIKit `topEdgeEffect.style` does not hold: SwiftUI sets the style of the scroll views it
-    /// hosts, so the style is asked of SwiftUI.
+    /// The soft edge under the system bar: content fades out instead of ending at a blurred band
+    /// with a dividing line. Left to itself the system draws that hard edge on iOS 27, in SwiftUI
+    /// lists too since the build with Xcode 27.2 (2026-12-22, iOS 27.0 and 27.2, no accessibility
+    /// setting involved).
+    ///
+    /// Asked for at the roots, since everything below inherits it: the app's (`appRoot`) and each
+    /// sheet's own navigation, which inherits nothing (`sheetNavigation`). A UIKit scroll view
+    /// does not listen to it and sets its own (`ChatTranscriptScrollView`).
     @ViewBuilder
     func softTopScrollEdge() -> some View {
         #if os(iOS)
@@ -89,6 +91,7 @@ private struct SheetNavigation<Content: View>: View {
                 }
             }
         }
+        .softTopScrollEdge()
     }
 }
 

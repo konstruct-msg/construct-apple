@@ -96,9 +96,9 @@ final class TranscriptGeometryHistory {
 
 /// The transcript scroll view: sentinel, rows, bottom clearance, bottom anchor.
 ///
-/// `bottomContentPad` is a parameter rather than a constant because the two hosts disagree today
-/// and will keep disagreeing until PR-3b: iOS passes `Shell.messageBottomClearance`, Desktop
-/// passes its `130`. In PR-3 it becomes the measured composer height on iOS.
+/// `bottomContentPad` is the host's: on Desktop, and on iOS where the composer is an overlay, the
+/// composer's measured height plus `Shell.messageBottomClearance`; where the composer is a
+/// safe-area inset, the clearance alone.
 ///
 /// The pad is rendered **inside** the stack, before `id("bottom")` — the ordering invariant from
 /// 2026-06-20. A follow that targets the anchor must land above the composer glass, not flush

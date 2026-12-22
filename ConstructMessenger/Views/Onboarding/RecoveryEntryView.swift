@@ -54,6 +54,7 @@ struct RecoveryEntryView: View {
             }
             .onAppear { vm.startRecover() }
         }
+        .softTopScrollEdge()
     }
 
     // MARK: - Entry

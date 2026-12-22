@@ -29,7 +29,9 @@ struct SynapsCloud: View {
             Color.clear
 
             ForEach(layout.items) { item in
-                let placed = place(item)
+                let placed = lens.place(
+                    item.position, focus: focus, canvasScale: canvasScale, canvasOffset: canvasOffset
+                )
                 ContactCircle(
                     user:         item.user,
                     pitch:        SynapsCloudLayout.pitch,
@@ -46,27 +48,6 @@ struct SynapsCloud: View {
             }
         }
     }
-
-    /// Where the lens draws a contact. ZoomableCloud scales the canvas about `focus` and then
-    /// pans it, so the contact's screen point is worked out, moved by the lens, and taken back
-    /// to the canvas point that lands there.
-    private func place(_ item: SynapsCloudLayout.Item) -> (position: CGPoint, scale: CGFloat, opacity: Double, labelOpacity: Double) {
-        let scale = Swift.max(canvasScale, 0.0001)
-        let screen = CGPoint(
-            x: focus.x + item.position.x * scale + canvasOffset.width,
-            y: focus.y + item.position.y * scale + canvasOffset.height
-        )
-        let (drawn, rim) = lens.draw(screen, centre: focus)
-        return (
-            position: CGPoint(
-                x: focus.x + (drawn.x - focus.x - canvasOffset.width) / scale,
-                y: focus.y + (drawn.y - focus.y - canvasOffset.height) / scale
-            ),
-            scale: SynapsLens.scale(atRim: rim),
-            opacity: SynapsLens.opacity(atRim: rim),
-            labelOpacity: SynapsLens.labelOpacity(atDistance: hypot(drawn.x - focus.x, drawn.y - focus.y))
-        )
-    }
 }
 
 // MARK: - Contact Circle
@@ -81,6 +62,8 @@ struct ContactCircle: View {
     let lensOpacity:  Double
     /// The name shows only around the middle.
     let labelOpacity: Double
+    /// The pointer is on it (Desktop).
+    var isHighlighted = false
     var onTap: () -> Void
 
     @State private var touchMoved = false
@@ -89,9 +72,10 @@ struct ContactCircle: View {
     //
     // Frequency score drives rendered diameter in the range [0.50 … 0.66] × pitch, small
     // enough that the name under each circle clears the row below.
-    private var effectiveSize: CGFloat {
-        let f = 0.50 + 0.16 * metrics.frequencyScore  // [0.50 … 0.66]
-        return pitch * f
+    private var effectiveSize: CGFloat { Self.diameter(pitch: pitch, metrics: metrics) }
+
+    static func diameter(pitch: CGFloat, metrics: ContactMetrics) -> CGFloat {
+        pitch * (0.50 + 0.16 * metrics.frequencyScore)
     }
 
     /// Max width for the name under the avatar — slightly wider than the circle.
@@ -117,7 +101,7 @@ struct ContactCircle: View {
             .frame(width: effectiveSize, height: effectiveSize)
             .clipShape(Circle())
             .contentShape(Circle())
-            .overlay(Circle().stroke(borderColor, lineWidth: metrics.activityRingLineWidth))
+            .overlay(Circle().stroke(borderColor, lineWidth: isHighlighted ? 2.5 : metrics.activityRingLineWidth))
             // Soft halo — ambient “this node is live” (not a feed preview).
             .background {
                 if metrics.showsActivityHalo && !user.isBlocked {
@@ -200,6 +184,7 @@ struct ContactCircle: View {
     // MARK: Style
 
     private var borderColor: Color {
+        if isHighlighted { return Color.CT.accent }
         if user.isBlocked { return Color.red.opacity(0.55) }
         return metrics.activityRingColor
     }

@@ -1,0 +1,37 @@
+# The soft edge under the system bar, and the one lens iOS and the Desktop share (vault todo 448).
+
+name: the soft edge is never asked for
+file: ConstructMessenger/Platform/PlatformNavBar.swift
+tests: ConstructMessengerTests/SoftTopEdgeTests
+find:             self.scrollEdgeEffectStyle(.soft, for: .top)
+replace:             self
+
+name: a sheet's navigation does not ask for the soft edge
+file: ConstructMessenger/Platform/PlatformNavBar.swift
+tests: ConstructMessengerTests/SoftTopEdgeTests
+find:         }\n        .softTopScrollEdge()\n
+replace:         }\n
+
+name: the transcript leaves its edge to the system
+file: ConstructMessenger/Views/Chat/ChatTranscriptScrollView.swift
+tests: ConstructMessengerTests/SoftTopEdgeTests
+find: scrollView.topEdgeEffect.style = .soft
+replace: _ = scrollView.topEdgeEffect
+
+name: the lens forgets the pan on the way back to the canvas
+file: ConstructMessenger/Views/Synaps/SynapsLayoutEngine.swift
+tests: ConstructMessengerTests/SynapsCloudLayoutTests
+find: (drawn.x - focus.x - canvasOffset.width) / zoom
+replace: (drawn.x - focus.x) / zoom
+
+name: the lens forgets the zoom on the way to the screen
+file: ConstructMessenger/Views/Synaps/SynapsLayoutEngine.swift
+tests: ConstructMessengerTests/SynapsCloudLayoutTests
+find: y: focus.y + point.y * zoom + canvasOffset.height
+replace: y: focus.y + point.y + canvasOffset.height
+
+name: the lens reaches the very edge
+file: ConstructMessenger/Views/Synaps/SynapsLayoutEngine.swift
+tests: ConstructMessengerTests/SynapsCloudLayoutTests
+find: static let rimInset: CGFloat = 14
+replace: static let rimInset: CGFloat = 0

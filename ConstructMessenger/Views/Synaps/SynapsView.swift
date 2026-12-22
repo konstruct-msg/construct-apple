@@ -34,8 +34,6 @@ struct SynapsView: View {
     // the lens while ZoomableCloud drives them via gestures.
     @State private var canvasScale:  CGFloat  = 1.0   // recalculated on appear
     @State private var canvasOffset: CGSize   = .zero
-    /// How far inside the visible area the lens ends: about the radius of a circle at the rim.
-    private static let lensInset: CGFloat = 14
     /// Height of what overlays the cloud's top edge (remote result, pending requests).
     @State private var topOverlayHeight: CGFloat = 0
 
@@ -157,7 +155,7 @@ struct SynapsView: View {
                 rebuildContactMetrics()
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { note in
-                guard notificationContainsSynapsesMetricChanges(note) else { return }
+                guard ContactMetrics.mayHaveChanged(by: note) else { return }
                 rebuildContactMetrics()
             }
             .task {
@@ -275,11 +273,7 @@ struct SynapsView: View {
                 canvasScale:  canvasScale,
                 canvasOffset: canvasOffset,
                 focus:        focus,
-                // The oval stops a rim circle's radius short of the visible edges.
-                lens:         SynapsLens(radii: CGSize(
-                    width: Swift.max(0, visible.width / 2 - Self.lensInset),
-                    height: Swift.max(0, visible.height / 2 - Self.lensInset)
-                ))
+                lens:         SynapsLens(filling: visible.size)
             )
         }
         .frame(width: canvas.width, height: canvas.height)
@@ -298,21 +292,6 @@ struct SynapsView: View {
 
     private func rebuildContactMetrics() {
         contactMetricsByUser = ContactMetrics.byContact(contacts.map(\.id))
-    }
-
-    private func notificationContainsSynapsesMetricChanges(_ note: Notification) -> Bool {
-        let relevantEntities: Set<String> = ["User", "Chat", "Message"]
-        let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
-        for key in keys {
-            guard let objects = note.userInfo?[key] as? Set<NSManagedObject> else { continue }
-            if objects.contains(where: { object in
-                guard let name = object.entity.name else { return false }
-                return relevantEntities.contains(name)
-            }) {
-                return true
-            }
-        }
-        return false
     }
 
     @MainActor
