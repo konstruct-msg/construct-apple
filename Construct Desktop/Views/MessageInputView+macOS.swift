@@ -156,7 +156,7 @@ struct DesktopMessageInputView: View {
     }
 
     private var inputRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ChatUIConstants.InputBar.attachFieldGap) {
             attachmentButton
             MessageInputTextBar(
                 text: $text,
@@ -176,16 +176,17 @@ struct DesktopMessageInputView: View {
     private var attachmentButton: some View {
         Button { showAttachmentMenu = true } label: {
             Image(systemName: "plus.circle")
-                .font(CTFont.ui(20))
+                .font(CTIcon.font(CTIcon.nav, weight: .regular))
                 .foregroundColor(Color.CT.textDim)
+                .frame(width: CTLayout.controlHeight, height: CTLayout.controlHeight)
+                // The field's own glass, so the two read as one composer (as on iOS).
+                .glassCapsule()
+                .contentShape(Circle())
         }
-        .buttonStyle(.automatic)
-        .controlSize(.extraLarge)
-        .background(.ultraThinMaterial)
-        .background(Color.CT.bg.opacity(0.7))
-        .clipShape(Circle())
-        .ctNoiseCircleBorder() // thin noise border on top of glass
-        .shadow(color: Color.black.opacity(0.2), radius: 8, y: 2)
+        .buttonStyle(.plain)
+        .help(NSLocalizedString("attach", comment: ""))
+        .accessibilityLabel(Text(LocalizedStringKey("attach")))
+        .accessibilityIdentifier(A11y.Chat.attach)
         .popover(isPresented: $showAttachmentMenu, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 0) {
                 popoverButton(label: "photos", icon: "photo.on.rectangle") {

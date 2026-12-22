@@ -145,6 +145,8 @@ struct DesktopChatView: View {
                     .padding(.horizontal, 8)
                     .padding(.bottom, 8)
             }
+            // The banners are cards: clear of the toolbar, not flush against it.
+            .padding(.top, CTSpace.s)
             // macOS: deterministic size for NSSplitView constraint stability
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onDrop(of: [.image, .fileURL], isTargeted: $isChatDropTargeted) { providers in
@@ -306,51 +308,22 @@ struct DesktopChatView: View {
         isSessionAtRisk = SessionInitializationService.isSessionAtRisk(withPeer: contactId)
     }
 
-    @ViewBuilder
     private var floodBurstBanner: some View {
-        let senderId = peerId
-        if floodGuard.suppressedSenders.contains(senderId) {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(CTFont.ui(16))
-                    .foregroundStyle(Color.CT.warning)
+        ChatFloodBannerView(
+            isVisible: floodGuard.suppressedSenders.contains(peerId),
+            onAllow: { IncomingFloodGuard.shared.unsuppress(senderId: peerId) },
+            onBlock: blockFloodSender
+        )
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(LocalizedStringKey("flood_banner_title"))
-                        .font(.footnote.weight(.semibold))
-                    Text(LocalizedStringKey("flood_banner_subtitle"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Button {
-                    IncomingFloodGuard.shared.unsuppress(senderId: senderId)
-                } label: {
-                    Label(NSLocalizedString("allow", comment: ""), systemImage: "checkmark.circle")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.warning)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    try? LocalRepositories.contacts.setBlocked(peerId, true)
-                    BlockSyncService.shared.request(peerId, blocked: true)
-                    IncomingFloodGuard.shared.unsuppress(senderId: senderId)
-                } label: {
-                    Label(NSLocalizedString("block_user", comment: ""), systemImage: "hand.raised.fill")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.danger)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.CT.warning.opacity(0.08))
-            .overlay(Rectangle().frame(height: 1).foregroundStyle(Color.CT.warning.opacity(0.3)), alignment: .bottom)
-            .transition(.move(edge: .top).combined(with: .opacity))
+    private func blockFloodSender() {
+        do {
+            try LocalRepositories.contacts.setBlocked(peerId, true)
+        } catch {
+            Log.error("Flood block not saved locally for \(peerId.prefix(8))…: \(error)", category: "DesktopChat")
         }
+        BlockSyncService.shared.request(peerId, blocked: true)
+        IncomingFloodGuard.shared.unsuppress(senderId: peerId)
     }
 
     @ViewBuilder

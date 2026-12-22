@@ -23,23 +23,18 @@ struct ChatFloodBannerView: View {
 
                 Spacer(minLength: 0)
 
-                Button(action: onAllow) {
-                    Image(systemName: "chevron.right")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.warning)
-                        .frame(width: CTLayout.hitTarget * 0.75, height: CTLayout.hitTarget * 0.75)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onBlock) {
-                    Image(systemName: "nosign")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.danger)
-                        .frame(width: CTLayout.hitTarget * 0.75, height: CTLayout.hitTarget * 0.75)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                #if os(macOS)
+                // A window has the width to say what each one does.
+                Button(NSLocalizedString("allow", comment: ""), action: onAllow)
+                    .fixedSize()
+                Button(NSLocalizedString("flood_banner_block", comment: ""), role: .destructive, action: onBlock)
+                    .fixedSize()
+                    // The role alone does not colour a bordered button on macOS.
+                    .tint(Color.CT.danger)
+                #else
+                iconButton("chevron.right", label: "allow", color: Color.CT.warning, action: onAllow)
+                iconButton("nosign", label: "flood_banner_block", color: Color.CT.danger, action: onBlock)
+                #endif
             }
             .padding(.horizontal, CTLayout.edgePad)
             .padding(.vertical, CTLayout.chromeGap)
@@ -50,4 +45,20 @@ struct ChatFloodBannerView: View {
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
+
+    #if !os(macOS)
+    private func iconButton(
+        _ symbol: String, label: String, color: Color, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(CTFont.secondary)
+                .foregroundStyle(color)
+                .frame(width: CTLayout.hitTarget * 0.75, height: CTLayout.hitTarget * 0.75)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(LocalizedStringKey(label)))
+    }
+    #endif
 }

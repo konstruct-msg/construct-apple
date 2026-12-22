@@ -251,21 +251,12 @@ struct DesktopSynapsView: View {
             Button {
                 NotificationCenter.default.post(name: .desktopShowAddContact, object: nil)
             } label: {
-                Label {
-                    Text(LocalizedStringKey("new_contact"))
-                        .font(CTFont.ui(12, weight: .medium))
-                } icon: {
-                    Image(systemName: "person.crop.circle.badge.plus")
-                        .font(CTFont.ui(12, weight: .medium))
-                }
-                .foregroundStyle(Color.CT.accent)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .overlay(
-                    CTShape.control().stroke(Color.CT.accent.opacity(0.4), lineWidth: 1)
-                )
+                Label(LocalizedStringKey("add_contact_menu"), systemImage: "person.badge.plus")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            // The main window tints its split view; this window has none.
+            .tint(Color.CT.accent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
