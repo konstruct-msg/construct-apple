@@ -79,7 +79,14 @@ struct DesktopChatView: View {
                 onScrollPhaseChange: handleTranscriptScrollPhase,
                 onTapBackground: hideKeyboard,
                 onBottomAnchorVisible: { _ in },
-                sentinel: { loadMoreSentinel },
+                sentinel: {
+                    TranscriptPrependHold(
+                        firstRowId: filteredMessages.first?.id,
+                        lastRowId: filteredMessages.last?.id
+                    )
+                    .frame(height: 0)
+                    loadMoreSentinel
+                },
                 rows: { transcriptRows }
             )
             .environment(\.containerWidth, containerWidth)
@@ -719,7 +726,6 @@ struct DesktopChatView: View {
         withAnimation { selectedMessages.removeAll(); isEditMode = false }
     }
 
-    /// Same gate as iOS `ChatView.attemptLoadOlderHistory` — see `ChatScrollManager.shouldLoadOlderHistory`.
     // MARK: - Transcript container wiring (shared type, see ChatTranscriptContainer)
 
     private func registerTranscriptProxy(_ proxy: ScrollViewProxy) {
@@ -770,7 +776,7 @@ struct DesktopChatView: View {
     }
 
     /// Infinite-scroll sentinel (same policy as iOS ChatView) — no manual button.
-    /// Load gated by `ChatScrollManager.shouldLoadOlderHistory` (TODO 34).
+    /// Load gated by `ChatScrollManager.takeOlderPage`: one page per visit to the top.
     @ViewBuilder
     private var loadMoreSentinel: some View {
         if viewModel.hasMoreMessages && !filteredMessages.isEmpty {
@@ -848,7 +854,7 @@ struct DesktopChatView: View {
     }
 
     private func attemptLoadOlderHistory() {
-        guard scrollManager.shouldLoadOlderHistory(
+        guard scrollManager.takeOlderPage(
             isSearchActive: isSearchActive,
             isLoadingMore: viewModel.isLoadingMore,
             hasMoreMessages: viewModel.hasMoreMessages
