@@ -129,7 +129,7 @@ struct MediaCaptionText: View {
 
     var body: some View {
         Text(caption)
-            .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+            .messageFont()
             .foregroundColor(Color.CT.text)
             .frame(maxWidth: MediaPreviewLayout.maxWidth, alignment: .leading)
             // Captions are message content. They wrap to their intrinsic height instead of

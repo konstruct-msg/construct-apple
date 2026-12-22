@@ -45,7 +45,7 @@ struct UploadingFilesView: View {
             }
             if !caption.isEmpty {
                 Text(caption)
-                    .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                    .messageFont()
                     .foregroundColor(Color.CT.outMsgText)
                     .padding(.top, 2)
             }

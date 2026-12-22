@@ -111,12 +111,12 @@ struct ContactCircle: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Circle().fill(accentColor.opacity(0.12))
                     IdenticonView(seed: user.id)
                 }
             }
             .frame(width: effectiveSize, height: effectiveSize)
             .clipShape(Circle())
+            .contentShape(Circle())
             .overlay(Circle().stroke(borderColor, lineWidth: metrics.activityRingLineWidth))
             // Soft halo — ambient “this node is live” (not a feed preview).
             .background {
@@ -199,7 +199,6 @@ struct ContactCircle: View {
 
     // MARK: Style
 
-    private var accentColor: Color { .hexagonAccent(for: user.id) }
     private var borderColor: Color {
         if user.isBlocked { return Color.red.opacity(0.55) }
         return metrics.activityRingColor

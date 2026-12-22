@@ -59,7 +59,7 @@ struct VideoNoteBubbleView: View {
             card
             if showsTranscript, let transcript, !transcript.isEmpty {
                 Text(transcript)
-                    .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                    .messageFont()
                     .foregroundColor(Color.CT.text)
                     .frame(width: size.width, alignment: .leading)
                     .textSelection(.enabled)

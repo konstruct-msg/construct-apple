@@ -27,7 +27,7 @@ struct NoteEditorView: View {
     var body: some View {
         TextEditor(text: $text)
             .focused($isFocused)
-            .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+            .messageFont()
             .foregroundStyle(Color.CT.text)
             .scrollContentBackground(.hidden)
             .padding(.horizontal, CTLayout.edgePad)

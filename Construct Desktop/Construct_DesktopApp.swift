@@ -67,6 +67,7 @@ struct Construct_DesktopApp: App {
         // MARK: - Main window
         WindowGroup {
             DesktopRootView()
+                .liveChatTextStyle()
                 .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
                 .environment(authViewModel)
                 .environment(chatsViewModel)
@@ -145,6 +146,7 @@ struct Construct_DesktopApp: App {
         // Local notes have their own window; opening them never replaces the conversation.
         Window(LocalizedStringKey("notes_title"), id: DesktopWindowID.notes) {
             DesktopNotesView()
+                .liveChatTextStyle()
                 .frame(minWidth: 380, minHeight: 420)
                 .desktopTheme()
         }

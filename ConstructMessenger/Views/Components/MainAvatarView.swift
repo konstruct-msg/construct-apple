@@ -47,8 +47,8 @@ struct IdenticonView: View {
     ///      retune here rather than fighting it with dot radius.
     ///   2. **Distinctiveness across the user base.** ~50% is the sweet spot for telling
     ///      identities apart. If real-world avatars ever read as too uniform/noisy, nudge it.
-    ///   3. **Background contrast changes.** The dots sit on a 12%-accent tint; if that
-    ///      backdrop changes, density may need a tweak to keep the pattern readable.
+    ///   3. **Background contrast changes.** The dots sit straight on whatever is behind the
+    ///      avatar; on a new backdrop density may need a tweak to keep the pattern readable.
     /// It does *not* clamp the rare near-empty/near-full outcome — that would need a post-build
     /// count check, not a threshold shift.
     var densityThreshold: UInt64 = 8
@@ -192,14 +192,11 @@ struct MainAvatarView: View {
     // MARK: - Identicon layer
 
     private var identiconLayer: some View {
-        ZStack {
-            // Background — subtle tint of the accent color
-            accentColor.opacity(0.12)
-
-            IdenticonView(seed: userId)
-        }
-        .frame(width: size, height: size)
-        .accessibilityLabel(displayName.isEmpty ? Text(verbatim: userId) : Text(displayName))
+        // Nothing behind the dots: a filled disc read as a second, muddy colour on the glass of the
+        // Mac's bar and on a selected row (owner, 2026-12-22). The ring holds the shape.
+        IdenticonView(seed: userId)
+            .frame(width: size, height: size)
+            .accessibilityLabel(displayName.isEmpty ? Text(verbatim: userId) : Text(displayName))
     }
 
     // MARK: - Presence dot
