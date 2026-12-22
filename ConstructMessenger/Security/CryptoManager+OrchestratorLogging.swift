@@ -59,8 +59,6 @@ extension CryptoManager {
             return "decryptionErrorReceived from=\(contactId.prefix(8))… payload=\(payload.count)B opened=\(opened)"
         case .timerFired(let timerId):
             return "timerFired id=\(timerId.prefix(24))…"
-        case .heartbeatReceived(let contactId, let messageId, let data):
-            return "heartbeatReceived from=\(contactId.prefix(8))… msgId=\(messageId.prefix(8))… data=\(data.count)B"
         }
     }
 

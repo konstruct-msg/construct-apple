@@ -1450,315 +1450,6 @@ public func FfiConverterTypeCallMachine_lower(_ value: CallMachine) -> UInt64 {
 
 
 
-public protocol ClassicCryptoCoreProtocol: AnyObject, Sendable {
-    
-    func exportOneTimePrekeys() throws  -> Data
-    
-    func exportPrivateKeys() throws  -> Data
-    
-    func exportSession(contactId: String) throws  -> Data
-    
-    func generateOneTimePrekeys(count: UInt32) throws  -> [OtpkPair]
-    
-    func getAllSessionContactIds()  -> [String]
-    
-    /**
-     * Typed registration bundle fields.
-     */
-    func getRegistrationBundleFields() throws  -> RegistrationBundleFields
-    
-    func getSessionHealth(contactId: String)  -> SessionHealthReport?
-    
-    func importOneTimePrekeys(data: Data) throws 
-    
-    func importPrivateKeys(data: Data) throws 
-    
-    func importSession(contactId: String, data: Data) throws  -> String
-    
-    func initSession(contactId: String, recipientBundle: BinaryKeyBundle) throws  -> String
-    
-    func oneTimePrekeyCount()  -> UInt32
-    
-    func prekeysAvailableCount()  -> UInt32
-    
-    func pruneOneTimePrekeysBelow(minKeepId: UInt32)  -> UInt32
-    
-    func removeSession(contactId: String)  -> Bool
-    
-    /**
-     * Rotate the signed pre-key. Generates a new X25519 keypair, signs it with
-     * the device Ed25519 signing key, updates internal state, and returns the
-     * new public key + signature for atomic upload to the key server.
-     * The old SPK is kept in memory for a grace period to decrypt in-flight messages.
-     */
-    func rotateSignedPrekey() throws  -> RotatedSpkBundle
-    
-    func setLocalUserId(userId: String) 
-    
-    func signBundleData(bundleDataJson: Data) throws  -> Data
-    
-}
-open class ClassicCryptoCore: ClassicCryptoCoreProtocol, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_construct_core_fn_clone_classiccryptocore(self.handle, $0) }
-    }
-    // No primary constructor declared for this class.
-
-    deinit {
-        try! rustCall { uniffi_construct_core_fn_free_classiccryptocore(handle, $0) }
-    }
-
-    
-
-    
-open func exportOneTimePrekeys()throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_export_one_time_prekeys(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func exportPrivateKeys()throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_export_private_keys(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func exportSession(contactId: String)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_export_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),$0
-    )
-})
-}
-    
-open func generateOneTimePrekeys(count: UInt32)throws  -> [OtpkPair]  {
-    return try  FfiConverterSequenceTypeOtpkPair.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_generate_one_time_prekeys(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(count),$0
-    )
-})
-}
-    
-open func getAllSessionContactIds() -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_get_all_session_contact_ids(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Typed registration bundle fields.
-     */
-open func getRegistrationBundleFields()throws  -> RegistrationBundleFields  {
-    return try  FfiConverterTypeRegistrationBundleFields_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_get_registration_bundle_fields(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func getSessionHealth(contactId: String) -> SessionHealthReport?  {
-    return try!  FfiConverterOptionTypeSessionHealthReport.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_get_session_health(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),$0
-    )
-})
-}
-    
-open func importOneTimePrekeys(data: Data)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_import_one_time_prekeys(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(data),$0
-    )
-}
-}
-    
-open func importPrivateKeys(data: Data)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_import_private_keys(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(data),$0
-    )
-}
-}
-    
-open func importSession(contactId: String, data: Data)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_import_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),
-        FfiConverterData.lower(data),$0
-    )
-})
-}
-    
-open func initSession(contactId: String, recipientBundle: BinaryKeyBundle)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_init_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),
-        FfiConverterTypeBinaryKeyBundle_lower(recipientBundle),$0
-    )
-})
-}
-    
-open func oneTimePrekeyCount() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_one_time_prekey_count(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func prekeysAvailableCount() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_prekeys_available_count(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func pruneOneTimePrekeysBelow(minKeepId: UInt32) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_prune_one_time_prekeys_below(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(minKeepId),$0
-    )
-})
-}
-    
-open func removeSession(contactId: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_remove_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),$0
-    )
-})
-}
-    
-    /**
-     * Rotate the signed pre-key. Generates a new X25519 keypair, signs it with
-     * the device Ed25519 signing key, updates internal state, and returns the
-     * new public key + signature for atomic upload to the key server.
-     * The old SPK is kept in memory for a grace period to decrypt in-flight messages.
-     */
-open func rotateSignedPrekey()throws  -> RotatedSpkBundle  {
-    return try  FfiConverterTypeRotatedSpkBundle_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_rotate_signed_prekey(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-open func setLocalUserId(userId: String)  {try! rustCall() {
-    uniffi_construct_core_fn_method_classiccryptocore_set_local_user_id(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(userId),$0
-    )
-}
-}
-    
-open func signBundleData(bundleDataJson: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_classiccryptocore_sign_bundle_data(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(bundleDataJson),$0
-    )
-})
-}
-    
-
-    
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeClassicCryptoCore: FfiConverter {
-    typealias FfiType = UInt64
-    typealias SwiftType = ClassicCryptoCore
-
-    public static func lift(_ handle: UInt64) throws -> ClassicCryptoCore {
-        return ClassicCryptoCore(unsafeFromHandle: handle)
-    }
-
-    public static func lower(_ value: ClassicCryptoCore) -> UInt64 {
-        return value.uniffiCloneHandle()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClassicCryptoCore {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: ClassicCryptoCore, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeClassicCryptoCore_lift(_ handle: UInt64) throws -> ClassicCryptoCore {
-    return try FfiConverterTypeClassicCryptoCore.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeClassicCryptoCore_lower(_ value: ClassicCryptoCore) -> UInt64 {
-    return FfiConverterTypeClassicCryptoCore.lower(value)
-}
-
-
-
-
-
-
 /**
  * The new device's wait in Flow B, one rule for every client (construct-rules `device_join`;
  * decisions/a-joining-device-signs-in-with-its-own-key.md): when to ask, when to sign in, how it
@@ -5648,21 +5339,34 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func admitServerDelegations(delegations: [Data])  -> UInt32
     
     /**
-     * Start a Kyber SPK rotation (with the classic SPK): the key to upload. Calling it again
-     * before commit/rollback returns the same key, so a retried upload uploads the same key.
+     * The Kyber SPK alone, for its first publish; later `begin_spk_rotation` changes both.
+     * Calling it again before commit/rollback returns the same key, so a retried upload uploads
+     * the same key.
      */
     func beginKyberSpkRotation() throws  -> KyberPrekeyUpload
+    
+    /**
+     * Start changing both signed prekeys: what to upload. Save `export_private_keys` and
+     * `export_kyber_prekeys` before sending. Until the commit the bundle has the old keys and
+     * both new ones already open first messages, so a failed or unanswered request needs no way
+     * back: call this again and send the same keys.
+     */
+    func beginSpkRotation() throws  -> SpkRotation
     
     func buildHybridIdentityBindMessage(hybridPublicKey: Data)  -> Data
     
     func buildX3dhSignMessage(suiteId: UInt8, publicKey: Data)  -> Data
     
-    func certificateVerdict(certificate: SenderCertificate)  -> CertificateVerdict
-    
     /**
      * The server confirmed the upload. Returns false if nothing was pending.
      */
     func commitKyberSpkRotation()  -> Bool
+    
+    /**
+     * The server took the keys under these ids. Save both records again. False, and nothing
+     * changes, when that classic key is not the one waiting.
+     */
+    func commitSpkRotation(classicKeyId: UInt32, kyberKeyId: UInt32)  -> Bool
     
     /**
      * The current Kyber SPK's upload record again, or null before the first commit.
@@ -5845,12 +5549,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func kyberOneTimePrekeyCount()  -> UInt32
     
     /**
-     * Decapsulate with our Kyber prekey `key_id` (0 = current SPK). For history transfer; the
-     * handshake decapsulates inside the core.
-     */
-    func kyberPrekeyDecapsulate(keyId: UInt32, ciphertext: Data) throws  -> Data
-    
-    /**
      * A fresh invite from this device, signed. `server` may be a URL; `addr` is this account's
      * address. `invite_encode`, `invite_text` and `invite_link` write it out.
      */
@@ -5862,17 +5560,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func newMlsStore() throws  -> MlsStore
     
     func oneTimePrekeyCount()  -> UInt32
-    
-    /**
-     * Who wrote `envelope`, by its tag, and its opened body; null when no pair matches.
-     */
-    func openEnvelope(envelope: Data)  -> EnvelopeOpened?
-    
-    /**
-     * Open a `SealedInner.first_flight` sealed to this device. Throws when it does not open — a
-     * Kyber prekey no longer held (`FIRST_FLIGHT_KEY_UNAVAILABLE`), or not ours.
-     */
-    func openFirstFlight(sealed: Data) throws  -> FirstFlightOpened
     
     func openReceiving(device: String) throws  -> ReceivingOpenResult
     
@@ -5903,8 +5590,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func planControl(deviceIds: [String])  -> [String]
     
-    func prekeysAvailableCount()  -> UInt32
-    
     /**
      * After a replace-all upload of Kyber one-time keys; returns how many were removed.
      */
@@ -5933,8 +5618,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * The upload failed.
      */
     func rollbackKyberSpkRotation() 
-    
-    func rotateSignedPrekey() throws  -> RotatedSpkBundle
     
     /**
      * Seal a wire payload just encrypted for `contact_id` as a session envelope; null when it
@@ -6041,12 +5724,27 @@ open func admitServerDelegations(delegations: [Data]) -> UInt32  {
 }
     
     /**
-     * Start a Kyber SPK rotation (with the classic SPK): the key to upload. Calling it again
-     * before commit/rollback returns the same key, so a retried upload uploads the same key.
+     * The Kyber SPK alone, for its first publish; later `begin_spk_rotation` changes both.
+     * Calling it again before commit/rollback returns the same key, so a retried upload uploads
+     * the same key.
      */
 open func beginKyberSpkRotation()throws  -> KyberPrekeyUpload  {
     return try  FfiConverterTypeKyberPrekeyUpload_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_method_orchestratorcore_begin_kyber_spk_rotation(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Start changing both signed prekeys: what to upload. Save `export_private_keys` and
+     * `export_kyber_prekeys` before sending. Until the commit the bundle has the old keys and
+     * both new ones already open first messages, so a failed or unanswered request needs no way
+     * back: call this again and send the same keys.
+     */
+open func beginSpkRotation()throws  -> SpkRotation  {
+    return try  FfiConverterTypeSpkRotation_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_begin_spk_rotation(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -6071,15 +5769,6 @@ open func buildX3dhSignMessage(suiteId: UInt8, publicKey: Data) -> Data  {
 })
 }
     
-open func certificateVerdict(certificate: SenderCertificate) -> CertificateVerdict  {
-    return try!  FfiConverterTypeCertificateVerdict_lift(try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_certificate_verdict(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeSenderCertificate_lower(certificate),$0
-    )
-})
-}
-    
     /**
      * The server confirmed the upload. Returns false if nothing was pending.
      */
@@ -6087,6 +5776,20 @@ open func commitKyberSpkRotation() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_construct_core_fn_method_orchestratorcore_commit_kyber_spk_rotation(
             self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The server took the keys under these ids. Save both records again. False, and nothing
+     * changes, when that classic key is not the one waiting.
+     */
+open func commitSpkRotation(classicKeyId: UInt32, kyberKeyId: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_commit_spk_rotation(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(classicKeyId),
+        FfiConverterUInt32.lower(kyberKeyId),$0
     )
 })
 }
@@ -6559,20 +6262,6 @@ open func kyberOneTimePrekeyCount() -> UInt32  {
 }
     
     /**
-     * Decapsulate with our Kyber prekey `key_id` (0 = current SPK). For history transfer; the
-     * handshake decapsulates inside the core.
-     */
-open func kyberPrekeyDecapsulate(keyId: UInt32, ciphertext: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_kyber_prekey_decapsulate(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt32.lower(keyId),
-        FfiConverterData.lower(ciphertext),$0
-    )
-})
-}
-    
-    /**
      * A fresh invite from this device, signed. `server` may be a URL; `addr` is this account's
      * address. `invite_encode`, `invite_text` and `invite_link` write it out.
      */
@@ -6604,31 +6293,6 @@ open func oneTimePrekeyCount() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_method_orchestratorcore_one_time_prekey_count(
             self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Who wrote `envelope`, by its tag, and its opened body; null when no pair matches.
-     */
-open func openEnvelope(envelope: Data) -> EnvelopeOpened?  {
-    return try!  FfiConverterOptionTypeEnvelopeOpened.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_open_envelope(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(envelope),$0
-    )
-})
-}
-    
-    /**
-     * Open a `SealedInner.first_flight` sealed to this device. Throws when it does not open — a
-     * Kyber prekey no longer held (`FIRST_FLIGHT_KEY_UNAVAILABLE`), or not ours.
-     */
-open func openFirstFlight(sealed: Data)throws  -> FirstFlightOpened  {
-    return try  FfiConverterTypeFirstFlightOpened_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_open_first_flight(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(sealed),$0
     )
 })
 }
@@ -6717,14 +6381,6 @@ open func planControl(deviceIds: [String]) -> [String]  {
 })
 }
     
-open func prekeysAvailableCount() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_prekeys_available_count(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
     /**
      * After a replace-all upload of Kyber one-time keys; returns how many were removed.
      */
@@ -6807,14 +6463,6 @@ open func rollbackKyberSpkRotation()  {try! rustCall() {
             self.uniffiCloneHandle(),$0
     )
 }
-}
-    
-open func rotateSignedPrekey()throws  -> RotatedSpkBundle  {
-    return try  FfiConverterTypeRotatedSpkBundle_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_rotate_signed_prekey(
-            self.uniffiCloneHandle(),$0
-    )
-})
 }
     
     /**
@@ -9667,131 +9315,6 @@ public func FfiConverterTypeEnvelopeFacts_lower(_ value: EnvelopeFacts) -> RustB
 
 
 /**
- * A session envelope opened by `OrchestratorCore.open_envelope`
- * (construct-docs decisions/sealed-envelope-keyed-by-the-session.md).
- */
-public struct EnvelopeOpened: Equatable, Hashable {
-    public var contactId: String
-    public var sessionId: String
-    public var kind: EnvelopeKind
-    public var body: Data
-    public var retired: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(contactId: String, sessionId: String, kind: EnvelopeKind, body: Data, retired: Bool) {
-        self.contactId = contactId
-        self.sessionId = sessionId
-        self.kind = kind
-        self.body = body
-        self.retired = retired
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension EnvelopeOpened: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeEnvelopeOpened: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EnvelopeOpened {
-        return
-            try EnvelopeOpened(
-                contactId: FfiConverterString.read(from: &buf), 
-                sessionId: FfiConverterString.read(from: &buf), 
-                kind: FfiConverterTypeEnvelopeKind.read(from: &buf), 
-                body: FfiConverterData.read(from: &buf), 
-                retired: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: EnvelopeOpened, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.contactId, into: &buf)
-        FfiConverterString.write(value.sessionId, into: &buf)
-        FfiConverterTypeEnvelopeKind.write(value.kind, into: &buf)
-        FfiConverterData.write(value.body, into: &buf)
-        FfiConverterBool.write(value.retired, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeEnvelopeOpened_lift(_ buf: RustBuffer) throws -> EnvelopeOpened {
-    return try FfiConverterTypeEnvelopeOpened.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeEnvelopeOpened_lower(_ value: EnvelopeOpened) -> RustBuffer {
-    return FfiConverterTypeEnvelopeOpened.lower(value)
-}
-
-
-/**
- * A session's first flight opened by `OrchestratorCore.open_first_flight`
- * (construct-docs decisions/first-flight-sealed-whole.md): handled as before — the
- * certificate names the writer, the wire payload goes to MessageReceived.
- */
-public struct FirstFlightOpened: Equatable, Hashable {
-    public var certificate: Data
-    public var wirePayload: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(certificate: Data, wirePayload: Data) {
-        self.certificate = certificate
-        self.wirePayload = wirePayload
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension FirstFlightOpened: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFirstFlightOpened: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FirstFlightOpened {
-        return
-            try FirstFlightOpened(
-                certificate: FfiConverterData.read(from: &buf), 
-                wirePayload: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FirstFlightOpened, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.certificate, into: &buf)
-        FfiConverterData.write(value.wirePayload, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFirstFlightOpened_lift(_ buf: RustBuffer) throws -> FirstFlightOpened {
-    return try FfiConverterTypeFirstFlightOpened.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFirstFlightOpened_lower(_ value: FirstFlightOpened) -> RustBuffer {
-    return FfiConverterTypeFirstFlightOpened.lower(value)
-}
-
-
-/**
  * A front that could be dialled now: it has a live ticket. All of it is of this process.
  */
 public struct FrontCandidate: Equatable, Hashable {
@@ -10599,78 +10122,6 @@ public func FfiConverterTypeHistoryStep_lift(_ buf: RustBuffer) throws -> Histor
 #endif
 public func FfiConverterTypeHistoryStep_lower(_ value: HistoryStep) -> RustBuffer {
     return FfiConverterTypeHistoryStep.lower(value)
-}
-
-
-/**
- * Hybrid signature keypair (Ed25519 + ML-DSA-65).
- * Used for post-quantum identity key bundles.
- */
-public struct HybridSignatureKeyPair: Equatable, Hashable {
-    /**
-     * Hybrid private key: 2016 bytes
-     * [ed25519_seed (32)] [mldsa65_seed (32)] [mldsa65_pk (1952)]
-     */
-    public var privateKey: Data
-    /**
-     * Hybrid public key: 1984 bytes
-     * [ed25519_pk (32)] [mldsa65_pk (1952)]
-     */
-    public var publicKey: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Hybrid private key: 2016 bytes
-         * [ed25519_seed (32)] [mldsa65_seed (32)] [mldsa65_pk (1952)]
-         */privateKey: Data, 
-        /**
-         * Hybrid public key: 1984 bytes
-         * [ed25519_pk (32)] [mldsa65_pk (1952)]
-         */publicKey: Data) {
-        self.privateKey = privateKey
-        self.publicKey = publicKey
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension HybridSignatureKeyPair: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeHybridSignatureKeyPair: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HybridSignatureKeyPair {
-        return
-            try HybridSignatureKeyPair(
-                privateKey: FfiConverterData.read(from: &buf), 
-                publicKey: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: HybridSignatureKeyPair, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.privateKey, into: &buf)
-        FfiConverterData.write(value.publicKey, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHybridSignatureKeyPair_lift(_ buf: RustBuffer) throws -> HybridSignatureKeyPair {
-    return try FfiConverterTypeHybridSignatureKeyPair.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHybridSignatureKeyPair_lower(_ value: HybridSignatureKeyPair) -> RustBuffer {
-    return FfiConverterTypeHybridSignatureKeyPair.lower(value)
 }
 
 
@@ -12829,128 +12280,6 @@ public func FfiConverterTypeLocalStoreChange_lower(_ value: LocalStoreChange) ->
 
 
 /**
- * Generated ML-DSA-65 keypair for post-quantum identity signatures.
- */
-public struct MldsaKeyPair: Equatable, Hashable {
-    /**
-     * Secret key: 32-byte signing seed (RustCrypto ml-dsa; expanded key re-derived on sign)
-     */
-    public var secretKey: Data
-    /**
-     * Public key: 1952 bytes
-     */
-    public var publicKey: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Secret key: 32-byte signing seed (RustCrypto ml-dsa; expanded key re-derived on sign)
-         */secretKey: Data, 
-        /**
-         * Public key: 1952 bytes
-         */publicKey: Data) {
-        self.secretKey = secretKey
-        self.publicKey = publicKey
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension MldsaKeyPair: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMLDSAKeyPair: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MldsaKeyPair {
-        return
-            try MldsaKeyPair(
-                secretKey: FfiConverterData.read(from: &buf), 
-                publicKey: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MldsaKeyPair, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.secretKey, into: &buf)
-        FfiConverterData.write(value.publicKey, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMLDSAKeyPair_lift(_ buf: RustBuffer) throws -> MldsaKeyPair {
-    return try FfiConverterTypeMLDSAKeyPair.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMLDSAKeyPair_lower(_ value: MldsaKeyPair) -> RustBuffer {
-    return FfiConverterTypeMLDSAKeyPair.lower(value)
-}
-
-
-/**
- * Result of an ML-KEM-1024 encapsulation (history transfer to a peer's Kyber SPK).
- */
-public struct MlkemEncapsulation: Equatable, Hashable {
-    public var ciphertext: Data
-    public var sharedSecret: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(ciphertext: Data, sharedSecret: Data) {
-        self.ciphertext = ciphertext
-        self.sharedSecret = sharedSecret
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension MlkemEncapsulation: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMLKEMEncapsulation: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MlkemEncapsulation {
-        return
-            try MlkemEncapsulation(
-                ciphertext: FfiConverterData.read(from: &buf), 
-                sharedSecret: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MlkemEncapsulation, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.ciphertext, into: &buf)
-        FfiConverterData.write(value.sharedSecret, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMLKEMEncapsulation_lift(_ buf: RustBuffer) throws -> MlkemEncapsulation {
-    return try FfiConverterTypeMLKEMEncapsulation.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMLKEMEncapsulation_lower(_ value: MlkemEncapsulation) -> RustBuffer {
-    return FfiConverterTypeMLKEMEncapsulation.lower(value)
-}
-
-
-/**
  * What the "messages may not have arrived" notice says: messages sent from `from_ms` to
  * `until_ms` (Unix ms) may not have arrived; `until_ms` is null when the mailbox held nothing to
  * resume from ("since …").
@@ -13446,62 +12775,6 @@ public func FfiConverterTypePartnerBoundary_lower(_ value: PartnerBoundary) -> R
 }
 
 
-public struct PowChallenge: Equatable, Hashable {
-    public var challenge: String
-    public var difficulty: UInt32
-    public var expiresAt: Int64
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(challenge: String, difficulty: UInt32, expiresAt: Int64) {
-        self.challenge = challenge
-        self.difficulty = difficulty
-        self.expiresAt = expiresAt
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension PowChallenge: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePowChallenge: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PowChallenge {
-        return
-            try PowChallenge(
-                challenge: FfiConverterString.read(from: &buf), 
-                difficulty: FfiConverterUInt32.read(from: &buf), 
-                expiresAt: FfiConverterInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PowChallenge, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.challenge, into: &buf)
-        FfiConverterUInt32.write(value.difficulty, into: &buf)
-        FfiConverterInt64.write(value.expiresAt, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePowChallenge_lift(_ buf: RustBuffer) throws -> PowChallenge {
-    return try FfiConverterTypePowChallenge.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePowChallenge_lower(_ value: PowChallenge) -> RustBuffer {
-    return FfiConverterTypePowChallenge.lower(value)
-}
-
-
 public struct PowSolution: Equatable, Hashable {
     public var nonce: UInt64
     public var hash: String
@@ -13795,19 +13068,17 @@ public struct ReceivingOpenResult: Equatable, Hashable {
     public var openerMessageId: String?
     public var actions: [CfeAction]
     public var triedMessageIds: [String]
-    public var droppedMessageIds: [String]
     public var lastError: String?
     public var kyberPrekeys: Data?
     public var awaitingServerKey: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(openedDevice: String?, openerMessageId: String?, actions: [CfeAction], triedMessageIds: [String], droppedMessageIds: [String], lastError: String?, kyberPrekeys: Data?, awaitingServerKey: Bool) {
+    public init(openedDevice: String?, openerMessageId: String?, actions: [CfeAction], triedMessageIds: [String], lastError: String?, kyberPrekeys: Data?, awaitingServerKey: Bool) {
         self.openedDevice = openedDevice
         self.openerMessageId = openerMessageId
         self.actions = actions
         self.triedMessageIds = triedMessageIds
-        self.droppedMessageIds = droppedMessageIds
         self.lastError = lastError
         self.kyberPrekeys = kyberPrekeys
         self.awaitingServerKey = awaitingServerKey
@@ -13831,7 +13102,6 @@ public struct FfiConverterTypeReceivingOpenResult: FfiConverterRustBuffer {
                 openerMessageId: FfiConverterOptionString.read(from: &buf), 
                 actions: FfiConverterSequenceTypeCfeAction.read(from: &buf), 
                 triedMessageIds: FfiConverterSequenceString.read(from: &buf), 
-                droppedMessageIds: FfiConverterSequenceString.read(from: &buf), 
                 lastError: FfiConverterOptionString.read(from: &buf), 
                 kyberPrekeys: FfiConverterOptionData.read(from: &buf), 
                 awaitingServerKey: FfiConverterBool.read(from: &buf)
@@ -13843,7 +13113,6 @@ public struct FfiConverterTypeReceivingOpenResult: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.openerMessageId, into: &buf)
         FfiConverterSequenceTypeCfeAction.write(value.actions, into: &buf)
         FfiConverterSequenceString.write(value.triedMessageIds, into: &buf)
-        FfiConverterSequenceString.write(value.droppedMessageIds, into: &buf)
         FfiConverterOptionString.write(value.lastError, into: &buf)
         FfiConverterOptionData.write(value.kyberPrekeys, into: &buf)
         FfiConverterBool.write(value.awaitingServerKey, into: &buf)
@@ -14055,65 +13324,6 @@ public func FfiConverterTypeReorderStats_lift(_ buf: RustBuffer) throws -> Reord
 #endif
 public func FfiConverterTypeReorderStats_lower(_ value: ReorderStats) -> RustBuffer {
     return FfiConverterTypeReorderStats.lower(value)
-}
-
-
-/**
- * Result of a signed pre-key rotation.
- */
-public struct RotatedSpkBundle: Equatable, Hashable {
-    public var keyId: UInt32
-    public var publicKey: Data
-    public var signature: Data
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(keyId: UInt32, publicKey: Data, signature: Data) {
-        self.keyId = keyId
-        self.publicKey = publicKey
-        self.signature = signature
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension RotatedSpkBundle: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRotatedSpkBundle: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RotatedSpkBundle {
-        return
-            try RotatedSpkBundle(
-                keyId: FfiConverterUInt32.read(from: &buf), 
-                publicKey: FfiConverterData.read(from: &buf), 
-                signature: FfiConverterData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: RotatedSpkBundle, into buf: inout [UInt8]) {
-        FfiConverterUInt32.write(value.keyId, into: &buf)
-        FfiConverterData.write(value.publicKey, into: &buf)
-        FfiConverterData.write(value.signature, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRotatedSpkBundle_lift(_ buf: RustBuffer) throws -> RotatedSpkBundle {
-    return try FfiConverterTypeRotatedSpkBundle.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRotatedSpkBundle_lower(_ value: RotatedSpkBundle) -> RustBuffer {
-    return FfiConverterTypeRotatedSpkBundle.lower(value)
 }
 
 
@@ -14894,6 +14104,69 @@ public func FfiConverterTypeSharedProfile_lower(_ value: SharedProfile) -> RustB
 
 
 /**
+ * What to upload for the classic signed prekey.
+ */
+public struct SignedPrekeyUpload: Equatable, Hashable {
+    public var keyId: UInt32
+    public var publicKey: Data
+    public var signature: Data
+    public var hybridSignature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keyId: UInt32, publicKey: Data, signature: Data, hybridSignature: Data) {
+        self.keyId = keyId
+        self.publicKey = publicKey
+        self.signature = signature
+        self.hybridSignature = hybridSignature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SignedPrekeyUpload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignedPrekeyUpload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignedPrekeyUpload {
+        return
+            try SignedPrekeyUpload(
+                keyId: FfiConverterUInt32.read(from: &buf), 
+                publicKey: FfiConverterData.read(from: &buf), 
+                signature: FfiConverterData.read(from: &buf), 
+                hybridSignature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignedPrekeyUpload, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.keyId, into: &buf)
+        FfiConverterData.write(value.publicKey, into: &buf)
+        FfiConverterData.write(value.signature, into: &buf)
+        FfiConverterData.write(value.hybridSignature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignedPrekeyUpload_lift(_ buf: RustBuffer) throws -> SignedPrekeyUpload {
+    return try FfiConverterTypeSignedPrekeyUpload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignedPrekeyUpload_lower(_ value: SignedPrekeyUpload) -> RustBuffer {
+    return FfiConverterTypeSignedPrekeyUpload.lower(value)
+}
+
+
+/**
  * A token spent: the nonce as it is, the token sealed to the server's key.
  */
 public struct SpentToken: Equatable, Hashable {
@@ -14945,6 +14218,61 @@ public func FfiConverterTypeSpentToken_lift(_ buf: RustBuffer) throws -> SpentTo
 #endif
 public func FfiConverterTypeSpentToken_lower(_ value: SpentToken) -> RustBuffer {
     return FfiConverterTypeSpentToken.lower(value)
+}
+
+
+/**
+ * Both signed prekeys of one rotation: they go to the server in one request.
+ */
+public struct SpkRotation: Equatable, Hashable {
+    public var classic: SignedPrekeyUpload
+    public var kyber: KyberPrekeyUpload
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(classic: SignedPrekeyUpload, kyber: KyberPrekeyUpload) {
+        self.classic = classic
+        self.kyber = kyber
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SpkRotation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpkRotation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpkRotation {
+        return
+            try SpkRotation(
+                classic: FfiConverterTypeSignedPrekeyUpload.read(from: &buf), 
+                kyber: FfiConverterTypeKyberPrekeyUpload.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SpkRotation, into buf: inout [UInt8]) {
+        FfiConverterTypeSignedPrekeyUpload.write(value.classic, into: &buf)
+        FfiConverterTypeKyberPrekeyUpload.write(value.kyber, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpkRotation_lift(_ buf: RustBuffer) throws -> SpkRotation {
+    return try FfiConverterTypeSpkRotation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpkRotation_lower(_ value: SpkRotation) -> RustBuffer {
+    return FfiConverterTypeSpkRotation.lower(value)
 }
 
 
@@ -15217,162 +14545,6 @@ public func FfiConverterTypeStreamLinkStep_lift(_ buf: RustBuffer) throws -> Str
 #endif
 public func FfiConverterTypeStreamLinkStep_lower(_ value: StreamLinkStep) -> RustBuffer {
     return FfiConverterTypeStreamLinkStep.lower(value)
-}
-
-
-/**
- * What this process has seen on this network; a fresh process starts from `false`, `false`.
- * Never written down.
- */
-public struct StreamOpenMemory: Equatable, Hashable {
-    public var directFailed: Bool
-    public var veilFailed: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(directFailed: Bool, veilFailed: Bool) {
-        self.directFailed = directFailed
-        self.veilFailed = veilFailed
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension StreamOpenMemory: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeStreamOpenMemory: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamOpenMemory {
-        return
-            try StreamOpenMemory(
-                directFailed: FfiConverterBool.read(from: &buf), 
-                veilFailed: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: StreamOpenMemory, into buf: inout [UInt8]) {
-        FfiConverterBool.write(value.directFailed, into: &buf)
-        FfiConverterBool.write(value.veilFailed, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStreamOpenMemory_lift(_ buf: RustBuffer) throws -> StreamOpenMemory {
-    return try FfiConverterTypeStreamOpenMemory.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStreamOpenMemory_lower(_ value: StreamOpenMemory) -> RustBuffer {
-    return FfiConverterTypeStreamOpenMemory.lower(value)
-}
-
-
-public struct WirePayload: Equatable, Hashable {
-    public var dhPublicKey: Data
-    public var messageNumber: UInt32
-    public var oneTimePrekeyId: UInt32
-    public var kyberOtpkId: UInt32
-    public var previousChainLength: UInt32
-    public var suiteId: UInt16
-    public var kemCiphertext: Data?
-    public var sealedBox: Data
-    public var pqMessageEpoch: UInt32
-    public var pqRatchetField: Data
-    public var pqxdhV2: Bool
-    public var kemIdentity: Data?
-    public var identityProofCiphertext: Data?
-    public var pqKeyIndex: UInt32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(dhPublicKey: Data, messageNumber: UInt32, oneTimePrekeyId: UInt32, kyberOtpkId: UInt32, previousChainLength: UInt32, suiteId: UInt16, kemCiphertext: Data?, sealedBox: Data, pqMessageEpoch: UInt32, pqRatchetField: Data, pqxdhV2: Bool = false, kemIdentity: Data? = nil, identityProofCiphertext: Data? = nil, pqKeyIndex: UInt32 = UInt32(0)) {
-        self.dhPublicKey = dhPublicKey
-        self.messageNumber = messageNumber
-        self.oneTimePrekeyId = oneTimePrekeyId
-        self.kyberOtpkId = kyberOtpkId
-        self.previousChainLength = previousChainLength
-        self.suiteId = suiteId
-        self.kemCiphertext = kemCiphertext
-        self.sealedBox = sealedBox
-        self.pqMessageEpoch = pqMessageEpoch
-        self.pqRatchetField = pqRatchetField
-        self.pqxdhV2 = pqxdhV2
-        self.kemIdentity = kemIdentity
-        self.identityProofCiphertext = identityProofCiphertext
-        self.pqKeyIndex = pqKeyIndex
-    }
-
-    
-}
-
-#if compiler(>=6)
-extension WirePayload: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeWirePayload: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WirePayload {
-        return
-            try WirePayload(
-                dhPublicKey: FfiConverterData.read(from: &buf), 
-                messageNumber: FfiConverterUInt32.read(from: &buf), 
-                oneTimePrekeyId: FfiConverterUInt32.read(from: &buf), 
-                kyberOtpkId: FfiConverterUInt32.read(from: &buf), 
-                previousChainLength: FfiConverterUInt32.read(from: &buf), 
-                suiteId: FfiConverterUInt16.read(from: &buf), 
-                kemCiphertext: FfiConverterOptionData.read(from: &buf), 
-                sealedBox: FfiConverterData.read(from: &buf), 
-                pqMessageEpoch: FfiConverterUInt32.read(from: &buf), 
-                pqRatchetField: FfiConverterData.read(from: &buf), 
-                pqxdhV2: FfiConverterBool.read(from: &buf), 
-                kemIdentity: FfiConverterOptionData.read(from: &buf), 
-                identityProofCiphertext: FfiConverterOptionData.read(from: &buf), 
-                pqKeyIndex: FfiConverterUInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: WirePayload, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.dhPublicKey, into: &buf)
-        FfiConverterUInt32.write(value.messageNumber, into: &buf)
-        FfiConverterUInt32.write(value.oneTimePrekeyId, into: &buf)
-        FfiConverterUInt32.write(value.kyberOtpkId, into: &buf)
-        FfiConverterUInt32.write(value.previousChainLength, into: &buf)
-        FfiConverterUInt16.write(value.suiteId, into: &buf)
-        FfiConverterOptionData.write(value.kemCiphertext, into: &buf)
-        FfiConverterData.write(value.sealedBox, into: &buf)
-        FfiConverterUInt32.write(value.pqMessageEpoch, into: &buf)
-        FfiConverterData.write(value.pqRatchetField, into: &buf)
-        FfiConverterBool.write(value.pqxdhV2, into: &buf)
-        FfiConverterOptionData.write(value.kemIdentity, into: &buf)
-        FfiConverterOptionData.write(value.identityProofCiphertext, into: &buf)
-        FfiConverterUInt32.write(value.pqKeyIndex, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWirePayload_lift(_ buf: RustBuffer) throws -> WirePayload {
-    return try FfiConverterTypeWirePayload.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWirePayload_lower(_ value: WirePayload) -> RustBuffer {
-    return FfiConverterTypeWirePayload.lower(value)
 }
 
 
@@ -17865,7 +17037,7 @@ public enum CfeIncomingEvent: Equatable, Hashable {
     
     /**
      * The message's type is read from its frame after decryption, never from the envelope.
-     * `envelope_session`: the session whose envelope the message came in (`open_envelope`),
+     * `envelope_session`: the session whose envelope the message came in (`open_sealed`),
      * set instead of `sender_certificate`.
      */
     case messageReceived(messageId: String, from: String, data: Data, senderCertificate: SenderCertificate?, envelopeSession: String?, envelope: EnvelopeFacts
@@ -17906,11 +17078,6 @@ public enum CfeIncomingEvent: Equatable, Hashable {
     case networkReconnected
     case appLaunched
     case timerFired(timerId: String
-    )
-    /**
-     * A heartbeat message was received from the peer.
-     */
-    case heartbeatReceived(contactId: String, messageId: String, data: Data
     )
     /**
      * A DECRYPTION_ERROR (content type 28) arrived from `contact_id` — the device its sender
@@ -17970,10 +17137,7 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
         case 11: return .timerFired(timerId: try FfiConverterString.read(from: &buf)
         )
         
-        case 12: return .heartbeatReceived(contactId: try FfiConverterString.read(from: &buf), messageId: try FfiConverterString.read(from: &buf), data: try FfiConverterData.read(from: &buf)
-        )
-        
-        case 13: return .decryptionErrorReceived(contactId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), opened: try FfiConverterBool.read(from: &buf)
+        case 12: return .decryptionErrorReceived(contactId: try FfiConverterString.read(from: &buf), payload: try FfiConverterData.read(from: &buf), opened: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -18049,15 +17213,8 @@ public struct FfiConverterTypeCfeIncomingEvent: FfiConverterRustBuffer {
             FfiConverterString.write(timerId, into: &buf)
             
         
-        case let .heartbeatReceived(contactId,messageId,data):
-            writeInt(&buf, Int32(12))
-            FfiConverterString.write(contactId, into: &buf)
-            FfiConverterString.write(messageId, into: &buf)
-            FfiConverterData.write(data, into: &buf)
-            
-        
         case let .decryptionErrorReceived(contactId,payload,opened):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(contactId, into: &buf)
             FfiConverterData.write(payload, into: &buf)
             FfiConverterBool.write(opened, into: &buf)
@@ -25180,91 +24337,6 @@ public func FfiConverterTypeStreamLinkEvent_lower(_ value: StreamLinkEvent) -> R
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-
-public enum StreamOpenEvent: Equatable, Hashable {
-    
-    /**
-     * A stream failed on the direct path, over QUIC or H2.
-     */
-    case directStreamFailed
-    case veilStarted
-    /**
-     * Every front was tried. A start the client stopped itself is not one.
-     */
-    case veilStartFailed
-    case networkChanged
-
-
-
-}
-
-#if compiler(>=6)
-extension StreamOpenEvent: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeStreamOpenEvent: FfiConverterRustBuffer {
-    typealias SwiftType = StreamOpenEvent
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamOpenEvent {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .directStreamFailed
-        
-        case 2: return .veilStarted
-        
-        case 3: return .veilStartFailed
-        
-        case 4: return .networkChanged
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: StreamOpenEvent, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .directStreamFailed:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .veilStarted:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .veilStartFailed:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .networkChanged:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStreamOpenEvent_lift(_ buf: RustBuffer) throws -> StreamOpenEvent {
-    return try FfiConverterTypeStreamOpenEvent.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeStreamOpenEvent_lower(_ value: StreamOpenEvent) -> RustBuffer {
-    return FfiConverterTypeStreamOpenEvent.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * What a message stream is about to open over.
  */
@@ -26265,30 +25337,6 @@ fileprivate struct FfiConverterOptionTypeContactCard: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeContactCard.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeEnvelopeOpened: FfiConverterRustBuffer {
-    typealias SwiftType = EnvelopeOpened?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeEnvelopeOpened.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeEnvelopeOpened.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -28721,19 +27769,6 @@ public func contactCardRead(payload: Data) -> ContactCard?  {
     )
 })
 }
-public func createCryptoCore()throws  -> ClassicCryptoCore  {
-    return try  FfiConverterTypeClassicCryptoCore_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_create_crypto_core($0
-    )
-})
-}
-public func createCryptoCoreFromKeys(keys: Data)throws  -> ClassicCryptoCore  {
-    return try  FfiConverterTypeClassicCryptoCore_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_create_crypto_core_from_keys(
-        FfiConverterData.lower(keys),$0
-    )
-})
-}
 /**
  * Create an OrchestratorCore from the device keys' CFE record.
  */
@@ -29051,50 +28086,6 @@ public func historyQrFingerprint(identityPublic: Data, hybridPublic: Data) -> Da
 public func historyReplyLen() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_func_history_reply_len($0
-    )
-})
-}
-/**
- * Derive the hybrid public key from a hybrid private key.
- */
-public func hybridPublicKeyFromPrivate(privateKey: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_hybrid_public_key_from_private(
-        FfiConverterData.lower(privateKey),$0
-    )
-})
-}
-/**
- * Sign a message with a hybrid private key (Ed25519 + ML-DSA-65).
- * Returns a hybrid signature: [ed25519_sig (64)] [mldsa65_sig (3309)] = 3373 bytes.
- */
-public func hybridSign(privateKey: Data, message: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_hybrid_sign(
-        FfiConverterData.lower(privateKey),
-        FfiConverterData.lower(message),$0
-    )
-})
-}
-/**
- * Generate a hybrid signature keypair (Ed25519 + ML-DSA-65).
- * Both signatures must verify for the hybrid signature to be valid.
- */
-public func hybridSignatureKeygen()throws  -> HybridSignatureKeyPair  {
-    return try  FfiConverterTypeHybridSignatureKeyPair_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_hybrid_signature_keygen($0
-    )
-})
-}
-/**
- * Verify a hybrid signature. Both Ed25519 and ML-DSA-65 signatures must be valid.
- */
-public func hybridVerify(publicKey: Data, message: Data, signature: Data)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_hybrid_verify(
-        FfiConverterData.lower(publicKey),
-        FfiConverterData.lower(message),
-        FfiConverterData.lower(signature),$0
     )
 })
 }
@@ -29497,48 +28488,6 @@ public func mediaRetryableStatus(code: UInt32) -> Bool  {
     )
 })
 }
-/**
- * Generate an ML-DSA-65 keypair (post-quantum signature scheme, NIST FIPS 204).
- */
-public func mldsa65Keygen()throws  -> MldsaKeyPair  {
-    return try  FfiConverterTypeMLDSAKeyPair_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_mldsa65_keygen($0
-    )
-})
-}
-/**
- * Sign a message with an ML-DSA-65 secret key. Returns a detached signature (3309 bytes).
- */
-public func mldsa65Sign(secretKey: Data, message: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_mldsa65_sign(
-        FfiConverterData.lower(secretKey),
-        FfiConverterData.lower(message),$0
-    )
-})
-}
-/**
- * Verify an ML-DSA-65 detached signature. Returns true if valid.
- */
-public func mldsa65Verify(publicKey: Data, message: Data, signature: Data)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_mldsa65_verify(
-        FfiConverterData.lower(publicKey),
-        FfiConverterData.lower(message),
-        FfiConverterData.lower(signature),$0
-    )
-})
-}
-/**
- * Encapsulate to an ML-KEM-1024 public key (1568 bytes).
- */
-public func mlkem1024Encapsulate(publicKey: Data)throws  -> MlkemEncapsulation  {
-    return try  FfiConverterTypeMLKEMEncapsulation_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_mlkem1024_encapsulate(
-        FfiConverterData.lower(publicKey),$0
-    )
-})
-}
 public func mnemonicToSeed(mnemonic: String)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_mnemonic_to_seed(
@@ -29649,34 +28598,6 @@ public func planStaleSpk(ageSecs: UInt64) -> StaleSpkPlan  {
 })
 }
 /**
- * Blind a 32-byte nonce for OPRF token issuance.
- * Returns packed 64 bytes: blinded_point[0..32] || blind_factor[32..64].
- * blinded_point is sent to server; blind_factor is kept secret until finalize().
- */
-public func ppBlindToken(nonce: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_pp_blind_token(
-        FfiConverterData.lower(nonce),$0
-    )
-})
-}
-/**
- * Finalize a blind token after server evaluation.
- * evaluated_bytes  — 32-byte Ristretto point returned by server (Z = k * blinded)
- * blind_factor     — the second 32 bytes from pp_blind_token output
- * nonce            — original 32-byte nonce passed to pp_blind_token
- * Returns 32-byte token to store in the wallet.
- */
-public func ppFinalizeToken(evaluatedBytes: Data, blindFactorBytes: Data, nonce: Data)throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_pp_finalize_token(
-        FfiConverterData.lower(evaluatedBytes),
-        FfiConverterData.lower(blindFactorBytes),
-        FfiConverterData.lower(nonce),$0
-    )
-})
-}
-/**
  * Seal a finalized 32-byte token to the server's X25519 token-encryption
  * key (token_encryption_key from /.well-known/construct-server) so relay
  * operators cannot read spent tokens. Returns
@@ -29687,38 +28608,6 @@ public func ppSealTokenBytes(token: Data, serverEncryptionKey: Data)throws  -> D
     uniffi_construct_core_fn_func_pp_seal_token_bytes(
         FfiConverterData.lower(token),
         FfiConverterData.lower(serverEncryptionKey),$0
-    )
-})
-}
-/**
- * Verify the evaluated point is a valid Ristretto255 curve point.
- * server_pubkey_bytes is reserved for future DLEQ batch proof verification.
- * Returns false if evaluated_bytes cannot be decompressed.
- */
-public func ppVerifyClient(evaluatedBytes: Data, nonce: Data, serverPubkeyBytes: Data) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_pp_verify_client(
-        FfiConverterData.lower(evaluatedBytes),
-        FfiConverterData.lower(nonce),
-        FfiConverterData.lower(serverPubkeyBytes),$0
-    )
-})
-}
-/**
- * Verify a batched DLEQ proof (IssueTokensResponse.dleq_proof) against the
- * client-pinned issuer public key K. Returns true iff the same k links
- * K = k*G and every evaluated[i] = k*blinded[i] — closes malicious-issuer
- * key-tagging (Phase C). blinded/evaluated are the batch of 32-byte points
- * (blinded as sent to IssueTokens, evaluated as returned); proof is 64 bytes;
- * issuer_public is the pinned 32-byte K. False on any malformed input.
- */
-public func ppVerifyDleq(blinded: [Data], evaluated: [Data], proof: Data, issuerPublic: Data) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_pp_verify_dleq(
-        FfiConverterSequenceData.lower(blinded),
-        FfiConverterSequenceData.lower(evaluated),
-        FfiConverterData.lower(proof),
-        FfiConverterData.lower(issuerPublic),$0
     )
 })
 }
@@ -30074,27 +28963,6 @@ public func sealedSealSenderCert(certBytes: Data, recipientIdentityKey: Data)thr
 })
 }
 /**
- * Verify the server Ed25519 signature over a SenderCertificate's fields
- * (variant-0 payload: user_id || domain || identity_key || device_id ||
- * BE64(issued_at) || BE64(expires_at) — no separators).
- * server_verifying_key is the 32-byte bundle verification key from
- * /.well-known/construct-server. Returns false on any malformed input.
- */
-public func sealedVerifySenderCert(userId: String, domain: String, identityKey: Data, deviceId: String, issuedAt: Int64, expiresAt: Int64, signature: Data, serverVerifyingKey: Data) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_sealed_verify_sender_cert(
-        FfiConverterString.lower(userId),
-        FfiConverterString.lower(domain),
-        FfiConverterData.lower(identityKey),
-        FfiConverterString.lower(deviceId),
-        FfiConverterInt64.lower(issuedAt),
-        FfiConverterInt64.lower(expiresAt),
-        FfiConverterData.lower(signature),
-        FfiConverterData.lower(serverVerifyingKey),$0
-    )
-})
-}
-/**
  * The claims a client reads in its own access token (PASETO v4.public, signature not checked);
  * null when it is not one.
  */
@@ -30250,34 +29118,6 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
 })
 }
 /**
- * What is remembered after an event, for `stream_open_deadline_ms`.
- */
-public func streamOpenAfter(memory: StreamOpenMemory, event: StreamOpenEvent) -> StreamOpenMemory  {
-    return try!  FfiConverterTypeStreamOpenMemory_lift(try! rustCall() {
-    uniffi_construct_core_fn_func_stream_open_after(
-        FfiConverterTypeStreamOpenMemory_lower(memory),
-        FfiConverterTypeStreamOpenEvent_lower(event),$0
-    )
-})
-}
-/**
- * How long a message stream may take to open. Short only when the next attempt takes another
- * way: VEIL is in Auto, `may_escalate` (no VPN), a front has a live ticket, and the last
- * start of VEIL did not fail on every one.
- */
-public func streamOpenDeadlineMs(path: StreamOpenPath, mode: RouteMode, mayEscalate: Bool, memory: StreamOpenMemory, fronts: [HeldFront], nowS: Int64) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_func_stream_open_deadline_ms(
-        FfiConverterTypeStreamOpenPath_lower(path),
-        FfiConverterTypeRouteMode_lower(mode),
-        FfiConverterBool.lower(mayEscalate),
-        FfiConverterTypeStreamOpenMemory_lower(memory),
-        FfiConverterSequenceTypeHeldFront.lower(fronts),
-        FfiConverterInt64.lower(nowS),$0
-    )
-})
-}
-/**
  * Order a local or imported row that has no server position.
  */
 public func transcriptLocalKey(timestampMs: Int64, messageId: String) -> String  {
@@ -30343,13 +29183,6 @@ public func verifyPow(challenge: String, solution: PowSolution, requiredDifficul
         FfiConverterString.lower(challenge),
         FfiConverterTypePowSolution_lower(solution),
         FfiConverterUInt32.lower(requiredDifficulty),$0
-    )
-})
-}
-public func wirePayloadUnpack(data: Data)throws  -> WirePayload  {
-    return try  FfiConverterTypeWirePayload_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_func_wire_payload_unpack(
-        FfiConverterData.lower(data),$0
     )
 })
 }
@@ -30475,12 +29308,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_contact_card_read() != 63388) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_create_crypto_core() != 59945) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_create_crypto_core_from_keys() != 53404) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_create_orchestrator_core_from_keys() != 16700) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30578,18 +29405,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_history_reply_len() != 56152) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_hybrid_public_key_from_private() != 12004) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_hybrid_sign() != 19647) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_hybrid_signature_keygen() != 46423) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_hybrid_verify() != 15987) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_intake_card_schedule() != 25376) {
@@ -30706,18 +29521,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_media_retryable_status() != 45258) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_mldsa65_keygen() != 58411) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_mldsa65_sign() != 44541) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_mldsa65_verify() != 30528) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_mlkem1024_encapsulate() != 15734) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_mnemonic_to_seed() != 49697) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30745,19 +29548,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_plan_stale_spk() != 36049) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_pp_blind_token() != 33863) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_pp_finalize_token() != 3098) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_pp_seal_token_bytes() != 21400) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_pp_verify_client() != 52098) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_pp_verify_dleq() != 53114) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_privacy_pass_batch_size() != 14594) {
@@ -30850,9 +29641,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_sealed_seal_sender_cert() != 23474) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_sealed_verify_sender_cert() != 64198) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_session_token_claims() != 18331) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30895,12 +29683,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_stream_open_after() != 53953) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_stream_open_deadline_ms() != 27146) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_func_transcript_local_key() != 16629) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30920,9 +29702,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_verify_pow() != 44600) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_func_wire_payload_unpack() != 23560) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_wire_summary() != 13986) {
@@ -31016,60 +29795,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_callmachine_tick() != 31165) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_export_one_time_prekeys() != 37697) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_export_private_keys() != 13521) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_export_session() != 58420) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_generate_one_time_prekeys() != 24636) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_get_all_session_contact_ids() != 3313) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_get_registration_bundle_fields() != 798) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_get_session_health() != 64984) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_import_one_time_prekeys() != 14595) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_import_private_keys() != 38606) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_import_session() != 26161) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_init_session() != 23651) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_one_time_prekey_count() != 49375) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_prekeys_available_count() != 23711) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_prune_one_time_prekeys_below() != 49180) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_remove_session() != 11481) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_rotate_signed_prekey() != 9984) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_set_local_user_id() != 65330) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_classiccryptocore_sign_bundle_data() != 43516) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_devicejoinwait_next() != 34803) {
@@ -31579,16 +30304,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_begin_kyber_spk_rotation() != 57721) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_begin_spk_rotation() != 15645) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_build_hybrid_identity_bind_message() != 2339) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_build_x3dh_sign_message() != 28178) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_certificate_verdict() != 10591) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_commit_kyber_spk_rotation() != 27935) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_commit_kyber_spk_rotation() != 27935) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_commit_spk_rotation() != 30671) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_current_kyber_spk_upload() != 38528) {
@@ -31711,9 +30439,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_kyber_one_time_prekey_count() != 51317) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_kyber_prekey_decapsulate() != 28414) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_mint_invite() != 27883) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31721,12 +30446,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_one_time_prekey_count() != 21478) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_open_envelope() != 45343) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_open_first_flight() != 23369) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_open_receiving() != 45752) {
@@ -31753,9 +30472,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_plan_control() != 985) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_prekeys_available_count() != 33104) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_prune_kyber_one_time_prekeys_below() != 38459) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31778,9 +30494,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_rollback_kyber_spk_rotation() != 39610) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_rotate_signed_prekey() != 11331) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_seal_envelope() != 59409) {

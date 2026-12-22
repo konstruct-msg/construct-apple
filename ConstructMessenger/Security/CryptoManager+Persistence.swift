@@ -67,13 +67,11 @@ extension CryptoManager {
 
     /// Persist the current Rust core private key state to Keychain.
     ///
-    /// Call after in-core mutations (e.g., SPK rotation via `rotateSignedPrekey()`)
-    /// so the updated state survives app restarts.
-    /// Persist the current Rust core state (private keys incl. SPK) to Keychain.
+    /// Call after anything that changes the key record (an SPK rotation, a new hybrid key).
     ///
     /// - Returns: `true` if the Keychain write succeeded; `false` on any failure.
     ///   Callers that MUST NOT proceed with a stale Keychain (e.g. SPK rotation)
-    ///   should check the return value and roll back if `false`.
+    ///   should check the return value.
     @discardableResult
     func persistCoreState() -> Bool {
         coreLock.lock()
@@ -97,11 +95,7 @@ extension CryptoManager {
         }
     }
 
-    /// Reload the Rust core from Keychain, discarding any in-memory mutations.
-    ///
-    /// Call after a failed SPK rotation to roll back the in-memory state change
-    /// made by `rotateSignedPrekey()`, ensuring the core stays in sync with the
-    /// Keychain (and thus with what the server has).
+    /// Build the Rust core from the Keychain again, discarding what is only in memory.
     func reloadCoreFromKeychain() {
         coreLock.lock()
         defer { coreLock.unlock() }

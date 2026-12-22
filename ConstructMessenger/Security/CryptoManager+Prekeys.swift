@@ -104,12 +104,6 @@ extension CryptoManager {
         return try core.signHybrid(message: message)
     }
 
-    /// Verifies a hybrid signature against a peer's hybrid public key. Both the
-    /// Ed25519 and ML-DSA-65 components must validate. Stateless.
-    func verifyHybrid(publicKey: Data, message: Data, signature: Data) throws -> Bool {
-        return try hybridVerify(publicKey: publicKey, message: message, signature: signature)
-    }
-
     // MARK: - Core-delegated hybrid helpers (fully switched after bindings regen)
 
     func buildX3dhSignMessage(suiteId: UInt8, publicKey: Data) -> Data {
@@ -147,24 +141,11 @@ extension CryptoManager {
         return Data(sig)
     }
 
-    /// Returns the hybrid signatures (if hybrid identity is published) over the
-    /// *current* classic and Kyber SPKs. This is the data the publish/rotation
-    /// paths need. Moving this here lifts logic from HybridIdentityService.
-    @MainActor
-    func currentHybridPrekeySignatures() -> (spk: Data?, kyber: Data?) {
-        // Rotation path: attach the SPK/Kyber hybrid signatures only once the hybrid identity key is
-        // already published server-side (rotation does NOT re-upload that key, so the server would
-        // have nothing to verify these against otherwise).
-        guard HybridIdentityService.isHybridIdentityPublished else { return (nil, nil) }
-        return hybridPrekeySignaturesForPublish()
-    }
-
     /// Hybrid SPK + Kyber-SPK signatures for the ATOMIC publish path
     /// (`HybridIdentityService.publish`), which uploads the hybrid identity key in the SAME request.
     /// The server (`key-service store_hybrid_identity`) verifies these against that same-request key,
-    /// so there is NO "must already be published" precondition here — unlike
-    /// `currentHybridPrekeySignatures()`, this does not gate on `isHybridIdentityPublished`. Gating
-    /// the publish path was the bug: the first-ever publish sent nil SPK signatures, shipping a
+    /// so there is NO "must already be published" precondition here. Gating the publish path on it
+    /// was the bug: the first-ever publish sent nil SPK signatures, shipping a
     /// "hybrid key present, SPK signature missing" bundle that peers hard-reject → classic X3DH.
     func hybridPrekeySignaturesForPublish() -> (spk: Data?, kyber: Data?) {
         let spk: Data? = (try? localBundlePublicKeys().signedPrekeyPublic).flatMap { pub in
@@ -177,12 +158,20 @@ extension CryptoManager {
         return (spk, kyber)
     }
 
-    /// Rotate the signed pre-key and return the new public material.
-    func rotateSignedPrekey() throws -> RotatedSpkBundle {
+    /// The weekly change of both signed prekeys: what to upload. Save the private keys and the
+    /// Kyber prekeys before sending. Until `commitSpkRotation` it returns the same keys.
+    func beginSpkRotation() throws -> SpkRotation {
         coreLock.lock()
         defer { coreLock.unlock() }
         guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
-        return try core.rotateSignedPrekey()
+        return try core.beginSpkRotation()
+    }
+
+    /// The server took the keys under these ids: they are current. False when they were not pending.
+    func commitSpkRotation(classicKeyId: UInt32, kyberKeyId: UInt32) -> Bool {
+        coreLock.lock()
+        defer { coreLock.unlock() }
+        return orchestratorCore?.commitSpkRotation(classicKeyId: classicKeyId, kyberKeyId: kyberKeyId) ?? false
     }
 
     /// Generate a batch of fresh X25519 OTPKs.
@@ -242,8 +231,8 @@ extension CryptoManager {
         return orchestratorCore?.pruneKyberOneTimePrekeysBelow(minKeepId: minKeepId) ?? 0
     }
 
-    /// The Kyber SPK to upload with a rotation. Asked again before commit/rollback, it returns the
-    /// same key, so a retried upload uploads the same key.
+    /// The Kyber SPK alone, for its first publish; `beginSpkRotation` changes both. Asked again
+    /// before commit/rollback, it returns the same key, so a retried upload uploads the same key.
     func beginKyberSpkRotation() throws -> KyberPrekeyUpload {
         coreLock.lock()
         defer { coreLock.unlock() }
@@ -273,15 +262,6 @@ extension CryptoManager {
         defer { coreLock.unlock() }
         guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
         return try core.currentKyberSpkUpload()
-    }
-
-    /// Decapsulate with our Kyber prekey `keyId` (0 = the current SPK). History transfer only —
-    /// the session handshake decapsulates inside the core.
-    func kyberPrekeyDecapsulate(keyId: UInt32, ciphertext: Data) throws -> Data {
-        coreLock.lock()
-        defer { coreLock.unlock() }
-        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
-        return try core.kyberPrekeyDecapsulate(keyId: keyId, ciphertext: ciphertext)
     }
 
     func exportKyberPrekeys() throws -> Data {

@@ -84,10 +84,10 @@ final class PQXDHBundleConversionTests: XCTestCase {
 
         _ = try alice.initSession(contactId: bobId, recipientBundle: bundle.binaryKeyBundle())
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("hello".utf8))
-        let header = try wirePayloadUnpack(data: first)
-        XCTAssertEqual(header.kemCiphertext?.count, 1568, "the first message carries the ML-KEM-1024 ciphertext")
-        XCTAssertEqual(header.kyberOtpkId, bundle.kyberOneTimePreKeyId, "the one-time key is preferred")
-        XCTAssertEqual(header.kemIdentity?.count, 1568, "and names the initiator's KEM identity key")
+        let header = WireHeaderForTests(first)
+        XCTAssertEqual(header.kemCiphertextCount, 1568, "the first message carries the ML-KEM-1024 ciphertext")
+        XCTAssertEqual(header.kyberPrekeyId, bundle.kyberOneTimePreKeyId, "the one-time key is preferred")
+        XCTAssertTrue(header.namesKemIdentity, "and names the initiator's KEM identity key")
 
         let result = try bob.pqxdhTestReceive(from: alice, first: first)
         XCTAssertEqual(result.decryptedMessage, Data("hello".utf8))

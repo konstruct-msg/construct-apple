@@ -146,8 +146,8 @@ enum HybridIdentityService {
         let bindMessage = cm.buildHybridIdentityBindMessage(hybridPublic: hybridPub)
         let crossSignature = try cm.signBundleData(bindMessage) // 64 B Ed25519 (uses main device signing key)
 
-        // 3+4. Hybrid signatures over the current prekeys. Sign UNCONDITIONALLY (do NOT use the
-        // flag-gated currentHybridPrekeySignatures()): this upload carries the hybrid identity key in
+        // 3+4. Hybrid signatures over the current prekeys. Sign UNCONDITIONALLY, not by the
+        // published flag: this upload carries the hybrid identity key in
         // the SAME request, and key-service store_hybrid_identity verifies the SPK signature against
         // that same-request key (skipping best-effort on a momentary SPK desync). Gating on the
         // published flag omitted the signature on the first-ever publish — the "SPK hybrid signature
