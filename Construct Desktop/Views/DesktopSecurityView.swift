@@ -18,78 +18,57 @@ struct DesktopSecurityView: View {
             // MARK: - App Lock
             CTSettingsSectionHeader(title: NSLocalizedString("security", comment: ""))
 
-            if securityViewModel.isBiometricAvailable {
-                HStack(spacing: 10) {
-                    Image(systemName: "faceid")
-                        .foregroundStyle(securityViewModel.isBiometricEnabled ? Color.CT.accent : Color.CT.textDim)
-                    Text(String(format: NSLocalizedString("use_biometric", comment: ""),
-                                securityViewModel.biometricDisplayName))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    Toggle("", isOn: $securityViewModel.isBiometricEnabled)
-                        .labelsHidden()
-                        .tint(Color.CT.accent)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
+            CTSectionGroup {
+                if securityViewModel.isBiometricAvailable {
+                    DesktopSettingsRow(label: String(
+                        format: NSLocalizedString("use_biometric", comment: ""),
+                        securityViewModel.biometricDisplayName
+                    )) {
+                        Toggle("", isOn: $securityViewModel.isBiometricEnabled)
+                            .labelsHidden()
+                            .tint(Color.CT.accent)
+                    }
 
-                if securityViewModel.isBiometricEnabled {
-                    CTSep(style: .thin)
+                    if securityViewModel.isBiometricEnabled {
+                        ConstructRowDivider(indent: CTLayout.edgePad)
 
-                    HStack(spacing: 10) {
-                        Text(NSLocalizedString("lock_delay", comment: ""))
-                            .font(CTFont.body)
-                            .foregroundStyle(Color.CT.text)
-                        Spacer()
-                        Picker("", selection: $securityViewModel.lockDelay) {
-                            ForEach(LockDelay.allCases) { delay in
-                                Text(delay.localizedTitle).tag(delay)
+                        DesktopSettingsRow(label: NSLocalizedString("lock_delay", comment: "")) {
+                            Picker("", selection: $securityViewModel.lockDelay) {
+                                ForEach(LockDelay.allCases) { delay in
+                                    Text(delay.localizedTitle).tag(delay)
+                                }
                             }
+                            .labelsHidden()
+                            .fixedSize()
                         }
-                        .labelsHidden()
-                        .font(CTFont.secondary)
-                        .frame(maxWidth: 140)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
 
-                    CTSep(style: .thin)
+                        ConstructRowDivider(indent: CTLayout.edgePad)
 
-                    Button {
-                        securityViewModel.lockIfNeeded()
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "lock.fill")
-                            Text(NSLocalizedString("lock_now", comment: ""))
-                                .font(CTFont.body)
-                                .foregroundStyle(Color.CT.text)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(CTFont.ui(12))
-                                .foregroundStyle(Color.CT.textDim)
+                        // Acts at once and opens nothing, so no chevron.
+                        Button {
+                            securityViewModel.lockIfNeeded()
+                        } label: {
+                            DesktopSettingsRow(
+                                label: NSLocalizedString("lock_now", comment: ""),
+                                labelColor: Color.CT.accent
+                            ) { EmptyView() }
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                } else {
+                    DesktopSettingsRow(
+                        label: NSLocalizedString("biometric_unavailable", comment: ""),
+                        labelColor: Color.CT.textDim
+                    ) { EmptyView() }
                 }
-            } else {
-                Text(NSLocalizedString("biometric_unavailable", comment: ""))
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.textDim)
-                    .padding(.horizontal, 12).padding(.vertical, 10)
             }
-
-            CTSep(style: .thick)
 
             // MARK: - Account Recovery
             CTSettingsSectionHeader(title: NSLocalizedString("account_recovery_seed", comment: ""))
 
-            Button { showingRecoverySetup = true } label: {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(LocalizedStringKey("account_recovery_seed"))
-                            .font(CTFont.body)
-                            .foregroundStyle(Color.CT.text)
+            CTSectionGroup {
+                Button { showingRecoverySetup = true } label: {
+                    DesktopSettingsRow(label: NSLocalizedString("account_recovery_seed", comment: "")) {
                         if recoveryVM.isSetup, let fp = recoveryVM.fingerprint {
                             Text(fp)
                                 .font(CTFont.mono(11))
@@ -101,23 +80,12 @@ struct DesktopSecurityView: View {
                                 .font(CTFont.caption)
                                 .foregroundStyle(Color.CT.warning)
                         }
+                        DesktopRowChevron()
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(CTFont.ui(12))
-                        .foregroundStyle(Color.CT.textDim)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
-
-            Text(LocalizedStringKey("account_recovery_seed_hint"))
-                .font(CTFont.caption)
-                .foregroundStyle(Color.CT.textDim)
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
+            CTSectionFooter("account_recovery_seed_hint")
 
             Spacer()
         }

@@ -807,7 +807,6 @@
 "joined" = "参加日";
 "changes_encrypted_footer" = "変更はエンドツーエンドで暗号化されます。";
 "delete_account_row" = "アイデンティティを削除";
-"delete_action" = "削除";
 "add_action" = "追加";
 "call_voice" = "音声通話";
 "invite" = "招待";

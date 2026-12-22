@@ -1198,7 +1198,7 @@
 "notification.new_message.body" = "You have a new encrypted message.";
 
 /* Desktop settings — new keys */
-"remove_avatar" = "remove avatar";
+"remove_avatar" = "Remove avatar";
 "general" = "General";
 "composing" = "Composing";
 "send_on_enter" = "Send with ⏎ (Shift+⏎ for new line)";
@@ -1411,7 +1411,6 @@
 "qr_scanning_unavailable_mac" = "QR scanning is not available on Mac";
 "qr_scanning_unavailable_mac_hint" = "Open a picture of the code, or ask your contact for their invite link.";
 
-"delete_action" = "delete";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "No connection to the server. Check the internet and try again.";

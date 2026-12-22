@@ -1135,7 +1135,7 @@
 "call_error_setup_failed" = "Impossible de démarrer l'appel. Réessayez.";
 "notification.new_message.title" = "Nouveau message";
 "notification.new_message.body" = "Vous avez un nouveau message chiffré.";
-"remove_avatar" = "retirer l’avatar";
+"remove_avatar" = "Retirer l’avatar";
 "general" = "Général";
 "composing" = "Rédaction";
 "send_on_enter" = "Envoyer avec ⏎ (Maj+⏎ pour un saut de ligne)";
@@ -1331,7 +1331,6 @@
 "qr_scanning_unavailable_mac" = "Le scan de QR code n’est pas disponible sur Mac";
 "qr_scanning_unavailable_mac_hint" = "Ouvrez une image du code, ou demandez à votre contact son lien d’invitation.";
 
-"delete_action" = "supprimer";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Pas de connexion au serveur. Vérifiez Internet et réessayez.";

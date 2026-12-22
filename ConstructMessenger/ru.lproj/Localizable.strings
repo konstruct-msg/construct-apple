@@ -1209,7 +1209,7 @@
 "notification.new_message.body" = "У вас новое зашифрованное сообщение.";
 
 /* Desktop settings — new keys */
-"remove_avatar" = "удалить аватар";
+"remove_avatar" = "Удалить аватар";
 "general" = "Основные";
 "composing" = "Набор текста";
 "send_on_enter" = "Отправить по ⏎ (Shift+⏎ для новой строки)";
@@ -1422,7 +1422,6 @@
 "qr_scanning_unavailable_mac" = "Сканирование QR на Mac недоступно";
 "qr_scanning_unavailable_mac_hint" = "Откройте картинку с кодом или попросите собеседника прислать ссылку-приглашение.";
 
-"delete_action" = "удалить";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Нет соединения с сервером. Проверьте интернет и попробуйте снова.";
