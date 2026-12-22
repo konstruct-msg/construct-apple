@@ -485,12 +485,12 @@ struct DesktopRootView: View {
 
 // MARK: - Window bar
 
-/// The window toolbar over the chat. On macOS 26 it has no fill of its own: its buttons are glass
+/// The window toolbar over the chat, and over the cloud in Synapses. On macOS 26 it has no fill of its own: its buttons are glass
 /// and the transcript scrolls under them, out of `DesktopBarFade`. A fill here is what turned the
 /// glass off until 2026-12-22. The system's own scroll edge is not used: on macOS it is a lighter
 /// band with a line under it, with `.soft` too. Before macOS 26 there is no glass, so the bar keeps
 /// the window's ground.
-private struct DesktopWindowBar: ViewModifier {
+struct DesktopWindowBar: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
             content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -502,8 +502,8 @@ private struct DesktopWindowBar: ViewModifier {
     }
 }
 
-/// The transcript's top edge: messages fade into the window's ground before they reach the
-/// toolbar's buttons. Measured from the top of the window, under the call bar and the banners.
+/// The top edge of what scrolls or pans under the toolbar: it fades into the window's ground
+/// before it reaches the toolbar's buttons. Measured from the top of the window, under the call bar and the banners.
 struct DesktopBarFade: View {
     /// The unified toolbar (52 pt) and the stretch below it where a message starts to fade.
     private static let height: CGFloat = 72

@@ -50,44 +50,32 @@ struct DesktopSynapsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let vm = contactRequestsVM, !vm.incomingRequests.isEmpty, searchText.isEmpty {
+            if let vm = contactRequestsVM, showsRequests {
                 requestsSection(vm: vm)
                 Rectangle().fill(Color.CT.noise).frame(height: 1)
             }
 
             GeometryReader { geo in
-                ZStack {
+                // The cloud runs under the toolbar, as on iOS, and centres in what is below it.
+                // Pending requests stand between the two, and then there is nothing to run under.
+                let under = showsRequests ? 0 : geo.safeAreaInsets.top
+                ZStack(alignment: .top) {
                     Color.CT.bg
                     CTMatrixBackground()
 
                     if contacts.isEmpty {
-                        emptyState
+                        emptyState.padding(.top, under)
                     } else {
-                        ZoomableCloud(
-                            scale:    $canvasScale,
-                            offset:   $canvasOffset,
-                            minScale: 0.20,
-                            maxScale: 3.0
-                        ) {
-                            DesktopSynapsCloud(
-                                contacts:     filtered,
-                                metrics:      metrics,
-                                canvasScale:  canvasScale,
-                                canvasOffset: canvasOffset,
-                                visible:      geo.size,
-                                onMessage: { user in
-                                    chatsViewModel.openOrCreateChat(withContact: user.id)
-                                },
-                                onRemove: { user in
-                                    pruneTarget = user
-                                    showPruneAlert = true
-                                }
-                            )
-                        }
+                        cloud(visible: CGRect(x: 0, y: under, width: geo.size.width, height: geo.size.height))
                     }
+
+                    if !showsRequests { DesktopBarFade() }
                 }
+                .frame(width: geo.size.width, height: geo.size.height + under)
+                .offset(y: -under)
             }
         }
+        .modifier(DesktopWindowBar())
         .background(Color.CT.bg)
         .onAppear { rebuildMetrics() }
         .onChange(of: contacts.count) { _, _ in rebuildMetrics() }
@@ -159,6 +147,39 @@ struct DesktopSynapsView: View {
             if let name = pruneTarget?.displayName {
                 Text(String(format: NSLocalizedString("synapses_prune_message", comment: ""), name))
             }
+        }
+    }
+
+    private var showsRequests: Bool {
+        contactRequestsVM?.incomingRequests.isEmpty == false && searchText.isEmpty
+    }
+
+    /// The cloud on a canvas that starts at the window's top; `visible` is the part of it below
+    /// the toolbar.
+    private func cloud(visible: CGRect) -> some View {
+        let focus = CGPoint(x: visible.midX, y: visible.midY)
+        return ZoomableCloud(
+            scale:    $canvasScale,
+            offset:   $canvasOffset,
+            anchor:   UnitPoint(x: 0.5, y: focus.y / Swift.max(visible.maxY, 1)),
+            minScale: 0.20,
+            maxScale: 3.0
+        ) {
+            DesktopSynapsCloud(
+                contacts:     filtered,
+                metrics:      metrics,
+                canvasScale:  canvasScale,
+                canvasOffset: canvasOffset,
+                focus:        focus,
+                lens:         SynapsLens(filling: visible.size),
+                onMessage: { user in
+                    chatsViewModel.openOrCreateChat(withContact: user.id)
+                },
+                onRemove: { user in
+                    pruneTarget = user
+                    showPruneAlert = true
+                }
+            )
         }
     }
 
@@ -280,7 +301,9 @@ private struct DesktopSynapsCloud: View {
     let metrics:      [String: ContactMetrics]
     let canvasScale:  CGFloat
     let canvasOffset: CGSize
-    let visible:      CGSize
+    /// The middle of the visible part of the canvas; the cloud's centre and the lens sit here.
+    let focus:        CGPoint
+    let lens:         SynapsLens
     var onMessage:    (ContactRecord) -> Void
     var onRemove:     (ContactRecord) -> Void
 
@@ -288,8 +311,6 @@ private struct DesktopSynapsCloud: View {
 
     var body: some View {
         let layout = SynapsCloudLayout(contacts: contacts, metrics: metrics)
-        let lens   = SynapsLens(filling: visible)
-        let focus  = CGPoint(x: visible.width / 2, y: visible.height / 2)
 
         ZStack(alignment: .topLeading) {
             Color.clear
