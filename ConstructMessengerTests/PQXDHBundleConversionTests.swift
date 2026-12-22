@@ -17,7 +17,7 @@ import XCTest
 final class PQXDHBundleConversionTests: XCTestCase {
 
     private func freshCore(_ userId: String) throws -> OrchestratorCore {
-        let keys = try createCryptoCore().exportPrivateKeys()
+        let keys = try generatePrivateKeys()
         return try createOrchestratorCoreFromKeys(keysData: keys, myUserId: userId)
     }
 

@@ -24,10 +24,10 @@ final class DeviceCertificateLinkTests: XCTestCase {
     }
 
     private func makeDevice() throws -> Device {
-        let keys = try createCryptoCore()
-        let fields = try keys.getRegistrationBundleFields()
+        let record = try generatePrivateKeys()
+        let fields = try registrationBundleFieldsFromKeys(keys: record)
         let id = deriveDeviceId(identityPublicKey: fields.identityPublic)
-        let core = try createOrchestratorCoreFromKeys(keysData: try keys.exportPrivateKeys(), myUserId: id)
+        let core = try createOrchestratorCoreFromKeys(keysData: record, myUserId: id)
         let hybrid = try core.ensureHybridSignatureKey()
         let binding = try core.signWithDeviceKey(message: core.buildHybridIdentityBindMessage(hybridPublicKey: hybrid))
         var bundle = PublicKeyBundleData(

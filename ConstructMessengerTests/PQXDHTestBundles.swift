@@ -83,12 +83,12 @@ extension OrchestratorCore {
 /// session opened from a sender certificate is filed under that id, so a test peer called
 /// `"alice-…"` could never be found again by that name.
 func makeTestDevice() throws -> (core: OrchestratorCore, deviceId: String) {
-    let bootstrap = try createCryptoCore()
+    let record = try generatePrivateKeys()
     let deviceId = deriveDeviceId(
-        identityPublicKey: try bootstrap.getRegistrationBundleFields().identityPublic
+        identityPublicKey: try registrationBundleFieldsFromKeys(keys: record).identityPublic
     )
     let core = try createOrchestratorCoreFromKeys(
-        keysData: try bootstrap.exportPrivateKeys(),
+        keysData: record,
         myUserId: deviceId
     )
     // Every device that publishes a bundle holds one; its KEM identity key derives from it, and an

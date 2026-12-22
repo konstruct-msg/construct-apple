@@ -25,12 +25,11 @@ final class CryptoWireIntegrationTests: XCTestCase {
         /// Named by the id its identity key derives to, as a real device is. `localUserId` names it
         /// anything else — only for the test of an initiator that signs its AD with the wrong id.
         init(localUserId: String? = nil) throws {
-            // Bootstrap: generate fresh device keys via ClassicCryptoCore, then
+            // Bootstrap: generate fresh device keys as a key record, then
             // migrate to OrchestratorCore (matches the production init path).
-            let bootstrap = try createCryptoCore()
-            let keys = try bootstrap.exportPrivateKeys()
+            let keys = try generatePrivateKeys()
             let derived = deriveDeviceId(
-                identityPublicKey: try bootstrap.getRegistrationBundleFields().identityPublic
+                identityPublicKey: try registrationBundleFieldsFromKeys(keys: keys).identityPublic
             )
             let userId = localUserId ?? derived
             self.userId = userId
