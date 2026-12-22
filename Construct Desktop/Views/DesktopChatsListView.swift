@@ -87,17 +87,6 @@ struct DesktopChatsListView: View {
         chatsViewModel.chatToOpen = target
     }
 
-    // MARK: - Nav Bar
-
-    private var navBar: some View {
-        HStack(spacing: 10) {
-            ConnectionStatusIndicator()
-        }
-        .padding(.horizontal, CTLayout.edgePad)
-        .padding(.vertical, CTLayout.navVPad)
-        .ctBorderBottom()
-    }
-
     // MARK: - Search
 
     private func consumeSidebarSearchFocus() {
@@ -121,6 +110,7 @@ struct DesktopChatsListView: View {
             }
             ForEach(filteredChats, id: \.id) { chat in
                 ChatRowView(chat: chat, isSelected: chat.id == selection.wrappedValue)
+                    .background(SidebarSelectionTone())
                     .tag(chat.id)
                     .listRowSeparatorTint(Color.CT.noise)
                     .contextMenu {
