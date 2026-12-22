@@ -520,6 +520,37 @@ final class ChatOpeningScrollTests: XCTestCase {
         )
     }
 
+    // MARK: - takeOlderPage (one page per visit to the top)
+
+    private func takes(_ manager: ChatScrollManager) -> Bool {
+        manager.takeOlderPage(isSearchActive: false, isLoadingMore: false, hasMoreMessages: true)
+    }
+
+    /// Desktop, 2026-12-22: the first tick after a page has the new height and the old offset, so
+    /// it reads "at the top" again. Each page asked for the next one, 25 in one visit.
+    func testOlderPage_oncePerVisitToTheTop() {
+        let manager = ChatScrollManager()
+        manager.updateScrollOffset(distanceFromBottom: 960, contentHeight: 1536, visibleMinY: 0)
+        XCTAssertTrue(takes(manager))
+        manager.updateScrollOffset(distanceFromBottom: 1920, contentHeight: 2496, visibleMinY: 0)
+        XCTAssertFalse(takes(manager), "the page has landed and the viewport has not moved yet")
+        manager.updateScrollOffset(distanceFromBottom: 960, contentHeight: 2496, visibleMinY: 960)
+        XCTAssertFalse(takes(manager), "reading, away from the top")
+        manager.updateScrollOffset(distanceFromBottom: 1920, contentHeight: 2496, visibleMinY: 0)
+        XCTAssertTrue(takes(manager), "the next visit")
+    }
+
+    /// A transcript that fits has no top to leave: it fills until it can scroll, and the page that
+    /// makes it scroll does not use up the first visit.
+    func testOlderPage_aTranscriptThatFitsKeepsFilling() {
+        let manager = ChatScrollManager()
+        manager.updateScrollOffset(distanceFromBottom: 0, contentFits: true, contentHeight: 200, visibleMinY: 0)
+        XCTAssertTrue(takes(manager))
+        XCTAssertTrue(takes(manager))
+        manager.updateScrollOffset(distanceFromBottom: 0, contentFits: false, contentHeight: 700, visibleMinY: 100)
+        XCTAssertTrue(takes(manager))
+    }
+
     func testGrowthAfterOpening_isAnimatedFollow() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(

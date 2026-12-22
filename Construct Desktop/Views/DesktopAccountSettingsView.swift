@@ -2,8 +2,7 @@
 //  DesktopAccountSettingsView.swift
 //  Construct Desktop
 //
-//  CT-terminal-style macOS identity settings:
-//  hexagonal avatar, display name, username, export data.
+//  The account on macOS: avatar, display name, username, export, sign-out, deletion.
 //  Account deletion uses the shared DeleteAccountConfirmationView (abort window).
 //
 
@@ -22,6 +21,7 @@ struct DesktopAccountSettingsView: View {
     @State private var recoveryBannerDismissed = UserDefaults.standard.bool(forKey: "recovery_banner_dismissed")
     @State private var originalUsername: String = ""
     @State private var showDeleteConfirm = false
+    @State private var showSignOutConfirm = false
     @State private var showExportAlert = false
 
     var body: some View {
@@ -30,25 +30,14 @@ struct DesktopAccountSettingsView: View {
             VStack(spacing: 0) {
                 if recoveryVM.statusLoaded && !recoveryVM.isSetup && !recoveryBannerDismissed {
                     recoveryBanner
-                    CTSep(style: .thick)
                 }
                 avatarSection
-                CTSep(style: .thick)
                 identitySection
-                CTSep(style: .thick)
                 privacySection
-                CTSep(style: .thick)
+                sessionSection
                 dangerSection
-                CTSep(style: .thick)
-
-                Text(NSLocalizedString("changes_encrypted_footer", comment: ""))
-                    .font(CTFont.caption)
-                    .foregroundStyle(Color.CT.accent.opacity(0.6))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, CTSpace.xl)
         }
         .background(Color.CT.bg)
         .onAppear {
@@ -77,6 +66,11 @@ struct DesktopAccountSettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(NSLocalizedString("export_coming_soon_message", comment: ""))
+        }
+        // Signing out erases this Mac's copy of everything: the undo window of deleting, as on iOS.
+        .sheet(isPresented: $showSignOutConfirm) {
+            SignOutConfirmationView()
+                .environment(authViewModel)
         }
         .sheet(isPresented: $showDeleteConfirm) {
             DeleteAccountConfirmationView(
@@ -130,7 +124,7 @@ struct DesktopAccountSettingsView: View {
     // MARK: - Avatar
 
     private var avatarSection: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: CTSpace.m) {
             let seed = viewModel.userId
             let initials: String = {
                 let name = viewModel.displayName.isEmpty
@@ -146,32 +140,26 @@ struct DesktopAccountSettingsView: View {
             if let img = viewModel.profileImage {
                 CTHexAvatar(initials: initials,
                             image: Image(nsImage: img),
-                            size: CTAvatarSize.header,
+                            size: CTAvatarSize.hero,
                             colorSeed: seed)
                     .onTapGesture { pickAvatar() }
             } else {
-                CTHexAvatar(initials: initials, size: CTAvatarSize.header, colorSeed: seed)
+                CTHexAvatar(initials: initials, size: CTAvatarSize.hero, colorSeed: seed)
                     .onTapGesture { pickAvatar() }
             }
 
-            Button { pickAvatar() } label: {
-                Text("[\(NSLocalizedString("change_photo", comment: ""))]")
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.accent)
-            }
-            .buttonStyle(.plain)
-
-            if viewModel.profileImage != nil {
-                Button { removeAvatar() } label: {
-                    Text("[\(NSLocalizedString("remove_avatar", comment: ""))]")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.danger)
+            HStack(spacing: CTSpace.s) {
+                Button(NSLocalizedString("change_photo", comment: "")) { pickAvatar() }
+                if viewModel.profileImage != nil {
+                    Button(NSLocalizedString("remove_avatar", comment: ""), role: .destructive) { removeAvatar() }
                 }
-                .buttonStyle(.plain)
             }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
+        .padding(.top, CTSpace.xl)
+        .padding(.bottom, CTSpace.s)
     }
 
     // MARK: - Identity
@@ -181,130 +169,129 @@ struct DesktopAccountSettingsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             CTSettingsSectionHeader(title: NSLocalizedString("identity_section", comment: ""))
 
-            // User ID (read-only)
-            HStack {
-                Text(NSLocalizedString("user_id", comment: ""))
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.textDim)
-                    .frame(width: 120, alignment: .leading)
-                let uid = viewModel.userId
-                let short = uid.count > 16 ? "\(uid.prefix(8))…\(uid.suffix(4))" : uid
-                Text(short.isEmpty ? "—" : short)
-                    .font(CTFont.mono(11))
-                    .foregroundStyle(Color.CT.textDim)
-                    .textSelection(.enabled)
-                Spacer()
-            }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-
-            CTSep(style: .thin)
-
-            // Display Name (editable)
-            HStack {
-                Text(NSLocalizedString("display_name", comment: ""))
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.textDim)
-                    .frame(width: 120, alignment: .leading)
-                TextField("", text: $vm.displayName)
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.text)
-                    .textFieldStyle(.plain)
-                    .ctInputChrome(.compact)
-                    .onChange(of: vm.displayName) { _, val in
-                        viewModel.saveDisplayName(val, authViewModel: authViewModel)
-                    }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-
-            CTSep(style: .thin)
-
-            // Username (editable, server-validated)
-            HStack {
-                Text(NSLocalizedString("username", comment: ""))
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.textDim)
-                    .frame(width: 120, alignment: .leading)
-                TextField("", text: $vm.username)
-                    .font(CTFont.body)
-                    .foregroundStyle(Color.CT.text)
-                    .textFieldStyle(.plain)
-                    .ctInputChrome(
-                        .compact,
-                        strokeColor: viewModel.usernameSaveError == nil ? Color.CT.noise : Color.CT.danger
-                    )
-                    .autocorrectionDisabled()
-                    .onSubmit { Task { await saveUsernameIfNeeded() } }
-                Spacer()
-                if viewModel.isSavingUsername {
-                    ProgressView().scaleEffect(0.6)
-                } else if viewModel.username != originalUsername {
-                    Button(NSLocalizedString("save", comment: "")) {
-                        Task { await saveUsernameIfNeeded() }
-                    }
-                    .font(CTFont.caption)
-                    .foregroundStyle(Color.CT.accent)
-                    .buttonStyle(.plain)
-                } else if viewModel.usernameSaved {
-                    CTStatusBadge(status: .ok, size: 13)
+            CTSectionGroup {
+                // User ID (read-only)
+                HStack {
+                    Text(NSLocalizedString("user_id", comment: ""))
+                        .font(CTFont.body)
+                        .foregroundStyle(Color.CT.text)
+                        .frame(width: Self.fieldLabelWidth, alignment: .leading)
+                    let uid = viewModel.userId
+                    let short = uid.count > 16 ? "\(uid.prefix(8))…\(uid.suffix(4))" : uid
+                    Text(short.isEmpty ? "—" : short)
+                        .font(CTFont.mono(11))
+                        .foregroundStyle(Color.CT.textDim)
+                        .textSelection(.enabled)
+                    Spacer()
                 }
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
+
+                ConstructRowDivider(indent: CTLayout.edgePad)
+
+                // Display Name (editable)
+                HStack {
+                    Text(NSLocalizedString("display_name", comment: ""))
+                        .font(CTFont.body)
+                        .foregroundStyle(Color.CT.text)
+                        .frame(width: Self.fieldLabelWidth, alignment: .leading)
+                    TextField("", text: $vm.displayName)
+                        .font(CTFont.body)
+                        .foregroundStyle(Color.CT.text)
+                        .textFieldStyle(.plain)
+                        .ctInputChrome(.compact)
+                        .onChange(of: vm.displayName) { _, val in
+                            viewModel.saveDisplayName(val, authViewModel: authViewModel)
+                        }
+                }
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
+
+                ConstructRowDivider(indent: CTLayout.edgePad)
+
+                // Username (editable, server-validated)
+                HStack {
+                    Text(NSLocalizedString("username", comment: ""))
+                        .font(CTFont.body)
+                        .foregroundStyle(Color.CT.text)
+                        .frame(width: Self.fieldLabelWidth, alignment: .leading)
+                    TextField("", text: $vm.username)
+                        .font(CTFont.body)
+                        .foregroundStyle(Color.CT.text)
+                        .textFieldStyle(.plain)
+                        .ctInputChrome(
+                            .compact,
+                            strokeColor: viewModel.usernameSaveError == nil ? Color.CT.noise : Color.CT.danger
+                        )
+                        .autocorrectionDisabled()
+                        .onSubmit { Task { await saveUsernameIfNeeded() } }
+                    if viewModel.isSavingUsername {
+                        ProgressView().scaleEffect(0.6)
+                    } else if viewModel.username != originalUsername {
+                        Button(NSLocalizedString("save", comment: "")) {
+                            Task { await saveUsernameIfNeeded() }
+                        }
+                        .font(CTFont.caption)
+                        .foregroundStyle(Color.CT.accent)
+                        .buttonStyle(.plain)
+                    } else if viewModel.usernameSaved {
+                        CTStatusBadge(status: .ok, size: 13)
+                    }
+                }
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
 
             if let error = viewModel.usernameSaveError {
                 Text(error)
                     .font(CTFont.caption)
                     .foregroundStyle(Color.CT.danger)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, CTLayout.edgePad + CTLayout.inlinePad)
+                    .padding(.top, CTSpace.xs)
             }
+            CTSectionFooter("changes_encrypted_footer")
         }
     }
 
-    // MARK: - Privacy
+    /// Wide enough for "Отображаемое имя" on one line.
+    private static let fieldLabelWidth: CGFloat = 150
+
+    // MARK: - Privacy, session, danger zone
 
     private var privacySection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             CTSettingsSectionHeader(title: NSLocalizedString("privacy", comment: ""))
-
-            Button { showExportAlert = true } label: {
-                HStack {
-                    Text(NSLocalizedString("export_my_data", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(CTFont.ui(12, weight: .semibold))
-                        .foregroundStyle(Color.CT.textDim)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .contentShape(Rectangle())
+            CTSectionGroup {
+                actionRow("export_my_data") { showExportAlert = true }
             }
-            .buttonStyle(.plain)
         }
     }
 
-    // MARK: - Danger Zone
+    private var sessionSection: some View {
+        VStack(spacing: 0) {
+            CTSettingsSectionHeader(title: NSLocalizedString("session_section", comment: ""))
+            CTSectionGroup {
+                actionRow("sign_out", isDestructive: true) { showSignOutConfirm = true }
+            }
+        }
+    }
 
     private var dangerSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
             CTSettingsSectionHeader(title: NSLocalizedString("danger_zone", comment: ""), color: Color.CT.danger)
-
-            Button { showDeleteConfirm = true } label: {
-                HStack {
-                    Text(NSLocalizedString("delete_account_row", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.danger)
-                    Spacer()
-                    Text("[\(NSLocalizedString("delete_action", comment: ""))]")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.danger.opacity(AccountSettingsLayout.dangerSecondaryOpacity))
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .contentShape(Rectangle())
+            CTSectionGroup {
+                actionRow("delete_account_row", isDestructive: true) { showDeleteConfirm = true }
             }
-            .buttonStyle(.plain)
         }
+    }
+
+    private func actionRow(_ key: String, isDestructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            DesktopSettingsRow(
+                label: NSLocalizedString(key, comment: ""),
+                labelColor: isDestructive ? Color.CT.danger : Color.CT.text
+            ) {
+                DesktopRowChevron(color: isDestructive ? Color.CT.danger : Color.CT.textDim)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Actions

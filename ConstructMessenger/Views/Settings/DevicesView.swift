@@ -86,6 +86,9 @@ struct DevicesView: View {
                         CTSectionGroup {
                             DeviceLinkActions { showingQRSheet = true }
                         }
+                        #if os(macOS)
+                        .padding(.top, CTLayout.sectionTitleTop)
+                        #endif
                         Text(LocalizedStringKey("linked_devices_hint"))
                             .font(CTFont.secondary)
                             .foregroundStyle(Color.CT.textDim)
@@ -95,6 +98,9 @@ struct DevicesView: View {
                     // MARK: - History retry
                     VStack(alignment: .leading, spacing: DevicesSettingsLayout.sectionSpacing) {
                         CTSettingsSectionHeader(title: NSLocalizedString("history_sync_settings_section", comment: ""))
+                        #if os(macOS)
+                        historyButtons
+                        #else
                         CTSectionGroup {
                             ConstructButtonRow(
                                 systemImage: "bubble.left.and.bubble.right",
@@ -123,6 +129,7 @@ struct DevicesView: View {
                             .font(CTFont.secondary)
                             .foregroundStyle(Color.CT.textDim)
                             .settingsSectionHintInsets()
+                        #endif
                     }
 
                     // MARK: - Session management
@@ -225,6 +232,35 @@ struct DevicesView: View {
         }
     }
 
+    #if os(macOS)
+    /// The three ways to move history, as buttons under what they are for: a row each, as on the
+    /// phone, was a third of the pane.
+    private var historyButtons: some View {
+        CTSectionGroup {
+            VStack(alignment: .leading, spacing: CTSpace.m) {
+                Text(LocalizedStringKey("history_sync_settings_hint"))
+                    .font(CTFont.secondary)
+                    .foregroundStyle(Color.CT.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: CTSpace.s) {
+                    Button { historyRetryKind = .chatsOnly } label: {
+                        Label("history_sync_settings_chats", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    Button { historyRetryKind = .mediaOnly } label: {
+                        Label("history_sync_settings_media", systemImage: "photo.on.rectangle")
+                    }
+                    Button { showHistoryReceive = true } label: {
+                        Label("history_sync_receive_wifi", systemImage: "wifi")
+                    }
+                }
+                .controlSize(.regular)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(CTSpace.m)
+        }
+    }
+    #endif
+
     // MARK: - Network
 
     private func loadDevices() async {
@@ -304,7 +340,11 @@ private struct DeviceRow: View {
 
             VStack(alignment: .leading, spacing: DevicesSettingsLayout.deviceMetaSpacing) {
                 Text(displayName)
+                    #if os(macOS)
+                    .font(CTFont.bodyEmphasis)
+                    #else
                     .font(CTFont.ui(16, weight: .bold))
+                    #endif
 
                 // The device id, in the same eight hex characters every log line prints.
                 //

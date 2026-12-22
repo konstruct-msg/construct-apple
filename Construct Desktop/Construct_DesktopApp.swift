@@ -36,6 +36,7 @@ struct Construct_DesktopApp: App {
     @State private var updater = DesktopUpdater()
 
     init() {
+        DesktopScrollers.useThinOnes()
         // Every front this install knows leaves the logs before the first line could name one.
         LogRedaction.registerKnownFronts()
         // The store first: every repository stands on it, and a failure must be known before the
@@ -187,7 +188,7 @@ struct Construct_DesktopApp: App {
                 .environment(recoveryViewModel)
                 .desktopTheme()
         }
-        .defaultSize(width: 720, height: 560)
+        .defaultSize(width: 860, height: 720)
         .windowResizability(.contentMinSize)
     }
 }

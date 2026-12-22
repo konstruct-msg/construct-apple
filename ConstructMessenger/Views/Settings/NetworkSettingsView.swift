@@ -185,7 +185,7 @@ struct NetworkSettingsView: View {
                     HStack {
                         Text(LocalizedStringKey("veil_title"))
                             .font(CTFont.body)
-                            .foregroundColor(Color.CT.textDim)
+                            .foregroundColor(SettingsLayout.rowLabel)
                         Spacer()
                         Picker(LocalizedStringKey("veil_title"), selection: veilModeBinding) {
                             ForEach(VeilMode.allCases, id: \.self) { mode in
@@ -418,7 +418,7 @@ struct NetworkSettingsView: View {
             HStack {
                 Text(LocalizedStringKey("censorship_protection"))
                     .font(CTFont.body)
-                    .foregroundColor(Color.CT.textDim)
+                    .foregroundColor(SettingsLayout.rowLabel)
                 Spacer()
                 Picker(LocalizedStringKey("censorship_protection"), selection: veilModeBinding) {
                     ForEach(VeilMode.allCases, id: \.self) { mode in

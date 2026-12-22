@@ -37,7 +37,7 @@ struct NotificationsSettingsView: View {
                     HStack {
                         Text(LocalizedStringKey("enable_notifications"))
                             .font(CTFont.body)
-                            .foregroundColor(Color.CT.textDim)
+                            .foregroundColor(SettingsLayout.rowLabel)
                         Spacer()
                         Toggle("", isOn: $notificationsEnabled)
                             .labelsHidden()
@@ -54,7 +54,7 @@ struct NotificationsSettingsView: View {
                     HStack {
                         Text(LocalizedStringKey("status"))
                             .font(CTFont.body)
-                            .foregroundColor(Color.CT.textDim)
+                            .foregroundColor(SettingsLayout.rowLabel)
                         Spacer()
                         Text(statusText)
                             .font(CTFont.body)
@@ -70,7 +70,7 @@ struct NotificationsSettingsView: View {
                             HStack {
                                 Text(LocalizedStringKey("open_system_settings"))
                                     .font(CTFont.body)
-                                    .foregroundColor(Color.CT.textDim)
+                                    .foregroundColor(SettingsLayout.rowLabel)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(CTFont.body)
@@ -114,7 +114,7 @@ struct NotificationsSettingsView: View {
                         HStack {
                             Text(LocalizedStringKey("show_message_notifications"))
                                 .font(CTFont.body)
-                                .foregroundColor(Color.CT.textDim)
+                                .foregroundColor(SettingsLayout.rowLabel)
                             Spacer()
                             Toggle("", isOn: $showMessageNotifications)
                                 .labelsHidden()
@@ -128,7 +128,7 @@ struct NotificationsSettingsView: View {
                         HStack {
                             Text(LocalizedStringKey("notification_sound"))
                                 .font(CTFont.body)
-                                .foregroundColor(Color.CT.textDim)
+                                .foregroundColor(SettingsLayout.rowLabel)
                             Spacer()
                             Toggle("", isOn: $notificationSound)
                                 .labelsHidden()
@@ -137,12 +137,14 @@ struct NotificationsSettingsView: View {
                         .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
                         .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
 
+                        // A Mac does not vibrate.
+                        #if os(iOS)
                         ConstructRowDivider(indent: CTLayout.edgePad)
 
                         HStack {
                             Text(LocalizedStringKey("vibration"))
                                 .font(CTFont.body)
-                                .foregroundColor(Color.CT.textDim)
+                                .foregroundColor(SettingsLayout.rowLabel)
                             Spacer()
                             Toggle("", isOn: $notificationVibration)
                                 .labelsHidden()
@@ -150,9 +152,13 @@ struct NotificationsSettingsView: View {
                         }
                         .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
                         .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
+                        #endif
                     }
 
                     // MARK: - Push Notifications
+                    // The Desktop app takes no push: it has no entitlement for one, and hears of a
+                    // message over its own connection.
+                    #if os(iOS)
                     CTSettingsSectionHeader(title: NSLocalizedString("push_notifications", comment: ""))
                     CTSectionGroup {
                         #if targetEnvironment(macCatalyst)
@@ -200,6 +206,7 @@ struct NotificationsSettingsView: View {
                         .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
                         #endif
                     }
+                    #endif
                 }
             }
             .padding(.vertical, NotificationsSettingsLayout.sectionVerticalPadding)

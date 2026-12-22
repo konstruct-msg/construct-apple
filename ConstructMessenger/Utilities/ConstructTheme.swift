@@ -411,6 +411,16 @@ enum CTLayout {
 
     /// Tight inset inside cards / preview chips.
     static let inlinePad: CGFloat = CTSpace.s
+
+    /// Above and below a settings section's title. The Mac's window has the room, and its rows are
+    /// shorter than a phone's, so the sections need more between them to read apart.
+    #if os(macOS)
+    static let sectionTitleTop: CGFloat = CTSpace.xl
+    static let sectionTitleBottom: CGFloat = CTSpace.s
+    #else
+    static let sectionTitleTop: CGFloat = CTSpace.l
+    static let sectionTitleBottom: CGFloat = CTSpace.xs
+    #endif
 }
 
 /// SF Symbol sizes (TODO 122). Before this scale existed, 157 call sites wrote
@@ -530,6 +540,8 @@ struct CTRowIcon: View {
 /// Every avatar is one of these (TODO 130). Each screen used to pick its own number — 28, 36, 40,
 /// 44, 52, 56, 72, 80, 96, 100 — so the same person changed size from screen to screen.
 enum CTAvatarSize {
+    /// Inside a bar's button (the Desktop chat toolbar).
+    static let bar: CGFloat = 26
     /// A secondary row (the Desktop mini call bar).
     static let compact: CGFloat = 32
     /// A list row: chats, recents, people, requests.
@@ -864,8 +876,8 @@ struct CTSettingsSectionHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.top, 16)
-        .padding(.bottom, 4)
+        .padding(.top, CTLayout.sectionTitleTop)
+        .padding(.bottom, CTLayout.sectionTitleBottom)
     }
 }
 
@@ -873,6 +885,15 @@ struct CTSettingsRow: View {
     /// Where the hairline between two rows starts: past the row's leading pad (12) and its icon
     /// column (28 + 4), so it lines up under the label, as a system list's separator does.
     static let dividerIndent: CGFloat = 44
+
+    // The Mac's rows are the pointer's size and one weight.
+    #if os(macOS)
+    private static var labelFont: Font { CTFont.body }
+    private static let verticalPadding: CGFloat = CTSpace.m
+    #else
+    private static var labelFont: Font { CTFont.headline }
+    private static let verticalPadding: CGFloat = 18
+    #endif
 
     let label: String
     /// Optional trailing value text (detail). Empty = no value shown.
@@ -899,7 +920,7 @@ struct CTSettingsRow: View {
             }
             // Label may shrink; trailing value keeps one line (fingerprints, status).
             Text(label)
-                .font(CTFont.headline)
+                .font(Self.labelFont)
                 .foregroundColor(isDestructive ? Color.CT.danger : labelColor)
                 .lineLimit(1)
                 .layoutPriority(0)
@@ -930,7 +951,7 @@ struct CTSettingsRow: View {
         .padding(.horizontal, 12)
         // A system list row's height: at 9 the rows of the settings root sat ~36pt apart, tighter
         // than every toggle row beside them (edgePad around the switch).
-        .padding(.vertical, 18)
+        .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, minHeight: CTLayout.hitTarget, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -1139,12 +1160,6 @@ extension View {
         self
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.CT.noise, lineWidth: 0.5))
-    }
-    
-    func ctNoiseCircleBorder() -> some View {
-        self
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.CT.noise, lineWidth: 0.5))
     }
 
     /// Reusable floating glass capsule for bars, inputs, FABs (Apple capsulization).

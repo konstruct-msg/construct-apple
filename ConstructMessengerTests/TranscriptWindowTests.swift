@@ -88,6 +88,19 @@ final class TranscriptWindowTests: XCTestCase {
     /// of them at the tip does not open the chat short of a page.
     /// Mutation: drop the receipt check in `visible` — the receipt shows; read one page only in
     /// `readFirstPage` — the window opens with fewer rows.
+    /// The view asks for one page per visit to the top, so a page has to bring rows.
+    func testARunOfHiddenRowsIsNotAPage() throws {
+        for n in 1...10 { try add(n) }
+        for n in 11...60 { try add(n, type: .sessionPing) }
+        for n in 61...90 { try add(n) }
+        let window = open()
+        XCTAssertEqual(window.rows.count, 30)
+        window.loadMore()
+        XCTAssertEqual(window.rows.first?.id, "m00001")
+        XCTAssertEqual(window.rows.count, 40)
+        XCTAssertFalse(window.hasMore)
+    }
+
     func testWhatIsNeverABubbleIsNotARow() throws {
         for n in 1...30 { try add(n) }
         try add(31, body: "__session_ping")

@@ -240,6 +240,10 @@ class ChatScrollManager {
     @ObservationIgnored
     private(set) var visibleMinY: CGFloat = 0
 
+    /// An older page was asked for and the viewport has not been away from the top since
+    /// (``takeOlderPage(isSearchActive:isLoadingMore:hasMoreMessages:)``).
+    @ObservationIgnored private var olderPageTakenAtThisTop = false
+
     /// Whether ``visibleMinY`` above holds a measurement rather than its initial value.
     ///
     /// It is the only honest reading of "is the viewport near the top of the content", and until
@@ -625,6 +629,7 @@ class ChatScrollManager {
         if let newVisibleMinY, newVisibleMinY.isFinite {
             visibleMinY = newVisibleMinY
             hasMeasuredViewportTop = true
+            if newVisibleMinY > Threshold.nearTop { olderPageTakenAtThisTop = false }
         }
 
         let next = Self.flags(
@@ -703,6 +708,23 @@ class ChatScrollManager {
             isLoadingMore: isLoadingMore,
             hasMoreMessages: hasMoreMessages
         )
+    }
+
+    /// Whether to load one older page now — and if so, that page is this visit's to the top.
+    ///
+    /// The geometry that asked is still the last one known when the page lands: the first tick
+    /// after it carries the new height and the old offset, so it reads "at the top" again and asked
+    /// for another page, and that one for the next — 25 pages in one visit on Desktop
+    /// (2026-12-22). A visit ends when the viewport is measured away from the top; until then the
+    /// answer is no. A transcript that fits on screen has no top to leave and keeps filling.
+    func takeOlderPage(isSearchActive: Bool, isLoadingMore: Bool, hasMoreMessages: Bool) -> Bool {
+        guard shouldLoadOlderHistory(
+            isSearchActive: isSearchActive, isLoadingMore: isLoadingMore, hasMoreMessages: hasMoreMessages
+        ) else { return false }
+        if contentFits { return true }
+        guard !olderPageTakenAtThisTop else { return false }
+        olderPageTakenAtThisTop = true
+        return true
     }
 
     /// What the two observed flags become for a given scroll geometry.

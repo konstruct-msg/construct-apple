@@ -188,7 +188,7 @@
 "push_privacy_notice_text" = "Les notifications push sont délivrées via des jetons anonymes chiffrés. Le serveur ne peut pas lire vos messages ni identifier vos interlocuteurs.";
 "system_notification_settings" = "Paramètres de notifications système";
 "open_system_settings" = "Ouvrir les réglages système";
-"system_settings_footer" = "Gérez les autorisations de notifications dans les réglages iOS";
+"system_settings_footer" = "Gérez les autorisations de notifications dans les réglages du système";
 "notification_permissions_required" = "Les autorisations de notifications sont requises pour recevoir des alertes";
 "grant_permission" = "Accorder l'autorisation";
 "not_determined" = "Non défini";
@@ -529,7 +529,7 @@
 // Data & Storage
 "data_and_storage" = "Données et stockage";
 "storage_media_cache" = "Cache des médias";
-"storage_media_cache_footer" = "Les fichiers multimédias en cache vous permettent de visualiser les photos et fichiers instantanément sans les télécharger à nouveau. Stockés dans le dossier Caches du système — iOS peut les effacer automatiquement lorsque le stockage est faible.";
+"storage_media_cache_footer" = "Les fichiers multimédias en cache vous permettent de visualiser les photos et fichiers instantanément sans les télécharger à nouveau. Stockés dans le dossier Caches du système — celui-ci peut les effacer automatiquement lorsque le stockage est faible.";
 "media_cache" = "Cache des médias";
 "storage_of_quota" = "%@ sur %@";
 "storage_clearing" = "Effacement…";
@@ -539,7 +539,7 @@
 "storage_limit" = "Limite de stockage";
 "storage_limit_footer" = "Les fichiers les plus anciens sont automatiquement supprimés lorsque le cache dépasse cette limite.";
 "storage_no_limit" = "Aucune limite";
-"storage_no_limit_footer" = "Les fichiers multimédias seront conservés jusqu'à ce que vous les supprimiez manuellement ou qu'iOS récupère l'espace.";
+"storage_no_limit_footer" = "Les fichiers multimédias seront conservés jusqu'à ce que vous les supprimiez manuellement ou que le système récupère l'espace.";
 "storage_auto_clear" = "Conserver les médias pendant";
 "storage_auto_clear_footer" = "Les médias plus anciens que la période sélectionnée sont supprimés à chaque lancement de l'application.";
 "storage_keep_forever" = "Toujours";
@@ -810,6 +810,7 @@
 "flood_alert_body" = "%d messages envoyés en peu de temps. Notifications suspendues.";
 "flood_banner_title" = "Trop de messages";
 "flood_banner_subtitle" = "Les notifications de ce contact sont en pause. Examinez et décidez.";
+"flood_banner_block" = "Bloquer";
 "session_at_risk_title" = "Les clés du contact ne sont plus fraîches";
 "session_at_risk_subtitle" = "La personne est hors ligne depuis un moment. Les messages partent toujours de façon sécurisée ; les clés se rafraîchiront à son retour.";
 "lockdown_mode" = "Mode verrouillage";
@@ -1135,7 +1136,7 @@
 "call_error_setup_failed" = "Impossible de démarrer l'appel. Réessayez.";
 "notification.new_message.title" = "Nouveau message";
 "notification.new_message.body" = "Vous avez un nouveau message chiffré.";
-"remove_avatar" = "retirer l’avatar";
+"remove_avatar" = "Retirer l’avatar";
 "general" = "Général";
 "composing" = "Rédaction";
 "send_on_enter" = "Envoyer avec ⏎ (Maj+⏎ pour un saut de ligne)";
@@ -1331,7 +1332,6 @@
 "qr_scanning_unavailable_mac" = "Le scan de QR code n’est pas disponible sur Mac";
 "qr_scanning_unavailable_mac_hint" = "Ouvrez une image du code, ou demandez à votre contact son lien d’invitation.";
 
-"delete_action" = "supprimer";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Pas de connexion au serveur. Vérifiez Internet et réessayez.";

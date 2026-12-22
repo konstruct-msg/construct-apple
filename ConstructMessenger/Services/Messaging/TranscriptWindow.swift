@@ -92,19 +92,30 @@ final class TranscriptWindow {
         pending = nil
     }
 
-    /// The next older page joins the window.
+    /// The next older page joins the window: a page of rows a person reads. A run of hidden rows
+    /// must not come back as a page that added nothing, because the view asks once per visit to
+    /// the top.
     func loadMore() {
-        guard !isLoadingMore, hasMore, let oldest else { return }
+        guard !isLoadingMore, hasMore, let start = oldest else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
-        let older = (try? store.messages(inChat: chatId, before: oldest, limit: Self.olderPage)) ?? []
-        guard let first = older.first else {
+        var edge = start
+        var visible = 0
+        var last: MessageRecord?
+        while visible < Self.olderPage {
+            let older = (try? store.messages(inChat: chatId, before: edge, limit: Self.olderPage)) ?? []
+            guard let first = older.first else { break }
+            last = first
+            edge = (first.orderKey, first.id)
+            visible += Self.visible(older).count
+        }
+        guard let last else {
             hasMore = false
             return
         }
-        self.oldest = (first.orderKey, first.id)
+        oldest = edge
         reread()
-        hasMore = anythingBefore(first)
+        hasMore = anythingBefore(last)
     }
 
     // MARK: - Reading

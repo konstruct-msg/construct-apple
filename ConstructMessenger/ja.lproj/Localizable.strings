@@ -169,7 +169,7 @@
 "push_privacy_notice_text" = "プッシュ通知は暗号化された匿名トークンで配信されます。Konstructはメッセージを読んだり、誰と話しているかを特定したりできません。";
 "system_notification_settings" = "システムの通知設定";
 "open_system_settings" = "システム設定を開く";
-"system_settings_footer" = "iOSの設定で通知の許可を管理します";
+"system_settings_footer" = "システム設定で通知の許可を管理します";
 "notification_permissions_required" = "アラートを受信するには通知の許可が必要です";
 "grant_permission" = "許可を与える";
 "not_determined" = "未設定";
@@ -501,7 +501,7 @@
 // Data & Storage
 "data_and_storage" = "データとストレージ";
 "storage_media_cache" = "メディアキャッシュ";
-"storage_media_cache_footer" = "キャッシュされたメディアファイルにより、再ダウンロードせずに写真やファイルをすぐに表示できます。システムのキャッシュフォルダに保存され、ストレージが少なくなるとiOSによって自動的に消去される場合があります。";
+"storage_media_cache_footer" = "キャッシュされたメディアファイルにより、再ダウンロードせずに写真やファイルをすぐに表示できます。システムのキャッシュフォルダに保存され、ストレージが少なくなるとシステムによって自動的に消去される場合があります。";
 "media_cache" = "メディアキャッシュ";
 "storage_of_quota" = "%2$@中%1$@使用";
 "storage_clearing" = "消去中...";
@@ -511,7 +511,7 @@
 "storage_limit" = "ストレージ制限";
 "storage_limit_footer" = "キャッシュがこの制限を超えると、最も古いファイルから自動的に削除されます。";
 "storage_no_limit" = "無制限";
-"storage_no_limit_footer" = "メディアファイルは、手動で消去するかiOSが領域を回収するまで保持されます。";
+"storage_no_limit_footer" = "メディアファイルは、手動で消去するかシステムが領域を回収するまで保持されます。";
 "storage_auto_clear" = "メディアの保持期間";
 "storage_auto_clear_footer" = "選択した期間より古いメディアは、アプリの起動時に毎回削除されます。";
 "storage_keep_forever" = "永久";
@@ -712,6 +712,7 @@
 "flood_alert_body" = "短時間に %d 件のメッセージが送信されました。通知が抑制されています。";
 "flood_banner_title" = "メッセージが多すぎます";
 "flood_banner_subtitle" = "この相手からの通知が一時停止されています。確認して判断してください。";
+"flood_banner_block" = "ブロック";
 "lockdown_mode" = "ロックダウン・モード";
 "lockdown_active_since" = "%@ から有効";
 "lockdown_mode_hint" = "有効化前につながった相手のみ通知を受信します。新しい送信者は密かに保存され、いつでも確認できます。";
@@ -807,7 +808,6 @@
 "joined" = "参加日";
 "changes_encrypted_footer" = "変更はエンドツーエンドで暗号化されます。";
 "delete_account_row" = "アイデンティティを削除";
-"delete_action" = "削除";
 "add_action" = "追加";
 "call_voice" = "音声通話";
 "invite" = "招待";

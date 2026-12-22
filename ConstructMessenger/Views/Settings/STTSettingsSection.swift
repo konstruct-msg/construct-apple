@@ -51,14 +51,14 @@ struct STTSettingsSection: View {
                 HStack {
                     Text(NSLocalizedString("stt_auto_transcribe", comment: ""))
                         .font(CTFont.body)
-                        .foregroundColor(Color.CT.textDim)
+                        .foregroundColor(SettingsLayout.rowLabel)
                     Spacer()
                     Toggle("", isOn: $autoTranscribe)
                         .labelsHidden()
                         .tint(Color.CT.accent)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
 
@@ -66,7 +66,7 @@ struct STTSettingsSection: View {
                 HStack {
                     Text(NSLocalizedString("stt_engine_label", comment: ""))
                         .font(CTFont.body)
-                        .foregroundColor(Color.CT.textDim)
+                        .foregroundColor(SettingsLayout.rowLabel)
                     Spacer()
                     Menu(selectedEngine.displayName) {
                         ForEach(TranscriptionEngine.allCases, id: \.self) { engine in
@@ -79,7 +79,7 @@ struct STTSettingsSection: View {
                     .foregroundColor(Color.CT.accent)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
                 
@@ -87,7 +87,7 @@ struct STTSettingsSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(NSLocalizedString("stt_translate_toggle", comment: ""))
                             .font(CTFont.body)
-                            .foregroundColor(Color.CT.textDim)
+                            .foregroundColor(SettingsLayout.rowLabel)
                         Text(NSLocalizedString("stt_translate_footer", comment: ""))
                             .font(CTFont.caption)
                             .foregroundColor(Color.CT.textDim.opacity(0.6))
@@ -98,7 +98,7 @@ struct STTSettingsSection: View {
                         .tint(Color.CT.accent)
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
 
@@ -157,7 +157,7 @@ struct STTSettingsSection: View {
         HStack {
             Text(NSLocalizedString("stt_language_label", comment: ""))
                 .font(CTFont.body)
-                .foregroundColor(Color.CT.textDim)
+                .foregroundColor(SettingsLayout.rowLabel)
             Spacer()
             Menu(currentName) {
                 Button(NSLocalizedString("stt_language_auto", comment: "")) {
@@ -172,7 +172,7 @@ struct STTSettingsSection: View {
             .foregroundColor(Color.CT.accent)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
         #endif
     }
 
@@ -219,13 +219,13 @@ struct STTSettingsSection: View {
             Text(model.displayName)
                 .font(CTFont.body)
                 .foregroundColor(preferredModel == model ? Color.CT.accent : Color.CT.text)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 13)
+                .padding(.horizontal, CTLayout.edgePad)
+                .padding(.vertical, ConstructRowMetrics.actionVerticalPadding)
 
             Spacer()
 
             stateView(model: model, state: state)
-                .padding(.trailing, 16)
+                .padding(.trailing, CTLayout.edgePad)
         }
         .contentShape(Rectangle())
         .onTapGesture {
