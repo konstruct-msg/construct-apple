@@ -99,7 +99,7 @@ private struct NoteListRow: View {
             lead
             VStack(alignment: .leading, spacing: CTSpace.xs) {
                 Text(NoteSummary.text(note))
-                    .font(CTFont.message(15))
+                    .messageFont()
                     .foregroundStyle(Color.CT.text)
                     .lineLimit(3)
                 Text(NoteSummary.origin(note))

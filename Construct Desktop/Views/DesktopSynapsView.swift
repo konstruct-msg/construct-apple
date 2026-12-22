@@ -355,12 +355,12 @@ private struct DesktopContactNode: View {
                             .resizable()
                             .scaledToFill()
                     } else {
-                        Circle().fill(accentColor.opacity(0.12))
                         IdenticonView(seed: user.id)
                     }
                 }
                 .frame(width: effectiveSize, height: effectiveSize)
                 .clipShape(Circle())
+                .contentShape(Circle())
                 .overlay(
                     Circle().stroke(
                         isHovered ? Color.CT.accent : borderColor,
@@ -472,7 +472,6 @@ private struct DesktopContactNode: View {
 
     // MARK: Style
 
-    private var accentColor: Color { .hexagonAccent(for: user.id) }
     private var borderColor: Color {
         if user.isBlocked { return Color.red.opacity(0.55) }
         return metrics.activityRingColor
@@ -552,10 +551,6 @@ private struct DesktopNodePopover: View {
                     .frame(width: size, height: size)
                     .clipShape(Circle())
             } else {
-                let accent = Color.hexagonAccent(for: user.id)
-                Circle()
-                    .fill(accent.opacity(0.12))
-                    .frame(width: size, height: size)
                 IdenticonView(seed: user.id)
                     .frame(width: size, height: size)
             }
