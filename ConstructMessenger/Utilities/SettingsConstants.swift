@@ -15,6 +15,26 @@ enum SettingsLayout {
     static let rowHorizontalPadding: CGFloat = 16
     static let rowVerticalPadding: CGFloat = 14
     static let rowIconMinWidth: CGFloat = 22
+    /// A row whose height comes from its control: a phone's switch is taller than the Mac's.
+    #if os(macOS)
+    static let compactRowVerticalPadding: CGFloat = CTSpace.m
+    #else
+    static let compactRowVerticalPadding: CGFloat = 9
+    #endif
+    /// The name of a setting beside its switch or menu. On the Mac it is text, as in the panes
+    /// the Desktop app has of its own; dim, it read as a setting that is off limits.
+    #if os(macOS)
+    static let rowLabel: Color = Color.CT.text
+    #else
+    static let rowLabel: Color = Color.CT.textDim
+    #endif
+    /// Above a pane's first section and below its last. On the Mac the section title brings its
+    /// own space and the settings window adds the rest.
+    #if os(macOS)
+    static let paneVerticalPadding: CGFloat = 0
+    #else
+    static let paneVerticalPadding: CGFloat = 20
+    #endif
     static let rowDividerIndent: CGFloat = 52
     static let screenVerticalPadding: CGFloat = 20
     static let footerHorizontalPadding: CGFloat = 20
@@ -88,7 +108,7 @@ enum NotificationsSettingsLayout {
     static let rowHorizontalPadding: CGFloat = CTLayout.edgePad
     static let rowVerticalPadding: CGFloat = CTLayout.edgePad
     static let compactSectionSpacing: CGFloat = 0
-    static let sectionVerticalPadding: CGFloat = 20
+    static let sectionVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let pushDetailSpacing: CGFloat = 4
 }
 
@@ -98,7 +118,7 @@ enum NetworkSettingsLayout {
     static let compactRowVerticalPadding: CGFloat = CTLayout.chromeGap
     static let relayRowVerticalPadding: CGFloat = CTLayout.inlinePad
     static let compactSectionSpacing: CGFloat = 0
-    static let sectionVerticalPadding: CGFloat = 20
+    static let sectionVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let footerVerticalPadding: CGFloat = CTLayout.edgePad
     static let statusRowSpacing: CGFloat = CTLayout.edgePad
     static let statusDetailSpacing: CGFloat = 2
@@ -159,11 +179,16 @@ enum SecuritySettingsLayout {
 
 enum DevicesSettingsLayout {
     static let sectionSpacing: CGFloat = 6
+    /// Between sections. The Mac's section title has that space above it already.
+    #if os(macOS)
+    static let listSpacing: CGFloat = 0
+    #else
     static let listSpacing: CGFloat = 20
-    static let listVerticalPadding: CGFloat = 20
+    #endif
+    static let listVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let rowContentSpacing: CGFloat = CTLayout.edgePad
     static let rowHorizontalPadding: CGFloat = CTLayout.sectionGap
-    static let rowVerticalPadding: CGFloat = 14
+    static let rowVerticalPadding: CGFloat = ConstructRowMetrics.verticalPadding
     static let hintHorizontalPadding: CGFloat = 20
     static let deviceMetaSpacing: CGFloat = 2
     /// The short device id under a device's name. Smaller than the status line beside it so the

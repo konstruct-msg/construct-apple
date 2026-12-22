@@ -88,6 +88,7 @@ struct DesktopSettingsView: View {
                             .foregroundStyle(Color.CT.text)
                     }
                     .foregroundStyle(Color.CT.text)
+                    .padding(.vertical, CTSpace.xs)
                     .background(SidebarSelectionTone())
                     .tag(section)
                 }
@@ -120,12 +121,18 @@ struct DesktopSettingsView: View {
             // here is a checkbox, which belongs before its label, not at the row's far end.
             .toggleStyle(.switch)
             .controlSize(.small)
+            // Air around the cards, in our panes and the shared ones alike: they all scroll.
+            .contentMargins(.horizontal, CTSpace.m, for: .scrollContent)
+            .contentMargins(.bottom, CTSpace.m, for: .scrollContent)
+            // A pane that fits stands still.
+            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(LocalizedStringKey(selected.titleKey))
         }
         .tint(Color.CT.accent)
-        // Grows with the window; 720×560 is the floor, not the size (vault todo 107, C10).
-        .frame(minWidth: 720, idealWidth: 720, maxWidth: .infinity,
-               minHeight: 560, idealHeight: 560, maxHeight: .infinity)
+        // Grows with the window (vault todo 107, C10). The size it opens at, `defaultSize` of the
+        // scene, is the one most panes fit without scrolling.
+        .frame(minWidth: 760, idealWidth: 860, maxWidth: .infinity,
+               minHeight: 620, idealHeight: 720, maxHeight: .infinity)
     }
 }
 
@@ -144,7 +151,7 @@ struct DesktopSettingsRow<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, CTLayout.edgePad)
-        .padding(.vertical, CTLayout.chromeGap)
+        .padding(.vertical, CTSpace.m)
         .contentShape(Rectangle())
     }
 }
@@ -245,64 +252,21 @@ private struct DesktopAppearanceSettingsTab: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                // Theme
-                CTSettingsSectionHeader(title: NSLocalizedString("theme", comment: ""))
                 CTSectionGroup {
-                    ForEach(AppTheme.allCases, id: \.self) { theme in
-                        if theme != AppTheme.allCases.first { ConstructRowDivider(indent: CTLayout.edgePad) }
-                        Button {
-                            appTheme = theme
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: theme.iconName)
-                                    .font(CTFont.ui(14))
-                                    .foregroundStyle(appTheme == theme ? Color.CT.accent : Color.CT.textDim)
-                                    .frame(width: 24, alignment: .leading)
-                                Text(theme.displayName)
-                                    .font(CTFont.body)
-                                    .foregroundStyle(Color.CT.text)
-                                Spacer()
-                                if appTheme == theme {
-                                    Image(systemName: "checkmark")
-                                        .font(CTFont.ui(12, weight: .semibold))
-                                        .foregroundStyle(Color.CT.accent)
-                                }
-                            }
-                            .padding(.horizontal, CTLayout.edgePad)
-                            .padding(.vertical, CTLayout.chromeGap)
-                            .contentShape(Rectangle())
+                    choiceRow("theme") {
+                        Picker(LocalizedStringKey("theme"), selection: $appTheme) {
+                            ForEach(AppTheme.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
-                        .buttonStyle(.plain)
+                    }
+                    ConstructRowDivider(indent: CTLayout.edgePad)
+                    // Scales CTFont, through the "textSize" default.
+                    choiceRow("text_size") {
+                        Picker(LocalizedStringKey("text_size"), selection: $textSize) {
+                            ForEach(DesktopTextSize.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
                     }
                 }
-
-                // Text size (controls CTFont scaling via UserDefaults "textSize")
-                CTSettingsSectionHeader(title: NSLocalizedString("text_size", comment: ""))
-                CTSectionGroup {
-                    ForEach(DesktopTextSize.allCases, id: \.self) { size in
-                        if size != DesktopTextSize.allCases.first { ConstructRowDivider(indent: CTLayout.edgePad) }
-                        Button {
-                            textSize = size
-                        } label: {
-                            HStack(spacing: 10) {
-                                Text(size.displayName)
-                                    .font(CTFont.body)
-                                    .foregroundStyle(Color.CT.text)
-                                Spacer()
-                                if textSize == size {
-                                    Image(systemName: "checkmark")
-                                        .font(CTFont.ui(12, weight: .semibold))
-                                        .foregroundStyle(Color.CT.accent)
-                                }
-                            }
-                            .padding(.horizontal, CTLayout.edgePad)
-                            .padding(.vertical, CTLayout.chromeGap)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
+                .padding(.top, CTSpace.l)
                 CTSectionFooter("text_size_footer")
 
                 Spacer()
@@ -310,6 +274,15 @@ private struct DesktopAppearanceSettingsTab: View {
             .padding(.bottom, CTSpace.xl)
         }
         .background(Color.CT.bg)
+    }
+
+    private func choiceRow(_ key: String, @ViewBuilder picker: () -> some View) -> some View {
+        DesktopSettingsRow(label: NSLocalizedString(key, comment: "")) {
+            picker()
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+        }
     }
 }
 

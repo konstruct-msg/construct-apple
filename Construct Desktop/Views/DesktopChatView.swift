@@ -132,6 +132,8 @@ struct DesktopChatView: View {
                 }
         
         
+            DesktopBarFade()
+
             VStack(spacing: 10) {
                 floodBurstBanner
                 keyChangeBanner
@@ -443,19 +445,21 @@ struct DesktopChatView: View {
 
     // MARK: - Window toolbar (D1)
 
-    //
-    // The name, our own connection state under it, and the key status beside it are the title —
-    // status, not controls, so no glass under them (macOS 26 groups neighbouring items into one
-    // capsule, and the badge read as a second button next to the profile). Nothing about the
-    // peer's presence: there is none to show. The right side is only controls.
+    // Three groups: who the chat is with, search, calls. The first is a button, the way to the
+    // person's profile, as the capsule at the top of an iOS chat is; so it has glass like the
+    // others, and there is no separate info button. Under the name stands our own connection
+    // state only. Nothing about the peer's presence: there is none to show.
 
     @ToolbarContentBuilder
     private var chatToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { profileButton }
+
+        // The system title is removed, and the space that held the actions at the far edge went
+        // with it: without this they stand right beside the name.
         if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .navigation) { chatTitle }
-                .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
         } else {
-            ToolbarItem(placement: .navigation) { chatTitle }
+            ToolbarItem { Spacer() }
         }
 
         ToolbarItem(placement: .primaryAction) {
@@ -476,22 +480,8 @@ struct DesktopChatView: View {
             }
         }
 
-        ToolbarItem(placement: .primaryAction) {
-            Toggle(isOn: $showingUserProfile) {
-                Image(systemName: "info.circle")
-            }
-            .toggleStyle(.button)
-            .keyboardShortcut("i", modifiers: .command)
-            .help(NSLocalizedString("profile", comment: ""))
-            // A popover off the button, as Messages shows a conversation's details: over the chat
-            // only while it is wanted, gone on a click outside or Esc. Tried first as an inspector
-            // column — inside the detail it pushed the window's columns past both edges, on the
-            // split view it looped AppKit's constraint pass until it threw (2026-10-18).
-            .popover(isPresented: $showingUserProfile, arrowEdge: .bottom) {
-                UserProfileView(userId: peerId, showMessageButton: false)
-                    .environment(\.managedObjectContext, viewContext)
-                    .frame(width: Self.profilePopoverWidth)
-            }
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
         }
 
         if isEditMode {
@@ -505,36 +495,10 @@ struct DesktopChatView: View {
             }
         } else if CallsFeature.isEnabled,
                   case .idle = callManager.state {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task {
-                        await callManager.startOutgoingCall(
-                            to: peerId,
-                            displayName: ContactsLive.shared.contact(peerId)?.resolvedDisplayName
-                                ?? DisplayNameGenerator.generate(from: peerId),
-                            hasVideo: false
-                        )
-                    }
-                } label: {
-                    Image(systemName: "phone")
-                }
-                .help(NSLocalizedString("call_voice", comment: ""))
-            }
-            if CallsFeature.isVideoEnabled {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task {
-                            await callManager.startOutgoingCall(
-                                to: peerId,
-                                displayName: ContactsLive.shared.contact(peerId)?.resolvedDisplayName
-                                    ?? DisplayNameGenerator.generate(from: peerId),
-                                hasVideo: true
-                            )
-                        }
-                    } label: {
-                        Image(systemName: "video")
-                    }
-                    .help(NSLocalizedString("call_video", comment: ""))
+            ToolbarItemGroup(placement: .primaryAction) {
+                callButton("phone.fill", title: "call_voice", hasVideo: false)
+                if CallsFeature.isVideoEnabled {
+                    callButton("video.fill", title: "call_video", hasVideo: true)
                 }
             }
         }
@@ -544,23 +508,57 @@ struct DesktopChatView: View {
     /// Wide enough that the sharing explanation and the fingerprint stay on one line.
     private static let profilePopoverWidth: CGFloat = 440
 
-    private var chatTitle: some View {
-        HStack(spacing: CTSpace.s) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(titleName)
-                    .font(CTFont.headline)
-                    .foregroundStyle(Color.CT.text)
-                    .lineLimit(1)
-                if let subtitle = navigationStatusSubtitle {
-                    Text(subtitle)
-                        .font(CTFont.caption)
-                        .foregroundStyle(Color.CT.textDim)
+    /// A longer name is cut: the search field and the calls keep their place in a narrow window.
+    private static let barNameMaxWidth: CGFloat = 220
+
+    private var profileButton: some View {
+        Button {
+            showingUserProfile.toggle()
+        } label: {
+            HStack(spacing: CTSpace.s) {
+                ContactMainAvatarView(userId: peerId, displayName: titleName,
+                                      size: CTAvatarSize.bar, strokeWidth: 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(titleName)
+                        .font(CTFont.headline)
+                        .foregroundStyle(Color.CT.text)
                         .lineLimit(1)
+                    if let subtitle = navigationStatusSubtitle {
+                        Text(subtitle)
+                            .font(CTFont.caption)
+                            .foregroundStyle(Color.CT.textDim)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(maxWidth: Self.barNameMaxWidth, alignment: .leading)
+                ktBadge
             }
-            ktBadge
+            .padding(.trailing, CTSpace.xs)
         }
-        .padding(.horizontal, CTSpace.xs)
+        .keyboardShortcut("i", modifiers: .command)
+        .help(NSLocalizedString("profile", comment: ""))
+        // A popover off the button, as Messages shows a conversation's details: over the chat
+        // only while it is wanted, gone on a click outside or Esc. Tried first as an inspector
+        // column — inside the detail it pushed the window's columns past both edges, on the
+        // split view it looped AppKit's constraint pass until it threw (2026-10-18).
+        .popover(isPresented: $showingUserProfile, arrowEdge: .bottom) {
+            UserProfileView(userId: peerId, showMessageButton: false)
+                .environment(\.managedObjectContext, viewContext)
+                .frame(width: Self.profilePopoverWidth)
+        }
+    }
+
+    private func callButton(_ symbol: String, title: String, hasVideo: Bool) -> some View {
+        Button {
+            Task {
+                await callManager.startOutgoingCall(to: peerId, displayName: titleName, hasVideo: hasVideo)
+            }
+        } label: {
+            Label(NSLocalizedString(title, comment: ""), systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Color.CT.accent)
+        }
+        .help(NSLocalizedString(title, comment: ""))
     }
 
     private var titleName: String {

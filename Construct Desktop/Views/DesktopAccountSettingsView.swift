@@ -184,7 +184,7 @@ struct DesktopAccountSettingsView: View {
                         .textSelection(.enabled)
                     Spacer()
                 }
-                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTLayout.chromeGap)
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
 
@@ -203,7 +203,7 @@ struct DesktopAccountSettingsView: View {
                             viewModel.saveDisplayName(val, authViewModel: authViewModel)
                         }
                 }
-                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTLayout.chromeGap)
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
 
@@ -236,7 +236,7 @@ struct DesktopAccountSettingsView: View {
                         CTStatusBadge(status: .ok, size: 13)
                     }
                 }
-                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTLayout.chromeGap)
+                .padding(.horizontal, CTLayout.edgePad).padding(.vertical, CTSpace.m)
             }
 
             if let error = viewModel.usernameSaveError {

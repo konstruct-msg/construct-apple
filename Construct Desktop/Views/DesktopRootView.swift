@@ -277,8 +277,7 @@ struct DesktopRootView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .background(Color.CT.bg)
-        .toolbarBackground(Color.CT.bg, for: .windowToolbar)
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        .modifier(DesktopWindowBar())
         .tint(Color.CT.accent)
 
         let decorated = splitView
@@ -477,6 +476,50 @@ struct DesktopRootView: View {
             Log.info("DesktopRootView: Opening chat from deep link: \(chatId)", category: "DeepLink")
             chatsViewModel.chatToOpen = chatId
             deepLinkHandler.deepLink = nil
+        }
+    }
+}
+
+// MARK: - Window bar
+
+/// The window toolbar over the chat. On macOS 26 it has no fill of its own: its buttons are glass
+/// and the transcript scrolls under them, out of `DesktopBarFade`. A fill here is what turned the
+/// glass off until 2026-12-22. The system's own scroll edge is not used: on macOS it is a lighter
+/// band with a line under it, with `.soft` too. Before macOS 26 there is no glass, so the bar keeps
+/// the window's ground.
+private struct DesktopWindowBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
+            content
+                .toolbarBackground(Color.CT.bg, for: .windowToolbar)
+                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        }
+    }
+}
+
+/// The transcript's top edge: messages fade into the window's ground before they reach the
+/// toolbar's buttons. Measured from the top of the window, under the call bar and the banners.
+struct DesktopBarFade: View {
+    /// The unified toolbar (52 pt) and the stretch below it where a message starts to fade.
+    private static let height: CGFloat = 72
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            LinearGradient(
+                stops: [
+                    .init(color: Color.CT.bg, location: 0),
+                    .init(color: Color.CT.bg.opacity(0.92), location: 0.55),
+                    .init(color: Color.CT.bg.opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: Self.height)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
