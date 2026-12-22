@@ -153,95 +153,71 @@ final class PreKeyRotationService: Sendable {
 
     // MARK: - Core Rotation Logic
 
-    /// Atomically rotate both SPKs:
-    ///  1. Rust core generates new X25519 SPK (in-core — old key kept for grace period)
-    ///  2. The core starts a Kyber SPK rotation: the pending key, signed with its `created_at`,
-    ///     persisted before it leaves the device
-    ///  3. Both uploaded in ONE RotateSignedPreKeyRequest RPC
-    ///  4. On server success → commit the Kyber rotation (the old key is kept 14 days for first
-    ///     messages in flight) and persist it
-    ///  5. Persist Rust core state and update last-rotation timestamp
+    /// What a rotation needs from outside the core. Tests put their own in.
+    struct Ports: Sendable {
+        typealias Response = Shared_Proto_Services_V1_RotateSignedPreKeyResponse
+        /// Both records: the classic key is in the private keys, the Kyber one in its own.
+        var save: @Sendable () -> Bool
+        var send: @Sendable (Shared_Proto_Services_V1_RotateSignedPreKeyRequest) async throws -> Response
+
+        static let live = Ports(
+            save: { CryptoManager.shared.persistCoreState() && KyberPrekeyService.persist() },
+            send: { try await KeyServiceClient.shared.rotateSignedPreKey($0) }
+        )
+    }
+
+    /// Rotate both SPKs in one request, in two steps (vault
+    /// `decisions/signed-prekey-is-saved-before-it-is-sent.md`):
+    ///  1. The core offers both new keys with their signatures. The bundle keeps the old ones, and
+    ///     the new ones already open whatever is written to them.
+    ///  2. Both are saved, then sent.
+    ///  3. The server took them → they are current, the old ones are kept 14 days for first
+    ///     messages in flight, and both records are saved again.
     ///
-    ///  On ANY failure after Phase 1, the Rust core is reloaded from Keychain to
-    ///  roll back the in-memory SPK mutation and prevent AEAD decryption failures
-    ///  caused by a desync between the in-memory state and what the server serves. The pending
-    ///  Kyber key survives the reload (it was persisted in step 2): it can decapsulate if the
-    ///  server did store it after all, and the next attempt uploads it again rather than a new one.
-    private func performAtomicRotation(
+    /// A request that failed or was not answered leaves nothing to undo: the next attempt sends the
+    /// same keys. Until 2026-12-22 the core was reloaded from the Keychain here, and a key the
+    /// server had taken was lost with it (vault todo 449).
+    func performAtomicRotation(
         deviceId: String,
         reason: Shared_Proto_Services_V1_SignedPreKeyRotationReason,
-        allowHybridSPKSignature: Bool = true
+        allowHybridSPKSignature: Bool = true,
+        ports: Ports = .live
     ) async throws {
-        guard CryptoManager.shared.orchestratorCore != nil else {
-            throw PreKeyRotationError.cryptoCoreNotInitialized
-        }
-
-        // ── Phase 1: generate both keys ──────────────────────────────────────
-
-        // Classic SPK: Rust core rotates internally (serialized via coreLock).
-        // NOTE: rotateSignedPrekey() mutates the Rust core in memory immediately.
-        // If Phase 2 (RPC) fails, we MUST reload from Keychain to roll back.
-        let rotatedSpk = try CryptoManager.shared.rotateSignedPrekey()
-        let classicPubData = rotatedSpk.publicKey
-        let classicSigData = rotatedSpk.signature
-        let classicKey = (keyId: rotatedSpk.keyId, publicKey: classicPubData, signature: classicSigData)
-
-        // Kyber SPK: the core's pending key, both signatures over its signed `created_at` made
-        // in the core. Persisted before the upload — a key the server may serve must never exist
-        // only in memory.
-        let kyberKey: KyberPrekeyUpload
-        do {
-            kyberKey = try CryptoManager.shared.beginKyberSpkRotation()
-            guard KyberPrekeyService.persist() else { throw PreKeyRotationError.keychainPersistFailed }
-        } catch {
-            CryptoManager.shared.reloadCoreFromKeychain()
-            throw error
-        }
-
+        let rotation = try CryptoManager.shared.beginSpkRotation()
+        guard ports.save() else { throw PreKeyRotationError.keychainPersistFailed }
+        let classicKey = rotation.classic
+        let kyberKey = rotation.kyber
         Log.info("SPK rotation: classic keyId=\(classicKey.keyId) kyber keyId=\(kyberKey.keyId)", category: "SPKRotation")
 
-        // Hybrid (ML-DSA) signatures over the NEW keys, sent with the rotation so the server
-        // stores them ATOMICALLY — closing the window where a rotated-but-unsigned SPK makes peers
-        // reject the bundle ("SPK hybrid signature missing"). Only when the hybrid identity is
-        // already published (else the server has no hybrid identity key to verify against, and the
-        // rotation would fail): in that case fall back to the post-rotation publish below. `try?`
-        // so a signing hiccup degrades to the old publish path rather than failing rotation.
+        // Hybrid (ML-DSA) signatures over the new keys go with the rotation so the server stores
+        // them ATOMICALLY — closing the window where a rotated-but-unsigned SPK makes peers reject
+        // the bundle ("SPK hybrid signature missing"). Only when the hybrid identity is already
+        // published (else the server has no hybrid identity key to verify against, and the rotation
+        // would fail): in that case fall back to the post-rotation publish below.
         // `allowHybridSPKSignature == false` is the deadlock-breaker retry: rotate classic-only so
         // the server verifies just the classic SPK signature (against our intact device identity)
         // and re-syncs the SPK, then the post-rotation publish re-attaches the hybrid signature.
         // Evaluate the await separately: it cannot live inside the `&&` autoclosure.
         let hybridPublished = await HybridIdentityService.isHybridIdentityPublished
-        let canSignHybrid = allowHybridSPKSignature && hybridPublished
-        // Use the core-routed prekey hybrid signer (message format centralized in core).
-        let spkHybridSig = canSignHybrid ? (try? CryptoManager.shared.signHybridPrekey(suiteId: 0x01, publicKey: classicPubData)) : nil
-        let kyberHybridSig = canSignHybrid ? kyberKey.hybridSignature : nil
-        let atomicHybridSent = spkHybridSig != nil && kyberHybridSig != nil
+        let atomicHybridSent = allowHybridSPKSignature && hybridPublished
 
-        // ── Phase 2: single atomic RPC ───────────────────────────────────────
-
-        let response: Shared_Proto_Services_V1_RotateSignedPreKeyResponse
+        let response: Ports.Response
         do {
-            response = try await KeyServiceClient.shared.rotateSignedPreKey(
+            response = try await ports.send(KeyServiceClient.rotationRequest(
                 deviceId: deviceId,
-                newClassicKey: classicKey,
-                newKyberKey: kyberKey,
+                rotation: rotation,
                 reason: reason,
-                signedPreKeyHybridSignature: spkHybridSig,
-                kyberSignedPreKeyHybridSignature: kyberHybridSig
-            )
+                hybridSignatures: atomicHybridSent
+            ))
         } catch {
-            // RPC failed — roll back the in-memory Rust core to Keychain state.
-            // Without this, the core has a new SPK that the server doesn't know
-            // about, causing AEAD failures for all incoming session initiations.
-            Log.error("SPK rotation RPC failed — rolling back Rust core: \(error)", category: "SPKRotation")
-            CryptoManager.shared.reloadCoreFromKeychain()
+            Log.error("SPK rotation RPC failed — the next attempt sends the same keys: \(error)", category: "SPKRotation")
             // Any other failure keeps the pending Kyber key: the server may have stored it before
-            // the answer was lost, and the next attempt sends the same key. When the server says
-            // it refused that key, it stored nothing — and it would refuse the same key again
-            // (one that waited past the 30-day age limit, say), so start over from a new one.
+            // the answer was lost. When the server says it refused that key, it stored nothing —
+            // and it would refuse the same key again (one that waited past the 30-day age limit,
+            // say), so the next attempt starts from a new one.
             if Self.isKyberSPKRejection(error) {
                 CryptoManager.shared.rollbackKyberSpkRotation()
-                KyberPrekeyService.persist()
+                _ = ports.save()
             }
 
             // Deadlock-breaker: the server rejected the OPTIONAL hybrid SPK signature — it verifies
@@ -252,33 +228,21 @@ final class PreKeyRotationService: Sendable {
             // identity, so retry the rotation classic-only to re-sync the SPK; the post-rotation
             // publish then re-attaches the hybrid signature over the now-synced SPK. Retry once.
             // See otpk-session-init-deadlock (SPK↔hybrid deadlock).
-            if allowHybridSPKSignature && atomicHybridSent && Self.isHybridSPKSignatureRejection(error) {
+            if atomicHybridSent && Self.isHybridSPKSignatureRejection(error) {
                 Log.info("SPK rotation: hybrid SPK signature rejected by server — retrying classic-only to break the SPK↔hybrid deadlock", category: "SPKRotation")
-                try await performAtomicRotation(deviceId: deviceId, reason: reason, allowHybridSPKSignature: false)
+                try await performAtomicRotation(deviceId: deviceId, reason: reason, allowHybridSPKSignature: false, ports: ports)
                 return
             }
             throw error
         }
 
-        // ── Phase 3: commit on success ───────────────────────────────────────
-
-        // Commit the Kyber rotation only now that the server confirmed it. Classic SPK is already
-        // updated inside the Rust core; we persist its state.
-        CryptoManager.shared.commitKyberSpkRotation()
-        if !KyberPrekeyService.persist() {
-            // The commit is in memory only; a restart comes back with the key still pending,
-            // which decapsulates as well and is committed by the next rotation. Not fatal.
-            Log.error("SPK rotation: Kyber commit not persisted — the key stays pending until the next rotation", category: "SPKRotation")
+        if !CryptoManager.shared.commitSpkRotation(classicKeyId: classicKey.keyId, kyberKeyId: kyberKey.keyId) {
+            Log.info("SPK rotation: keyId=\(classicKey.keyId) was not pending any more — confirmed before", category: "SPKRotation")
         }
-        let persisted = CryptoManager.shared.persistCoreState()
-        if !persisted {
-            // CRITICAL: server has the NEW SPK but Keychain still has the OLD one.
-            // On next app restart the core will load the old SPK private key while
-            // the server serves the new SPK public key → permanent AEAD failures.
-            // Reload the core from Keychain so the in-memory state matches Keychain,
-            // then re-upload the old SPK to bring the server back in sync.
-            Log.error("SPK rotation: Keychain persist FAILED — rolling back server SPK", category: "SPKRotation")
-            CryptoManager.shared.reloadCoreFromKeychain()
+        guard ports.save() else {
+            // Not recorded as done: a restart comes back with both keys pending, and the next
+            // attempt sends them again and confirms them.
+            Log.error("SPK rotation: confirmed but not saved", category: "SPKRotation")
             throw PreKeyRotationError.keychainPersistFailed
         }
 
@@ -290,7 +254,7 @@ final class PreKeyRotationService: Sendable {
             // Hybrid signatures were stored atomically with the rotation — no separate publish
             // needed and no window. Record the new SPK fingerprint so launch publishIfNeeded
             // doesn't redundantly re-publish, and the Kyber SPK the same way.
-            await HybridIdentityService.recordHybridPublished(spkPublic: classicPubData)
+            await HybridIdentityService.recordHybridPublished(spkPublic: classicKey.publicKey)
             await KyberPrekeyService.recordPublished(deviceId: deviceId, keyId: kyberKey.keyId)
             Log.info("SPK rotation: hybrid signatures stored atomically with rotation", category: "SPKRotation")
         } else {

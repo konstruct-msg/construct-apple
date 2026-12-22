@@ -431,9 +431,8 @@ final class SessionCoordinator: MessageRouterDelegate {
     private enum ReceivingOpenOutcome {
         /// A session exists with `device`, opened from `openerId`.
         case opened(device: String, openerId: String)
-        /// Nothing opened. `tried` were refused or proven unopenable, and `dropped` is the rest of
-        /// the core's queue for the device: the core gave both up and recorded them.
-        case failed(tried: [String], dropped: [String])
+        /// Nothing opened. `tried` were given up, each proven unopenable, and recorded by the core.
+        case failed(tried: [String])
         /// The core could not be asked, or could not check a certificate yet (no server key).
         /// Nothing was spent; what waits, waits for the redelivery.
         case unreachable
@@ -458,7 +457,7 @@ final class SessionCoordinator: MessageRouterDelegate {
     ) async -> ReceivingOpenOutcome {
         let userId = peer.account
         guard let device = peer.device, !device.isEmpty else {
-            return .failed(tried: [], dropped: [])
+            return .failed(tried: [])
         }
         let result: ReceivingOpenResult
         do {
@@ -488,7 +487,7 @@ final class SessionCoordinator: MessageRouterDelegate {
             }
             let reason = result.lastError ?? ""
             Log.info(
-                "SESSION_STATE[open_receiving_failed]: \(peer) — \(result.triedMessageIds.count) carrier(s) tried, \(result.droppedMessageIds.count) dropped; last: \(reason)",
+                "SESSION_STATE[open_receiving_failed]: \(peer) — \(result.triedMessageIds.count) message(s) given up; last: \(reason)",
                 category: "SessionInit"
             )
             if reason.contains("PQXDH_REQUIRED") {
@@ -506,7 +505,7 @@ final class SessionCoordinator: MessageRouterDelegate {
             if !result.triedMessageIds.isEmpty, !reason.hasPrefix("SENDER_") {
                 Task { await PreKeyRotationService.shared.verifyAndRepairKeyConsistency() }
             }
-            return .failed(tried: result.triedMessageIds, dropped: result.droppedMessageIds)
+            return .failed(tried: result.triedMessageIds)
         }
 
         Log.info(
@@ -548,13 +547,13 @@ final class SessionCoordinator: MessageRouterDelegate {
             // Send what was queued for the peer while no session could carry it. Nothing is
             // announced back: the peer learns we hold the session from our next message on it.
             sendSessionQueuedMessages(for: userId)
-        case .failed(let tried, let dropped):
+        case .failed(let tried):
             // Nothing to open from is the same give-up as a carrier that would not open; both owe
             // the peer a restart.
             Log.info("initReceivingSession failed — giving up for \(userId.prefix(8))…", category: "SessionInit")
             giveUpInit(
                 for: userId,
-                givenUp: tried + dropped,
+                givenUp: tried,
                 metricLabel: tried.isEmpty ? "no_handshake_carrier" : "init_fail"
             )
         case .unreachable:

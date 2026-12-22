@@ -168,6 +168,13 @@
 			);
 			target = BF3DE82F2F62C1C30058C1AA /* Construct Desktop */;
 		};
+		BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				PQXDHTestBundles.swift,
+			);
+			target = BF3DE83B2F62C1C40058C1AA /* Construct DesktopTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -201,6 +208,9 @@
 		};
 		BF8A96FB2EFF0FAF009C5EF7 /* ConstructMessengerTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */,
+			);
 			path = ConstructMessengerTests;
 			sourceTree = "<group>";
 		};

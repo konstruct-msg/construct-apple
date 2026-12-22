@@ -36,8 +36,8 @@ final class CallSignalFrameTests: XCTestCase {
     /// Mutation: have `encode` or `decode` rebuild the payload from anything but its bytes.
     func testThePayloadSurvivesByteForByte() throws {
         let payload = try realPayload()
-        XCTAssertNotNil(
-            try wirePayloadUnpack(data: payload).identityProofCiphertext,
+        XCTAssertTrue(
+            WireHeaderForTests(payload).answersKemIdentity,
             "the fixture must carry the answer to the KEM identity key"
         )
         XCTAssertEqual(try Frame.decode(Frame.encode(wirePayload: payload)), payload)
