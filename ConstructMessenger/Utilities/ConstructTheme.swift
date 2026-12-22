@@ -1140,12 +1140,6 @@ extension View {
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.CT.noise, lineWidth: 0.5))
     }
-    
-    func ctNoiseCircleBorder() -> some View {
-        self
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.CT.noise, lineWidth: 0.5))
-    }
 
     /// Reusable floating glass capsule for bars, inputs, FABs (Apple capsulization).
     /// Default radius is ``CTRadius.pill`` so peers of a circle (attach, scroll FAB)

@@ -806,6 +806,7 @@
 "flood_alert_body" = "Sent %d messages in a short time. Notifications suppressed.";
 "flood_banner_title" = "Too many messages";
 "flood_banner_subtitle" = "Notifications from this contact are paused. Review and decide.";
+"flood_banner_block" = "Block";
 "session_at_risk_title" = "Contact's keys aren't fresh";
 "session_at_risk_subtitle" = "They've been offline a while. Messages still send securely; keys refresh when they're back.";
 "lockdown_mode" = "Lockdown mode";

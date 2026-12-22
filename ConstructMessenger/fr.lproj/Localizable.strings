@@ -810,6 +810,7 @@
 "flood_alert_body" = "%d messages envoyés en peu de temps. Notifications suspendues.";
 "flood_banner_title" = "Trop de messages";
 "flood_banner_subtitle" = "Les notifications de ce contact sont en pause. Examinez et décidez.";
+"flood_banner_block" = "Bloquer";
 "session_at_risk_title" = "Les clés du contact ne sont plus fraîches";
 "session_at_risk_subtitle" = "La personne est hors ligne depuis un moment. Les messages partent toujours de façon sécurisée ; les clés se rafraîchiront à son retour.";
 "lockdown_mode" = "Mode verrouillage";

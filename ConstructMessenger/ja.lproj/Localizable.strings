@@ -712,6 +712,7 @@
 "flood_alert_body" = "短時間に %d 件のメッセージが送信されました。通知が抑制されています。";
 "flood_banner_title" = "メッセージが多すぎます";
 "flood_banner_subtitle" = "この相手からの通知が一時停止されています。確認して判断してください。";
+"flood_banner_block" = "ブロック";
 "lockdown_mode" = "ロックダウン・モード";
 "lockdown_active_since" = "%@ から有効";
 "lockdown_mode_hint" = "有効化前につながった相手のみ通知を受信します。新しい送信者は密かに保存され、いつでも確認できます。";
