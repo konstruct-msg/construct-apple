@@ -1198,7 +1198,7 @@
 "notification.new_message.body" = "Դուք ունեք նոր գաղտնագրված հաղորդագրություն։";
 
 /* Desktop settings — new keys */
-"remove_avatar" = "հեռացնել ավատարը";
+"remove_avatar" = "Հեռացնել ավատարը";
 "general" = "Ընդհանուր";
 "composing" = "Գրում";
 "send_on_enter" = "Ուղարկել ⏎-ով (Shift+⏎՝ նոր տող)";
@@ -1411,7 +1411,6 @@
 "qr_scanning_unavailable_mac" = "QR սկանավորումը Mac-ում հասանելի չէ";
 "qr_scanning_unavailable_mac_hint" = "Բացեք կոդի պատկերը կամ խնդրեք զրուցակցին ուղարկել հրավերի հղումը։";
 
-"delete_action" = "ջնջել";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Սերվերի հետ կապ չկա։ Ստուգեք ինտերնետը և փորձեք նորից։";

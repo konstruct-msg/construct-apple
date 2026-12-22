@@ -2,8 +2,8 @@
 //  DesktopSettingsView.swift
 //  Construct Desktop
 //
-//  CT-terminal-style Settings window (⌘,).
-//  Sidebar list of ASCII-labelled sections + content pane.
+//  The Settings window (⌘,): the system's sidebar over our panes, every pane built of the same
+//  cards as the shared iOS ones — section header, `CTSectionGroup`, `CTSectionFooter`.
 //
 
 import SwiftUI
@@ -45,50 +45,63 @@ struct DesktopSettingsView: View {
             case .diagnostics:   return "diagnostics"
             }
         }
+
+        /// The symbols of the iOS settings list, where it has the row.
+        var symbol: String {
+            switch self {
+            case .account:       return "person.crop.circle"
+            case .devices:       return "laptopcomputer"
+            case .appearance:    return "paintbrush"
+            case .general:       return "gearshape"
+            case .security:      return "lock"
+            case .notifications: return "bell"
+            case .storage:       return "externaldrive"
+            case .transcription: return "mic"
+            case .network:       return "globe"
+            case .legal:         return "hand.raised"
+            case .diagnostics:   return "stethoscope"
+            }
+        }
     }
 
     @AppStorage(DesktopSettingsSelection.selectedSectionKey) private var selectedRawValue = Section.account.rawValue
 
-    private var selected: Section {
-        get { Section(rawValue: selectedRawValue) ?? .account }
-        nonmutating set { selectedRawValue = newValue.rawValue }
+    private var selected: Section { Section(rawValue: selectedRawValue) ?? .account }
+
+    /// The list's selection. A click on the empty part of the sidebar clears it; the pane stays.
+    private var selection: Binding<Section?> {
+        Binding(
+            get: { selected },
+            set: { if let section = $0 { selectedRawValue = section.rawValue } }
+        )
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // MARK: Sidebar
-            VStack(alignment: .leading, spacing: 0) {
-                Text(LocalizedStringKey("settings"))
-                    .font(CTFont.badge)
-                    .foregroundStyle(Color.CT.accent)
-                    .tracking(3)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 20)
-                    .padding(.bottom, 14)
-
-                Rectangle()
-                    .fill(Color.CT.noise)
-                    .frame(height: 1)
-                    .padding(.bottom, 6)
-
+        NavigationSplitView {
+            List(selection: selection) {
                 ForEach(Section.allCases) { section in
-                    sidebarRow(section)
+                    Label {
+                        Text(LocalizedStringKey(section.titleKey))
+                            .font(CTFont.body)
+                    } icon: {
+                        Image(systemName: section.symbol)
+                            .foregroundStyle(Color.CT.text)
+                    }
+                    .foregroundStyle(Color.CT.text)
+                    .background(SidebarSelectionTone())
+                    .tag(section)
                 }
-
-                Spacer()
             }
-            .frame(width: 180)
-            .ctBackground()
-
-            // Separator
-            Rectangle()
-                .fill(Color.CT.noise)
-                .frame(width: 1)
-
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(Color.CT.bg)
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
+        } detail: {
             // MARK: Content pane
             Group {
                 switch selected {
-                case .account:       DesktopAccountSettingsTab()
+                case .account:       DesktopAccountSettingsView()
                 case .devices:       DesktopDevicesSettingsTab()
                 case .appearance:    DesktopAppearanceSettingsTab()
                 case .general:       DesktopGeneralSettingsTab()
@@ -102,77 +115,49 @@ struct DesktopSettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .ctBackground()
+            .background(Color.CT.bg)
+            // A setting that is on or off is a switch, as in System Settings; the Mac's default
+            // here is a checkbox, which belongs before its label, not at the row's far end.
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .navigationTitle(LocalizedStringKey(selected.titleKey))
         }
+        .tint(Color.CT.accent)
         // Grows with the window; 720×560 is the floor, not the size (vault todo 107, C10).
         .frame(minWidth: 720, idealWidth: 720, maxWidth: .infinity,
                minHeight: 560, idealHeight: 560, maxHeight: .infinity)
     }
+}
 
-    private func sidebarRow(_ section: Section) -> some View {
-        let isActive = selected == section
-        return Button {
-            selected = section
-        } label: {
-            HStack(spacing: 8) {
-                if isActive {
-                    Rectangle()
-                        .fill(Color.CT.accent)
-                        .frame(width: 2, height: 14)
-                }
-                Text(LocalizedStringKey(section.titleKey))
-                    .font(CTFont.secondary)
-                    .foregroundStyle(isActive ? Color.CT.accent : Color.CT.textDim)
-                Spacer()
-            }
-            .padding(.leading, isActive ? 12 : 16)
-            .padding(.vertical, 8)
-            .background(isActive ? Color.CT.accent.opacity(0.07) : Color.clear)
+/// One row of a settings card: the label, and what sets or shows its value.
+struct DesktopSettingsRow<Trailing: View>: View {
+    let label: String
+    var labelColor: Color = Color.CT.text
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: CTLayout.chromeGap) {
+            Text(label)
+                .font(CTFont.body)
+                .foregroundStyle(labelColor)
+            Spacer(minLength: CTLayout.inlinePad)
+            trailing
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, CTLayout.edgePad)
+        .padding(.vertical, CTLayout.chromeGap)
+        .contentShape(Rectangle())
     }
 }
 
-// MARK: - Account
-
-private struct DesktopAccountSettingsTab: View {
-    @Environment(AuthViewModel.self) private var authViewModel
-    @Environment(AccountRecoveryViewModel.self) private var recoveryVM
-    @State private var showSignOutConfirm = false
+/// The disclosure at the end of a row that opens something.
+struct DesktopRowChevron: View {
+    var color: Color = Color.CT.textDim
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                DesktopAccountSettingsView()
-
-                CTSep(style: .thick)
-                CTSettingsSectionHeader(title: NSLocalizedString("session_section", comment: ""))
-
-                Button {
-                    showSignOutConfirm = true
-                } label: {
-                    HStack {
-                        Text(NSLocalizedString("sign_out", comment: ""))
-                            .font(CTFont.body)
-                            .foregroundStyle(Color.CT.danger)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(CTFont.ui(12, weight: .semibold))
-                            .foregroundStyle(Color.CT.danger.opacity(0.6))
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 24)
-            }
-        }
-        .background(Color.CT.bg)
-        // Signing out erases this Mac's copy of everything: the undo window of deleting, as on iOS.
-        .sheet(isPresented: $showSignOutConfirm) {
-            SignOutConfirmationView()
-                .environment(authViewModel)
-        }
+        Image(systemName: "chevron.right")
+            .font(CTIcon.font(CTIcon.caption, weight: .semibold))
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
     }
 }
 
@@ -196,70 +181,44 @@ private struct DesktopGeneralSettingsTab: View {
             VStack(spacing: 0) {
                 // In the background: the window closes, the app keeps receiving.
                 CTSettingsSectionHeader(title: NSLocalizedString("desktop_background_section", comment: ""))
-                HStack {
-                    Text(NSLocalizedString("desktop_open_at_login", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    Toggle("", isOn: Binding(get: { loginItem.row.isOn }, set: { loginItem.setOn($0) }))
-                        .labelsHidden()
-                        .tint(Color.CT.accent)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                if loginItem.row.needsApproval {
-                    HStack {
-                        Text(NSLocalizedString("desktop_login_item_needs_approval", comment: ""))
-                            .font(CTFont.caption)
-                            .foregroundStyle(Color.CT.textDim)
-                        Spacer()
-                        Button(NSLocalizedString("open_settings", comment: "")) { loginItem.openSystemSettings() }
-                            .controlSize(.small)
+                CTSectionGroup {
+                    toggleRow("desktop_open_at_login", isOn: Binding(
+                        get: { loginItem.row.isOn }, set: { loginItem.setOn($0) }
+                    ))
+                    if loginItem.row.needsApproval {
+                        ConstructRowDivider(indent: CTLayout.edgePad)
+                        DesktopSettingsRow(
+                            label: NSLocalizedString("desktop_login_item_needs_approval", comment: ""),
+                            labelColor: Color.CT.textDim
+                        ) {
+                            Button(NSLocalizedString("open_settings", comment: "")) { loginItem.openSystemSettings() }
+                                .controlSize(.small)
+                        }
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 10)
                 }
-                Text(NSLocalizedString("desktop_open_at_login_footer", comment: ""))
-                    .font(CTFont.caption)
-                    .foregroundStyle(Color.CT.textDim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.bottom, 10)
+                CTSectionFooter("desktop_open_at_login_footer")
 
-                CTSep(style: .thick)
-
-                // Composing
                 CTSettingsSectionHeader(title: NSLocalizedString("composing", comment: ""))
-                HStack {
-                    Text(NSLocalizedString("send_on_enter", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    Toggle("", isOn: $sendOnEnter)
-                        .labelsHidden()
-                        .tint(Color.CT.accent)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
+                CTSectionGroup { toggleRow("send_on_enter", isOn: $sendOnEnter) }
 
-                CTSep(style: .thick)
-
-                // Messages
                 CTSettingsSectionHeader(title: NSLocalizedString("message_section", comment: ""))
-                HStack {
-                    Text(NSLocalizedString("show_timestamps", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    Toggle("", isOn: $showTimestamps)
-                        .labelsHidden()
-                        .tint(Color.CT.accent)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
+                CTSectionGroup { toggleRow("show_timestamps", isOn: $showTimestamps) }
 
                 Spacer()
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, CTSpace.xl)
         }
         .background(Color.CT.bg)
         // System Settings may have changed it while the tab was away.
         .onAppear { loginItem.refresh() }
+    }
+
+    private func toggleRow(_ key: String, isOn: Binding<Bool>) -> some View {
+        DesktopSettingsRow(label: NSLocalizedString(key, comment: "")) {
+            Toggle(NSLocalizedString(key, comment: ""), isOn: isOn)
+                .labelsHidden()
+                .tint(Color.CT.accent)
+        }
     }
 }
 
@@ -290,7 +249,7 @@ private struct DesktopAppearanceSettingsTab: View {
                 CTSettingsSectionHeader(title: NSLocalizedString("theme", comment: ""))
                 CTSectionGroup {
                     ForEach(AppTheme.allCases, id: \.self) { theme in
-                        if theme != AppTheme.allCases.first { CTSep(style: .thin) }
+                        if theme != AppTheme.allCases.first { ConstructRowDivider(indent: CTLayout.edgePad) }
                         Button {
                             appTheme = theme
                         } label: {
@@ -301,7 +260,7 @@ private struct DesktopAppearanceSettingsTab: View {
                                     .frame(width: 24, alignment: .leading)
                                 Text(theme.displayName)
                                     .font(CTFont.body)
-                                    .foregroundStyle(appTheme == theme ? Color.CT.text : Color.CT.textDim)
+                                    .foregroundStyle(Color.CT.text)
                                 Spacer()
                                 if appTheme == theme {
                                     Image(systemName: "checkmark")
@@ -309,27 +268,26 @@ private struct DesktopAppearanceSettingsTab: View {
                                         .foregroundStyle(Color.CT.accent)
                                 }
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .padding(.horizontal, CTLayout.edgePad)
+                            .padding(.vertical, CTLayout.chromeGap)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                CTSep(style: .thick)
-
                 // Text size (controls CTFont scaling via UserDefaults "textSize")
                 CTSettingsSectionHeader(title: NSLocalizedString("text_size", comment: ""))
                 CTSectionGroup {
                     ForEach(DesktopTextSize.allCases, id: \.self) { size in
-                        if size != DesktopTextSize.allCases.first { CTSep(style: .thin) }
+                        if size != DesktopTextSize.allCases.first { ConstructRowDivider(indent: CTLayout.edgePad) }
                         Button {
                             textSize = size
                         } label: {
                             HStack(spacing: 10) {
                                 Text(size.displayName)
                                     .font(CTFont.body)
-                                    .foregroundStyle(textSize == size ? Color.CT.text : Color.CT.textDim)
+                                    .foregroundStyle(Color.CT.text)
                                 Spacer()
                                 if textSize == size {
                                     Image(systemName: "checkmark")
@@ -337,22 +295,19 @@ private struct DesktopAppearanceSettingsTab: View {
                                         .foregroundStyle(Color.CT.accent)
                                 }
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .padding(.horizontal, CTLayout.edgePad)
+                            .padding(.vertical, CTLayout.chromeGap)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
 
-                Text(LocalizedStringKey("text_size_footer"))
-                    .font(CTFont.caption)
-                    .foregroundStyle(Color.CT.textDim)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
+                CTSectionFooter("text_size_footer")
 
                 Spacer()
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, CTSpace.xl)
         }
         .background(Color.CT.bg)
     }
@@ -368,39 +323,31 @@ private struct DesktopSecuritySettingsTab: View {
             VStack(spacing: 0) {
                 // E2E Encryption info
                 CTSettingsSectionHeader(title: NSLocalizedString("encryption_section", comment: ""))
-                infoRow(NSLocalizedString("e2e_protocol", comment: ""),
-                        value: "Double Ratchet + Kyber-768 (PQC)")
-                CTSep(style: .thin)
-                infoRow(NSLocalizedString("e2e_forward_secrecy", comment: ""),
-                        value: "Per-message ratchet")
-                CTSep(style: .thin)
-                infoRow(NSLocalizedString("e2e_key_agreement", comment: ""),
-                        value: "PQXDH (X25519 + Kyber KEM)")
-
-                CTSep(style: .thick)
+                CTSectionGroup {
+                    infoRow("e2e_protocol", value: "Double Ratchet + Kyber-768 (PQC)")
+                    ConstructRowDivider(indent: CTLayout.edgePad)
+                    infoRow("e2e_forward_secrecy", value: "Per-message ratchet")
+                    ConstructRowDivider(indent: CTLayout.edgePad)
+                    infoRow("e2e_key_agreement", value: "PQXDH (X25519 + Kyber KEM)")
+                }
 
                 DesktopSecurityView()
                     .environment(recoveryVM)
 
                 Spacer()
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, CTSpace.xl)
         }
         .background(Color.CT.bg)
     }
 
-    private func infoRow(_ label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(CTFont.body)
-                .foregroundStyle(Color.CT.textDim)
-            Spacer()
+    private func infoRow(_ key: String, value: String) -> some View {
+        DesktopSettingsRow(label: NSLocalizedString(key, comment: "")) {
             Text(value)
                 .font(CTFont.caption)
                 .foregroundStyle(Color.CT.textDim)
                 .multilineTextAlignment(.trailing)
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
     }
 }
 
@@ -426,8 +373,7 @@ private struct DesktopTranscriptionSettingsTab: View {
     var body: some View {
         ScrollView {
             STTSettingsSection()
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
+                .padding(.bottom, CTSpace.xl)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
