@@ -21768,7 +21768,7 @@ public func FfiConverterTypeMediaTransferDirection_lower(_ value: MediaTransferD
 public enum MessageAfterSendFailure: Equatable, Hashable {
     
     /**
-     * Waits for a path; the same ciphertext is sent again.
+     * Waits for a path, or for the limit to pass; the same ciphertext is sent again.
      */
     case queued
     /**
@@ -28501,8 +28501,9 @@ public func addressPinIsSecurityEvent(pin: AddressPin) -> Bool  {
 })
 }
 /**
- * What an outgoing message is after its send failed: queued when no answer came or the
- * status says the path failed (CANCELLED, DEADLINE_EXCEEDED, UNAVAILABLE), failed otherwise.
+ * What an outgoing message is after its send failed: queued when no answer came, the status
+ * says the path failed (CANCELLED, DEADLINE_EXCEEDED, UNAVAILABLE) or the address is over its
+ * limit (RESOURCE_EXHAUSTED), failed otherwise.
  */
 public func afterSendFailure(failure: SendFailureKind) -> MessageAfterSendFailure  {
     return try!  FfiConverterTypeMessageAfterSendFailure_lift(try! rustCall() {
