@@ -210,7 +210,7 @@ struct MessageBubbleRegularView: View {
                             let text = message.readableText
                             if text.isEmpty {
                                 Text((NSLocalizedString("message_unavailable", comment: "")))
-                                    .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                                    .messageFont()
                                     .foregroundColor(Color.CT.textDim)
                                     .italic()
                             } else {
@@ -218,7 +218,7 @@ struct MessageBubbleRegularView: View {
                                     text,
                                     color: message.isSentByMe ? Color.CT.outMsgText : Color.CT.text
                                 )
-                                .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                                .messageFont()
                                 .fixedSize(horizontal: false, vertical: true)
                             }
                         }

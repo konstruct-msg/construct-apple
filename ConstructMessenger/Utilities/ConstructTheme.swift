@@ -283,9 +283,11 @@ enum CTFont {
     ///
     /// Both faces scale with the `.body` curve: a person who enlarged text at the OS level gets
     /// it here whichever face they picked.
-    static func message(_ size: CGFloat) -> Font {
-        let base = size * ChatTextPreference.sizeMultiplier
-        switch ChatTextPreference.face {
+    ///
+    /// A view sets it with `.messageFont()`, which follows the choice while the text is on screen.
+    static func message(_ size: CGFloat, style: ChatTextPreference.Style = .current) -> Font {
+        let base = size * style.sizeMultiplier
+        switch style.face {
         case .system: return .system(size: ConstructFont.scaled(base, relativeTo: .body), weight: .regular)
         case .mono:   return ConstructFont.mono(base, weight: .regular, relativeTo: .body)
         }
@@ -294,10 +296,10 @@ enum CTFont {
 
 /// What the reader chose for message text: which face, and how large.
 ///
-/// Read straight from `UserDefaults` rather than injected, because `CTFont.message` is a static
-/// called from `body` in a dozen views and threading an environment value to all of them would put
-/// the preference in a dozen places instead of one. `@AppStorage` in the settings screen writes
-/// the same keys, and SwiftUI re-renders on the change.
+/// Read from `UserDefaults` in one place, `Style.current`; `@AppStorage` in the settings screen
+/// writes the same keys. Views take it through `.messageFont()`. A screen that stays open beside
+/// Settings — the Mac's chat — puts the choice into the environment, and its text changes at once;
+/// elsewhere the value is read when the screen is drawn.
 enum ChatTextPreference {
 
     enum Face: String, CaseIterable {
@@ -326,10 +328,24 @@ enum ChatTextPreference {
     /// left for later because the two settings are one question ("can I read this comfortably")
     /// and shipping a second control beside a dead one would be the wrong half of an apology.
     static var sizeMultiplier: CGFloat {
-        switch UserDefaults.standard.string(forKey: sizeKey) {
+        sizeMultiplier(for: UserDefaults.standard.string(forKey: sizeKey))
+    }
+
+    static func sizeMultiplier(for size: String?) -> CGFloat {
+        switch size {
         case "compact": return 0.88
         case "large":   return 1.18
         default:        return 1.0
+        }
+    }
+
+    /// Both answers together.
+    struct Style: Equatable {
+        var face: Face
+        var sizeMultiplier: CGFloat
+
+        static var current: Style {
+            Style(face: ChatTextPreference.face, sizeMultiplier: ChatTextPreference.sizeMultiplier)
         }
     }
 }

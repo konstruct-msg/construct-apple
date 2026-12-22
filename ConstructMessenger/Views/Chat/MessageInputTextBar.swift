@@ -123,7 +123,7 @@ struct MessageInputTextBar: View {
     @ViewBuilder
     private var textField: some View {
         TextField(LocalizedStringKey("message_placeholder"), text: $text, axis: .vertical)
-            .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+            .messageFont()
             .foregroundColor(Color.CT.text)
             .textFieldStyle(.plain)
             .lineLimit(1...8)

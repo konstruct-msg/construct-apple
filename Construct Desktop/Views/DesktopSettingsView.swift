@@ -229,63 +229,6 @@ private struct DesktopGeneralSettingsTab: View {
     }
 }
 
-// Re-declare for Desktop (small enum; shared one lives in AppearanceSettingsView)
-enum DesktopTextSize: String, CaseIterable {
-    case compact = "compact"
-    case standard = "standard"
-    case large = "large"
-
-    var displayName: String {
-        switch self {
-        case .compact:  return NSLocalizedString("text_size_compact", comment: "")
-        case .standard: return NSLocalizedString("text_size_standard", comment: "")
-        case .large:    return NSLocalizedString("text_size_large", comment: "")
-        }
-    }
-}
-
-// MARK: - Appearance (top-level, as requested)
-private struct DesktopAppearanceSettingsTab: View {
-    @AppStorage("appTheme") private var appTheme: AppTheme = .dark
-    @AppStorage("textSize") private var textSize: DesktopTextSize = .standard
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                CTSectionGroup {
-                    choiceRow("theme") {
-                        Picker(LocalizedStringKey("theme"), selection: $appTheme) {
-                            ForEach(AppTheme.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                        }
-                    }
-                    ConstructRowDivider(indent: CTLayout.edgePad)
-                    // Scales CTFont, through the "textSize" default.
-                    choiceRow("text_size") {
-                        Picker(LocalizedStringKey("text_size"), selection: $textSize) {
-                            ForEach(DesktopTextSize.allCases, id: \.self) { Text($0.displayName).tag($0) }
-                        }
-                    }
-                }
-                .padding(.top, CTSpace.l)
-                CTSectionFooter("text_size_footer")
-
-                Spacer()
-            }
-            .padding(.bottom, CTSpace.xl)
-        }
-        .background(Color.CT.bg)
-    }
-
-    private func choiceRow(_ key: String, @ViewBuilder picker: () -> some View) -> some View {
-        DesktopSettingsRow(label: NSLocalizedString(key, comment: "")) {
-            picker()
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-        }
-    }
-}
-
 // MARK: - Security
 
 private struct DesktopSecuritySettingsTab: View {
