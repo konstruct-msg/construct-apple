@@ -154,6 +154,13 @@
 			);
 			target = BF3DE82F2F62C1C30058C1AA /* Construct Desktop */;
 		};
+		BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				PQXDHTestBundles.swift,
+			);
+			target = BF3DE83B2F62C1C40058C1AA /* Construct DesktopTests */;
+		};
 		BFC092FD2FE40C97009B1BAE /* Exceptions for "Construct Desktop" folder in "Construct Messenger" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -167,13 +174,6 @@
 				Info.plist,
 			);
 			target = BF3DE82F2F62C1C30058C1AA /* Construct Desktop */;
-		};
-		BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				PQXDHTestBundles.swift,
-			);
-			target = BF3DE83B2F62C1C40058C1AA /* Construct DesktopTests */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -953,7 +953,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 830;
+				CURRENT_PROJECT_VERSION = 831;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1023,7 +1023,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 830;
+				CURRENT_PROJECT_VERSION = 831;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1568,7 +1568,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 830;
+				CURRENT_PROJECT_VERSION = 831;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
