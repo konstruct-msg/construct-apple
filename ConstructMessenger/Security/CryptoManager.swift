@@ -24,9 +24,9 @@ import os.log
 class CryptoManager: @unchecked Sendable {
     static let shared = CryptoManager()
 
-    // Two-phase init: _bootstrapCore holds ClassicCryptoCore before userId is known;
-    // orchestratorCore is created in setLocalUserId() once userId is available.
-    // Works for both iOS and macOS Desktop (Strategy B: direct core path).
+    // Before the user id is known there is no core, only the device's key record: `keyRecord` here
+    // and in the Keychain. orchestratorCore is created from it in setLocalUserId(). Until
+    // 2026-12-22 a second core (`ClassicCryptoCore`) held the keys for that phase.
     // Internal access for InviteGenerator (needs to export keys)
     internal var orchestratorCore: OrchestratorCore? {
         get { withCoreLock { orchestratorCoreStorage } }
@@ -47,11 +47,13 @@ class CryptoManager: @unchecked Sendable {
     var isInitialized: Bool {
         return orchestratorCore != nil
     }
-    private var _bootstrapCore: ClassicCryptoCore? {
-        get { withCoreLock { bootstrapCoreStorage } }
-        set { withCoreLock { bootstrapCoreStorage = newValue } }
+    /// The device's keys until the orchestrator holds them: the bytes `exportPrivateKeys` returns.
+    /// The Keychain has the same record; this one is there when that could not be written or read.
+    private var keyRecord: Data? {
+        get { withCoreLock { keyRecordStorage } }
+        set { withCoreLock { keyRecordStorage = newValue } }
     }
-    private var bootstrapCoreStorage: ClassicCryptoCore?
+    private var keyRecordStorage: Data?
     var _cachedUserId: String? {
         get { withCoreLock { cachedUserIdStorage } }
         set { withCoreLock { cachedUserIdStorage = newValue } }
@@ -82,9 +84,7 @@ class CryptoManager: @unchecked Sendable {
         SessionAddressing.localIdentity()
     }
 
-    private let coreProvider = CryptoCoreProvider()
-    
-    // Serializes all access to orchestratorCore and _bootstrapCore so that
+    // Serializes all access to orchestratorCore and keyRecord so that
     // callers on different threads (e.g. BackgroundFetchManager, MessageRouter)
     // don't race on Rust FFI state. Recursive to allow safe nested calls
     // (e.g. encrypt/decrypt → saveSessionToKeychain).
@@ -117,18 +117,18 @@ class CryptoManager: @unchecked Sendable {
     
     // MARK: - Prekey ID Tracking
 
-    /// True when core was loaded from saved Keychain keys (not freshly generated).
+    /// True when the device's keys were found in the Keychain at launch (not freshly generated).
     /// On startup the server's OTPK set may not match the restored core's state,
     /// so the startup OTPK check must replace all server keys instead of just replenishing.
     let wasRestoredFromKeychain: Bool
     
     private init() {
-        let (loadedCore, restoredFromKeychain) = coreProvider.loadCore()
-        self.bootstrapCoreStorage = loadedCore
-        self.wasRestoredFromKeychain = restoredFromKeychain
-        // The core loaded from the key record, so the raw copies older builds kept beside it
+        let record = Self.readableKeyRecord(KeychainManager.shared.loadPrivateKeysData())
+        self.keyRecordStorage = record
+        self.wasRestoredFromKeychain = record != nil
+        // The core reads the key record, so the raw copies older builds kept beside it
         // have nothing left to back up: nothing reads them since 2026-09-29.
-        if loadedCore != nil {
+        if record != nil {
             KeychainManager.shared.deleteLegacyDeviceKeyCopies()
         }
 
@@ -142,6 +142,23 @@ class CryptoManager: @unchecked Sendable {
         KeychainManager.shared.deleteRetiredSessionSuiteIds()
     }
 
+    /// `saved`, if the core can read it as a key record. One it cannot read is no keys: the raw
+    /// copies older builds kept are then the only ones left, and must not be deleted.
+    static func readableKeyRecord(_ saved: Data?) -> Data? {
+        guard let saved else {
+            Log.info("No saved keys found", category: "CryptoManager")
+            return nil
+        }
+        do {
+            _ = try registrationBundleFieldsFromKeys(keys: saved)
+            Log.info("Device keys found in Keychain", category: "CryptoManager")
+            return saved
+        } catch {
+            Log.fault("The saved key record cannot be read: \(error)", category: "CryptoManager")
+            return nil
+        }
+    }
+
     // MARK: - Device Registration
 
     // MARK: - Operations with this device's own keys
@@ -153,20 +170,17 @@ class CryptoManager: @unchecked Sendable {
     /// Ed25519 over `message` with the device signing key — device auth, invites.
     ///
     /// Before the orchestrator exists (device auth at launch, right after registration) the key
-    /// record in the Keychain signs, through the core, so there is no path that needs the raw key.
+    /// record signs, through the core, so there is no path that needs the raw key.
     func signWithDeviceKey(_ message: Data) throws -> Data {
         coreLock.lock()
         defer { coreLock.unlock() }
         if let core = orchestratorCore {
             return try core.signWithDeviceKey(message: message)
         }
-        // `signBundleData` is plain Ed25519 with the signing key; the name is its first use.
-        if let bootstrap = _bootstrapCore {
-            return try bootstrap.signBundleData(bundleDataJson: message)
-        }
-        guard let record = KeychainManager.shared.loadPrivateKeysData() else {
+        guard let record = keyRecord ?? KeychainManager.shared.loadPrivateKeysData() else {
             throw CryptoManagerError.coreNotInitialized
         }
+        // `signBundleData` is plain Ed25519 with the signing key; the name is its first use.
         return try signBundleDataWithKeys(keys: record, bundleDataJson: message)
     }
 
@@ -228,22 +242,21 @@ class CryptoManager: @unchecked Sendable {
         defer { coreLock.unlock() }
         Log.info("Generating registration bundle...", category: "CryptoManager")
 
-        // Always generate fresh keys for registration — never reuse an existing core
-        // (an old core would carry a signature computed with the previous prologue/suite_id)
-        let activeCore = try createCryptoCore()
-        self._bootstrapCore = activeCore
+        // Always fresh keys for registration — never the ones already here
+        // (an old record would carry a signature computed with the previous prologue/suite_id)
+        let record = try generatePrivateKeys()
+        // Typed bundle — bytes are bytes, no base64, no JSON
+        let bundle = try registrationBundleFieldsFromKeys(keys: record)
+        keyRecord = record
 
         // Persist in CFE binary format immediately (no JSON fallback)
-        let cfeData = try activeCore.exportPrivateKeys()
-        let saved = KeychainManager.shared.savePrivateKeys(cfeData)
+        let saved = KeychainManager.shared.savePrivateKeys(record)
         if saved {
             Log.info("Saved registration private keys (CFE) to Keychain", category: "CryptoManager")
         } else {
             Log.error("Failed to save registration private keys to Keychain", category: "CryptoManager")
         }
 
-        // Typed bundle — bytes are bytes, no base64, no JSON
-        let bundle = try activeCore.getRegistrationBundleFields()
         let identityHexPreview = bundle.identityPublic.prefix(8).map { String(format: "%02x", $0) }.joined()
         Log.debug("Registration bundle: identity=\(identityHexPreview)… suiteId=\(bundle.suiteId)", category: "CryptoManager")
 
@@ -254,12 +267,12 @@ class CryptoManager: @unchecked Sendable {
         return (deviceId, bundle)
     }
 
-    /// Fresh device keys that are nowhere but here: not in the key record, not the bootstrap core.
+    /// Fresh device keys that are nowhere but here: not in the Keychain, not what this device signs with.
     /// What a recovery offers the server; they become this device's keys only through `adopt`.
     struct UnsavedDeviceKeys {
         let deviceId: String
         let bundle: RegistrationBundleFields
-        fileprivate let core: ClassicCryptoCore
+        fileprivate let record: Data
     }
 
     /// New keys for an account recovery, kept out of the key record until the server takes them.
@@ -273,24 +286,23 @@ class CryptoManager: @unchecked Sendable {
     func generateUnsavedDeviceKeys() throws -> UnsavedDeviceKeys {
         coreLock.lock()
         defer { coreLock.unlock() }
-        let core = try createCryptoCore()
-        let bundle = try core.getRegistrationBundleFields()
+        let record = try generatePrivateKeys()
+        let bundle = try registrationBundleFieldsFromKeys(keys: record)
         let deviceId = deriveDeviceId(identityPublicKey: bundle.identityPublic)
         Log.info("Generated unsaved device keys: device_id=\(deviceId)", category: "CryptoManager")
-        return UnsavedDeviceKeys(deviceId: deviceId, bundle: bundle, core: core)
+        return UnsavedDeviceKeys(deviceId: deviceId, bundle: bundle, record: record)
     }
 
-    /// Make `keys` this device's keys: the key record, and the core that signs until the
-    /// orchestrator is up. Returns false, and changes nothing, when the record cannot be written.
+    /// Make `keys` this device's keys, in the Keychain and here. Returns false, and changes
+    /// nothing, when the record cannot be written.
     func adopt(_ keys: UnsavedDeviceKeys) -> Bool {
         coreLock.lock()
         defer { coreLock.unlock() }
-        guard let record = try? keys.core.exportPrivateKeys(),
-              KeychainManager.shared.savePrivateKeys(record) else {
+        guard KeychainManager.shared.savePrivateKeys(keys.record) else {
             Log.error("Could not save the recovered device keys", category: "CryptoManager")
             return false
         }
-        bootstrapCoreStorage = keys.core
+        keyRecord = keys.record
         return true
     }
 
@@ -364,7 +376,7 @@ class CryptoManager: @unchecked Sendable {
     func prepareForDeviceLink() {
         withCoreLock {
             orchestratorCore = nil
-            _bootstrapCore = nil
+            keyRecord = nil
             hasRestoredSessions = false
         }
         KeychainManager.shared.deleteData(forKey: Self.orchestratorStateCFEKey)
@@ -384,7 +396,7 @@ class CryptoManager: @unchecked Sendable {
     func resetOrchestratorStateForDeviceLink() {
         withCoreLock {
             orchestratorCore = nil
-            _bootstrapCore = nil
+            keyRecord = nil
             hasRestoredSessions = false
         }
         KeychainManager.shared.deleteData(forKey: Self.orchestratorStateCFEKey)
@@ -397,13 +409,13 @@ class CryptoManager: @unchecked Sendable {
     func deleteAllCryptoKeys() {
         Log.info("Deleting all cryptographic data from Keychain...", category: "CryptoManager")
 
-        // Nullify in-memory cores so next registration generates a fresh keypair. Only these
+        // Nullify the in-memory core and keys so next registration generates a fresh keypair. Only these
         // three under the lock: `MlsStoreManager.reset()` below takes its own lock, and
         // `MlsStoreManager` takes that one before `coreLock` — holding `coreLock` across it would
         // invert the order.
         withCoreLock {
             orchestratorCore = nil
-            _bootstrapCore = nil
+            keyRecord = nil
             hasRestoredSessions = false
         }
 
@@ -494,18 +506,12 @@ class CryptoManager: @unchecked Sendable {
             return
         }
 
-        // Build OrchestratorCore from Keychain or bootstrap core keys.
-        let keysData: Data?
-        if let d = KeychainManager.shared.loadPrivateKeysData() {
-            keysData = d
-        } else if let bootstrapData = try? _bootstrapCore?.exportPrivateKeys() {
-            keysData = bootstrapData
-        } else {
+        // The Keychain first: a device being linked saved its hybrid key there
+        // (`prepareLinkIdentity`), and the record held here does not have it.
+        guard let keys = KeychainManager.shared.loadPrivateKeysData() ?? keyRecord else {
             Log.error("setLocalUserId: no keys available to create OrchestratorCore", category: "CryptoManager")
             return
         }
-
-        guard let keys = keysData else { return }
 
         do {
             let newCore = try createOrchestratorCoreFromKeys(keysData: keys, myUserId: cryptoId)
@@ -534,7 +540,7 @@ class CryptoManager: @unchecked Sendable {
             loadOrchestratorStateCFE(into: newCore)
             migrateSessionsIfNeeded(core: newCore)
             orchestratorCore = newCore
-            _bootstrapCore = nil
+            keyRecord = nil
             Log.debug("CryptoManager: OrchestratorCore created (userId=\(cryptoId.prefix(8))…)", category: "CryptoManager")
             // Session restore was skipped in init() because orchestratorCore was not yet
             // available. Now that the core is ready, restore sessions on the next run loop

@@ -34,7 +34,7 @@ final class DesktopCoreReachabilityTests: XCTestCase {
     /// without it could not talk to anyone. (This test asserted `supportsPqRatchet()` before:
     /// suite 3 is no longer a capability to advertise but the only suite.)
     func testTheDesktopCoreHoldsAndOpensKyber1024Prekeys() throws {
-        let keys = try createCryptoCore().exportPrivateKeys()
+        let keys = try generatePrivateKeys()
         let core = try createOrchestratorCoreFromKeys(keysData: keys, myUserId: "desktop-parity")
         _ = try core.ensureHybridSignatureKey()
         let spk = try core.beginKyberSpkRotation()

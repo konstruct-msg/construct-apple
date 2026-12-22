@@ -17,9 +17,9 @@ final class SessionSuiteHasOneCarrierTests: XCTestCase {
     private var coreBefore: OrchestratorCore?
 
     private func device() throws -> (core: OrchestratorCore, id: String) {
-        let bootstrap = try createCryptoCore()
-        let id = deriveDeviceId(identityPublicKey: try bootstrap.getRegistrationBundleFields().identityPublic)
-        let core = try createOrchestratorCoreFromKeys(keysData: try bootstrap.exportPrivateKeys(), myUserId: id)
+        let record = try generatePrivateKeys()
+        let id = deriveDeviceId(identityPublicKey: try registrationBundleFieldsFromKeys(keys: record).identityPublic)
+        let core = try createOrchestratorCoreFromKeys(keysData: record, myUserId: id)
         _ = try core.ensureHybridSignatureKey()
         return (core, id)
     }
