@@ -188,7 +188,7 @@
 "push_privacy_notice_text" = "Push notifications are delivered using encrypted, anonymous tokens. The server cannot read your messages or identify who you're talking to.";
 "system_notification_settings" = "System notification settings";
 "open_system_settings" = "Open System Settings";
-"system_settings_footer" = "Manage notification permissions in iOS Settings";
+"system_settings_footer" = "Manage notification permissions in the system settings";
 "notification_permissions_required" = "Notification permissions are required to receive alerts";
 "grant_permission" = "Grant permission";
 "not_determined" = "Not Set";
@@ -555,7 +555,7 @@
 // Data & Storage
 "data_and_storage" = "Data & storage";
 "storage_media_cache" = "Media cache";
-"storage_media_cache_footer" = "Cached media files let you view photos and files instantly without re-downloading. Stored in the system Caches folder — iOS may clear this automatically when storage is low.";
+"storage_media_cache_footer" = "Cached media files let you view photos and files instantly without re-downloading. Stored in the system Caches folder — the system may clear this automatically when storage is low.";
 "media_cache" = "Media Cache";
 "storage_of_quota" = "%@ of %@";
 "storage_clearing" = "Clearing…";
@@ -565,7 +565,7 @@
 "storage_limit" = "Storage limit";
 "storage_limit_footer" = "Oldest files are automatically removed when the cache exceeds this limit.";
 "storage_no_limit" = "No limit";
-"storage_no_limit_footer" = "Media files will be kept until you clear them manually or iOS reclaims the space.";
+"storage_no_limit_footer" = "Media files will be kept until you clear them manually or the system reclaims the space.";
 "media_autodownload" = "Auto-download media";
 "media_autodownload_never" = "Never";
 "media_autodownload_unmetered" = "Wi-Fi only";

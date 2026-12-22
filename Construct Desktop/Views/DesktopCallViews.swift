@@ -370,7 +370,10 @@ struct DesktopCallBar: View {
             }
             .padding(.horizontal, CTSpace.l)
             .padding(.vertical, CTSpace.s)
-            .background(Color.CT.accent.opacity(0.12))
+            // Opaque, and only its own height: the transcript scrolls under it, and the toolbar
+            // above has no fill to hide a tint that ran to the top of the window.
+            .background(Color.CT.accent.opacity(0.12), ignoresSafeAreaEdges: [])
+            .background(Color.CT.bg, ignoresSafeAreaEdges: [])
             .overlay(alignment: .bottom) { Rectangle().fill(Color.CT.accent.opacity(0.25)).frame(height: 1) }
         }
     }

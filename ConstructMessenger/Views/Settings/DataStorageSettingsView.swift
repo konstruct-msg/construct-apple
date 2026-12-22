@@ -74,6 +74,52 @@ struct DataStorageSettingsView: View {
         Int(quotaSliderIndex.rounded())
     }
 
+    #if os(macOS)
+    // MARK: - Choices, the Mac's way
+
+    /// The limit, the download rule and how long media stays: one card of menus, each with its
+    /// note under its name. The phone spells every option out, which here made the pane twice as
+    /// tall as the window.
+    private var choices: some View {
+        CTSectionGroup {
+            choice("storage_limit",
+                   note: maxDiskCacheBytesRaw == 0 ? "storage_no_limit_footer" : "storage_limit_footer",
+                   selection: $maxDiskCacheBytesRaw, options: quotaOptions.map { ($0.label, $0.bytes) })
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            choice("media_autodownload", note: "media_autodownload_footer",
+                   selection: $autoDownloadRaw, options: autoDownloadOptions.map { ($0.label, $0.setting.rawValue) })
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            choice("storage_auto_clear", note: "storage_auto_clear_footer",
+                   selection: $evictAfterDays, options: evictOptions.map { ($0.label, $0.days) })
+        }
+        .padding(.top, CTLayout.sectionTitleTop)
+    }
+
+    private func choice(_ title: String, note: String,
+                        selection: Binding<Int>, options: [(label: String, value: Int)]) -> some View {
+        HStack(spacing: CTSpace.l) {
+            VStack(alignment: .leading, spacing: CTSpace.xs) {
+                Text(LocalizedStringKey(title))
+                    .font(CTFont.body)
+                    .foregroundStyle(Color.CT.text)
+                Text(LocalizedStringKey(note))
+                    .font(CTFont.caption)
+                    .foregroundStyle(Color.CT.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Picker(LocalizedStringKey(title), selection: selection) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
+        .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
+    }
+    #endif
+
     // MARK: - Body
 
     var body: some View {
@@ -166,6 +212,9 @@ struct DataStorageSettingsView: View {
                     }
                     CTSectionFooter("storage_media_cache_footer")
 
+                    #if os(macOS)
+                    choices
+                    #else
                     // MARK: Storage Limit
                     CTSettingsSectionHeader(title: NSLocalizedString("storage_limit", comment: ""))
                     CTSectionGroup {
@@ -274,6 +323,7 @@ struct DataStorageSettingsView: View {
                         }
                     }
                     CTSectionFooter("storage_auto_clear_footer")
+                    #endif
 
                     // MARK: Notes
                     if notesSize > 0 {
