@@ -135,7 +135,7 @@ struct NoteView: View {
     private func words(_ text: String) -> some View {
         if !text.isEmpty {
             LinkDetectingText(text, color: Color.CT.text)
-                .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                .messageFont()
                 .textSelection(.enabled)
         }
     }

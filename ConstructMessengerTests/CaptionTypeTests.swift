@@ -19,7 +19,7 @@ final class CaptionTypeTests: XCTestCase {
                 encoding: .utf8
             )
             XCTAssertFalse(text.contains("Typography.captionSize"), "\(file): a caption is message text")
-            XCTAssertTrue(text.contains("CTFont.message(ChatUIConstants.Typography.messageTextSize)"), file)
+            XCTAssertTrue(text.contains(".messageFont()"), file)
         }
     }
 }
