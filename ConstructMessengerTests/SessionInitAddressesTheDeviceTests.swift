@@ -137,6 +137,16 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// The app under the tests opens sessions in the background and reads the pin off the main
+    /// thread. The override is written in a `@MainActor` class, and while its type did not say
+    /// `@Sendable` the closure was tied to that actor: the read trapped and took the whole run
+    /// down as "TEST FAILED" with no failed test (four crash reports, 2026-12-21 and 12-22).
+    func testTheOverrideAnswersOffTheMainThread() async {
+        let account = self.account
+        let pinned = await Task.detached { SessionAddressing.pinnedIdentityKey(ofUser: account) }.value
+        XCTAssertEqual(pinned?.count, 32)
+    }
+
     func testSendingInitPersistsUnderTheDeviceItOpened() throws {
         let core = RecordingCore()
         var saved: [String] = []

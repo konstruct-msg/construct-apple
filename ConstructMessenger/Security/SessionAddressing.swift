@@ -474,8 +474,9 @@ enum SessionAddressing {
     // MARK: - Internals
 
     #if DEBUG
-    /// Test seam: lets a unit test answer without a Core Data stack.
-    nonisolated(unsafe) static var pinnedIdentityKeyOverrideForTesting: ((String) -> Data?)?
+    /// Test seam: lets a unit test answer without a Core Data stack. `@Sendable` because the pin is
+    /// read on whatever thread opens the session: a closure tied to a test's main actor traps there.
+    nonisolated(unsafe) static var pinnedIdentityKeyOverrideForTesting: (@Sendable (String) -> Data?)?
 
     /// Test seam: lets a unit test answer without a Keychain entry.
     nonisolated(unsafe) static var localIdentityOverrideForTesting: String?
