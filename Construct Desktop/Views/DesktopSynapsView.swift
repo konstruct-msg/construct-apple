@@ -2,10 +2,9 @@
 //  DesktopSynapsView.swift
 //  Construct Desktop
 //
-//  macOS adaptation of SynapsView.
-//  Layout: zoomable honeycomb node cloud — trackpad-first design.
-//  Gestures: pinch-to-zoom (MagnificationGesture), two-finger drag (DragGesture).
-//  Interaction: click = popover, right-click = context menu, hover = ring highlight.
+//  macOS adaptation of SynapsView: the same cloud, lens and contact circle.
+//  Gestures: pinch-to-zoom (MagnificationGesture), drag to pan (DragGesture).
+//  Interaction: click = popover, right-click = context menu, hover = ring highlight and name.
 //  Profile: popover anchored to the node — no sheet, no navigation push.
 //
 
@@ -30,6 +29,7 @@ struct DesktopSynapsView: View {
     @State private var showPruneAlert  = false
     @State private var canvasScale:    CGFloat = 1.0
     @State private var canvasOffset:   CGSize  = .zero
+    @State private var metrics:        [String: ContactMetrics] = [:]
 
     // Contact requests (parity with iOS SynapsView)
     @State private var contactRequestsVM: ContactRequestsViewModel? = nil
@@ -71,9 +71,10 @@ struct DesktopSynapsView: View {
                         ) {
                             DesktopSynapsCloud(
                                 contacts:     filtered,
+                                metrics:      metrics,
                                 canvasScale:  canvasScale,
                                 canvasOffset: canvasOffset,
-                                screenSize:   geo.size,
+                                visible:      geo.size,
                                 onMessage: { user in
                                     chatsViewModel.openOrCreateChat(withContact: user.id)
                                 },
@@ -85,12 +86,14 @@ struct DesktopSynapsView: View {
                         }
                     }
                 }
-                .onAppear {
-                    canvasScale = fitScale(contacts: contacts, screenSize: geo.size)
-                }
             }
         }
         .background(Color.CT.bg)
+        .onAppear { rebuildMetrics() }
+        .onChange(of: contacts.count) { _, _ in rebuildMetrics() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { note in
+            if ContactMetrics.mayHaveChanged(by: note) { rebuildMetrics() }
+        }
         .navigationTitle(NSLocalizedString("synapses", comment: ""))
         .searchable(
             text: $searchText,
@@ -261,157 +264,110 @@ struct DesktopSynapsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func fitScale(contacts: [ContactRecord], screenSize: CGSize) -> CGFloat {
-        guard !contacts.isEmpty else { return 1.0 }
-        let metrics = ContactMetrics.byContact(contacts.map(\.id))
-        return SynapsCloudLayout(contacts: contacts, metrics: metrics).fitScale(in: screenSize)
+    /// Kept, not computed in `body`: panning redraws the cloud every frame, and each count of a
+    /// chat's messages is a query.
+    private func rebuildMetrics() {
+        metrics = ContactMetrics.byContact(contacts.map(\.id))
     }
 }
 
 // MARK: - DesktopSynapsCloud
 
+/// The iOS cloud under a pointer (`SynapsCloud`): the same lens, and the contact under the pointer
+/// is named, since away from the middle the lens draws no names.
 private struct DesktopSynapsCloud: View {
-    @Environment(\.managedObjectContext) private var context
     let contacts:     [ContactRecord]
+    let metrics:      [String: ContactMetrics]
     let canvasScale:  CGFloat
     let canvasOffset: CGSize
-    let screenSize:   CGSize
+    let visible:      CGSize
     var onMessage:    (ContactRecord) -> Void
     var onRemove:     (ContactRecord) -> Void
 
-    private var metricsMap: [String: ContactMetrics] {
-        ContactMetrics.byContact(contacts.map(\.id))
-    }
+    @State private var hoveredId: String?
 
     var body: some View {
-        GeometryReader { geo in
-            let metrics = metricsMap
-            let layout  = SynapsCloudLayout(contacts: contacts, metrics: metrics)
-            let centre  = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+        let layout = SynapsCloudLayout(contacts: contacts, metrics: metrics)
+        let lens   = SynapsLens(filling: visible)
+        let focus  = CGPoint(x: visible.width / 2, y: visible.height / 2)
 
-            ZStack(alignment: .topLeading) {
-                Color.clear.frame(width: geo.size.width, height: geo.size.height)
+        ZStack(alignment: .topLeading) {
+            Color.clear
 
-                ForEach(layout.items) { item in
-                    let position = CGPoint(x: centre.x + item.position.x, y: centre.y + item.position.y)
-                    DesktopContactNode(
-                        user:         item.user,
-                        pitch:        SynapsCloudLayout.pitch,
-                        metrics:      metrics[item.user.id] ?? .zero,
-                        canvasPos:    position,
-                        canvasScale:  canvasScale,
-                        canvasOffset: canvasOffset,
-                        screenSize:   screenSize,
-                        onMessage:    { onMessage(item.user) },
-                        onRemove:     { onRemove(item.user) }
-                    )
-                    .position(position)
+            ForEach(layout.items) { item in
+                let placed = lens.place(
+                    item.position, focus: focus, canvasScale: canvasScale, canvasOffset: canvasOffset
+                )
+                let own = metrics[item.id] ?? .zero
+                DesktopContactNode(
+                    user:      item.user,
+                    metrics:   own,
+                    placed:    placed,
+                    isHovered: hoveredId == item.id,
+                    onHover:   { inside in
+                        if inside { hoveredId = item.id } else if hoveredId == item.id { hoveredId = nil }
+                    },
+                    onMessage: { onMessage(item.user) },
+                    onRemove:  { onRemove(item.user) }
+                )
+                .position(placed.position)
+
+                if hoveredId == item.id, placed.labelOpacity < 1 {
+                    let radius = ContactCircle.diameter(pitch: SynapsCloudLayout.pitch, metrics: own) / 2
+                    hoverName(item.user)
+                        // Its size on screen does not follow the zoom.
+                        .scaleEffect(1 / Swift.max(canvasScale, 0.0001), anchor: .top)
+                        .frame(height: 0, alignment: .top)
+                        .position(x: placed.position.x, y: placed.position.y + radius * placed.scale + CTSpace.xs)
+                        .zIndex(1)
                 }
             }
         }
+    }
+
+    private func hoverName(_ user: ContactRecord) -> some View {
+        Text(user.resolvedDisplayName)
+            .typesetting(asScriptOf: user.resolvedDisplayName)
+            .font(CTFont.caption)
+            .foregroundStyle(user.isBlocked ? Color.CT.textDim : Color.CT.text)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, CTSpace.s)
+            .padding(.vertical, CTSpace.xs)
+            .background(Color.CT.bgMsg, in: Capsule())
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 // MARK: - DesktopContactNode
 
 private struct DesktopContactNode: View {
-    let user: ContactRecord
-    /// Centre-to-centre distance of neighbours (`SynapsCloudLayout.pitch`).
-    let pitch:        CGFloat
-    let metrics:      ContactMetrics
-    let canvasPos:    CGPoint
-    let canvasScale:  CGFloat
-    let canvasOffset: CGSize
-    let screenSize:   CGSize
-    var onMessage:    () -> Void
-    var onRemove:     () -> Void
+    let user:      ContactRecord
+    let metrics:   ContactMetrics
+    let placed:    SynapsLens.Placement
+    let isHovered: Bool
+    var onHover:   (Bool) -> Void
+    var onMessage: () -> Void
+    var onRemove:  () -> Void
 
     @State private var showPopover = false
-    @State private var isHovered   = false
-
-
-    /// Slightly smaller circles so a name label fits under each node (mirrors iOS).
-    private var effectiveSize: CGFloat {
-        let f = 0.50 + 0.16 * metrics.frequencyScore  // [0.50 … 0.66]
-        return pitch * f
-    }
-
-    private var labelWidth: CGFloat {
-        min(pitch * 0.92, max(effectiveSize * 1.35, 56))
-    }
 
     var body: some View {
-        VStack(spacing: 4) {
-            ZStack {
-                if metrics.showsActivityHalo && !user.isBlocked {
-                    Circle()
-                        .stroke(Color.CT.accent.opacity(0.28), lineWidth: 3)
-                        .frame(width: effectiveSize * 1.14, height: effectiveSize * 1.14)
-                }
-
-                ZStack {
-                    if let data = user.avatar, let img = PlatformImage(data: data) {
-                        Image(platformImage: img)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        IdenticonView(seed: user.id)
-                    }
-                }
-                .frame(width: effectiveSize, height: effectiveSize)
-                .clipShape(Circle())
-                .contentShape(Circle())
-                .overlay(
-                    Circle().stroke(
-                        isHovered ? Color.CT.accent : borderColor,
-                        lineWidth: isHovered ? 2.5 : metrics.activityRingLineWidth
-                    )
-                )
-
-                if metrics.unreadCount > 0 {
-                    let n = metrics.unreadCount
-                    let label = n > 99 ? "99+" : "\(n)"
-                    Text(label)
-                        .font(CTFont.ui(n > 9 ? 8 : 9, weight: .bold))
-                        .foregroundStyle(Color.CT.bg)
-                        .padding(.horizontal, n > 9 ? 4 : 0)
-                        .frame(minWidth: 15, minHeight: 15)
-                        .background(Capsule(style: .continuous).fill(Color.CT.accent))
-                        .offset(x: effectiveSize * 0.34, y: -effectiveSize * 0.34)
-                }
-            }
-            .frame(width: effectiveSize * 1.2, height: effectiveSize * 1.2)
-            .opacity(proximityOpacity)
-
-            // One line: the Desktop names every contact (no lens), and the rows are spaced for
-            // the iOS cloud, which names only the ones near the middle.
-            Text(user.resolvedDisplayName)
-                .font(CTFont.ui(10, weight: .medium))
-                .foregroundStyle(user.isBlocked ? Color.CT.textDim : Color.CT.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .truncationMode(.tail)
-                .multilineTextAlignment(.center)
-                .frame(width: labelWidth)
-            .opacity(min(1.0, proximityOpacity + 0.35))
+        ContactCircle(
+            user:          user,
+            pitch:         SynapsCloudLayout.pitch,
+            metrics:       metrics,
+            lensScale:     placed.scale,
+            lensOpacity:   isHovered ? 1 : placed.opacity,
+            labelOpacity:  placed.labelOpacity,
+            isHighlighted: isHovered
+        ) {
+            showPopover = true
         }
-        .scaleEffect(proximityScale)
         .animation(.easeInOut(duration: 0.12), value: isHovered)
-        // Hover: ring highlight + pointer cursor
-        .onHover { inside in
-            isHovered = inside
-            if inside {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
-        // Click: open profile popover
-        .onTapGesture {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
-                showPopover = true
-            }
-        }
+        .onHover(perform: onHover)
+        .pointerStyle(.link)
         // Right-click: context menu
         .contextMenu {
             Button {
@@ -441,42 +397,6 @@ private struct DesktopContactNode: View {
             )
         }
     }
-
-    // MARK: Proximity effect (mirrors iOS SynapsView logic)
-
-    private var screenPos: CGPoint {
-        let cx = screenSize.width  / 2
-        let cy = screenSize.height / 2
-        return CGPoint(
-            x: (canvasPos.x - cx) * canvasScale + cx + canvasOffset.width,
-            y: (canvasPos.y - cy) * canvasScale + cy + canvasOffset.height
-        )
-    }
-
-    private var distanceToCenter: CGFloat {
-        let c = CGPoint(x: screenSize.width / 2, y: screenSize.height / 2)
-        return hypot(screenPos.x - c.x, screenPos.y - c.y)
-    }
-
-    private var proximityScale: CGFloat {
-        let radius = Swift.min(screenSize.width, screenSize.height) * 0.5
-        let t = Swift.max(0, 1 - distanceToCenter / radius)
-        return 1.0 + 0.10 * t
-    }
-
-    private var proximityOpacity: Double {
-        let radius = Swift.min(screenSize.width, screenSize.height) * 0.65
-        let t = Swift.max(0, 1 - distanceToCenter / radius)
-        return 0.40 + 0.60 * t
-    }
-
-    // MARK: Style
-
-    private var borderColor: Color {
-        if user.isBlocked { return Color.red.opacity(0.55) }
-        return metrics.activityRingColor
-    }
-
 }
 
 // MARK: - DesktopNodePopover

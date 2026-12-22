@@ -79,19 +79,6 @@ final class SynapsCloudLayoutTests: XCTestCase {
         XCTAssertEqual(forward, reversed)
     }
 
-    /// "Fit everyone" fits: at the returned scale the cloud's extent is inside the visible size.
-    /// Mutation: fit by width only — a tall, narrow visible area overflows vertically.
-    func testFitScaleFitsTheVisibleArea() {
-        let layout = SynapsCloudLayout(contacts: (0..<40).map { record("c\($0)") }, metrics: [:])
-        let visible = CGSize(width: 390, height: 300)
-        let scale = layout.fitScale(in: visible)
-        let half = layout.halfExtent
-        XCTAssertLessThanOrEqual(2 * half.width * scale, visible.width)
-        XCTAssertLessThanOrEqual(2 * half.height * scale, visible.height)
-        XCTAssertEqual(SynapsCloudLayout(contacts: [record("x")], metrics: [:]).fitScale(in: visible), 1,
-                       "one contact is never blown up past 1:1")
-    }
-
     // MARK: Lens
 
     private let lens = SynapsLens(radii: CGSize(width: 180, height: 340))
@@ -135,6 +122,42 @@ final class SynapsCloudLayoutTests: XCTestCase {
         // The first ring (one pitch out) is named, the second (two) is not.
         XCTAssertEqual(SynapsLens.labelOpacity(atDistance: pitch), 1)
         XCTAssertEqual(SynapsLens.labelOpacity(atDistance: pitch * 2), 0)
+    }
+
+    /// The canvas point is the one that lands where the lens draws: zoomed about the focus and
+    /// panned, it is `draw` of the contact's own screen point. Mutation: leave the pan or the zoom
+    /// out of either direction — a panned or zoomed cloud drifts off the lens.
+    func testAPlacedContactLandsWhereTheLensDrawsIt() {
+        let laid = CGPoint(x: 96, y: -166)
+        for (zoom, pan) in [(1.0, CGSize.zero), (1.7, CGSize(width: 40, height: -60)), (0.4, CGSize(width: -25, height: 90))] {
+            let placed = lens.place(laid, focus: centre, canvasScale: zoom, canvasOffset: pan)
+            let onScreen = CGPoint(
+                x: centre.x + (placed.position.x - centre.x) * zoom + pan.width,
+                y: centre.y + (placed.position.y - centre.y) * zoom + pan.height
+            )
+            let expected = lens.draw(
+                CGPoint(x: centre.x + laid.x * zoom + pan.width, y: centre.y + laid.y * zoom + pan.height),
+                centre: centre
+            )
+            XCTAssertEqual(onScreen.x, expected.point.x, accuracy: 0.001)
+            XCTAssertEqual(onScreen.y, expected.point.y, accuracy: 0.001)
+            XCTAssertEqual(placed.scale, SynapsLens.scale(atRim: expected.rim), accuracy: 0.001)
+        }
+    }
+
+    /// Nobody is cut by the edge of the area the lens fills. Mutation: drop the inset — a circle
+    /// at the rim is drawn half outside.
+    func testAFilledAreaHoldsTheWholeCircleAtItsRim() {
+        let visible = CGSize(width: 720, height: 508)
+        let lens = SynapsLens(filling: visible)
+        let focus = CGPoint(x: visible.width / 2, y: visible.height / 2)
+        // The smallest circle there is, at the size the rim draws it.
+        let radius = SynapsCloudLayout.pitch * 0.50 / 2 * SynapsLens.rimScale
+        for far in [CGPoint(x: 9_000, y: 0), CGPoint(x: -9_000, y: 0), CGPoint(x: 0, y: 9_000), CGPoint(x: 0, y: -9_000)] {
+            let p = lens.place(far, focus: focus, canvasScale: 1, canvasOffset: .zero).position
+            XCTAssertGreaterThanOrEqual(Swift.min(p.x, visible.width - p.x), radius)
+            XCTAssertGreaterThanOrEqual(Swift.min(p.y, visible.height - p.y), radius)
+        }
     }
 
     private func record(_ id: String) -> ContactRecord {

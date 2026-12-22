@@ -18,7 +18,7 @@ import CoreData
 /// four wide, filled in list order.
 ///
 /// Positions are in points around the cloud's centre at scale 1 — the canvas size plays no part,
-/// so the same contacts keep the same places whatever the screen. Fitting is `fitScale(in:)`.
+/// so the same contacts keep the same places whatever the screen.
 struct SynapsCloudLayout {
     /// Centre-to-centre distance of two neighbours in a row, at scale 1.
     static let pitch: CGFloat = 96
@@ -81,23 +81,6 @@ struct SynapsCloudLayout {
             y: pitch * (3.0.squareRoot() / 2) * rowStretch * CGFloat(cell.r)
         )
     }
-
-    /// Half the extent of the cloud on each axis, one cell's margin included.
-    var halfExtent: CGSize {
-        let xs = items.map { abs($0.position.x) }, ys = items.map { abs($0.position.y) }
-        return CGSize(
-            width: (xs.max() ?? 0) + Self.pitch / 2,
-            height: (ys.max() ?? 0) + Self.pitch / 2
-        )
-    }
-
-    /// The zoom at which the whole cloud fits `visible` with some room, never above 1.
-    func fitScale(in visible: CGSize) -> CGFloat {
-        let half = halfExtent
-        guard half.width > 0, half.height > 0, visible.width > 0, visible.height > 0 else { return 1 }
-        let fit = Swift.min(visible.width / (2 * half.width), visible.height / (2 * half.height))
-        return Swift.min(fit * 0.92, 1)
-    }
 }
 
 // MARK: - Lens
@@ -119,6 +102,47 @@ struct SynapsLens {
     /// The opacity of a contact at the rim. The outermost ring is pressed against the edge,
     /// where its circles crowd; dimming it keeps it from reading as a border of its own.
     static let rimOpacity: Double = 0.35
+    /// How far inside the visible area the lens ends: about the radius of a circle at the rim.
+    static let rimInset: CGFloat = 14
+
+    init(radii: CGSize) { self.radii = radii }
+
+    /// The lens over a visible area of this size, a rim circle's radius short of its edges.
+    init(filling visible: CGSize) {
+        radii = CGSize(
+            width: Swift.max(0, visible.width / 2 - Self.rimInset),
+            height: Swift.max(0, visible.height / 2 - Self.rimInset)
+        )
+    }
+
+    /// Where and how the lens draws one contact, in canvas coordinates.
+    struct Placement {
+        let position: CGPoint
+        let scale: CGFloat
+        let opacity: Double
+        let labelOpacity: Double
+    }
+
+    /// Where the lens draws a contact laid out at `point` from the cloud's centre. `ZoomableCloud`
+    /// scales the canvas about `focus` and then pans it, so the contact's screen point is worked
+    /// out, moved by the lens, and taken back to the canvas point that lands there.
+    func place(_ point: CGPoint, focus: CGPoint, canvasScale: CGFloat, canvasOffset: CGSize) -> Placement {
+        let zoom = Swift.max(canvasScale, 0.0001)
+        let screen = CGPoint(
+            x: focus.x + point.x * zoom + canvasOffset.width,
+            y: focus.y + point.y * zoom + canvasOffset.height
+        )
+        let (drawn, rim) = draw(screen, centre: focus)
+        return Placement(
+            position: CGPoint(
+                x: focus.x + (drawn.x - focus.x - canvasOffset.width) / zoom,
+                y: focus.y + (drawn.y - focus.y - canvasOffset.height) / zoom
+            ),
+            scale: Self.scale(atRim: rim),
+            opacity: Self.opacity(atRim: rim),
+            labelOpacity: Self.labelOpacity(atDistance: hypot(drawn.x - focus.x, drawn.y - focus.y))
+        )
+    }
 
     /// How far out a contact `rim` units away is drawn: unchanged near the middle, pulled in ever
     /// harder towards the edge, never past it.
@@ -292,6 +316,15 @@ struct ZoomableCloud<Content: View>: View {
 }
 
 extension ContactMetrics {
+    /// Whether a change of the store can have changed anyone's metrics.
+    static func mayHaveChanged(by note: Notification) -> Bool {
+        let relevant: Set<String> = ["User", "Chat", "Message"]
+        return [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey].contains { key in
+            (note.userInfo?[key] as? Set<NSManagedObject>)?
+                .contains { relevant.contains($0.entity.name ?? "") } ?? false
+        }
+    }
+
     /// Each contact's metrics from their chats, found by the peer each chat names. Shared by
     /// Synapses on iOS and on the Desktop, which each kept a copy walking `User.chats`. A peer may
     /// still have two chats until the launch merges them (`DuplicateChats`): the busier one counts.

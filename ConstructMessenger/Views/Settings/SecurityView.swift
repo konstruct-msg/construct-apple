@@ -331,6 +331,7 @@ struct SecurityView: View {
             NavigationStack {
                 RecoveryGateView(reason: .upgrade)
             }
+            .softTopScrollEdge()
             .environment(recoveryVM)
         }
         .sheet(isPresented: $showingRecoverySetup) {

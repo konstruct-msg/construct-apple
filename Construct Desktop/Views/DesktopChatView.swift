@@ -53,6 +53,8 @@ struct DesktopChatView: View {
     @State private var showingSafetyNumbers = false
     @State private var isSessionAtRisk = false
     @State private var containerWidth: CGFloat = 800
+    /// The composer over the transcript's end, with its margin. One line until it is measured.
+    @State private var composerHeight: CGFloat = CTLayout.controlHeight + CTSpace.s
 
     init(conversation: Conversation, context: NSManagedObjectContext) {
         _lazyViewModel = State(wrappedValue: LazyChatViewModel {
@@ -67,7 +69,9 @@ struct DesktopChatView: View {
                 // Native window toolbar owns the top chrome; this is breathing room,
                 // not clearance for a floating iOS capsule (that was 70).
                 topContentPad: CTLayout.edgePad,
-                bottomContentPad: 130,
+                // Measured, as iOS: a fixed 130 left some 70 pt of nothing over a one-line composer
+                // and would have put the last message under a tall one.
+                bottomContentPad: composerHeight + ChatUIConstants.Shell.messageBottomClearance,
                 accessibilityIdentifier: nil,
                 // Eager, as iOS (decisions/chat-viewport-owned-inset.md). The lazy stack hung this
                 // window at 100 % CPU on 2026-11-12: a chat that almost fit, its content height
@@ -151,8 +155,9 @@ struct DesktopChatView: View {
                 Spacer(minLength: 0)
                 
                 messageInputView
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, CTSpace.s)
+                    .padding(.bottom, CTSpace.s)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
             }
             // The banners are cards: clear of the toolbar, not flush against it.
             .padding(.top, CTSpace.s)
@@ -443,7 +448,7 @@ struct DesktopChatView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 16)
-                .padding(.bottom, 80)
+                .padding(.bottom, composerHeight + CTSpace.l)
                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: scrollManager.shouldShowScrollToBottomButton)
             }

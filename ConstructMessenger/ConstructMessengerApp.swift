@@ -87,6 +87,7 @@ struct Construct_MessengerApp: App {
                     .environment(appDelegate.deepLinkHandler)
                     .id(storeGeneration)
             }
+            .softTopScrollEdge()
             .onReceive(NotificationCenter.default.publisher(for: .localStoreReplaced).receive(on: DispatchQueue.main)) { _ in
                 storeGeneration &+= 1
             }

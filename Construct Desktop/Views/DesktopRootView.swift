@@ -370,8 +370,11 @@ struct DesktopRootView: View {
     private var emptyStateTitle: some View {
         Text(NSLocalizedString("construct_title", comment: ""))
             .font(CTFont.headline)
+            .tracking(1.5)
             .foregroundStyle(Color.CT.text)
             .lineLimit(1)
+            // Off the sidebar's divider: the item has no glass of its own to keep it away.
+            .padding(.leading, CTSpace.m)
     }
 
     private var sidebarPane: some View {

@@ -115,6 +115,8 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
         scrollView.keyboardDismissMode = .interactive
         scrollView.alwaysBounceVertical = true
         scrollView.showsVerticalScrollIndicator = true
+        // `softTopScrollEdge()` at the root reaches SwiftUI's scroll views only.
+        if #available(iOS 26.0, *) { scrollView.topEdgeEffect.style = .soft }
 
         let host = context.coordinator.host
         host.view.backgroundColor = .clear
