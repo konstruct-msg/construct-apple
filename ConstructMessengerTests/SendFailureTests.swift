@@ -37,6 +37,8 @@ final class SendFailureTests: XCTestCase {
     func testAThrownSendIsQueuedOnlyWhenThePathFailed() {
         XCTAssertEqual(SendFailure.status(after: RuntimeError(code: .clientIsStopped, message: "")), .queued)
         XCTAssertEqual(SendFailure.status(after: VeilTunnelNotUp()), .queued)
+        // Over the address's sealed-send limit: the message waits (446).
+        XCTAssertEqual(SendFailure.status(after: RPCError(code: .resourceExhausted, message: "")), .queued)
         XCTAssertEqual(SendFailure.status(after: RPCError(code: .permissionDenied, message: "")), .failed)
     }
 
