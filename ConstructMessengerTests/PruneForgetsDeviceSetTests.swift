@@ -59,8 +59,8 @@ final class PruneForgetsDeviceSetTests: XCTestCase {
     /// `PersistenceController.shared` — `User` is not behind the storage seam yet — so the
     /// override stands in for the row's presence.
     func testLosingThePinLosesTheOnlyNameItsDevicesHad() {
-        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [identityKey] in
-            $0 == self.account ? identityKey : nil
+        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [identityKey, account] in
+            $0 == account ? identityKey : nil
         }
         let before = SessionAddressing.deviceIds(ofPeer: account)
         XCTAssertEqual(before.count, 1, "a pinned key names exactly one device")

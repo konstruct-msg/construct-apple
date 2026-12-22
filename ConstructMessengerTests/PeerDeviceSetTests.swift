@@ -179,7 +179,7 @@ final class PeerDeviceSetTests: XCTestCase {
     func testAnUnfetchedAccountFallsBackToItsPinnedDevice() {
         let pinned = device(0x11)
         makeContact(id: accountA, key: pinned.identityKey)
-        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { $0 == self.accountA ? pinned.identityKey : nil }
+        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [accountA, key = pinned.identityKey] in $0 == accountA ? key : nil }
 
         XCTAssertEqual(SessionAddressing.deviceIds(ofPeer: accountA), [pinned.deviceId])
     }
