@@ -155,4 +155,37 @@ enum TranscriptOffsetPolicy {
             return .hold(offsetY: min(bottom, max(0, currentOffsetY + shift)))
         }
     }
+
+    // MARK: - A page of older rows
+
+    /// Whether the list changed by gaining rows at the top: another oldest row, the same newest.
+    /// Not the first page arriving (nothing was shown before), and not a new message.
+    static func isPrepend(oldFirst: String?, oldLast: String?, first: String?, last: String?) -> Bool {
+        guard let oldFirst, let oldLast, let first, let last else { return false }
+        return oldFirst != first && oldLast == last
+    }
+
+    /// Where the offset goes when that page has been laid out. All of the growth is above the
+    /// reader, so it is the held row's shift. A transcript that fitted on screen had no reading
+    /// position; it stays at its end.
+    static func afterPrepend(
+        contentHeight: CGFloat,
+        previousContentHeight: CGFloat,
+        viewportHeight: CGFloat,
+        currentOffsetY: CGFloat
+    ) -> Action {
+        guard previousContentHeight > viewportHeight else { return .none }
+        return action(
+            mode: .readingHistory,
+            layoutPrimed: true,
+            contentHeight: contentHeight,
+            previousContentHeight: previousContentHeight,
+            viewportHeight: viewportHeight,
+            previousViewportHeight: viewportHeight,
+            bottomInset: 0,
+            previousBottomInset: 0,
+            currentOffsetY: currentOffsetY,
+            anchorShift: contentHeight - previousContentHeight
+        )
+    }
 }

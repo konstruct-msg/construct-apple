@@ -437,4 +437,30 @@ final class TranscriptOffsetPolicyTests: XCTestCase {
             1145
         )
     }
+
+    // MARK: - A page of older rows (Desktop)
+
+    func testOnlyRowsAddedAboveAreAPrepend() {
+        XCTAssertTrue(Policy.isPrepend(oldFirst: "b", oldLast: "z", first: "a", last: "z"))
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "y", first: "b", last: "z"), "a new message")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "z", first: "b", last: "z"), "nothing moved")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "y", first: "a", last: "z"), "another list")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: nil, oldLast: nil, first: "a", last: "z"), "the first page")
+    }
+
+    /// The numbers of the Desktop stand, 2026-12-22: 30 rows, then 20 above them. The row under the
+    /// reader's eye stays there, so the offset moves by exactly what was added.
+    func testAPageAboveMovesTheOffsetByItsHeight() {
+        XCTAssertEqual(
+            Policy.afterPrepend(contentHeight: 2496, previousContentHeight: 1536, viewportHeight: 600, currentOffsetY: 40),
+            .hold(offsetY: 1000)
+        )
+    }
+
+    func testAPageAboveAShortTranscriptLeavesItAtItsEnd() {
+        XCTAssertEqual(
+            Policy.afterPrepend(contentHeight: 1400, previousContentHeight: 400, viewportHeight: 600, currentOffsetY: 0),
+            .none
+        )
+    }
 }
