@@ -97,11 +97,13 @@ final class ChatsLive {
     }
 
     /// Whether `chat` answers a search: the name shown for its person, their username, or the
-    /// preview. Shared by the iOS and the Desktop lists, which each kept a copy.
-    static func matches(_ chat: ChatRecord, query: String) -> Bool {
+    /// preview. Shared by the iOS and the Desktop lists, which each kept a copy. A list that shows
+    /// the messages found as well (`MessageSearch`) asks without the preview: the chat's last
+    /// message is one of them.
+    static func matches(_ chat: ChatRecord, query: String, inPreview: Bool = true) -> Bool {
         let contact = ContactsLive.shared.contact(chat.peerId)
         return contact?.matches(query: query) == true
-            || (chat.lastMessageText ?? "").localizedCaseInsensitiveContains(query)
+            || inPreview && (chat.lastMessageText ?? "").localizedCaseInsensitiveContains(query)
     }
 
     private func refresh() {

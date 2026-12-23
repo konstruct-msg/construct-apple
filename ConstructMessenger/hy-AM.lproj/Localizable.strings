@@ -829,7 +829,11 @@
 "chats_empty_scan_qr" = "Սկանավորել QR";
 "chats_empty_show_qr" = "Ցույց տալ իմ QR-ը";
 "chats_empty_open_synaps" = "Բացել Synaps";
-"chat_search_results" = "%d արդյունք";
+"chat_search_position" = "%1$@ / %2$@";
+"chat_search_none" = "Ոչինչ չի գտնվել";
+"chat_search_older" = "Ավելի հին համընկնում";
+"chat_search_newer" = "Ավելի նոր համընկնում";
+"chat_new_below" = "ներքևում նորերը՝ %d";
 "synapses_open_chat" = "Բացել զրույցը";
 "synapses_prune_title" = "Կտրե՞լ այս սինապսը։";
 "synapses_prune_action" = "Կտրել";

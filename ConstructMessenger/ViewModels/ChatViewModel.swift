@@ -19,6 +19,13 @@ class ChatViewModel {
     var messages: [TranscriptRow] { transcript.rows }
     var isLoadingMore: Bool { transcript.isLoadingMore }
     var hasMoreMessages: Bool { transcript.hasMore }
+    /// The transcript ends before the chat's newest message (`TranscriptWindow.hasNewer`).
+    var hasNewerMessages: Bool { transcript.hasNewer }
+    /// The message the "new messages" line stands above.
+    var unreadLine: String? { transcript.unreadLine }
+    var newBelow: Int { transcript.newBelow }
+    /// Where the transcript is to be taken; the chat's view does it (`TranscriptJump`).
+    private(set) var jump: TranscriptJump?
     var editingMessage: TranscriptRow?
     /// Set by continuous voice playback to ask the view to scroll the now-playing
     /// message into view. The view scrolls on change, then resets it to nil.
@@ -73,12 +80,20 @@ class ChatViewModel {
 
     // MARK: - View lifecycle
 
-    func onViewAppear() {
+    /// Asked before the chat is marked read: the line stands where the unread began.
+    /// - Parameter focus: a message the chat opens at — a search match, the now-playing banner.
+    func onViewAppear(at focus: String? = nil) {
         if !isSetupCalled {
             isSetupCalled = true
             sessionManager.setViewModel(self)
             sendCoordinator.setViewModel(self)
-            transcript.start()
+            let unread = firstUnread()
+            transcript.start(unreadFrom: unread, at: focus)
+            if let row = focus.flatMap(transcript.entry) {
+                take(.message(row.id), opening: true, loaded: false)
+            } else if let row = (unread?.messageId).flatMap(transcript.entry) {
+                take(.unreadLine(above: row.id), opening: true, loaded: false)
+            }
             sessionManager.checkExistingSession()
             setupSubscribers()
             Log.debug("ChatViewModel initialized with viewContext", category: "ChatViewModel")
@@ -150,6 +165,7 @@ class ChatViewModel {
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
     ) {
+        transcript.clearUnreadLine()
         sendCoordinator.sendMessage(
             text: text,
             attachments: attachments,
@@ -166,6 +182,7 @@ class ChatViewModel {
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
     ) {
+        transcript.clearUnreadLine()
         sendCoordinator.sendVoiceMessage(
             url: url, duration: duration, waveform: waveform,
             replyTo: replyTo, replyToContentOverride: replyToContentOverride
@@ -178,6 +195,7 @@ class ChatViewModel {
     }
 
     func sendSticker(_ ref: StickerReference, replyTo: TranscriptRow? = nil) {
+        transcript.clearUnreadLine()
         sendCoordinator.sendSticker(ref, replyTo: replyTo)
     }
 
@@ -240,6 +258,48 @@ class ChatViewModel {
                 Log.error("Continuous voice playback failed: \(error.localizedDescription)", category: "ChatViewModel")
             }
         }
+    }
+
+    // MARK: - Where the transcript is
+
+    /// Take the reader to `id`, loading the messages around it when it is not among the loaded
+    /// ones. False when this chat has no such message to show.
+    @discardableResult
+    func show(_ id: String) -> Bool {
+        let loaded = transcript.entry(id) != nil
+        guard transcript.show(id), let row = transcript.entry(id) else {
+            Log.info("ChatViewModel: \(id.prefix(8))… is not in this chat — no jump", category: "ChatViewModel")
+            return false
+        }
+        take(.message(row.id), opening: false, loaded: loaded)
+        return true
+    }
+
+    /// The chat is on screen again with something unread in it. A reader who was at the newest
+    /// message is taken to the first new one; one reading history is left there.
+    func resume(following: Bool) {
+        guard let first = firstUnread() else { return }
+        transcript.markUnread(from: first)
+        guard following, transcript.show(first.messageId), let row = transcript.entry(first.messageId) else { return }
+        take(.unreadLine(above: row.id), opening: false, loaded: false)
+    }
+
+    func returnToNewest() { transcript.returnToNewest() }
+    func loadNewerMessages() { transcript.loadNewer() }
+    func noteSeen(_ id: String) { transcript.noteSeen(id) }
+    func isUnseen(_ entry: TranscriptEntry) -> Bool { transcript.isUnseen(entry) }
+
+    private func firstUnread() -> LocalMessagePlace? {
+        do {
+            return try LocalRepositories.chats.firstUnread(conversation.chatId)
+        } catch {
+            Log.error("ChatViewModel: where the unread begin was not read: \(error)", category: "ChatViewModel")
+            return nil
+        }
+    }
+
+    private func take(_ target: TranscriptJump.Target, opening: Bool, loaded: Bool) {
+        jump = TranscriptJump(request: (jump?.request ?? 0) + 1, target: target, isOpening: opening, wasLoaded: loaded)
     }
 
     // MARK: - Messages

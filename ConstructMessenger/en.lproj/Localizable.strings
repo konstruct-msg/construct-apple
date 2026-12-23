@@ -319,7 +319,7 @@
 "username_hint" = "Your unique public identifier.";
 "username_length_error" = "username must be 3–20 characters";
 "display_name_hint" = "Shown to your contacts.";
-"new_messages" = "New Messages";
+"new_messages" = "New messages";
 "scroll_to_bottom" = "Back to Latest";
 
 // Network Settings
@@ -829,7 +829,11 @@
 "chats_empty_scan_qr" = "Scan QR";
 "chats_empty_show_qr" = "Show my QR";
 "chats_empty_open_synaps" = "Open Synaps";
-"chat_search_results" = "%d results";
+"chat_search_position" = "%1$@ of %2$@";
+"chat_search_none" = "No results";
+"chat_search_older" = "Older match";
+"chat_search_newer" = "Newer match";
+"chat_new_below" = "%d new below";
 "synapses_open_chat" = "Open Chat";
 "synapses_prune_title" = "Cut this synapse?";
 "synapses_prune_action" = "Cut";

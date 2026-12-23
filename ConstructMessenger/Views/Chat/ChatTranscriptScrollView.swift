@@ -69,6 +69,9 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
     /// Room for the composer. Part of the scrollable range rather than something the content has
     /// to leave space for a second time.
     var bottomInset: CGFloat
+    /// How much of the top the bars cover. The content leaves room for it before the first row; a
+    /// row a jump goes to has to clear it as well.
+    var topInset: CGFloat = 0
     var mode: ChatViewport.Mode
     var layoutPrimed: Bool
     /// Where the anchor row sits, tagged with which row it is. Nil while following, before the row
@@ -141,6 +144,7 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
     func updateUIView(_ scrollView: TranscriptScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.mode = mode
+        coordinator.topInset = topInset
         coordinator.layoutPrimed = layoutPrimed
         coordinator.anchor = anchor
         coordinator.landRequest = landRequest
@@ -185,6 +189,7 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
         weak var scrollView: UIScrollView?
 
         var mode: ChatViewport.Mode = .following
+        var topInset: CGFloat = 0
         var layoutPrimed = false
         var anchor: TranscriptRowSample?
         var landRequest = 0
@@ -280,7 +285,7 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
             // until there is somewhere to jump to, and the policy runs meanwhile.
             if let target = scrollTarget,
                target.request != lastScrollRequest,
-               let sample = target.sample,
+               let sample = target.sample, sample.isOf(contentHeight: contentHeight),
                contentHeight > 0, viewportHeight > 0 {
                 lastScrollRequest = target.request
                 recordLayout(contentHeight: contentHeight, viewportHeight: viewportHeight, bottomInset: scrollView.contentInset.bottom)
@@ -290,8 +295,11 @@ struct ChatTranscriptScrollView<Content: View>: UIViewRepresentable {
                     anchor: target.anchor,
                     contentHeight: contentHeight,
                     viewportHeight: viewportHeight,
-                    bottomInset: scrollView.contentInset.bottom
+                    bottomInset: scrollView.contentInset.bottom,
+                    topInset: topInset
                 ))
+                // A chat that opens at a message has landed there, and has no tail to go to first.
+                if !layoutPrimed { onLanded() }
                 onReachedScrollTarget()
                 // Reported like any other move: the mode and the jump control are derived from where
                 // the viewport ended up, so landing away from the tail is what tells the rest of the

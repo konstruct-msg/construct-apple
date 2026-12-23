@@ -57,6 +57,7 @@ struct TranscriptRow: Equatable, Identifiable, Sendable, TranscriptGroupable {
 
     var peerId: String { isSentByMe ? toUserId : fromUserId }
     var safeTimestamp: Date { timestamp }
+    var place: LocalMessagePlace { LocalMessagePlace(messageId: id, orderKey: orderKey) }
 
     var canRetry: Bool {
         deliveryStatus == .failed && retryCount < FeatureFlags.maxMessageRetryAttempts

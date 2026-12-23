@@ -65,6 +65,8 @@ enum A11y {
         /// Keyed by conversation id so a scenario can open a specific peer rather
         /// than "the first row", which reorders on every incoming message.
         static func row(_ chatId: String) -> String { "chats.row.\(chatId)" }
+        /// A message found by the list's search.
+        static func match(_ messageId: String) -> String { "chats.match.\(messageId)" }
     }
 
     // MARK: - Conversation
@@ -75,6 +77,10 @@ enum A11y {
         static let send        = "chat.send"
         static let voice       = "chat.voice"
         static let title       = "chat.title"
+        static let unreadLine  = "chat.unreadLine"
+        static let toNewest    = "chat.toNewest"
+        static let searchOlder = "chat.search.older"
+        static let searchNewer = "chat.search.newer"
 
         static let attach      = "chat.attach"
         static let stickers    = "chat.stickers"

@@ -33,6 +33,7 @@ extension ChatView {
         if usesOwnedInset {
             ChatTranscriptScrollView(
                 bottomInset: transcriptBottomPad,
+                topInset: topBarInset + ChatUIConstants.Shell.scrollContentTopPad + callBarInset,
                 mode: ownedViewport?.mode ?? .following,
                 layoutPrimed: viewport.layoutPrimed,
                 // Nil unless the sample is of the row currently bound, so a stale one cannot be
@@ -44,7 +45,10 @@ extension ChatView {
                 onLanded: { ownedViewport?.noteTailLanded() },
                 onReachedScrollTarget: { ownedViewport?.noteScrollTargetResolved() },
                 onGeometry: { handleTranscriptGeometry(from: geometryHistory.last, to: $0) },
-                onUserInteraction: { viewport.noteScrollPhase(.tracking) }
+                onUserInteraction: {
+                    marks.browse()
+                    viewport.noteScrollPhase(.tracking)
+                }
             ) {
                 VStack(spacing: ChatUIConstants.Shell.listSpacing) {
                     loadMoreSentinel(renderedMessages)
@@ -53,7 +57,7 @@ extension ChatView {
                 }
                 .padding(.top, topBarInset + ChatUIConstants.Shell.scrollContentTopPad + callBarInset)
                 .padding(.horizontal)
-                .coordinateSpace(name: Self.transcriptContentSpace)
+                .coordinateSpace(name: TranscriptMarks.space)
                 .environment(\.containerWidth, containerWidth)
             }
             // The legacy path clears the badge from `registerTranscriptProxy`, which this container
@@ -67,10 +71,6 @@ extension ChatView {
             legacyTranscript(renderedMessages)
         }
     }
-
-    /// Content-space name the held row reports its position in. One name, declared beside the only
-    /// two places that use it, so the reporter and the reader cannot drift apart.
-    static let transcriptContentSpace = "transcript.content"
 
     /// The viewport when it is the owned one. `viewport` is the protocol, and three of its inputs
     /// (mode, the two request tokens) exist only on this side of the flag.
@@ -99,6 +99,7 @@ extension ChatView {
             bottomContentPad: transcriptBottomPad,
             accessibilityIdentifier: A11y.Chat.messageList,
             usesEagerStack: usesOwnedInset,
+            endsBeforeNewest: viewModel.hasNewerMessages,
             onProxyReady: registerTranscriptProxy,
             onGeometryChange: handleTranscriptGeometry,
             onScrollPhaseChange: handleTranscriptScrollPhase,
@@ -223,18 +224,27 @@ extension ChatView {
         // rather than in an `.onChange(of: isFollowing)` so the offer sits next to the geometry
         // that decided it; `bindAnchorRow` remains the authority on whether to take it.
         //
-        // The two cheap checks are not redundant with that authority — they keep `filteredMessages`
-        // (an O(n) filter) off the per-frame path, and it has to be that list rather than
-        // `viewModel.entries`: it is what the rows are built from, so it is the only one whose
-        // first element is guaranteed to be a row that can install the reporter.
         if !viewport.isFollowing, viewport.heldMessageId == nil {
-            viewport.bindAnchorRow(filteredMessages.first?.id)
+            viewport.bindAnchorRow(viewModel.entries.first?.id)
+        }
+        // The lazy stack's heights are guesses, so where a day begins in it is one too.
+        if usesOwnedInset {
+            marks.moved(
+                to: metrics.visibleMinY + topBarInset + callBarInset,
+                browsing: viewport.layoutPrimed && !viewport.isFollowing
+            )
+        }
+        if let id = marks.takeSeen(visibleMaxY: metrics.contentHeight - metrics.distanceFromBottom) {
+            viewModel.noteSeen(id)
         }
         geometryHistory.last = metrics
         // Near-top geometry is the reliable trigger once the user scrolls up: sentinel `onAppear`
         // alone misses the case where the top stayed materialised from entry (no second appear)
         // and would never widen the window.
         attemptLoadOlderHistory()
+        if viewport.shouldLoadNewerHistory(isLoadingMore: viewModel.isLoadingMore) {
+            viewModel.loadNewerMessages()
+        }
     }
 
     private func handleTranscriptScrollPhase(_ phase: ScrollPhase) {
@@ -278,12 +288,23 @@ extension ChatView {
     /// Every callback still belongs to `ChatView` — the container never sees a view model.
     @ViewBuilder
     private func transcriptRows(_ renderedMessages: [TranscriptEntry]) -> some View {
+                let sections = TranscriptSections(
+                    renderedMessages, unreadLine: viewModel.unreadLine,
+                    today: TodayLive.shared.day, zone: TodayLive.shared.zone
+                )
                 // Messages in oldest-first order (ScrollView anchored to bottom via .defaultScrollAnchor)
                 ForEach(Array(renderedMessages.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
+                        if sections.isUnreadLine(at: index) {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                                .id(TranscriptSections.unreadLineId)
+                                .background { rowReporter(TranscriptSections.unreadLineId) }
+                        } else {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                        }
                         ObservedTranscriptRow(
                             entry: message,
-                            nextInGroup: message.nextInGroup(at: index, in: renderedMessages)
+                            nextInGroup: sections.nextInGroup(at: index)
                         ) { row, showsStatusLine in MessageBubble(
                             message: row,
                             showsStatusLine: showsStatusLine,
@@ -340,36 +361,14 @@ extension ChatView {
                         // the pin anchored there, the height settled at 3952pt and the
                         // viewport was left 922pt past the end. See
                         // `ChatScrollManager.shouldRecoverStrandedViewport`.
-                        .background {
-                            // At most two rows measure themselves: the held anchor, and the row a
-                            // guest scroll is trying to reach. Thirty reporters would be a
-                            // per-frame cost for a number that is meaningless for every row but
-                            // those, which is why the target is named before it is measured rather
-                            // than every row being measured in case someone asks.
-                            if usesOwnedInset,
-                               message.id == viewport.heldMessageId || message.id == ownedViewport?.scrollTargetId {
-                                GeometryReader { proxy in
-                                    Color.clear.onChange(
-                                        of: proxy.frame(in: .named(Self.transcriptContentSpace)),
-                                        initial: true
-                                    ) { _, frame in
-                                        let sample = TranscriptRowSample(
-                                            messageId: message.id,
-                                            minY: frame.minY,
-                                            height: frame.height
-                                        )
-                                        if message.id == viewport.heldMessageId { anchorSample = sample }
-                                        if message.id == ownedViewport?.scrollTargetId { scrollTargetSample = sample }
-                                    }
-                                }
-                            }
-                        }
+                        .background { rowReporter(message.id) }
+                        .reportsUnseen(message, viewModel.isUnseen(message), to: marks)
                         .onAppear {
                             if index == renderedMessages.count - 1 {
                                 ChatScrollManager.logGeometry(
                                     "SCROLL_ANCHOR last message visible (\(message.id.prefix(8))…, idx=\(index)/\(renderedMessages.count))"
                                 )
-                                viewport.noteLastMessageVisible(true, searchActive: isSearchActive)
+                                viewport.noteLastMessageVisible(true)
                             }
                         }
                         .onDisappear {
@@ -377,7 +376,7 @@ extension ChatView {
                                 ChatScrollManager.logGeometry(
                                     "SCROLL_ANCHOR last message left the viewport (\(message.id.prefix(8))…)"
                                 )
-                                viewport.noteLastMessageVisible(false, searchActive: isSearchActive)
+                                viewport.noteLastMessageVisible(false)
                             }
                         }
                         .opacity(replyFocusOpacity(for: message.id))
@@ -389,15 +388,35 @@ extension ChatView {
                         // Add spacing after each message
                         if index < renderedMessages.count - 1 {
                             Spacer()
-                                .frame(height: message.spacingAfterMessage(at: index, in: renderedMessages))
+                                .frame(height: sections.spacingAfter(index))
                         }
                     }
                 }
     }
 
+    /// Measures the row `id` while its place is needed: the held anchor, and the row a guest scroll
+    /// is trying to reach — at most two at a time. Thirty reporters would be a per-frame cost for a
+    /// number that is meaningless for every row but those, which is why the target is named before
+    /// it is measured rather than every row being measured in case someone asks.
+    @ViewBuilder
+    private func rowReporter(_ id: String) -> some View {
+        if usesOwnedInset, id == viewport.heldMessageId || id == ownedViewport?.scrollTargetId {
+            GeometryReader { proxy in
+                let frame = proxy.frame(in: .named(TranscriptMarks.space))
+                let sample = TranscriptRowSample(
+                    messageId: id, minY: frame.minY, height: frame.height,
+                    contentHeight: proxy.bounds(of: .named(TranscriptMarks.space))?.height ?? 0
+                )
+                Color.clear.onChange(of: sample, initial: true) { _, sample in
+                    if id == viewport.heldMessageId { anchorSample = sample }
+                    if id == ownedViewport?.scrollTargetId { scrollTargetSample = sample }
+                }
+            }
+        }
+    }
+
     func attemptLoadOlderHistory() {
         guard viewport.shouldLoadOlderHistory(
-            isSearchActive: isSearchActive,
             isLoadingMore: viewModel.isLoadingMore,
             hasMoreMessages: viewModel.hasMoreMessages
         ) else { return }

@@ -24,6 +24,7 @@ struct LinkDetectingText: View {
     let deepLinkHandler: DeepLinkHandler?
     
     @Environment(\.openURL) private var openURL
+    @Environment(\.transcriptHighlight) private var highlight
     @State private var tappedURL: URL?
     
     init(_ text: String, color: Color = .primary, linkColor: Color? = nil, deepLinkHandler: DeepLinkHandler? = nil) {
@@ -36,7 +37,7 @@ struct LinkDetectingText: View {
     }
     
     var body: some View {
-        let attributedString = makeAttributedString()
+        let attributedString = marked(makeAttributedString())
         
         Text(attributedString)
             .typesetting(asScriptOf: text)
@@ -77,6 +78,13 @@ struct LinkDetectingText: View {
         }
     }
     
+    private func marked(_ text: AttributedString) -> AttributedString {
+        guard let highlight else { return text }
+        var text = text
+        highlight.mark(&text)
+        return text
+    }
+
     // MARK: - AttributedString Generation
 
     private func makeAttributedString() -> AttributedString {

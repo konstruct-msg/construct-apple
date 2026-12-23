@@ -32,6 +32,8 @@ struct DesktopChatView: View {
     @State private var searchText = ""
     @State private var showingUserProfile = false
     @State private var isSearchActive = false
+    @State private var search = TranscriptSearch()
+    @State private var marks = TranscriptMarks()
     @State private var isEditMode = false
     @State private var selectedMessages: Set<String> = []
     /// What the forward picker on screen will send.
@@ -78,6 +80,7 @@ struct DesktopChatView: View {
                 // cycling 605 → 584 → 567 pt inside one layout pass (TRANSCRIPT_LAYOUT_LOOP,
                 // stack=lazy, width and contentFits steady). An eager stack's height is its rows'.
                 usesEagerStack: true,
+                endsBeforeNewest: viewModel.hasNewerMessages,
                 onProxyReady: registerTranscriptProxy,
                 onGeometryChange: handleTranscriptGeometry,
                 onScrollPhaseChange: handleTranscriptScrollPhase,
@@ -85,8 +88,8 @@ struct DesktopChatView: View {
                 onBottomAnchorVisible: { _ in },
                 sentinel: {
                     TranscriptPrependHold(
-                        firstRowId: filteredMessages.first?.id,
-                        lastRowId: filteredMessages.last?.id
+                        firstRowId: viewModel.entries.first?.id,
+                        lastRowId: viewModel.entries.last?.id
                     )
                     .frame(height: 0)
                     loadMoreSentinel
@@ -94,42 +97,48 @@ struct DesktopChatView: View {
                 rows: { transcriptRows }
             )
             .environment(\.containerWidth, containerWidth)
+            .environment(\.transcriptHighlight, search.answered.map(TranscriptHighlight.init))
                 .onChange(of: viewModel.entries.count) { oldCount, count in
                     logFollowProbe(oldCount: oldCount, newCount: count)
                     // Shared with iOS ChatView: open / corrective pin / animated follow.
-                    scrollManager.handleTranscriptCountChange(
-                        oldCount: oldCount,
-                        newCount: count,
-                        searchActive: isSearchActive
-                    )
+                    scrollManager.handleTranscriptCountChange(oldCount: oldCount, newCount: count)
+                    // After it, as in iOS ChatView: an opening transcript follows, unless it opens
+                    // at a message or at the first unread one.
+                    if oldCount == 0, let jump = viewModel.jump, jump.isOpening {
+                        jump.perform(in: scrollManager)
+                        if case .message(let id) = jump.target { pointOut([id.lowercased()]) }
+                    }
+                }
+                .onChange(of: viewModel.hasNewerMessages, initial: true) { _, hasNewer in
+                    scrollManager.endsBeforeNewest = hasNewer
+                }
+                .onChange(of: viewModel.jump) { _, jump in
+                    guard let jump, !jump.isOpening else { return }
+                    marks.browse()
+                    jump.perform(in: scrollManager)
+                }
+                // A search match or the now-playing banner, in the chat already open.
+                .onChange(of: ChatOnScreen.shared.jump) { _, _ in
+                    if let id = ChatOnScreen.shared.takeJump(in: viewModel.conversation.chatId) {
+                        viewModel.show(id)
+                        pointOut([id.lowercased()])
+                    }
                 }
                 .onChange(of: scrollManager.isOpening) { _, opening in
-                    if !opening {
-                        attemptLoadOlderHistory()
-                        // Opened from the now-playing banner: its message, once the tail is down.
-                        if let focus = ChatOnScreen.shared.takeFocus(in: viewModel.conversation.chatId) {
-                            scrollManager.scrollTo(messageId: focus, anchor: .center, animated: true)
-                        }
-                    }
+                    if !opening { attemptLoadOlderHistory() }
                 }
-                .onChange(of: searchText) { _, newValue in
-                    if !newValue.isEmpty, let first = filteredMessages.first {
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(ChatViewConstants.SearchDelay.scrollToResult))
-                            scrollManager.scrollTo(messageId: first.id, anchor: .center)
-                        }
-                    } else if newValue.isEmpty {
-                        scrollManager.shouldScrollToBottom = true
-                        scrollManager.scrollToBottom()
-                    }
+                .task(id: searchText) {
+                    await search.look(for: searchText, inChat: viewModel.conversation.chatId)
+                }
+                .onChange(of: search.current) { _, match in
+                    if let match { viewModel.show(match) }
                 }
                 .onChange(of: isSearchActive) { _, active in
                     if active {
                         if isEditMode { isEditMode = false; selectedMessages.removeAll() }
                     } else {
+                        // The reader stays at the match: they searched to get there.
                         searchText = ""
-                        scrollManager.shouldScrollToBottom = true
-                        scrollManager.scrollToBottom()
                     }
                 }
                 .onChange(of: isEditMode) { _, editMode in
@@ -151,7 +160,9 @@ struct DesktopChatView: View {
                 atRiskBanner
 
                 deleteButtonBar
-                
+
+                FloatingDateView(marks: marks)
+
                 Spacer(minLength: 0)
                 
                 messageInputView
@@ -217,7 +228,7 @@ struct DesktopChatView: View {
                     replyingTo = nil
                     replyQuoteText = nil
                     clearReplyFocus(animated: true)
-                    scrollManager.shouldScrollToBottom = true
+                    goToNewest()
                 }
                 .frame(width: 400, height: 480)
             }
@@ -250,8 +261,9 @@ struct DesktopChatView: View {
             }
             .onAppear {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+                // Before the chat is marked read, as iOS.
+                viewModel.onViewAppear(at: ChatOnScreen.shared.takeFocus(in: viewModel.conversation.chatId))
                 markChatAsRead()
-                viewModel.onViewAppear()
                 loadContactKTStatus()
                 refreshSessionAtRiskState()
                 ChatOnScreen.shared.appeared(viewModel.conversation.chatId)
@@ -400,20 +412,19 @@ struct DesktopChatView: View {
                     replyingTo = nil
                     replyQuoteText = nil
                     clearReplyFocus(animated: true)
-                    // Follow newest via messages.count onChange — not a second delayed scroll here.
-                    scrollManager.shouldScrollToBottom = true
+                    goToNewest()
                 }
             },
             onSendVoice: { url, duration, waveform in
                 viewModel.sendVoiceMessage(url: url, duration: duration, waveform: waveform)
-                scrollManager.shouldScrollToBottom = true
+                goToNewest()
             },
             onSendSticker: { ref in
                 viewModel.sendSticker(ref, replyTo: replyingTo)
                 replyingTo = nil
                 replyQuoteText = nil
                 clearReplyFocus(animated: true)
-                scrollManager.shouldScrollToBottom = true
+                goToNewest()
             },
             onCancelReply: {
                 replyingTo = nil
@@ -429,23 +440,17 @@ struct DesktopChatView: View {
         .overlay(alignment: .bottomTrailing) {
             if scrollManager.shouldShowScrollToBottomButton && !isEditMode {
                 Button {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        scrollManager.scrollToBottom()
-                        scrollManager.shouldScrollToBottom = true
-                    }
+                    goToNewest()
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "chevron.down.circle.fill")
                             .font(CTFont.ui(32, weight: .semibold))
                             .foregroundStyle(Color.CT.accent, Color.CT.bg.opacity(0.85))
-                        if (ChatsLive.shared.chat(viewModel.conversation.chatId)?.unreadCount ?? 0) > 0 {
-                            Circle()
-                                .fill(Color.CT.danger)
-                                .frame(width: 10, height: 10)
-                                .offset(x: 2, y: -2)
-                        }
+                        NewBelowBadge(count: viewModel.newBelow)
+                            .offset(x: CTSpace.xs, y: -CTSpace.xs)
                     }
                 }
+                .accessibilityLabel(NewBelowBadge.label(viewModel.newBelow))
                 .buttonStyle(.plain)
                 .padding(.trailing, 16)
                 .padding(.bottom, composerHeight + CTSpace.l)
@@ -476,12 +481,25 @@ struct DesktopChatView: View {
 
         ToolbarItem(placement: .primaryAction) {
             if isSearchActive {
-                DesktopToolbarSearchField(
-                    text: $searchText,
-                    prompt: NSLocalizedString("search_messages", comment: ""),
-                    onEnd: { isSearchActive = false }
-                )
-                .frame(width: Self.searchFieldWidth)
+                HStack(spacing: CTSpace.xs) {
+                    if let status = search.status {
+                        Text(status)
+                            .font(CTFont.secondary)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.CT.textDim)
+                            .fixedSize()
+                        // Older messages are up the window, so the older match is the upper button.
+                        searchStep("chevron.up", "chat_search_older", enabled: search.canGoOlder, search.older)
+                        searchStep("chevron.down", "chat_search_newer", enabled: search.canGoNewer, search.newer)
+                    }
+                    DesktopToolbarSearchField(
+                        text: $searchText,
+                        prompt: NSLocalizedString("search_messages", comment: ""),
+                        onEnd: { isSearchActive = false },
+                        onStep: { older in older ? search.older() : search.newer() }
+                    )
+                    .frame(width: Self.searchFieldWidth)
+                }
             } else {
                 Button {
                     isSearchActive = true
@@ -560,6 +578,15 @@ struct DesktopChatView: View {
         }
     }
 
+    private func searchStep(
+        _ symbol: String, _ title: String, enabled: Bool, _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .disabled(!enabled)
+            .help(NSLocalizedString(title, comment: ""))
+            .accessibilityLabel(NSLocalizedString(title, comment: ""))
+    }
+
     private func callButton(_ symbol: String, title: String, hasVideo: Bool) -> some View {
         Button {
             Task {
@@ -604,14 +631,6 @@ struct DesktopChatView: View {
 
     // MARK: - Computed Properties
 
-    private var filteredMessages: [TranscriptEntry] {
-        let valid = viewModel.entries
-        guard !searchText.isEmpty else { return valid }
-        // The words, not the stored body: "mediaId" would match every photo. Reads every row, so
-        // the list follows every row while a search is open — only then.
-        return valid.filter { $0.row.readableText.localizedCaseInsensitiveContains(searchText) }
-    }
-
     private var mediaMessages: [TranscriptRow] {
         viewModel.messages.filter {
             if let mc = parseMediaContent(from: $0.legacyBody) {
@@ -646,17 +665,23 @@ struct DesktopChatView: View {
         let parentId = (message.replyToMessageId ?? "").lowercased()
         guard !parentId.isEmpty else { return }
 
+        // Prefer scrolling to the parent (what the user is looking for).
+        viewModel.show(parentId)
+        pointOut([parentId, childId], heldBy: parentId)
+    }
+
+    /// Dim everything but `ids` for a moment, so the eye finds the message the chat was taken to.
+    private func pointOut(_ ids: Set<String>, heldBy parentId: String? = nil) {
         replyFocusPeekTask?.cancel()
         withAnimation(.easeInOut(duration: ChatUIConstants.ReplyFocus.animationDuration)) {
-            replyFocusIds = [parentId, childId]
+            replyFocusIds = ids
         }
-        scrollManager.scrollTo(messageId: parentId, anchor: .center, animated: true)
-
-        let holdParent = parentId
+        // Hold while composing a reply to this parent; otherwise auto-clear.
         replyFocusPeekTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: ChatUIConstants.ReplyFocus.peekHoldNanoseconds)
             guard !Task.isCancelled else { return }
-            if replyingTo?.id.lowercased() == holdParent { return }
+            // Compose focus owns the set now.
+            if let parentId, replyingTo?.id.lowercased() == parentId { return }
             clearReplyFocus(animated: true)
         }
     }
@@ -681,7 +706,10 @@ struct DesktopChatView: View {
     private func markReadWhenSeenAgain() {
         let onScreen = InAppNotificationService.isChatVisible(viewModel.conversation.chatId)
         defer { wasOnScreen = onScreen }
-        if MacOnScreen.cameBack(wasOnScreen: wasOnScreen, isOnScreen: onScreen) { markChatAsRead() }
+        if MacOnScreen.cameBack(wasOnScreen: wasOnScreen, isOnScreen: onScreen) {
+            viewModel.resume(following: scrollManager.isFollowing)
+            markChatAsRead()
+        }
     }
 
     private func markChatAsRead() {
@@ -755,7 +783,15 @@ struct DesktopChatView: View {
         if metrics.width > 1, abs(metrics.width - containerWidth) > 0.5 {
             containerWidth = metrics.width
         }
+        // Under the toolbar, where the date stands.
+        marks.moved(to: metrics.visibleMinY + CTSpace.s, browsing: !scrollManager.isOpening && !scrollManager.isFollowing)
+        if let id = marks.takeSeen(visibleMaxY: metrics.contentHeight - metrics.distanceFromBottom - composerHeight) {
+            viewModel.noteSeen(id)
+        }
         attemptLoadOlderHistory()
+        if scrollManager.shouldLoadNewerHistory(isLoadingMore: viewModel.isLoadingMore) {
+            viewModel.loadNewerMessages()
+        }
     }
 
     /// The transcript does not follow a new message on Desktop and has to be scrolled by hand
@@ -777,6 +813,8 @@ struct DesktopChatView: View {
 
     private func handleTranscriptScrollPhase(_ phase: ScrollPhase) {
         // Same contract as iOS — the decision lives in ChatScrollManager.
+        // The reader's own scroll, not one of ours.
+        if phase != .idle, phase != .animating { marks.browse() }
         scrollManager.noteScrollPhase(phase)
     }
 
@@ -784,7 +822,7 @@ struct DesktopChatView: View {
     /// Load gated by `ChatScrollManager.takeOlderPage`: one page per visit to the top.
     @ViewBuilder
     private var loadMoreSentinel: some View {
-        if viewModel.hasMoreMessages && !filteredMessages.isEmpty {
+        if viewModel.hasMoreMessages && !viewModel.entries.isEmpty {
             Group {
                 if viewModel.isLoadingMore {
                     ProgressView()
@@ -805,11 +843,21 @@ struct DesktopChatView: View {
 
     @ViewBuilder
     private var transcriptRows: some View {
-                ForEach(Array(filteredMessages.enumerated()), id: \.element.id) { index, message in
+                let sections = TranscriptSections(
+                    viewModel.entries, unreadLine: viewModel.unreadLine,
+                    today: TodayLive.shared.day, zone: TodayLive.shared.zone
+                )
+                ForEach(Array(sections.entries.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
+                        if sections.isUnreadLine(at: index) {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                                .id(TranscriptSections.unreadLineId)
+                        } else {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                        }
                         ObservedTranscriptRow(
                             entry: message,
-                            nextInGroup: message.nextInGroup(at: index, in: filteredMessages)
+                            nextInGroup: sections.nextInGroup(at: index)
                         ) { row, showsStatusLine in MessageBubble(
                             message: row,
                             showsStatusLine: showsStatusLine,
@@ -839,6 +887,7 @@ struct DesktopChatView: View {
                             onForward: { msg in startForward([msg]) }
                         ) }
                         .id(message.id)
+                        .reportsUnseen(message, viewModel.isUnseen(message), to: marks)
                         // No last-row visibility report (`noteLastMessageVisible`): in an eager
                         // stack a row appears when it is built and disappears when it is removed,
                         // not when it scrolls, so the report would say nothing about the viewport.
@@ -850,9 +899,9 @@ struct DesktopChatView: View {
                             value: replyFocusIds
                         )
 
-                        if index < filteredMessages.count - 1 {
+                        if index < sections.entries.count - 1 {
                             Spacer()
-                                .frame(height: message.spacingAfterMessage(at: index, in: filteredMessages))
+                                .frame(height: sections.spacingAfter(index))
                         }
                     }
                 }
@@ -860,7 +909,6 @@ struct DesktopChatView: View {
 
     private func attemptLoadOlderHistory() {
         guard scrollManager.takeOlderPage(
-            isSearchActive: isSearchActive,
             isLoadingMore: viewModel.isLoadingMore,
             hasMoreMessages: viewModel.hasMoreMessages
         ) else { return }
@@ -872,6 +920,14 @@ struct DesktopChatView: View {
             contactKTStatus = contact.ktStatus
             contactTrustAlert = contact.trustAlert
         }
+    }
+
+    /// The chat's newest message, by explicit request: the jump control and sending.
+    private func goToNewest() {
+        marks.leaveForNewest()
+        viewModel.returnToNewest()
+        scrollManager.endsBeforeNewest = false
+        scrollManager.followExplicitly()
     }
 
     private func hideKeyboard() {

@@ -117,16 +117,6 @@ struct OpacityLevel {
     static let veryHigh: Double = 0.95
 }
 
-// MARK: - ChatView Specific Constants
-
-struct ChatViewConstants {
-    /// Search functionality delays
-    struct SearchDelay {
-        /// Delay before scrolling to first search result
-        static let scrollToResult: TimeInterval = 0.2
-    }
-}
-
 // MARK: - Font Styles
 
 struct FontStyle {

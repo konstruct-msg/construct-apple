@@ -385,6 +385,28 @@ final class TranscriptOffsetPolicyTests: XCTestCase {
         )
     }
 
+    /// The bars the transcript scrolls under cover a row put at the very top. Mutation: leave
+    /// `topInset` out of the target — the row stands behind the bar.
+    func testARowAtTheTopClearsTheBars() {
+        func offset(_ anchor: CGFloat) -> CGFloat {
+            Policy.rowOffset(
+                rowMinY: 2000, rowHeight: 100, anchor: anchor,
+                contentHeight: 4000, viewportHeight: viewport, bottomInset: inset, topInset: 90
+            )
+        }
+        XCTAssertEqual(offset(0), 1910)
+        XCTAssertEqual(offset(0.5), 1700, "centred between the bars")
+    }
+
+    /// A chat's first layout has no width and its rows are several times as tall: a place measured
+    /// in it is not a place in the next one. Mutation: `isOf` always true — the chat opens at its
+    /// end instead of the "new messages" line.
+    func testAMeasurementIsUsedInItsOwnLayoutOnly() {
+        let sample = TranscriptRowSample(messageId: "line", minY: 11749, height: 30, contentHeight: 20427.3)
+        XCTAssertFalse(sample.isOf(contentHeight: 2228))
+        XCTAssertTrue(sample.isOf(contentHeight: 20427))
+    }
+
     /// Anchor 1 puts the row's bottom on the bottom edge of the visible area.
     func testBottomAnchorPutsTheRowAtTheBottom() {
         XCTAssertEqual(

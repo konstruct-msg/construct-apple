@@ -50,6 +50,8 @@ struct ChatView: View {
 
     @State var searchText = ""
     @State var isSearchActive = false
+    @State private var search = TranscriptSearch()
+    @State var marks = TranscriptMarks()
     @State var isEditMode = false
     @State var selectedMessages: Set<String> = []
     /// What the forward picker on screen will send.
@@ -154,8 +156,7 @@ struct ChatView: View {
     }
 
     var body: some View {
-        // Compute once per body pass to avoid repeated full-array filtering in render path.
-        let renderedMessages = filteredMessages
+        let renderedMessages = viewModel.entries
 
         // The transcript under the system bar's glass and the floating composer.
         ZStack {
@@ -173,11 +174,21 @@ struct ChatView: View {
                     }
                     // One entry for every transcript length change; the decision is the
                     // owner's (`countChangeAction`).
-                    viewport.handleTranscriptCountChange(
-                        oldCount: oldCount,
-                        newCount: count,
-                        searchActive: isSearchActive
-                    )
+                    viewport.handleTranscriptCountChange(oldCount: oldCount, newCount: count)
+                    // After it: an opening transcript is one that follows, unless it opens at a
+                    // message or at the first unread one.
+                    if oldCount == 0, let jump = viewModel.jump, jump.isOpening {
+                        jump.perform(in: viewport)
+                        if case .message(let id) = jump.target { pointOut([id.lowercased()]) }
+                    }
+                }
+                .onChange(of: viewModel.hasNewerMessages, initial: true) { _, hasNewer in
+                    viewport.endsBeforeNewest = hasNewer
+                }
+                .onChange(of: viewModel.jump) { _, jump in
+                    guard let jump, !jump.isOpening else { return }
+                    marks.browse()
+                    jump.perform(in: viewport)
                 }
                 // Every sentinel appear before the landing is refused, so a short window that
                 // still fits must be allowed to fill once the tail is down — without waiting for a
@@ -185,38 +196,27 @@ struct ChatView: View {
                 .onChange(of: viewport.layoutPrimed) { _, primed in
                     if primed {
                         attemptLoadOlderHistory()
-                        // Opened from the now-playing banner: its message, once the tail is down.
-                        if let focus = ChatOnScreen.shared.takeFocus(in: viewModel.conversation.chatId) {
-                            jumpToMessage(focus)
-                        }
                     }
                 }
                 // The now-playing banner tapped in this chat: its message, wherever history is.
                 .onChange(of: ChatOnScreen.shared.jump) { _, _ in
                     if let id = ChatOnScreen.shared.takeJump(in: viewModel.conversation.chatId) {
-                        jumpToMessage(id)
+                        viewModel.show(id)
+                        pointOut([id.lowercased()])
                     }
                 }
                 .onChange(of: viewModel.voicePlaybackScrollTarget) { _, target in
                     // Continuous voice playback advanced — bring the now-playing message
                     // into view (centered), then clear the target so a later replay re-scrolls.
                     guard let target else { return }
-                    jumpToMessage(target)
+                    viewModel.show(target)
                     viewModel.voicePlaybackScrollTarget = nil
                 }
-                .onChange(of: searchText) { _, newValue in
-                    // ✅ Scroll to first search result
-                    if !newValue.isEmpty, !filteredMessages.isEmpty, let firstMatch = filteredMessages.first {
-                        let delay = ChatViewConstants.SearchDelay.scrollToResult
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(delay))
-                            jumpToMessage(firstMatch.id)
-                        }
-                    } else if newValue.isEmpty {
-                        // Search cleared: the one place besides the jump control that is
-                        // allowed to take the reader back to the newest message.
-                        viewport.followExplicitly()
-                    }
+                .task(id: searchText) {
+                    await search.look(for: searchText, inChat: viewModel.conversation.chatId)
+                }
+                .onChange(of: search.current) { _, match in
+                    if let match { viewModel.show(match) }
                 }
                 .onChange(of: isSearchActive) { _, active in
                     if active {
@@ -226,9 +226,8 @@ struct ChatView: View {
                             selectedMessages.removeAll()
                         }
                     } else {
-                        // Search dismissed: same explicit return as clearing the query.
+                        // The reader stays at the match: they searched to get there.
                         searchText = ""
-                        viewport.followExplicitly()
                     }
                 }
                 .onChange(of: isEditMode) { _, editMode in
@@ -252,7 +251,7 @@ struct ChatView: View {
                 if isSearchActive {
                     ChatSearchChromeView(
                         searchText: $searchText,
-                        resultCount: renderedMessages.count,
+                        search: search,
                         onClose: {
                             withAnimation {
                                 isSearchActive = false
@@ -270,12 +269,15 @@ struct ChatView: View {
 
                 deleteButtonBar
 
+                FloatingDateView(marks: marks)
+
                 Spacer(minLength: 0)
             }
             .padding(.top, callBarInset)
             .frame(maxHeight: .infinity, alignment: .top)
 
         }
+        .environment(\.transcriptHighlight, search.answered.map(TranscriptHighlight.init))
         .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.top }) { topBarInset = $0 }
         .toolbar { chatToolbar }
         .inlineNavTitle()
@@ -335,7 +337,7 @@ struct ChatView: View {
                 replyingTo = nil
                 replyQuoteText = nil
                 clearReplyFocus(animated: true)
-                viewport.followExplicitly()
+                goToNewest()
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -364,7 +366,9 @@ struct ChatView: View {
         // counted unread, rightly. Coming back shows them in this chat, and appear does not fire
         // again — so without this the count outlived the reading and showed on the list.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, isOnScreen { markChatAsRead() }
+            guard phase == .active, isOnScreen else { return }
+            viewModel.resume(following: viewport.isFollowing)
+            markChatAsRead()
         }
         #if os(iOS)
         .fullScreenCover(item: $galleryStartItem) { item in
@@ -488,7 +492,7 @@ struct ChatView: View {
                     // Sending is an explicit return to the newest message: someone who was
                     // reading history and sent something means to see it land. One call, not a
                     // flag plus a second scroll from the count change fighting it.
-                    viewport.followExplicitly()
+                    goToNewest()
                 }
             },
             onSendVoice: { url, duration, waveform in
@@ -500,14 +504,14 @@ struct ChatView: View {
                 replyQuoteText = nil
                 clearReplyFocus(animated: true)
                 // Same single path as a text send.
-                viewport.followExplicitly()
+                goToNewest()
             },
             onSendSticker: { ref in
                 viewModel.sendSticker(ref, replyTo: replyingTo)
                 replyingTo = nil
                 replyQuoteText = nil
                 clearReplyFocus(animated: true)
-                viewport.followExplicitly()
+                goToNewest()
             },
             onCancelReply: {
                 replyingTo = nil
@@ -535,18 +539,20 @@ struct ChatView: View {
             // Scroll to bottom button (appears when scrolled far from newest)
             if viewport.showJumpButton && !isEditMode {
                 Button {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        viewport.followExplicitly()
-                    }
+                    withAnimation(.easeOut(duration: 0.3)) { goToNewest() }
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(CTIcon.font(CTIcon.control, weight: .regular))
                         .foregroundColor(Color.CT.accent)
                         .frame(width: CTLayout.controlHeight, height: CTLayout.controlHeight)
                         .glassCapsule()
-                        // An unlabelled Image drops out of the accessibility tree entirely.
-                        .accessibilityLabel(NSLocalizedString("scroll_to_newest", comment: "Jump to the newest message"))
+                        .overlay(alignment: .top) {
+                            NewBelowBadge(count: viewModel.newBelow).offset(y: -CTSpace.s)
+                        }
                 }
+                // An unlabelled Image drops out of the accessibility tree entirely.
+                .accessibilityLabel(NewBelowBadge.label(viewModel.newBelow))
+                .accessibilityIdentifier(A11y.Chat.toNewest)
                 .padding(.trailing, CTLayout.edgePad)
                 .padding(.bottom, ChatUIConstants.Shell.scrollToBottomLift)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -555,6 +561,14 @@ struct ChatView: View {
         }
     }
     
+
+    /// The chat's newest message, by explicit request: the jump control and sending.
+    private func goToNewest() {
+        marks.leaveForNewest()
+        viewModel.returnToNewest()
+        viewport.endsBeforeNewest = false
+        viewport.followExplicitly()
+    }
 
     private var canStartCall: Bool {
         guard CallsFeature.isEnabled,
@@ -614,18 +628,6 @@ struct ChatView: View {
 
     // MARK: - Computed Properties
 
-    var filteredMessages: [TranscriptEntry] {
-        let valid = viewModel.entries
-        if searchText.isEmpty {
-            return valid
-        }
-        // The words, not the stored body: "mediaId" would match every photo. Reads every row,
-        // so the list follows every row while a search is open — only then.
-        return valid.filter { entry in
-            entry.row.readableText.localizedCaseInsensitiveContains(searchText)
-        }
-    }
-
     /// All media messages in display order. Upload placeholders are excluded.
     private func mediaMessages(in entries: [TranscriptEntry]) -> [TranscriptRow] {
         entries.map(\.row).filter {
@@ -651,8 +653,9 @@ struct ChatView: View {
             messageText = DraftStore.shared.draft(for: viewModel.conversation.chatId)
         }
         isOnScreen = true
+        // Before the chat is marked read: the "new messages" line stands where the count began.
+        viewModel.onViewAppear(at: ChatOnScreen.shared.takeFocus(in: viewModel.conversation.chatId))
         markChatAsRead()
-        viewModel.onViewAppear()
         loadContactKTStatus()
         setActiveChatState(isActive: true)
         ChatOnScreen.shared.appeared(viewModel.conversation.chatId)

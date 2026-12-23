@@ -831,7 +831,11 @@
 "chats_empty_scan_qr" = "Сканировать QR";
 "chats_empty_show_qr" = "Мой QR";
 "chats_empty_open_synaps" = "Открыть Synaps";
-"chat_search_results" = "%d результатов";
+"chat_search_position" = "%1$@ из %2$@";
+"chat_search_none" = "Ничего не найдено";
+"chat_search_older" = "Предыдущее совпадение";
+"chat_search_newer" = "Следующее совпадение";
+"chat_new_below" = "новых ниже: %d";
 "synapses_open_chat" = "Открыть чат";
 "synapses_prune_title" = "Удалить синапс?";
 "synapses_prune_action" = "Удалить";
