@@ -30,8 +30,7 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
     /// PRIVACY: never persist a log file in App Store Release — it would leave rolling
     /// on-disk plaintext of crypto/session/network metadata on a privacy-first messenger.
     /// File logging is limited to DEBUG / internal builds; production writes nothing to disk.
-    /// (os_log in Logger.swift still runs, but its dynamic `%@` strings are redacted as
-    /// <private> in Release and are system-managed, not a file we persist.)
+    /// `Log` writes nothing there at all, to the system log either.
     #if DEBUG || INTERNAL_TOOLS
     let isEnabled: Bool = true
     #else
