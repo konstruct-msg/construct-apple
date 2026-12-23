@@ -11,7 +11,7 @@ import Combine
 
 struct MessageInputView: View {
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
+    @Binding var droppedImages: [DroppedPicture]
     @Binding var droppedFileURLs: [URL]
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
@@ -58,7 +58,7 @@ struct MessageInputView: View {
 #if os(iOS)
 #Preview("Input — idle") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
     @Previewable @State var droppedFiles: [URL] = []
 
     VStack {

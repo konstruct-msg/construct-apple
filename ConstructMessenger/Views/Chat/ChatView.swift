@@ -61,7 +61,7 @@ struct ChatView: View {
     @State var stickerPackPreview: StickerPackPreviewItem?
 
     // Drop target for drag-and-drop from Finder (macOS) over the whole chat area
-    @State private var chatDropImages: [PlatformImage] = []
+    @State private var chatDropImages: [DroppedPicture] = []
     @State private var chatDropFiles: [URL] = []
     @State private var isChatDropTargeted = false
 
@@ -733,9 +733,9 @@ struct ChatView: View {
     private func handleChatDrop(providers: [NSItemProvider]) -> Bool {
         var handled = false
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                    guard let data, let image = PlatformImage(data: data) else { return }
+            if let type = DroppedPicture.preferredType(of: provider) {
+                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    guard let data, let image = DroppedPicture(data: data) else { return }
                     DispatchQueue.main.async { chatDropImages.append(image) }
                 }
                 handled = true
@@ -746,7 +746,7 @@ struct ChatView: View {
                           url.startAccessingSecurityScopedResource() else { return }
                     defer { url.stopAccessingSecurityScopedResource() }
                     guard let imgData = try? Data(contentsOf: url),
-                          let image = PlatformImage(data: imgData) else { return }
+                          let image = DroppedPicture(data: imgData) else { return }
                     DispatchQueue.main.async { chatDropImages.append(image) }
                 }
                 handled = true

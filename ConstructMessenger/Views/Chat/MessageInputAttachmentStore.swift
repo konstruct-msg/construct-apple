@@ -29,9 +29,9 @@ final class MessageInputAttachmentStore: ObservableObject {
     @Published private(set) var selectedAttachments: [MediaAttachment] = []
     @Published private(set) var selectedFileURLs: [URL] = []
 
-    func appendDroppedImages(_ images: [PlatformImage]) {
+    func appendDroppedImages(_ images: [DroppedPicture]) {
         guard !images.isEmpty else { return }
-        selectedAttachments.append(contentsOf: images.map { MediaAttachment(image: $0) })
+        selectedAttachments.append(contentsOf: images.map(\.attachment))
     }
 
     /// Append already-built attachments (custom media picker Add / camera).

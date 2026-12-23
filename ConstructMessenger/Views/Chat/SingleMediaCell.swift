@@ -71,6 +71,7 @@ struct SingleMediaCell: View {
                     .scaledToFill()
                     .frame(width: previewSize.width, height: previewSize.height)
                     .clipped()
+                    .playsGIF(hasFullCopy ? GIFSource(item: itemDict) : nil, fills: true)
                     .clipShape(RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: ChatUIConstants.Media.cornerRadius, style: .continuous)

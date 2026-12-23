@@ -9,11 +9,12 @@
 #if os(macOS)
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import Combine
 
 struct DesktopMessageInputView: View {
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
+    @Binding var droppedImages: [DroppedPicture]
     @Binding var droppedFileURLs: [URL]
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
@@ -147,8 +148,11 @@ struct DesktopMessageInputView: View {
             attachments.handlePickedFiles(urls)
             return true
         case .image:
-            guard let image = NSImage(pasteboard: pasteboard) else { return false }
-            attachments.appendDroppedImages([image])
+            // A browser copies a GIF beside a still rendering of it, and `NSImage` takes the still.
+            let gif = pasteboard.data(forType: .init(UTType.gif.identifier)).flatMap(DroppedPicture.init(data:))
+            guard let picture = gif ?? NSImage(pasteboard: pasteboard).map(DroppedPicture.init(image:))
+            else { return false }
+            attachments.appendDroppedImages([picture])
             return true
         case .text:
             return false
@@ -344,7 +348,7 @@ struct DesktopMessageInputView: View {
 
 #Preview("Desktop Input — idle") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
 
     VStack {
         Spacer()
@@ -366,7 +370,7 @@ struct DesktopMessageInputView: View {
 
 #Preview("Desktop Input — with text") {
     @Previewable @State var text = "Drafting a message..."
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
 
     VStack {
         Spacer()

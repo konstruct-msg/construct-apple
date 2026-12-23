@@ -10,6 +10,7 @@
 
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct DesktopMediaViewer: View {
     let messages: [TranscriptRow]
@@ -149,7 +150,9 @@ struct DesktopMediaViewer: View {
     private func save() {
         guard let source = savableSource else { return }
         let outcome: MediaSaver.Outcome
-        if let video = source.video {
+        if let gif = current.flatMap({ GIFSource.localFile(for: $0.mediaItem) }) {
+            outcome = MediaSaver.export(fileAt: gif)
+        } else if let video = source.video {
             outcome = MediaSaver.export(fileAt: video)
         } else if let image = source.image {
             outcome = MediaSaver.export(image: image)
@@ -165,6 +168,10 @@ struct DesktopMediaViewer: View {
         guard let image = MediaImageCache.shared.original(for: entry.message.id, at: entry.itemIndex) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([image])
+        // Beside the still, for whoever can take the whole of it.
+        if let gif = GIFSource.localFile(for: entry.mediaItem).flatMap({ try? Data(contentsOf: $0) }) {
+            NSPasteboard.general.setData(gif, forType: .init(UTType.gif.identifier))
+        }
         flash(.copied)
     }
 

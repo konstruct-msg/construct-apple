@@ -26,6 +26,7 @@ final class ComposerPasteTests: XCTestCase {
         XCTAssertEqual(kind([.png]), .image)
         XCTAssertEqual(kind([.tiff, .url]), .image)
         XCTAssertEqual(kind([.png, .html]), .image)
+        XCTAssertEqual(kind([.gif]), .image)
     }
 
     /// Word, Pages, a web page selection: the text travels with a picture of itself.

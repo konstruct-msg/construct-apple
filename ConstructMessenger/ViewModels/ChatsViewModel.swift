@@ -54,7 +54,7 @@ class ChatsViewModel {
     /// Desktop: ⌘F in an open chat presents the transcript search field.
     var chatSearchPresented: Bool = false
     var totalUnreadCount: Int = 0
-    var pendingDroppedImage: PlatformImage? = nil
+    var pendingDroppedImage: DroppedPicture? = nil
     var pendingDroppedFileURL: URL? = nil
 
     // MARK: - Core dependencies

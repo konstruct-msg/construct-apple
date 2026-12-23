@@ -114,12 +114,15 @@ struct MediaAttachment: Identifiable, @unchecked Sendable {
     /// A forward's copy: uploaded under a new key, never matched to an earlier upload of the same
     /// bytes (`MediaUploadReuse.forSend`).
     var isForwarded = false
+    /// A GIF of more than one frame. Sent as it is, whatever the quality: re-encoding keeps one.
+    let isAnimated: Bool
 
     // MARK: - Image initializers
 
     init(originalData: Data, mimeType: String, displayImage: PlatformImage?, quality: MediaQuality = .compressed) {
         self.kind = .image
         self.originalData = originalData
+        self.isAnimated = GIFFile(originalData)?.isAnimated ?? false
         self.mimeType = mimeType
         self.displayImage = displayImage
         self.quality = quality
@@ -161,6 +164,7 @@ struct MediaAttachment: Identifiable, @unchecked Sendable {
     ) {
         self.kind = .video
         self.originalData = Data()
+        self.isAnimated = false
         self.mimeType = mimeType
         self.displayImage = poster
         self.quality = .compressed

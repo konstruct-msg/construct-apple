@@ -180,6 +180,9 @@ enum ChatUIConstants {
         static let playButtonSize: CGFloat = 54
         static let albumTileGap: CGFloat = 2
         static let selectionStrokeWidth: CGFloat = 2
+        /// The longest side a playing GIF's frames are decoded at: in an album tile, on the full screen.
+        static let albumTilePixels = 512
+        static let viewerGIFPixels = 2048
     }
 
     /// How far a file is on its way (`TransferRing`).

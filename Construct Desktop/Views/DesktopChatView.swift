@@ -43,7 +43,7 @@ struct DesktopChatView: View {
     @State private var wasOnScreen = true
     @State private var stickerPackPreview: StickerPackPreviewItem?
 
-    @State private var chatDropImages: [PlatformImage] = []
+    @State private var chatDropImages: [DroppedPicture] = []
     @State private var chatDropFileURLs: [URL] = []
     @State private var isChatDropTargeted = false
 
@@ -883,9 +883,9 @@ struct DesktopChatView: View {
     private func handleChatDrop(providers: [NSItemProvider]) -> Bool {
         var handled = false
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                    guard let data, let image = PlatformImage(data: data) else { return }
+            if let type = DroppedPicture.preferredType(of: provider) {
+                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    guard let data, let image = DroppedPicture(data: data) else { return }
                     DispatchQueue.main.async { chatDropImages.append(image) }
                 }
                 handled = true
@@ -895,7 +895,7 @@ struct DesktopChatView: View {
                           let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
                     DispatchQueue.global(qos: .userInitiated).async {
                         let image = MessageInputAttachmentStore.sendsAsImage(url)
-                            ? (try? Data(contentsOf: url)).flatMap(PlatformImage.init(data:))
+                            ? (try? Data(contentsOf: url)).flatMap(DroppedPicture.init(data:))
                             : nil
                         DispatchQueue.main.async {
                             if let image {
