@@ -437,9 +437,9 @@ struct DesktopRootView: View {
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
         var handled = false
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier("public.image") {
-                provider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
-                    guard let data, let image = NSImage(data: data) else { return }
+            if let type = DroppedPicture.preferredType(of: provider) {
+                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    guard let data, let image = DroppedPicture(data: data) else { return }
                     DispatchQueue.main.async {
                         // Push dropped image to ChatView via ChatsViewModel
                         chatsViewModel.pendingDroppedImage = image

@@ -1,0 +1,67 @@
+# A GIF is sent with its frames and without its metadata, and plays wherever it is shown.
+
+name: a GIF is compressed like a photo
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: if attachment.isAnimated, let gif = GIFFile(attachment.originalData) {
+replace: if false, let gif = GIFFile(attachment.originalData) {
+
+name: the picked bytes go out with their metadata
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: bytes: gif.bytes, mimeType: "image/gif",
+replace: bytes: attachment.originalData, mimeType: "image/gif",
+
+name: a still GIF goes back to ImageIO
+file: ConstructMessenger/Services/Media/ImageMetadataStripper.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: if GIFFile.hasSignature(data) { return GIFFile(data)?.bytes }
+replace:
+
+name: any application block is taken for the loop count
+file: ConstructMessenger/Services/Media/GIFFile.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: name == Array("NETSCAPE2.0".utf8) ||
+replace: name != Array("NETSCAPE2.0".utf8) ||
+
+name: a zero delay is taken as it is
+file: ConstructMessenger/Services/Media/GIFFile.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: static let shortestDelay = 2
+replace: static let shortestDelay = 0
+
+name: any canvas is decoded
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: file.width * file.height <= Self.maxCanvasPixels,
+replace: file.width * file.height > 0,
+
+name: plays off screen
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: return convert(bounds, to: window).intersects(window.bounds)
+replace: return true
+
+name: the bubble does not play
+file: ConstructMessenger/Views/Chat/SingleMediaCell.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: .playsGIF(hasFullCopy ? GIFSource(item: itemDict) : nil, fills: true)
+replace: .playsGIF(nil, fills: true)
+
+name: the album does not play
+file: ConstructMessenger/Views/Chat/MediaAlbumGrid.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: hasFullCopy ? GIFSource(item: itemDict) : nil, fills: true,
+replace: nil, fills: true,
+
+name: the full screen does not play
+file: ConstructMessenger/Views/Chat/MediaGalleryViewer.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: GIFSource(item: mediaItem), fills: false,
+replace: nil, fills: false,
+
+name: a dropped GIF is decoded to one frame
+file: ConstructMessenger/Services/Media/DroppedPicture.swift
+tests: ConstructMessengerTests/GIFPlaybackTests
+find: attachment = asSent.isAnimated ? asSent : MediaAttachment(image: image)
+replace: attachment = MediaAttachment(image: image)

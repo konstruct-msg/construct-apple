@@ -20,6 +20,8 @@ enum ImageMetadataStripper {
     /// format (PNG kept all of it, HEIC the capture time). `nil` when no result passes: the
     /// caller must not send the original then.
     static func strip(_ data: Data) -> Data? {
+        // ImageIO keeps a GIF's comments on a copy and one frame on a re-encode.
+        if GIFFile.hasSignature(data) { return GIFFile(data)?.bytes }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source),
               CGImageSourceGetCount(source) > 0 else { return nil }

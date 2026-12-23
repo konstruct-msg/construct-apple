@@ -29,7 +29,7 @@ enum ComposerPaste: Equatable {
         // selection): with RTF beside it the picture is of the text, and the text is what was
         // meant. A bitmap is checked rather than any image, because PDF rides along the same way.
         let hasBitmap = conforming.contains { $0.conforms(to: .png) || $0.conforms(to: .tiff)
-            || $0.conforms(to: .jpeg) || $0.conforms(to: .heic) }
+            || $0.conforms(to: .jpeg) || $0.conforms(to: .heic) || $0.conforms(to: .gif) }
         let hasRichText = conforming.contains { $0.conforms(to: .rtf) || $0.conforms(to: .rtfd) }
         return hasBitmap && !hasRichText ? .image : .text
     }

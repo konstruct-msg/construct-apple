@@ -15,7 +15,7 @@ struct IOSMessageInputView: View {
     private static let attachmentPreviewSpacing: CGFloat = ChatUIConstants.InputBar.attachFieldGap
 
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
+    @Binding var droppedImages: [DroppedPicture]
     /// Files another screen put into this chat's composer (`ComposerFileDrafts`).
     @Binding var droppedFileURLs: [URL]
     let replyingTo: TranscriptRow?
@@ -361,7 +361,7 @@ struct CameraPickerView: UIViewControllerRepresentable {
 
 #Preview("Input") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
     @Previewable @State var droppedFiles: [URL] = []
 
     VStack {
