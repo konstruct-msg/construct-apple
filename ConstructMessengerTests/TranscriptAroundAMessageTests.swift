@@ -35,6 +35,11 @@ final class TranscriptAroundAMessageTests: XCTestCase {
         chats = nil
     }
 
+    /// The server's own form: a waiting send sorts below every one of them, and below nothing made up.
+    private static func serverKey(_ n: Int) -> String {
+        ServerMessageOrder.key(serverTimestampMilliseconds: Int64(n) * 1000, sequence: UInt64(n)) ?? ""
+    }
+
     private func id(_ n: Int) -> String { String(format: "m%05d", n) }
     private func ids(_ range: ClosedRange<Int>) -> [String] { range.map(id) }
 
@@ -43,7 +48,7 @@ final class TranscriptAroundAMessageTests: XCTestCase {
             (MessageRecord(
                 id: id(n), chatId: chatId, fromUserId: mine ? "me" : "peer", toUserId: mine ? "peer" : "me",
                 isSentByMe: mine, timestamp: Date(timeIntervalSince1970: TimeInterval(n)),
-                orderKey: orderKey ?? String(format: "k%05d", n),
+                orderKey: orderKey ?? Self.serverKey(n),
                 body: LocalMessagePayload.encodeText("message \(n)"), contentType: .regular,
                 deliveryStatus: .delivered, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
                 replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil,
