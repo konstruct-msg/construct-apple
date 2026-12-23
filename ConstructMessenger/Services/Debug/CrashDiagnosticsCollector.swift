@@ -55,12 +55,6 @@ final class CrashDiagnosticsCollector: NSObject {
             .appendingPathComponent("crashes.log")
     }
 
-    /// The store, if anything has been written. Consumed by `LogCollector`'s archive.
-    nonisolated static var storedReportsURL: URL? {
-        let url = crashFileURL
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
     private let crashFile: URL
     /// Signatures already written, so the same payload pulled from both entry points is stored once.
     private var recorded: Set<String> = []
@@ -80,7 +74,7 @@ final class CrashDiagnosticsCollector: NSObject {
     /// (simulator delivers nothing, macOS Desktop is a different target).
     func start() {
         // Nothing is collected where nothing is kept: the App Store build does not subscribe.
-        guard LogCollector.shared.isEnabled else { return }
+        guard LogCollector.isAvailable else { return }
         Self.installUncaughtExceptionHandler()
 #if canImport(MetricKit) && os(iOS)
         MXMetricManager.shared.add(self)
@@ -105,6 +99,9 @@ final class CrashDiagnosticsCollector: NSObject {
 
 #if canImport(MetricKit) && os(iOS)
     private func ingest(_ payloads: [MXDiagnosticPayload], source: String) {
+        // Not while recording is off: nothing goes to disk, and a report must not be marked as
+        // stored. MetricKit keeps it for a week, and turning recording on asks for it again.
+        guard LogCollector.shared.isRecording else { return }
         var newReports = 0
         for payload in payloads {
             for crash in payload.crashDiagnostics ?? [] {
@@ -244,10 +241,10 @@ final class CrashDiagnosticsCollector: NSObject {
     /// Append from whatever thread threw, with no actor hop.
     ///
     /// Duplicates `append` rather than calling it: `append` is `@MainActor` (this class is), and
-    /// an exception handler cannot await anything. `LogCollector.isEnabled` is a `let` on a plain
-    /// class, so the persistence rule is still read here and still honoured.
+    /// an exception handler cannot await anything. `LogCollector.isRecording` is behind a lock
+    /// on a plain class, so the persistence rule is still read here and still honoured.
     nonisolated static func writeSynchronously(_ report: String) {
-        guard LogCollector.shared.isEnabled else { return }
+        guard LogCollector.shared.isRecording else { return }
         guard let data = report.data(using: .utf8) else { return }
         let url = crashFileURL
         try? FileManager.default.createDirectory(
@@ -268,7 +265,7 @@ final class CrashDiagnosticsCollector: NSObject {
         // Same rule as the message log: a privacy-first messenger persists nothing to disk in an
         // App Store build. A crash report carries no message content, but the invariant is about
         // *what we keep*, and weakening it quietly for a debugging convenience is how such rules die.
-        guard LogCollector.shared.isEnabled else { return }
+        guard LogCollector.shared.isRecording else { return }
         guard let data = report.data(using: .utf8) else { return }
         if let handle = try? FileHandle(forWritingTo: crashFile) {
             handle.seekToEndOfFile()

@@ -724,8 +724,14 @@
 "diagnostics_not_registered_with_server" = "ոչ — ծանուցումները չեն գա";
 "diagnostics_server_token_warning" = "Նշանը գրանցված չէ Konstruct-ում։ Վերադարձեք զրույցներ — գրանցումը ավտոմատ կկրկնվի, երբ հավելվածը ակտիվանա։";
 "diagnostics_log_collection" = "Մատյանների հավաքում";
-"diagnostics_status_active" = "Ակտիվ";
 "diagnostics_status_off" = "Անջատված";
+"diagnostics_record_days" = "3 օր";
+"diagnostics_record_open" = "Մինչև անջատեմ";
+"diagnostics_record_hint" = "Քանի դեռ հավաքումն անջատված է, սարքում ոչինչ չի գրվում. վերջին տողերը պահվում են հիշողության մեջ և անհետանում են, երբ հավելվածը փակվում է։ Միացրեք հավաքումը, կրկնեք այն, ինչ սխալ գնաց, և կիսվեք մատյաններով։";
+"diagnostics_record_until" = "Հավաքումը շարունակվում է մինչև %@։ Այդ ժամանակ կամ հավաքումն անջատելիս մատյանները կջնջվեն։";
+"diagnostics_record_open_hint" = "Մատյանները պահվում են առավելագույնը երեք օր և ջնջվում են, երբ անջատում եք հավաքումը։";
+"diagnostics_record_off_title" = "Անջատե՞լ հավաքումը և ջնջել մատյանները";
+"diagnostics_record_off_confirm" = "Անջատել և ջնջել";
 "diagnostics_size" = "Չափ";
 "diagnostics_share_logs" = "Կիսվել մատյաններով";
 "diagnostics_send_logs_to_chat" = "Ուղարկել մատյանները զրույցում";

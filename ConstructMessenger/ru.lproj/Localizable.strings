@@ -725,8 +725,14 @@
 "diagnostics_not_registered_with_server" = "нет — уведомления не будут приходить";
 "diagnostics_server_token_warning" = "Токен не зарегистрирован в Konstruct. Вернитесь в чаты — повторная регистрация выполнится автоматически при возврате приложения на передний план.";
 "diagnostics_log_collection" = "Сбор логов";
-"diagnostics_status_active" = "Активен";
 "diagnostics_status_off" = "Выкл";
+"diagnostics_record_days" = "3 дня";
+"diagnostics_record_open" = "Пока не выключу";
+"diagnostics_record_hint" = "Пока сбор выключен, на устройство ничего не пишется: последние строки хранятся в памяти и пропадают, когда приложение закрывается. Включите сбор, повторите то, что пошло не так, и поделитесь логами.";
+"diagnostics_record_until" = "Сбор идёт до %@. Тогда логи удалятся; если выключить сбор раньше — удалятся сразу.";
+"diagnostics_record_open_hint" = "Логи хранятся не больше трёх дней и удаляются, когда вы выключаете сбор.";
+"diagnostics_record_off_title" = "Выключить сбор и удалить логи?";
+"diagnostics_record_off_confirm" = "Выключить и удалить";
 "diagnostics_size" = "Размер";
 "diagnostics_share_logs" = "Поделиться логами";
 "diagnostics_send_logs_to_chat" = "Отправить логи в чат";

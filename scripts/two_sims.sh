@@ -330,7 +330,8 @@ cmd_launch() {
     local udid name
     udid="$(role_udid "$r")" ; name="$(role_name "$r")"
     xcrun simctl terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
-    xcrun simctl launch "$udid" "$BUNDLE_ID" >/dev/null
+    # Beta пишет журнал на диск, только если его включили; стенды читают файл. В Debug он включён.
+    xcrun simctl launch "$udid" "$BUNDLE_ID" -construct.log.recordingUntil 100000000000 >/dev/null
     ok "$name: запущен"
   done
 }

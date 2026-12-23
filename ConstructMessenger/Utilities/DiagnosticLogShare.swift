@@ -4,7 +4,7 @@
 //
 //  Single entry point for sharing the diagnostic log archive. Reused by
 //  DiagnosticsView (logged-in Settings) AND the pre-login onboarding / recovery
-//  flows — logs are collected unconditionally (LogCollector.isEnabled == true),
+//  flows — the latest lines are held in memory whether or not they are recorded,
 //  but until now the only way to export them was buried behind login + Settings.
 //  A failed account recovery could not be diagnosed because the user never got
 //  past login. This helper breaks that catch-22.
