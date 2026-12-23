@@ -262,8 +262,7 @@ struct DesktopRootView: View {
                 // Under the window toolbar, over whichever chat or empty state is open.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     NowPlayingBanner { source in
-                        ChatOnScreen.shared.requestFocus(source)
-                        chatsViewModel.chatToOpen = source.chatId
+                        if ChatOnScreen.shared.bring(source.message) { chatsViewModel.chatToOpen = source.chatId }
                     }
                 }
                 // The call, while it holds the microphone — above the media banner.

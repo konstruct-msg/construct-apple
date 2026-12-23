@@ -53,6 +53,15 @@ struct MessageRecord: Equatable, Sendable, Identifiable {
     /// The body decoded: what `Message.legacyBody` (`displayString`) and `plainText` read on a
     /// managed row.
     var payload: LocalMessagePayload { LocalMessagePayload.decode(body) }
+
+    var place: LocalMessagePlace { LocalMessagePlace(messageId: id, orderKey: orderKey) }
+}
+
+extension LocalMessagePlace {
+    /// Transcript order. Keys and ids are ASCII, so this is the store's byte order.
+    func isBefore(_ other: LocalMessagePlace) -> Bool {
+        (orderKey, messageId) < (other.orderKey, other.messageId)
+    }
 }
 
 /// One item of a chat's media, as the store's index holds it (todo 327): which message, which
@@ -125,6 +134,16 @@ protocol MessageStore: Sendable {
     /// a page cuts continues where it stopped (`chat_media`).
     func media(inChat chatId: String, kinds: [LocalMediaKind], before: ChatMediaItem?, limit: Int) throws -> [ChatMediaItem]
 
+    /// How many messages of a chat that raise its unread count stand after `after`, all of them
+    /// for `nil` (`incoming_after`): the number on an open chat's "down" button.
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int
+
+    /// The messages whose words contain `query`, in every chat, newest first (`search`).
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit]
+
+    /// The same in one chat, newest first in the transcript's order (`search_chat`).
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit]
+
     /// The ids of messages written or deleted, once per save.
     func changes() -> AsyncStream<Set<String>>
 
@@ -180,6 +199,12 @@ extension MessageStore {
     func media(inChat chatId: String, kinds: [LocalMediaKind], before: ChatMediaItem?, limit: Int) throws -> [ChatMediaItem] {
         []
     }
+
+    // Core Data has no search index and is not asked how much is unread below the reader: an iOS
+    // install gets both when it moves to `construct.db`, at the next launch.
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int { 0 }
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit] { [] }
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit] { [] }
 
     /// The peer has the message, so it is not waiting for a position any more: a row of ours
     /// still on the `pending` key moves to its own time. Without this a send whose acknowledgement
@@ -529,6 +554,18 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
 
     func messageCount(inChat chatId: String) throws -> Int {
         Int(clamping: try store.chatMessageCount(chatId: chatId))
+    }
+
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int {
+        Int(try store.incomingAfter(chatId: chatId, after: after))
+    }
+
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit] {
+        try store.search(query: query, limit: UInt32(clamping: limit))
+    }
+
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit] {
+        try store.searchChat(chatId: chatId, query: query, limit: UInt32(clamping: limit))
     }
 
     func allMessages(after: (orderKey: String, id: String)?, limit: Int) throws -> [MessageRecord] {

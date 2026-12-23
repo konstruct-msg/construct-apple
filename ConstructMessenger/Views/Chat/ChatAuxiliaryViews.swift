@@ -72,15 +72,17 @@ struct ChatSelectionBarView: View {
 /// view owns only the search controls and result count.
 struct ChatSearchChromeView: View {
     @Binding var searchText: String
-    let resultCount: Int
+    let search: TranscriptSearch
     let onClose: () -> Void
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(spacing: CTLayout.inlinePad) {
             HStack(alignment: .center, spacing: CTLayout.chromeGap) {
                 CTSearchBar(
                     text: $searchText,
-                    placeholder: LocalizedStringKey("search_messages")
+                    placeholder: LocalizedStringKey("search_messages"),
+                    focused: $isTyping
                 )
 
                 Button(action: onClose) {
@@ -94,22 +96,38 @@ struct ChatSearchChromeView: View {
                 .accessibilityLabel(NSLocalizedString("close", comment: ""))
             }
 
-            if !searchText.isEmpty {
-                HStack {
-                    Text(
-                        String(
-                            format: NSLocalizedString("chat_search_results", comment: ""),
-                            resultCount
-                        )
-                    )
-                    .font(CTFont.secondary)
-                    .foregroundStyle(Color.CT.textDim)
+            if let status = search.status {
+                HStack(spacing: CTSpace.xs) {
+                    Text(status)
+                        .font(CTFont.secondary)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.CT.textDim)
                     Spacer()
+                    // Older messages are up the screen, so the older match is the upper button.
+                    step("chevron.up", "chat_search_older", A11y.Chat.searchOlder, enabled: search.canGoOlder, search.older)
+                    step("chevron.down", "chat_search_newer", A11y.Chat.searchNewer, enabled: search.canGoNewer, search.newer)
                 }
-                .padding(.horizontal, CTLayout.inlinePad)
+                .padding(.leading, CTLayout.inlinePad)
             }
         }
         .padding(.bottom, CTLayout.inlinePad)
         .background(Color.CT.bg.opacity(0.92))
+        .onAppear { isTyping = true }
+    }
+
+    private func step(
+        _ symbol: String, _ title: String, _ identifier: String, enabled: Bool, _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(CTIcon.font(CTIcon.row, weight: .semibold))
+                .foregroundStyle(enabled ? Color.CT.accent : Color.CT.textDim)
+                .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(NSLocalizedString(title, comment: ""))
+        .accessibilityIdentifier(identifier)
     }
 }

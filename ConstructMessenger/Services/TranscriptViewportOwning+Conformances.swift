@@ -58,7 +58,7 @@ extension ChatViewport: TranscriptViewportOwning {
     /// corrected an offset, and what was wrong was that the rows were not drawn. On an eager stack
     /// they are. Left unimplemented rather than quietly forwarded somewhere, so nobody reads a
     /// forward as evidence the signal still does something.
-    func noteLastMessageVisible(_ visible: Bool, searchActive: Bool) {}
+    func noteLastMessageVisible(_ visible: Bool) {}
 
     func noteComposerGeometry(composerHeight: CGFloat, safeAreaBottom: CGFloat, containerHeight: CGFloat) {
         noteInsetDelta(
@@ -68,19 +68,19 @@ extension ChatViewport: TranscriptViewportOwning {
         )
     }
 
-    func shouldLoadOlderHistory(
-        isSearchActive: Bool,
-        isLoadingMore: Bool,
-        hasMoreMessages: Bool
-    ) -> Bool {
+    func shouldLoadOlderHistory(isLoadingMore: Bool, hasMoreMessages: Bool) -> Bool {
         Self.shouldLoadOlderHistory(
             layoutPrimed: layoutPrimed,
             contentFits: contentFits,
             visibleMinY: visibleMinY,
-            isSearchActive: isSearchActive,
             isLoadingMore: isLoadingMore,
             hasMoreMessages: hasMoreMessages
         )
+    }
+
+    func shouldLoadNewerHistory(isLoadingMore: Bool) -> Bool {
+        endsBeforeNewest && layoutPrimed && scrollTargetId == nil && !isLoadingMore
+            && distanceFromBottom <= Threshold.nearTop
     }
 }
 
@@ -133,6 +133,7 @@ extension ChatScrollManager: TranscriptViewportOwning {
     }
 
     func followExplicitly() {
+        endOpening()
         shouldScrollToBottom = true
         scrollToBottom()
     }
@@ -140,7 +141,12 @@ extension ChatScrollManager: TranscriptViewportOwning {
     /// The owner's own method takes an injectable `now:` for its duration tests, so its signature
     /// is not the protocol's. Named explicitly rather than defaulted into place, because a
     /// same-name-different-arity near miss is how a conformance silently picks the wrong overload.
-    func noteLastMessageVisible(_ visible: Bool, searchActive: Bool) {
-        noteLastMessageVisible(visible, searchActive: searchActive, now: Date())
+    func noteLastMessageVisible(_ visible: Bool) {
+        noteLastMessageVisible(visible, now: Date())
+    }
+
+    func shouldLoadNewerHistory(isLoadingMore: Bool) -> Bool {
+        endsBeforeNewest && hasMeasuredViewportTop && !isOpening && !isLoadingMore
+            && distanceFromBottom <= Threshold.nearTop
     }
 }

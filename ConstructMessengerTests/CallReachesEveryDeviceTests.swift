@@ -58,7 +58,7 @@ final class CallReachesEveryDeviceTests: XCTestCase {
                 .appendingPathComponent("ConstructMessenger/ViewModels/ChatViewModel.swift"),
             encoding: .utf8
         )
-        let start = try XCTUnwrap(source.range(of: "func onViewAppear() {"))
+        let start = try XCTUnwrap(source.range(of: "func onViewAppear(at focus: String? = nil) {"))
         let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex))
         XCTAssertTrue(source[start.upperBound..<end.lowerBound].contains("        startSessionWork()"))
     }

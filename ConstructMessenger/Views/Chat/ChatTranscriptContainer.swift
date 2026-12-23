@@ -63,6 +63,13 @@ struct TranscriptRowSample: Equatable {
     let messageId: String
     let minY: CGFloat
     let height: CGFloat
+    /// The height of the whole transcript the row was measured in.
+    let contentHeight: CGFloat
+
+    /// Whether the measurement is of the content laid out now. The first layout of a chat has no
+    /// width yet and stands its rows five times as tall: a place in it, taken for a place in the
+    /// next one, opened the chat at its end instead of the "new messages" line (2026-12-23).
+    func isOf(contentHeight now: CGFloat) -> Bool { abs(contentHeight - now) <= 1 }
 }
 
 /// A pending guest scroll: which row, where to put it, and which request this is.
@@ -127,6 +134,11 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
     /// lazy stack hung the window in a layout loop (`TranscriptLayoutLoopDetector`).
     var usesEagerStack: Bool = false
 
+    /// Rows are added at the end without anyone having written them: the window stands around an
+    /// old message and grows down (`TranscriptWindow.hasNewer`). The end is not the newest message,
+    /// and holding on to it would run through the whole chat.
+    var endsBeforeNewest: Bool = false
+
     /// Called once the `ScrollViewProxy` exists. The parent registers it with whoever owns scroll.
     var onProxyReady: (ScrollViewProxy) -> Void
     /// `(old, new)` so the parent can log only meaningful moves.
@@ -158,6 +170,7 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
                 }
                 .padding(.top, topContentPad)
                 .padding(.horizontal)
+                .coordinateSpace(name: TranscriptMarks.space)
             }
             .background(Color.CT.bg) // base under the glass panels
             .accessibilityIdentifier(accessibilityIdentifier ?? "")
@@ -168,7 +181,7 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
             // stand 2026-08-19, where the eager path opened on the oldest message with zero pins.
             // This role is what keeps the bottom as the content grows, and it is why following
             // needs no `scrollTo` at all.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(endsBeforeNewest ? nil : .bottom, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture { onTapBackground() }
             .onScrollGeometryChange(for: ChatScrollGeometry.self) { geo in

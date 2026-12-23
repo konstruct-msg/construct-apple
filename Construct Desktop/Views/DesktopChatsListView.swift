@@ -19,6 +19,7 @@ struct DesktopChatsListView: View {
     @Environment(ChatsViewModel.self) private var chatsViewModel
     @State private var showingQRScanner = false
     @State private var searchQuery = ""
+    @State private var messageSearch = MessageSearch()
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -32,6 +33,7 @@ struct DesktopChatsListView: View {
             prompt: LocalizedStringKey("search_prompt")
         )
         .searchFocused($searchFocused)
+        .task(id: searchQuery) { await messageSearch.look(for: searchQuery) }
         .ctBackground()
         .sheet(isPresented: $showingQRScanner) {
             RecoveryGated { QRScannerView { contactURL in handleScannedContact(contactURL) } }
@@ -99,7 +101,7 @@ struct DesktopChatsListView: View {
 
     private var filteredChats: [ChatRecord] {
         guard !searchQuery.isEmpty else { return chats }
-        return chats.filter { ChatsLive.matches($0, query: searchQuery) }
+        return chats.filter { ChatsLive.matches($0, query: searchQuery, inPreview: false) }
     }
 
     private func chatList(selection: Binding<String?>) -> some View {
@@ -137,6 +139,24 @@ struct DesktopChatsListView: View {
                         }
                     }
             }
+            if !messageSearch.matches.isEmpty {
+                Section(LocalizedStringKey("message_section")) {
+                    ForEach(messageSearch.matches) { match in
+                        // Not a selection: the match leads to its chat, and the chat is what is
+                        // selected.
+                        Button { open(match) } label: {
+                            MessageMatchRow(match: match, query: messageSearch.answered)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if !searchQuery.isEmpty, filteredChats.isEmpty, messageSearch.matches.isEmpty,
+               messageSearch.answered == searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) {
+                ContentUnavailableView.search(text: searchQuery)
+            }
         }
         // Selection is the platform's (affordance-is-native-identity-is-ours): the sidebar style
         // draws the Mac's own highlight. Until 2026-10-13 the system highlight was switched off
@@ -147,6 +167,13 @@ struct DesktopChatsListView: View {
     }
 
     // MARK: - Actions
+
+    /// Its chat, at the message.
+    private func open(_ match: MessageMatch) {
+        if ChatOnScreen.shared.bring(MessageAddress(chatId: match.chatId, messageId: match.id)) {
+            chatsViewModel.chatToOpen = match.chatId
+        }
+    }
 
     private func togglePin(_ chat: ChatRecord) {
         try? LocalRepositories.chats.setPinned(chat.id, !chat.isPinned)

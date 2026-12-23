@@ -16,6 +16,14 @@ struct PlaybackSource: Equatable, Sendable {
     let messageId: String
     /// A music file's name; nil for a voice message.
     var fileName: String? = nil
+
+    var message: MessageAddress { MessageAddress(chatId: chatId, messageId: messageId) }
+}
+
+/// One message of one chat, as a screen outside the chat asks for it.
+struct MessageAddress: Equatable, Sendable {
+    let chatId: String
+    let messageId: String
 }
 
 @MainActor
@@ -27,8 +35,8 @@ final class ChatOnScreen {
     /// The chat whose transcript is on screen; nil on every other screen.
     private(set) var chatId: String?
 
-    /// A message to bring into view once its chat has opened — the banner's way back to it.
-    @ObservationIgnored private var focus: PlaybackSource?
+    /// A message the chat opens at: the now-playing banner's, or a search match.
+    @ObservationIgnored private var focus: MessageAddress?
 
     func appeared(_ chatId: String) { self.chatId = chatId }
 
@@ -38,12 +46,12 @@ final class ChatOnScreen {
         if self.chatId == chatId { self.chatId = nil }
     }
 
-    func requestFocus(_ source: PlaybackSource) { focus = source }
+    func requestFocus(_ message: MessageAddress) { focus = message }
 
     /// A message to bring into view in the chat already on screen: the banner tapped there.
-    private(set) var jump: PlaybackSource?
+    private(set) var jump: MessageAddress?
 
-    func requestJump(_ source: PlaybackSource) { jump = source }
+    func requestJump(_ message: MessageAddress) { jump = message }
 
     /// The message to scroll to in `chatId`, once.
     func takeJump(in chatId: String) -> String? {
@@ -59,6 +67,19 @@ final class ChatOnScreen {
         return focus.messageId
     }
 
+    /// Take the reader to `message`: in place when its chat is on screen. True when the caller
+    /// has the chat to open, which then opens at it.
+    func bring(_ message: MessageAddress) -> Bool {
+        switch Self.bannerTap(for: message, onScreen: chatId) {
+        case .scrollInPlace:
+            requestJump(message)
+            return false
+        case .openChat:
+            requestFocus(message)
+            return true
+        }
+    }
+
     // MARK: - The rule, pure
 
     enum BannerTap: Equatable { case openChat, scrollInPlace }
@@ -66,7 +87,7 @@ final class ChatOnScreen {
     /// The banner is up on every screen while a track is loaded, its own chat too: scrolled back
     /// through history, the message's row is long off screen (owner, 2026-10-17). There a tap
     /// scrolls to the message; anywhere else it opens the chat at it.
-    nonisolated static func bannerTap(for source: PlaybackSource, onScreen chatId: String?) -> BannerTap {
-        source.chatId == chatId ? .scrollInPlace : .openChat
+    nonisolated static func bannerTap(for message: MessageAddress, onScreen chatId: String?) -> BannerTap {
+        message.chatId == chatId ? .scrollInPlace : .openChat
     }
 }

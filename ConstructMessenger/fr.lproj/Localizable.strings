@@ -829,7 +829,11 @@
 "chats_empty_scan_qr" = "Scanner un QR";
 "chats_empty_show_qr" = "Afficher mon QR";
 "chats_empty_open_synaps" = "Ouvrir Synaps";
-"chat_search_results" = "%d résultats";
+"chat_search_position" = "%1$@ sur %2$@";
+"chat_search_none" = "Aucun résultat";
+"chat_search_older" = "Résultat plus ancien";
+"chat_search_newer" = "Résultat plus récent";
+"chat_new_below" = "nouveaux plus bas : %d";
 "synapses_open_chat" = "Ouvrir le chat";
 "synapses_prune_title" = "Couper cette synapse ?";
 "synapses_prune_action" = "Couper";

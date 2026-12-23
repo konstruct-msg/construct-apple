@@ -51,7 +51,7 @@ struct FileAttachmentBubbleView: View {
                 }
             }
             if !fileContent.caption.isEmpty {
-                Text(fileContent.caption)
+                CaptionText(caption: fileContent.caption)
                     .messageFont()
                     .foregroundColor(isSentByMe ? Color.CT.outMsgText : Color.CT.text)
                     .padding(.top, 2)

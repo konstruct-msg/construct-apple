@@ -89,17 +89,29 @@ final class NowPlayingBannerTests: XCTestCase {
     /// In the track's own chat the banner scrolls to the message; elsewhere it opens the chat.
     /// Mutation: always `.openChat` — the first assertion reddens.
     func testATapInTheTracksOwnChatScrollsInPlace() {
-        XCTAssertEqual(ChatOnScreen.bannerTap(for: a, onScreen: a.chatId), .scrollInPlace)
-        XCTAssertEqual(ChatOnScreen.bannerTap(for: a, onScreen: "chat-b"), .openChat)
-        XCTAssertEqual(ChatOnScreen.bannerTap(for: a, onScreen: nil), .openChat, "the chat list, settings")
+        XCTAssertEqual(ChatOnScreen.bannerTap(for: a.message, onScreen: a.chatId), .scrollInPlace)
+        XCTAssertEqual(ChatOnScreen.bannerTap(for: a.message, onScreen: "chat-b"), .openChat)
+        XCTAssertEqual(ChatOnScreen.bannerTap(for: a.message, onScreen: nil), .openChat, "the chat list, settings")
     }
 
     /// A jump is for the chat it names, and is taken once.
     func testAJumpIsTakenOnceByItsChat() {
-        screen.requestJump(a)
+        screen.requestJump(a.message)
         XCTAssertNil(screen.takeJump(in: "chat-b"))
         XCTAssertEqual(screen.takeJump(in: a.chatId), a.messageId)
         XCTAssertNil(screen.takeJump(in: a.chatId), "once")
+    }
+
+    /// A search match and the banner go the same way: in place, or the caller opens the chat and the
+    /// chat opens at the message. Mutation: swap the two answers.
+    func testAMessageIsBroughtIntoViewWhereverItsChatIs() {
+        XCTAssertTrue(screen.bring(a.message), "the caller has a chat to open")
+        XCTAssertNil(screen.takeJump(in: a.chatId))
+        XCTAssertEqual(screen.takeFocus(in: a.chatId), a.messageId)
+        screen.appeared(a.chatId)
+        XCTAssertFalse(screen.bring(a.message))
+        XCTAssertEqual(screen.takeJump(in: a.chatId), a.messageId)
+        XCTAssertNil(screen.takeFocus(in: a.chatId))
     }
 
     func testATrackKeepsItsMessageThroughAPauseAndLosesItOnStop() {
@@ -136,7 +148,7 @@ final class NowPlayingBannerTests: XCTestCase {
     }
 
     func testTheWayBackScrollsOnceAndOnlyInItsChat() {
-        screen.requestFocus(a)
+        screen.requestFocus(a.message)
         XCTAssertNil(screen.takeFocus(in: "chat-b"))
         XCTAssertEqual(screen.takeFocus(in: "chat-a"), "msg-1")
         XCTAssertNil(screen.takeFocus(in: "chat-a"), "a later open lands where it always does")

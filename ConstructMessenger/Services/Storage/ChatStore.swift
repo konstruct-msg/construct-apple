@@ -52,6 +52,10 @@ protocol ChatStore: Sendable {
     /// Pinned first, then most recent, chats with no message last; id breaks ties.
     func chats() throws -> [ChatRecord]
 
+    /// The oldest message the chat's unread count covers: where the "new messages" line stands
+    /// (`first_unread`). `nil` when nothing is unread — asked before the count is set to zero.
+    func firstUnread(_ id: String) throws -> LocalMessagePlace?
+
     /// The ids of chats written or deleted, once per save. Subscribe before the first read, or a
     /// write between the two is missed.
     func changes() -> AsyncStream<Set<String>>
@@ -74,6 +78,9 @@ protocol ChatStore: Sendable {
 }
 
 extension ChatStore {
+    /// Core Data's chats have no line: it comes with the move to `construct.db`.
+    func firstUnread(_ id: String) throws -> LocalMessagePlace? { nil }
+
     /// The chat with `peerId`, added if there is none. A new one shows `now` as its time, so a
     /// chat just opened sits at the top of the list before anything is said in it; an existing
     /// one with no time gets `now` too, for the same reason.
@@ -288,6 +295,10 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
 
     func chats() throws -> [ChatRecord] {
         try store.chats().map(ChatRecord.init)
+    }
+
+    func firstUnread(_ id: String) throws -> LocalMessagePlace? {
+        try store.firstUnread(id: id)
     }
 
     // MARK: Writes

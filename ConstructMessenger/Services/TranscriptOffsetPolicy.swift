@@ -57,6 +57,8 @@ enum TranscriptOffsetPolicy {
     /// `viewportHeight` would centre the row behind the glass and leave it visually low. What the
     /// reader sees is `viewportHeight - bottomInset`, and that is what the row is placed within.
     ///
+    /// `topInset` is the same at the other end: the bars the transcript scrolls under.
+    ///
     /// Clamped at both ends for the reason `.hold` is: an offset is a place scrolling could have
     /// reached, and past the end is not one. That bound was missing from `.hold` until device
     /// 2026-08-21 landed beyond the content and stayed there, with nothing downstream to bring it
@@ -72,10 +74,11 @@ enum TranscriptOffsetPolicy {
         anchor: CGFloat,
         contentHeight: CGFloat,
         viewportHeight: CGFloat,
-        bottomInset: CGFloat
+        bottomInset: CGFloat,
+        topInset: CGFloat = 0
     ) -> CGFloat {
-        let visibleHeight = max(0, viewportHeight - bottomInset)
-        let target = rowMinY - (visibleHeight - rowHeight) * anchor
+        let visibleHeight = max(0, viewportHeight - bottomInset - topInset)
+        let target = rowMinY - topInset - (visibleHeight - rowHeight) * anchor
         let bottom = bottomOffset(
             contentHeight: contentHeight,
             viewportHeight: viewportHeight,

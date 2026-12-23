@@ -222,6 +222,14 @@ enum LocalRepositories {
         } catch {
             Log.error("LocalRepositories: legacy media bodies not converted, again at the next open — \(error)", category: "Storage")
         }
+        let indexing = Date()
+        do {
+            if let count = try CaptionIndexUpgrade.runIfDue(messages: backing.messages, keyValue: backing.keyValue) {
+                Log.info("LocalRepositories: captions — \(count) indexed, \(Int(Date().timeIntervalSince(indexing) * 1000)) ms", category: "Storage")
+            }
+        } catch {
+            Log.error("LocalRepositories: captions not indexed, again at the next open — \(error)", category: "Storage")
+        }
     }
 
     /// Fill the media index for what an older build wrote (todo 327). After the legacy upgrade,

@@ -50,7 +50,7 @@ class MessagePersistenceService {
             // message (same UUID) after a session heal, update the content so the "unavailable"
             // bubble is replaced with the actual text — a body read late, not an edit.
             if existing.body.isEmpty, !payload.isEmpty,
-               try store.setBody(existing.id, body: payload, searchText: LocalMessagePayload.decode(payload).plainText) {
+               try store.setBody(existing.id, body: payload, searchText: LocalMessagePayload.decode(payload).searchText) {
                 Log.info("Recovered undecryptable message \(message.id.prefix(8))… — content now available", category: "MessagePersistence")
                 // Update chat preview if this was the last message showing "unavailable"
                 Self.refreshPreview(ofChat: chatId)
@@ -83,7 +83,7 @@ class MessagePersistenceService {
         )
         // Saved synchronously, through the repository: a deferred write risks the message being
         // lost if the app is backgrounded or killed before it runs.
-        let isNewMessage = try store.insert(record, searchText: LocalMessagePayload.decode(payload).plainText)
+        let isNewMessage = try store.insert(record, searchText: LocalMessagePayload.decode(payload).searchText)
         if isNewMessage {
             if !isSentByMe { Self.incrementUnread(ofChat: chatId) }
             Self.refreshPreview(ofChat: chatId)
@@ -148,7 +148,7 @@ class MessagePersistenceService {
         chats: any ChatStore = LocalRepositories.chats
     ) throws {
         guard try store.edit(
-            messageId, body: body, searchText: LocalMessagePayload.decode(body).plainText, editedAt: editedAt
+            messageId, body: body, searchText: LocalMessagePayload.decode(body).searchText, editedAt: editedAt
         ), let chatId = try store.message(messageId)?.chatId else {
             Log.error("Cannot find message to update content: \(messageId)", category: "MessagePersistence")
             return

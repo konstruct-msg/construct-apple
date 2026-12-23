@@ -41,6 +41,10 @@ protocol TranscriptViewportOwning: AnyObject, Observable {
     /// pin series instead.
     var heldMessageId: String? { get set }
 
+    /// The transcript's end is not the chat's newest message (`TranscriptWindow.hasNewer`): being
+    /// there is not following, and the way to the newest stays offered.
+    var endsBeforeNewest: Bool { get set }
+
     /// Offer a measuring stick. Ignored while following, and ignored if one is already bound —
     /// the pin has to outlive the prepends it exists to measure.
     func bindAnchorRow(_ messageId: String?)
@@ -61,24 +65,32 @@ protocol TranscriptViewportOwning: AnyObject, Observable {
     func noteScrollPhase(_ phase: ScrollPhase)
 
     /// The newest row entered or left the viewport.
-    func noteLastMessageVisible(_ visible: Bool, searchActive: Bool)
+    func noteLastMessageVisible(_ visible: Bool)
 
     /// The bottom of the viewport changed shape. All three sources arrive together because they
     /// latch the same thing — a keyboard moves the safe area and the container without touching
     /// the composer's own height.
     func noteComposerGeometry(composerHeight: CGFloat, safeAreaBottom: CGFloat, containerHeight: CGFloat)
 
-    func handleTranscriptCountChange(oldCount: Int, newCount: Int, searchActive: Bool)
+    func handleTranscriptCountChange(oldCount: Int, newCount: Int)
 
-    func shouldLoadOlderHistory(isSearchActive: Bool, isLoadingMore: Bool, hasMoreMessages: Bool) -> Bool
+    func shouldLoadOlderHistory(isLoadingMore: Bool, hasMoreMessages: Bool) -> Bool
+
+    /// The reader is near the end of a window that ends before the chat does.
+    func shouldLoadNewerHistory(isLoadingMore: Bool) -> Bool
 
     // MARK: - What the view asks for
 
-    /// Back to the newest message, by explicit request only: the jump control, and dismissing
-    /// search. Everything else that used to call this is now the scroll anchor's job.
+    /// Back to the newest message, by explicit request only: the jump control, and sending.
+    /// Everything else that used to call this is now the scroll anchor's job.
     func followExplicitly()
 
     /// Guest scrolls — a search hit, a reply parent, the voice message now playing. They never
     /// decide who owns the viewport.
     func scrollTo(messageId: String, anchor: UnitPoint, animated: Bool)
+
+    /// Put rows that have just been read on screen at `target` — the chat opening at its first
+    /// unread message, or at one that was not loaded. `messageId` is the message there; the target
+    /// may be what stands above it. The tail is not followed until the reader is at it.
+    func open(at target: String, holding messageId: String, anchor: UnitPoint)
 }

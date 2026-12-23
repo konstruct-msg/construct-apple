@@ -27,6 +27,7 @@ struct ChatsListView: View {
     /// The chat in the split view's detail, at regular width.
     @State private var selectedChatId: String?
     @State private var searchQuery = ""
+    @State private var messageSearch = MessageSearch()
 
     var body: some View {
         if horizontalSizeClass == .regular {
@@ -91,6 +92,7 @@ struct ChatsListView: View {
             .navigationTitle(NSLocalizedString("chats", comment: ""))
             .inlineNavTitle()
             .searchable(text: $searchQuery, prompt: Text(LocalizedStringKey("search_prompt")))
+            .task(id: searchQuery) { await messageSearch.look(for: searchQuery) }
             .toolbar {
                 #if os(iOS)
                 // The dot is the connection state here, alone: green while connected, beside the
@@ -176,7 +178,7 @@ struct ChatsListView: View {
     private var filteredChats: [ChatRecord] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return chats }
-        return chats.filter { ChatsLive.matches($0, query: query) }
+        return chats.filter { ChatsLive.matches($0, query: query, inPreview: !MessageSearch.isAvailable) }
     }
 
     private func isOpenBeside(_ chat: ChatRecord) -> Bool {
@@ -287,6 +289,8 @@ struct ChatsListView: View {
                     }
                 }
             }
+            messageMatches
+
             // Spacer row so the last chat row is visible above the floating tab capsule,
             // and list content can scroll under the glass.
             Color.clear
@@ -308,9 +312,45 @@ struct ChatsListView: View {
         // Over the list, not a row in it: a row is as tall as its content, so the state sat at the
         // top of the screen. Calls and Synaps centre theirs the same way.
         .overlay {
-            if renderedChats.isEmpty { streamsEmptyState }
+            if isSearching {
+                if entries.isEmpty, messageSearch.matches.isEmpty, messageSearch.answered == trimmedQuery {
+                    ContentUnavailableView.search(text: trimmedQuery)
+                }
+            } else if renderedChats.isEmpty {
+                streamsEmptyState
+            }
         }
         .accessibilityIdentifier(A11y.Chats.list)
+    }
+
+    private var trimmedQuery: String { searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isSearching: Bool { !trimmedQuery.isEmpty }
+
+    /// The messages the search found, under the chats it found.
+    @ViewBuilder
+    private var messageMatches: some View {
+        if isSearching, !messageSearch.matches.isEmpty {
+            Section {
+                ForEach(messageSearch.matches) { match in
+                    Button { open(match) } label: {
+                        MessageMatchRow(match: match, query: messageSearch.answered)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(A11y.Chats.match(match.id))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparatorTint(Color.CT.noise)
+                }
+            } header: {
+                Text(LocalizedStringKey("message_section"))
+                    .font(CTFont.secondary)
+                    .foregroundStyle(Color.CT.textDim)
+            }
+        }
+    }
+
+    /// Its chat, at the message.
+    private func open(_ match: MessageMatch) {
+        if ChatOnScreen.shared.bring(MessageAddress(chatId: match.chatId, messageId: match.id)) { open(match.chatId) }
     }
 
     /// Empty streams list — points users to invite paths (QR / Synaps).

@@ -6,9 +6,14 @@
 //  `ChatMessageStore`'s fetched-results controller: the store's change feed is the trigger, a
 //  page is one read, and the rows are values (`TranscriptRow`).
 //
-//  The window is everything from its oldest row forward. Loading more moves that row back; nothing
-//  else does. The list is re-read from the store on every change and never accumulated — the
-//  reasons `ChatMessageStore` gave for that (TODO 34) hold here unchanged.
+//  The window is everything from its oldest row forward. Loading more moves that row back. The list
+//  is re-read from the store on every change and never accumulated — the reasons `ChatMessageStore`
+//  gave for that (TODO 34) hold here unchanged.
+//
+//  One case ends before the chat's newest message: a jump to an old one — a search match, a reply's
+//  parent, the first of very many unread. The rows between it and the tail would all be built at
+//  once (the stack is eager), so the window stands around that message alone (`hasNewer`) and grows
+//  either way from there. Signal does the same (`MessageLoader.loadAround`, canLoadNewer).
 //
 
 import Foundation
@@ -42,7 +47,14 @@ final class TranscriptWindow {
     /// render — a test, playback, the gallery — never for the list itself.
     var rows: [TranscriptRow] { entries.map(\.row) }
     private(set) var hasMore = true
+    /// The window ends before the chat's newest message.
+    private(set) var hasNewer = false
     private(set) var isLoadingMore = false
+    /// The message the "new messages" line stands above: the first unread when the chat was opened,
+    /// or came back on screen. It stays there while the chat is read; a send takes it away.
+    private(set) var unreadLine: String?
+    /// Incoming messages below the last one the reader has had on screen.
+    private(set) var newBelow = 0
 
     @ObservationIgnored private let chatId: String
     @ObservationIgnored private let store: any MessageStore
@@ -50,6 +62,10 @@ final class TranscriptWindow {
     /// `(orderKey, id)` of the oldest row read — visible or not, so a hidden row at the edge does
     /// not move the window when the page is read again.
     @ObservationIgnored private var oldest: (orderKey: String, id: String)?
+    /// The newest row read, while `hasNewer`.
+    @ObservationIgnored private var newest: LocalMessagePlace?
+    /// How far the chat has been on screen. nil: nothing of it has.
+    @ObservationIgnored private var seen: LocalMessagePlace?
     /// How many writes the store reported for each row while the chat is open (`TranscriptRow.revision`).
     @ObservationIgnored private var revisions: [String: Int] = [:]
     @ObservationIgnored private var listening: Task<Void, Never>?
@@ -57,6 +73,12 @@ final class TranscriptWindow {
 
     static let firstPage = 30
     static let olderPage = 20
+    /// Rows above the message a window is opened at.
+    static let context = 15
+    /// A message this close to the tail is opened with everything up to it; one further back stands
+    /// in a window of its own. Every row costs about 1.5 ms of the opening (Debug, simulator,
+    /// 2026-12-23: 236 ms with 30 rows, 421 ms with 155), so the way to the tail is not kept long.
+    static let reach = 100
     /// More than any chat is read in one sitting; a bound, not a page.
     private static let windowCeiling = 10_000
 
@@ -71,9 +93,9 @@ final class TranscriptWindow {
         pending?.cancel()
     }
 
-    /// The newest page, then every change the store reports. Subscribed before the first read, so
-    /// a write between the two is not missed.
-    func start() {
+    /// The newest page, or the one around `focus`, then every change the store reports. Subscribed
+    /// before the first read, so a write between the two is not missed.
+    func start(unreadFrom first: LocalMessagePlace? = nil, at focus: String? = nil) {
         guard listening == nil else { return }
         let changes = store.changes()
         listening = Task { [weak self] in
@@ -83,6 +105,13 @@ final class TranscriptWindow {
             }
         }
         readFirstPage()
+        if focus.map(show) != true, let first { show(first.messageId) }
+        if let first {
+            markUnread(from: first)
+        } else {
+            seen = newestPlace()
+            recount()
+        }
     }
 
     func stop() {
@@ -118,26 +147,134 @@ final class TranscriptWindow {
         hasMore = anythingBefore(last)
     }
 
+    /// The next newer page, for a window that ends before the tail.
+    func loadNewer() {
+        guard !isLoadingMore, let start = newest else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        end(forward(from: start, visible: Self.olderPage + 1))
+        reread()
+    }
+
+    /// Bring `id` into the window. False when the chat holds no such message, or never shows it.
+    @discardableResult
+    func show(_ id: String) -> Bool {
+        if entry(id) != nil { return true }
+        guard let target = try? store.message(id), target.chatId == chatId, target.isListed else { return false }
+        let above = backward(before: target.place, visible: Self.context)
+        let first = above.first ?? target
+        oldest = (first.orderKey, first.id)
+        hasMore = anythingBefore(first)
+        var below = forward(from: target.place, visible: Self.reach)
+        if !below.reachedEnd { below = forward(from: target.place, visible: Self.firstPage) }
+        end(below)
+        publish(above + below.rows)
+        return true
+    }
+
+    /// Back to the chat's newest page, from a window that ends before it.
+    func returnToNewest() {
+        guard hasNewer else { return }
+        newest = nil
+        hasNewer = false
+        readFirstPage()
+    }
+
+    /// The row a message is shown by. Ids written before they were lowercased at the seam compare
+    /// without case, as everywhere.
+    func entry(_ id: String) -> TranscriptEntry? {
+        entries.first { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    // MARK: - New messages
+
+    /// Something came in while the chat was not on screen: the line stands above the first of it.
+    func markUnread(from first: LocalMessagePlace) {
+        if !hasNewer, listening != nil, entry(first.messageId) == nil { reread() }
+        unreadLine = first.messageId
+        seen = ((try? store.messages(inChat: chatId, before: (first.orderKey, first.messageId), limit: 1)) ?? []).last?.place
+        recount()
+    }
+
+    func clearUnreadLine() {
+        if unreadLine != nil { unreadLine = nil }
+    }
+
+    /// `id` has been on screen, and with it everything above.
+    func noteSeen(_ id: String) {
+        guard let place = entry(id)?.place else { return }
+        // Ours that waits sits below whatever the server places next (`ServerMessageOrder`).
+        guard !ServerMessageOrder.isPending(place.orderKey), seen.map({ $0.isBefore(place) }) ?? true else { return }
+        seen = place
+        recount()
+    }
+
+    /// Whether `entry` is an incoming message the reader has not had on screen.
+    func isUnseen(_ entry: TranscriptEntry) -> Bool {
+        !entry.isSentByMe && seen.map { $0.isBefore(entry.place) } ?? true
+    }
+
+    private func recount() {
+        let count = (try? store.incomingCount(inChat: chatId, after: seen)) ?? 0
+        if count != newBelow { newBelow = count }
+    }
+
+    /// The chat's newest message the server or this device has placed, read or not in the window.
+    private func newestPlace() -> LocalMessagePlace? {
+        ((try? store.messages(inChat: chatId, before: nil, limit: Self.firstPage)) ?? [])
+            .last { !ServerMessageOrder.isPending($0.orderKey) }?.place
+    }
+
     // MARK: - Reading
 
-    /// Pages back from the newest until a page's worth is visible, or history ends: a run of
-    /// hidden rows at the tip must not open the chat empty.
+    /// The newest page. Until a page's worth is visible, or history ends: a run of hidden rows at
+    /// the tip must not open the chat empty.
     private func readFirstPage() {
-        var read: [MessageRecord] = []
-        var before: (orderKey: String, id: String)?
-        var reachedStart = false
-        while Self.visible(read).count < Self.firstPage {
-            let page = (try? store.messages(inChat: chatId, before: before, limit: Self.firstPage)) ?? []
-            read = page + read
-            guard let first = page.first, page.count == Self.firstPage else {
-                reachedStart = true
-                break
-            }
-            before = (first.orderKey, first.id)
-        }
+        let read = backward(before: nil, visible: Self.firstPage)
         oldest = read.first.map { ($0.orderKey, $0.id) }
-        hasMore = !reachedStart && read.first.map(anythingBefore) ?? false
+        hasMore = read.first.map(anythingBefore) ?? false
         publish(read)
+    }
+
+    /// Rows before `place`, or before the end, until `count` of them are visible.
+    private func backward(before place: LocalMessagePlace?, visible count: Int) -> [MessageRecord] {
+        var read: [MessageRecord] = []
+        var edge = place.map { ($0.orderKey, $0.messageId) }
+        while Self.visible(read).count < count {
+            let page = (try? store.messages(inChat: chatId, before: edge, limit: count)) ?? []
+            read = page + read
+            guard let first = page.first, page.count == count else { break }
+            edge = (first.orderKey, first.id)
+        }
+        return read
+    }
+
+    /// Rows from `place` on, itself included, until `count` of them are visible or the chat ends.
+    private func forward(from place: LocalMessagePlace, visible count: Int) -> (rows: [MessageRecord], reachedEnd: Bool) {
+        var limit = count
+        while true {
+            let read = (try? store.messages(inChat: chatId, from: (place.orderKey, place.messageId), limit: limit)) ?? []
+            if read.count < limit { return (read, true) }
+            if Self.visible(read).count >= count { return (read, false) }
+            limit *= 2
+        }
+    }
+
+    /// Where the window ends after a forward read: at its last row, or with the chat.
+    private func end(_ read: (rows: [MessageRecord], reachedEnd: Bool)) {
+        newest = read.reachedEnd ? nil : read.rows.last?.place
+        if hasNewer != (newest != nil) { hasNewer = newest != nil }
+    }
+
+    /// Everything from the oldest row to `end`, or to the end of the chat when nothing is after it.
+    private func rows(from oldest: (orderKey: String, id: String), through end: LocalMessagePlace) -> (rows: [MessageRecord], reachedEnd: Bool) {
+        var limit = max(entries.count, Self.firstPage) * 2
+        while true {
+            let read = (try? store.messages(inChat: chatId, from: oldest, limit: limit)) ?? []
+            if let cut = read.firstIndex(where: { end.isBefore($0.place) }) { return (Array(read[..<cut]), false) }
+            if read.count < limit { return (read, true) }
+            limit *= 2
+        }
     }
 
     /// A window that reached the start of the chat holds all of it, and is read again from the
@@ -151,7 +288,14 @@ final class TranscriptWindow {
             return
         }
         let read: [MessageRecord]
-        if hasMore {
+        if let newest {
+            let held = rows(from: oldest, through: newest)
+            if held.reachedEnd {
+                self.newest = nil
+                hasNewer = false
+            }
+            read = held.rows
+        } else if hasMore {
             read = (try? store.messages(inChat: chatId, from: oldest, limit: Self.windowCeiling)) ?? []
         } else {
             read = (try? store.messages(inChat: chatId, before: nil, limit: Self.windowCeiling)) ?? []
@@ -179,10 +323,14 @@ final class TranscriptWindow {
                 reshaped = true
                 return TranscriptEntry(row)
             }
-            if entry.row != row { entry.row = row }
+            if entry.row != row {
+                entry.row = row
+                entry.place = row.place
+            }
             return entry
         }
         if reshaped { entries = updated }
+        recount()
     }
 
     // MARK: - Changes
@@ -250,8 +398,11 @@ final class TranscriptEntry: Identifiable, TranscriptGroupable {
     let isSentByMe: Bool
     let safeTimestamp: Date
     var row: TranscriptRow
+    /// `row.place`, readable without observing the row: the list asks it of every entry.
+    @ObservationIgnored fileprivate(set) var place: LocalMessagePlace
 
     init(_ row: TranscriptRow) {
+        place = row.place
         id = row.id
         isSentByMe = row.isSentByMe
         safeTimestamp = row.safeTimestamp

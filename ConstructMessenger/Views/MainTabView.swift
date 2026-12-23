@@ -40,11 +40,7 @@ struct MainTabView: View {
                 )
             }
             NowPlayingBanner { source in
-                switch ChatOnScreen.bannerTap(for: source, onScreen: ChatOnScreen.shared.chatId) {
-                case .scrollInPlace:
-                    ChatOnScreen.shared.requestJump(source)
-                case .openChat:
-                    ChatOnScreen.shared.requestFocus(source)
+                if ChatOnScreen.shared.bring(source.message) {
                     chatsViewModel.selectedTab = 0
                     chatsViewModel.chatToOpen = source.chatId
                 }

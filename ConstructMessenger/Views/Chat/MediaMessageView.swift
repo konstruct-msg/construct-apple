@@ -128,7 +128,7 @@ struct MediaCaptionText: View {
     let caption: String
 
     var body: some View {
-        Text(caption)
+        CaptionText(caption: caption)
             .messageFont()
             .foregroundColor(Color.CT.text)
             .frame(maxWidth: MediaPreviewLayout.maxWidth, alignment: .leading)
