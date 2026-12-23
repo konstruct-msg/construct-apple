@@ -422,6 +422,10 @@ enum AccountWipeKeys {
         // (`LogRedaction`). About the device, not the account; kept so labels stay comparable.
         "construct.logLabel.key.v1",
 
+        // The name of a log copy made for sharing (`LogCollector.archivePrefix`): a file in the
+        // temporary directory, which the container sweep empties.
+        "construct-logs-",
+
         // A key inside construct.db (`LocalStoreImport.completedKey`), not in `UserDefaults`; it
         // goes with the store.
         "construct.localStore.importedFromCoreData.v1",
