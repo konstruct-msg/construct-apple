@@ -724,8 +724,14 @@
 "diagnostics_not_registered_with_server" = "no — notifications won't arrive";
 "diagnostics_server_token_warning" = "Token is not registered on Konstruct. Return to chats — registration will retry automatically when the app becomes active.";
 "diagnostics_log_collection" = "Log collection";
-"diagnostics_status_active" = "Active";
 "diagnostics_status_off" = "Off";
+"diagnostics_record_days" = "3 days";
+"diagnostics_record_open" = "Until I turn it off";
+"diagnostics_record_hint" = "While this is off, nothing is written to the device: the latest lines are kept in memory and go when the app closes. Turn it on, repeat what went wrong, then share the log.";
+"diagnostics_record_until" = "Recording until %@. The log is deleted then, or when you turn recording off.";
+"diagnostics_record_open_hint" = "The log goes back three days at most. It is deleted when you turn recording off.";
+"diagnostics_record_off_title" = "Turn recording off and delete the log?";
+"diagnostics_record_off_confirm" = "Turn off and delete";
 "diagnostics_size" = "Size";
 "diagnostics_share_logs" = "Share logs";
 "diagnostics_send_logs_to_chat" = "Send logs to a chat";

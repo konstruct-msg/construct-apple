@@ -56,7 +56,7 @@ enum LocalDataWipe {
             PersistenceController.shared.replaceStoreWithEmpty { sweepContainer() }
         }
 
-        LogCollector.shared.clearLogs()
+        LogCollector.shared.reset()
 
         AccountWipeKeys.wipe()
         // Read again now the journal's rows are gone: on iOS they live in `UserDefaults`, which

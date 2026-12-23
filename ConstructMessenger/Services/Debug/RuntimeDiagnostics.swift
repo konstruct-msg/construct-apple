@@ -26,7 +26,7 @@ final class RuntimeDiagnostics {
     private init() {}
 
     func start() {
-        guard LogCollector.shared.isEnabled, !isStarted else { return }
+        guard LogCollector.isAvailable, !isStarted else { return }
         isStarted = true
         installObservers()
 

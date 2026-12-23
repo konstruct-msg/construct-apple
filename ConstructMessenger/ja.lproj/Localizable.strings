@@ -639,8 +639,14 @@
 "diagnostics_not_registered_with_server" = "いいえ — 通知は届きません";
 "diagnostics_server_token_warning" = "トークンがKonstructに登録されていません。チャット画面に戻ると、アプリがアクティブになったタイミングで自動再登録します。";
 "diagnostics_log_collection" = "ログ収集";
-"diagnostics_status_active" = "有効";
 "diagnostics_status_off" = "無効";
+"diagnostics_record_days" = "3日間";
+"diagnostics_record_open" = "オフにするまで";
+"diagnostics_record_hint" = "オフの間、端末には何も書き込まれません。最新の行だけがメモリに保持され、アプリを閉じると消えます。オンにして問題を再現し、ログを共有してください。";
+"diagnostics_record_until" = "%@まで記録します。その時点で、または記録をオフにすると、ログは削除されます。";
+"diagnostics_record_open_hint" = "ログの保存期間は最長3日間です。記録をオフにすると削除されます。";
+"diagnostics_record_off_title" = "記録をオフにしてログを削除しますか？";
+"diagnostics_record_off_confirm" = "オフにして削除";
 "diagnostics_size" = "サイズ";
 "diagnostics_share_logs" = "ログを共有";
 "diagnostics_send_logs_to_chat" = "ログをチャットに送信";

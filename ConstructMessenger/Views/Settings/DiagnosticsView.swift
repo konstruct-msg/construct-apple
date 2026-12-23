@@ -24,6 +24,8 @@ struct DiagnosticsView: View {
     @State private var pickingLogChat = false
     #endif
     
+    @State private var recording = LogCollector.shared.recording
+    @State private var confirmingRecordingOff = false
     @State private var logText: String = ""
     @State private var logSize: String = ""
     /// Bumped when a preview read is no longer the screen's. A read started on
@@ -83,8 +85,43 @@ struct DiagnosticsView: View {
         let prefix = String(token.prefix(DiagnosticsConfig.apnsTokenPreviewPrefixLength))
         return String(format: NSLocalizedString("diagnostics_apns_token_received_format", comment: ""), prefix)
     }
-    private var isLogCollectionEnabled: Bool {
-        LogCollector.shared.isEnabled
+    private enum RecordingChoice: Hashable { case off, threeDays, untilTurnedOff }
+
+    private var recordingChoice: Binding<RecordingChoice> {
+        Binding {
+            switch recording {
+            case .off: return .off
+            case .until: return .threeDays
+            case .untilTurnedOff: return .untilTurnedOff
+            }
+        } set: { choice in
+            switch choice {
+            case .off: confirmingRecordingOff = recording != .off
+            case .threeDays: record(.threeDays(from: Date()))
+            case .untilTurnedOff: record(.untilTurnedOff)
+            }
+        }
+    }
+
+    private var recordingNote: String {
+        switch recording {
+        case .off:
+            return NSLocalizedString("diagnostics_record_hint", comment: "")
+        case .until(let end):
+            return String(format: NSLocalizedString("diagnostics_record_until", comment: ""),
+                          end.formatted(date: .abbreviated, time: .shortened))
+        case .untilTurnedOff:
+            return NSLocalizedString("diagnostics_record_open_hint", comment: "")
+        }
+    }
+
+    private func record(_ new: LogRecording) {
+        LogCollector.shared.setRecording(new) {
+            // A crash from before is still with MetricKit, which keeps it for a week.
+            CrashDiagnosticsCollector.shared.collectPastPayloads()
+            refresh()
+        }
+        recording = LogCollector.shared.recording
     }
     private var registrationStatusText: String {
         push.isRegisteredWithServer
@@ -290,7 +327,7 @@ struct DiagnosticsView: View {
                     HStack(spacing: SettingsLayout.rowContentSpacing) {
                         Image(systemName: "doc.text")
                             .font(CTIcon.font(CTIcon.row, weight: .semibold))
-                            .foregroundStyle(isLogCollectionEnabled ? Color.CT.accent : Color.CT.textDim)
+                            .foregroundStyle(recording != .off ? Color.CT.accent : Color.CT.textDim)
                             .lineLimit(1)
                             .fixedSize()
                             .frame(minWidth: SettingsLayout.rowIconMinWidth, alignment: .center)
@@ -298,11 +335,21 @@ struct DiagnosticsView: View {
                             .font(CTFont.mono(16, weight: .bold))
                             .foregroundStyle(Color.CT.text)
                         Spacer()
-                        Text(isLogCollectionEnabled
-                             ? NSLocalizedString("diagnostics_status_active", comment: "")
-                             : NSLocalizedString("diagnostics_status_off", comment: ""))
-                            .font(CTFont.mono(14))
-                            .foregroundStyle(isLogCollectionEnabled ? Color.CT.accent : Color.CT.textDim)
+                        Picker(LocalizedStringKey("diagnostics_log_collection"), selection: recordingChoice) {
+                            Text(LocalizedStringKey("diagnostics_status_off")).tag(RecordingChoice.off)
+                            Text(LocalizedStringKey("diagnostics_record_days")).tag(RecordingChoice.threeDays)
+                            Text(LocalizedStringKey("diagnostics_record_open")).tag(RecordingChoice.untilTurnedOff)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .confirmationDialog(
+                            LocalizedStringKey("diagnostics_record_off_title"),
+                            isPresented: $confirmingRecordingOff, titleVisibility: .visible
+                        ) {
+                            Button(LocalizedStringKey("diagnostics_record_off_confirm"), role: .destructive) { record(.off) }
+                            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+                        }
                     }
                     .padding(.horizontal, SettingsLayout.rowHorizontalPadding)
                     .padding(.vertical, SettingsLayout.rowVerticalPadding)
@@ -328,6 +375,8 @@ struct DiagnosticsView: View {
                         .padding(.vertical, SettingsLayout.rowVerticalPadding)
                     }
                 }
+
+                CTSectionFooter(recordingNote)
 
                 // MARK: - Actions
                 CTSectionGroup {
@@ -365,8 +414,6 @@ struct DiagnosticsView: View {
                     ConstructActionRow(systemImage: "trash", title: LocalizedStringKey("diagnostics_clear_logs"), role: .destructive) {
                         clearLogs()
                     }
-                    .disabled(!isLogCollectionEnabled)
-                    .opacity(isLogCollectionEnabled ? 1 : DiagnosticsLayout.disabledActionOpacity)
                 }
             }
             .padding(.vertical, SettingsLayout.screenVerticalPadding)
@@ -412,6 +459,7 @@ struct DiagnosticsView: View {
         #if DEBUG
         refreshStealthTokens()
         #endif
+        recording = LogCollector.shared.recording
         let bytes = LogCollector.shared.getTotalLogSize()
         if bytes > 0 {
             logSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -421,7 +469,8 @@ struct DiagnosticsView: View {
 
         let files = LogCollector.shared.getAllLogFiles()
         guard let first = files.first else {
-            logText = ""
+            logPreviewGeneration += 1
+            logText = LogCollector.shared.recentLines(DiagnosticsConfig.recentLogLineLimit).joined(separator: "\n")
             return
         }
 

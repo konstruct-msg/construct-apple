@@ -36,7 +36,7 @@ case "$cmd" in
     xcrun simctl terminate "$U" "$BUNDLE_ID" 2>/dev/null || true
     rm -f "$OUT/pf_phase"
     "$HERE/capture.sh" start "$name"
-    xcrun simctl launch "$U" "$BUNDLE_ID" >/dev/null
+    xcrun simctl launch "$U" "$BUNDLE_ID" -construct.log.recordingUntil 100000000000 >/dev/null
     echo "stand: app launched on $U under capture $name"
     ;;
   stop)
@@ -70,14 +70,14 @@ case "$cmd" in
         echo "stand: $(date +%H:%M:%S) phase $cur — relaunching the app"
         xcrun simctl terminate "$U" "$BUNDLE_ID" 2>/dev/null || true
         sleep 2
-        xcrun simctl launch "$U" "$BUNDLE_ID" >/dev/null
+        xcrun simctl launch "$U" "$BUNDLE_ID" -construct.log.recordingUntil 100000000000 >/dev/null
         last="$cur"
         [[ "$cur" == off ]] && { sleep 20; break; }
         # Half-way through a phase: to the background and back, the reconnect path.
         sleep 35
         xcrun simctl launch "$U" com.apple.Preferences >/dev/null
         sleep 10
-        xcrun simctl launch "$U" "$BUNDLE_ID" >/dev/null
+        xcrun simctl launch "$U" "$BUNDLE_ID" -construct.log.recordingUntil 100000000000 >/dev/null
       fi
       sleep 1
     done

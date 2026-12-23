@@ -98,7 +98,6 @@ enum DiagnosticsConfig {
 
 enum DiagnosticsLayout {
     static let sectionHintSpacing: CGFloat = SettingsLayout.sectionHeaderSpacing
-    static let disabledActionOpacity: Double = 0.4
     static let statusDotSize: CGFloat = 8
     static let recentLogFontSize: CGFloat = 10
     static let recentLogPadding: CGFloat = 8
