@@ -144,6 +144,16 @@ final class LogRecordingTests: XCTestCase {
         XCTAssertEqual(LogRecording.read(0, now: now, unset: .untilTurnedOff), .off, "chosen off is not unset")
     }
 
+    /// A term read back in the instant it was chosen is still a term: kept as seconds since 1970, a
+    /// date can come back a rounding step later than three days from now, and that is no term.
+    func testATermSurvivesBeingStored() {
+        for step in 0..<1000 {
+            let now = Date(timeIntervalSinceReferenceDate: 820_000_000 + Double(step) * 0.1234567)
+            let stored = LogRecording.threeDays(from: now).stored
+            XCTAssertNotEqual(LogRecording.read(stored, now: now, unset: .off), .off, "\(now.timeIntervalSinceReferenceDate)")
+        }
+    }
+
     // MARK: - Without a term, three days still
 
     func testALogWithoutATermGoesBackThreeDays() throws {
