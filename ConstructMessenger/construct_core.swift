@@ -2765,6 +2765,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func expireReactions(cutoff: Int64) throws  -> UInt32
     
+    /**
+     * The oldest message the chat's unread count covers: where the "new messages" line stands.
+     * Null when nothing is unread, so it is asked before the count is set to zero.
+     */
+    func firstUnread(id: String) throws  -> LocalMessagePlace?
+    
     func forgetProcessedBefore(cutoff: Int64) throws  -> UInt64
     
     func forgetResendsBefore(cutoff: Int64) throws  -> UInt64
@@ -2802,6 +2808,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      * An empty key pins nothing.
      */
     func identityKeyPins() throws  -> [LocalIdentityKeyPin]
+    
+    /**
+     * How many messages that raise the unread count stand after `after`, all of them for null:
+     * the number on an open chat's "down" button. `after` is the last one the reader has seen.
+     */
+    func incomingAfter(chatId: String, after: LocalMessagePlace?) throws  -> UInt32
     
     /**
      * One more attempt, counted in the store; the new count, null for no message.
@@ -2978,9 +2990,15 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func retainPeerDevices(accountId: String, active: [String]) throws  -> [String]
     
     /**
-     * Messages whose text contains `query` (one phrase, three characters at least), newest first.
+     * Messages of every chat whose text contains `query` as one phrase, newest first by their own
+     * time. One or two characters are looked for in every text, longer ones in the index.
      */
     func search(query: String, limit: UInt32) throws  -> [LocalSearchHit]
+    
+    /**
+     * The same in one chat, newest first in the transcript's order.
+     */
+    func searchChat(chatId: String, query: String, limit: UInt32) throws  -> [LocalSearchHit]
     
     /**
      * In the list's order; fewer than three characters find nothing.
@@ -3615,6 +3633,19 @@ open func expireReactions(cutoff: Int64)throws  -> UInt32  {
 })
 }
     
+    /**
+     * The oldest message the chat's unread count covers: where the "new messages" line stands.
+     * Null when nothing is unread, so it is asked before the count is set to zero.
+     */
+open func firstUnread(id: String)throws  -> LocalMessagePlace?  {
+    return try  FfiConverterOptionTypeLocalMessagePlace.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_first_unread(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),$0
+    )
+})
+}
+    
 open func forgetProcessedBefore(cutoff: Int64)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_forget_processed_before(
@@ -3716,6 +3747,20 @@ open func identityKeyPins()throws  -> [LocalIdentityKeyPin]  {
     return try  FfiConverterSequenceTypeLocalIdentityKeyPin.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_identity_key_pins(
             self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * How many messages that raise the unread count stand after `after`, all of them for null:
+     * the number on an open chat's "down" button. `after` is the last one the reader has seen.
+     */
+open func incomingAfter(chatId: String, after: LocalMessagePlace?)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_incoming_after(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),
+        FfiConverterOptionTypeLocalMessagePlace.lower(after),$0
     )
 })
 }
@@ -4186,12 +4231,27 @@ open func retainPeerDevices(accountId: String, active: [String])throws  -> [Stri
 }
     
     /**
-     * Messages whose text contains `query` (one phrase, three characters at least), newest first.
+     * Messages of every chat whose text contains `query` as one phrase, newest first by their own
+     * time. One or two characters are looked for in every text, longer ones in the index.
      */
 open func search(query: String, limit: UInt32)throws  -> [LocalSearchHit]  {
     return try  FfiConverterSequenceTypeLocalSearchHit.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_search(
             self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),$0
+    )
+})
+}
+    
+    /**
+     * The same in one chat, newest first in the transcript's order.
+     */
+open func searchChat(chatId: String, query: String, limit: UInt32)throws  -> [LocalSearchHit]  {
+    return try  FfiConverterSequenceTypeLocalSearchHit.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_search_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),
         FfiConverterString.lower(query),
         FfiConverterUInt32.lower(limit),$0
     )
@@ -11696,6 +11756,61 @@ public func FfiConverterTypeLocalMessageInsert_lower(_ value: LocalMessageInsert
 
 
 /**
+ * Where a message stands in its chat's transcript.
+ */
+public struct LocalMessagePlace: Equatable, Hashable {
+    public var messageId: String
+    public var orderKey: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messageId: String, orderKey: String) {
+        self.messageId = messageId
+        self.orderKey = orderKey
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalMessagePlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalMessagePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalMessagePlace {
+        return
+            try LocalMessagePlace(
+                messageId: FfiConverterString.read(from: &buf), 
+                orderKey: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalMessagePlace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.messageId, into: &buf)
+        FfiConverterString.write(value.orderKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalMessagePlace_lift(_ buf: RustBuffer) throws -> LocalMessagePlace {
+    return try FfiConverterTypeLocalMessagePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalMessagePlace_lower(_ value: LocalMessagePlace) -> RustBuffer {
+    return FfiConverterTypeLocalMessagePlace.lower(value)
+}
+
+
+/**
  * Something kept for oneself, on this device only (todo 279). Times are milliseconds since the epoch.
  */
 public struct LocalNote: Equatable, Hashable {
@@ -12776,7 +12891,6 @@ public func FfiConverterTypePartnerBoundary_lower(_ value: PartnerBoundary) -> R
 
 
 /**
- * The direction of a media transfer relative to this client.
  * A GIF or WebP with the picture and nothing else (`picture_file`).
  */
 public struct PictureFile: Equatable, Hashable {
@@ -14635,6 +14749,64 @@ public func FfiConverterTypeStreamLinkStep_lift(_ buf: RustBuffer) throws -> Str
 #endif
 public func FfiConverterTypeStreamLinkStep_lower(_ value: StreamLinkStep) -> RustBuffer {
     return FfiConverterTypeStreamLinkStep.lower(value)
+}
+
+
+public struct TranscriptDayHeader: Equatable, Hashable {
+    /**
+     * The row the header stands before.
+     */
+    public var beforeRow: UInt32
+    public var label: TranscriptDayLabel
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The row the header stands before.
+         */beforeRow: UInt32, label: TranscriptDayLabel) {
+        self.beforeRow = beforeRow
+        self.label = label
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension TranscriptDayHeader: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptDayHeader: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptDayHeader {
+        return
+            try TranscriptDayHeader(
+                beforeRow: FfiConverterUInt32.read(from: &buf), 
+                label: FfiConverterTypeTranscriptDayLabel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TranscriptDayHeader, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.beforeRow, into: &buf)
+        FfiConverterTypeTranscriptDayLabel.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDayHeader_lift(_ buf: RustBuffer) throws -> TranscriptDayHeader {
+    return try FfiConverterTypeTranscriptDayHeader.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDayHeader_lower(_ value: TranscriptDayHeader) -> RustBuffer {
+    return FfiConverterTypeTranscriptDayHeader.lower(value)
 }
 
 
@@ -20940,6 +21112,9 @@ public func FfiConverterTypeLocalStoreTable_lower(_ value: LocalStoreTable) -> R
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * The direction of a media transfer relative to this client.
+ */
 
 public enum MediaTransferDirection: Equatable, Hashable {
     
@@ -24687,6 +24862,94 @@ public func FfiConverterTypeTokenBatchError_lower(_ value: TokenBatchError) -> R
     return FfiConverterTypeTokenBatchError.lower(value)
 }
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * How a transcript's day header names its day.
+ */
+
+public enum TranscriptDayLabel: Equatable, Hashable {
+    
+    case today
+    case yesterday
+    /**
+     * Day and month.
+     */
+    case thisYear
+    /**
+     * Day, month and year.
+     */
+    case otherYear
+
+
+
+}
+
+#if compiler(>=6)
+extension TranscriptDayLabel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptDayLabel: FfiConverterRustBuffer {
+    typealias SwiftType = TranscriptDayLabel
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptDayLabel {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .today
+        
+        case 2: return .yesterday
+        
+        case 3: return .thisYear
+        
+        case 4: return .otherYear
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TranscriptDayLabel, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .today:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .yesterday:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .thisYear:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .otherYear:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDayLabel_lift(_ buf: RustBuffer) throws -> TranscriptDayLabel {
+    return try FfiConverterTypeTranscriptDayLabel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptDayLabel_lower(_ value: TranscriptDayLabel) -> RustBuffer {
+    return FfiConverterTypeTranscriptDayLabel.lower(value)
+}
+
+
 
 
 
@@ -25648,6 +25911,30 @@ fileprivate struct FfiConverterOptionTypeLocalMessage: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLocalMessagePlace: FfiConverterRustBuffer {
+    typealias SwiftType = LocalMessagePlace?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLocalMessagePlace.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLocalMessagePlace.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeLocalNote: FfiConverterRustBuffer {
     typealias SwiftType = LocalNote?
 
@@ -26433,6 +26720,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [Int32]
+
+    public static func write(_ value: [Int32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Int32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Int32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterInt32.read(from: &buf))
         }
         return seq
     }
@@ -27408,6 +27720,31 @@ fileprivate struct FfiConverterSequenceTypeShareDraftItem: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeShareDraftItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTranscriptDayHeader: FfiConverterRustBuffer {
+    typealias SwiftType = [TranscriptDayHeader]
+
+    public static func write(_ value: [TranscriptDayHeader], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTranscriptDayHeader.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TranscriptDayHeader] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TranscriptDayHeader]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTranscriptDayHeader.read(from: &buf))
         }
         return seq
     }
@@ -29266,6 +29603,19 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
 })
 }
 /**
+ * The day headers of a transcript whose rows, oldest first, are of `days`: local calendar days
+ * counted from 1970-01-01 in the reader's time zone, of the time the bubble shows. The client
+ * writes the date (construct-rules `chat::days`).
+ */
+public func transcriptDayHeaders(days: [Int32], today: Int32) -> [TranscriptDayHeader]  {
+    return try!  FfiConverterSequenceTypeTranscriptDayHeader.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_day_headers(
+        FfiConverterSequenceInt32.lower(days),
+        FfiConverterInt32.lower(today),$0
+    )
+})
+}
+/**
  * Order a local or imported row that has no server position.
  */
 public func transcriptLocalKey(timestampMs: Int64, messageId: String) -> String  {
@@ -29834,6 +30184,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_transcript_day_headers() != 10119) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_transcript_local_key() != 16629) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30149,6 +30502,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_expire_reactions() != 1251) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_first_unread() != 5403) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_forget_processed_before() != 4143) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30174,6 +30530,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_identity_key_pins() != 6243) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_incoming_after() != 49681) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_increment_retry_count() != 1246) {
@@ -30297,6 +30656,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_search() != 46550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_search_chat() != 64324) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_search_notes() != 62302) {
