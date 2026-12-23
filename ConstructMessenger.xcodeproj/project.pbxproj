@@ -359,6 +359,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = BF103A7C2EED889800324CEA /* Build configuration list for PBXNativeTarget "Construct Messenger" */;
 			buildPhases = (
+				C0DE00B1C0DE00B1C0DE00B1 /* Check build number */,
 				C0DE00A1C0DE00A1C0DE00A1 /* Check construct-core */,
 				BF103A6B2EED889800324CEA /* Sources */,
 				BF103A6C2EED889800324CEA /* Frameworks */,
@@ -653,6 +654,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# The libraries must be the build construct-core.lock names, or the app dies at launch on\n# UniFFI's checksum. The scheme's pre-action installs them; this stops the build if it could not.\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_core_pin.py\" slices\n";
+			showEnvVarsInLog = 0;
+		};
+		C0DE00B1C0DE00B1C0DE00B1 /* Check build number */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 8;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check build number";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+			shellPath = /bin/sh;
+			shellScript = "# Archive only: Beta takes an even build number, Release an odd one.\n\"${PROJECT_DIR}/scripts/check_build_versions.sh\" archive\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
