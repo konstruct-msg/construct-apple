@@ -12775,6 +12775,96 @@ public func FfiConverterTypePartnerBoundary_lower(_ value: PartnerBoundary) -> R
 }
 
 
+/**
+ * The direction of a media transfer relative to this client.
+ * A GIF or WebP with the picture and nothing else (`picture_file`).
+ */
+public struct PictureFile: Equatable, Hashable {
+    public var mimeType: String
+    public var bytes: Data
+    /**
+     * The canvas as the file states it.
+     */
+    public var width: UInt32
+    public var height: UInt32
+    /**
+     * How long each frame stays, in order; one entry for a still picture.
+     */
+    public var delaysMs: [UInt32]
+    /**
+     * More than one frame, on a canvas a client decodes. Otherwise its first frame is shown.
+     */
+    public var plays: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mimeType: String, bytes: Data, 
+        /**
+         * The canvas as the file states it.
+         */width: UInt32, height: UInt32, 
+        /**
+         * How long each frame stays, in order; one entry for a still picture.
+         */delaysMs: [UInt32], 
+        /**
+         * More than one frame, on a canvas a client decodes. Otherwise its first frame is shown.
+         */plays: Bool) {
+        self.mimeType = mimeType
+        self.bytes = bytes
+        self.width = width
+        self.height = height
+        self.delaysMs = delaysMs
+        self.plays = plays
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension PictureFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePictureFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PictureFile {
+        return
+            try PictureFile(
+                mimeType: FfiConverterString.read(from: &buf), 
+                bytes: FfiConverterData.read(from: &buf), 
+                width: FfiConverterUInt32.read(from: &buf), 
+                height: FfiConverterUInt32.read(from: &buf), 
+                delaysMs: FfiConverterSequenceUInt32.read(from: &buf), 
+                plays: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PictureFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.mimeType, into: &buf)
+        FfiConverterData.write(value.bytes, into: &buf)
+        FfiConverterUInt32.write(value.width, into: &buf)
+        FfiConverterUInt32.write(value.height, into: &buf)
+        FfiConverterSequenceUInt32.write(value.delaysMs, into: &buf)
+        FfiConverterBool.write(value.plays, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureFile_lift(_ buf: RustBuffer) throws -> PictureFile {
+    return try FfiConverterTypePictureFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePictureFile_lower(_ value: PictureFile) -> RustBuffer {
+    return FfiConverterTypePictureFile.lower(value)
+}
+
+
 public struct PowSolution: Equatable, Hashable {
     public var nonce: UInt64
     public var hash: String
@@ -20850,9 +20940,6 @@ public func FfiConverterTypeLocalStoreTable_lower(_ value: LocalStoreTable) -> R
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-/**
- * The direction of a media transfer relative to this client.
- */
 
 public enum MediaTransferDirection: Equatable, Hashable {
     
@@ -25705,6 +25792,30 @@ fileprivate struct FfiConverterOptionTypeOwedCopy: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePictureFile: FfiConverterRustBuffer {
+    typealias SwiftType = PictureFile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePictureFile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePictureFile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeReactionRow: FfiConverterRustBuffer {
     typealias SwiftType = ReactionRow?
 
@@ -26299,6 +26410,31 @@ fileprivate struct FfiConverterOptionSequenceData: FfiConverterRustBuffer {
         case 1: return try FfiConverterSequenceData.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32]
+
+    public static func write(_ value: [UInt32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
     }
 }
 
@@ -28560,6 +28696,18 @@ public func openMedia(key: Data, blob: Data)throws  -> Data  {
 })
 }
 /**
+ * A GIF or WebP as it is sent: the blocks that draw, time and repeat its frames, without
+ * comments, EXIF, XMP or anything after the end (construct-rules `media::picture`). Null when
+ * `data` is neither format or is broken.
+ */
+public func pictureFile(data: Data) -> PictureFile?  {
+    return try!  FfiConverterOptionTypePictureFile.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_picture_file(
+        FfiConverterData.lower(data),$0
+    )
+})
+}
+/**
  * Whether to open a session with a device now.
  *
  * Called at the moment a client wants a session and has none it can use. Answering this
@@ -29537,6 +29685,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_open_media() != 63953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_picture_file() != 10928) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_plan_initiation() != 61324) {

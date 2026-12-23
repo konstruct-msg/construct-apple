@@ -407,8 +407,8 @@ struct MediaGalleryViewer: View {
             // Written by the page once the clip is downloaded; before that there is nothing to share.
             guard let url = MediaVideoCache.shared.url(for: entry.message.id, at: entry.itemIndex) else { return }
             item = url
-        } else if let gif = GIFSource.localFile(for: entry.mediaItem) {
-            item = gif
+        } else if let file = AnimatedPictureSource.localFile(for: entry.mediaItem) {
+            item = file
         } else {
             guard let img = MediaImageCache.shared.original(for: entry.message.id, at: entry.itemIndex) else { return }
             item = img
@@ -451,9 +451,9 @@ struct MediaGalleryPage: View {
                     Image(platformImage: img)
                         .resizable()
                         .scaledToFit()
-                        .playsGIF(
-                            GIFSource(item: mediaItem), fills: false,
-                            maxPixelSize: ChatUIConstants.Media.viewerGIFPixels, playsWhenAsked: true
+                        .playsAnimation(
+                            AnimatedPictureSource(item: mediaItem), fills: false,
+                            maxPixelSize: ChatUIConstants.Media.viewerAnimationPixels, playsWhenAsked: true
                         )
                         .frame(width: geo.size.width, height: geo.size.height)
                         .scaleEffect(scale)

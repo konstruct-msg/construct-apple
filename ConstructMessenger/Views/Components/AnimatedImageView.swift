@@ -2,39 +2,40 @@
 //  AnimatedImageView.swift
 //  Construct Messenger
 //
-//  Plays a GIF over its still first frame. SwiftUI's `Image` draws one frame and nothing here
+//  Plays a GIF or an animated WebP over its still first frame. SwiftUI's `Image` draws one frame and nothing here
 //  played the rest until 2026-12-23.
 //
 //  One frame is decoded at a time, off the main thread and at the size it is drawn, and goes
-//  straight to a layer: a frame change does not touch SwiftUI, and a long GIF costs the memory of
-//  one frame. Nothing is decoded while the view is off screen. It always repeats: a GIF that says
+//  straight to a layer: a frame change does not touch SwiftUI, and a long one costs the memory of
+//  one frame. Nothing is decoded while the view is off screen. It always repeats: a file that says
 //  "once" would look broken to whoever scrolls to it a second later.
 //
 
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Frames
 
-/// The frames of an animated GIF, decoded one by one.
-actor GIFAnimation {
+extension PictureFile {
+    var isAnimated: Bool { delaysMs.count > 1 }
+    var type: UTType { UTType(mimeType: mimeType) ?? .image }
+}
+
+/// The frames of an animated GIF or WebP, decoded one by one.
+actor PictureAnimation {
     nonisolated let delays: [TimeInterval]
     private let source: CGImageSource
     private let maxPixelSize: Int
 
-    /// A canvas larger than this stays still. The size is the sender's claim, and every frame
-    /// costs four bytes a pixel of it.
-    static let maxCanvasPixels = 4096 * 4096
-
-    /// Nil for anything but an animated GIF of a sane size.
+    /// Nil for what the core says is not played: a still picture, or a canvas too large to decode.
     init?(_ data: Data, maxPixelSize: Int) {
-        guard let file = GIFFile(data), file.isAnimated,
-              file.width * file.height <= Self.maxCanvasPixels,
+        guard let file = pictureFile(data: data), file.plays,
               let source = CGImageSourceCreateWithData(
                 file.bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetCount(source) == file.delays.count
+              CGImageSourceGetCount(source) == file.delaysMs.count
         else { return nil }
-        delays = file.delays
+        delays = file.delaysMs.map { TimeInterval($0) / 1000 }
         self.source = source
         self.maxPixelSize = maxPixelSize
     }
@@ -51,7 +52,7 @@ actor GIFAnimation {
 // MARK: - View
 
 struct AnimatedImageView {
-    let animation: GIFAnimation
+    let animation: PictureAnimation
     /// Fills its bounds and crops, or fits inside them.
     let fills: Bool
 
@@ -81,7 +82,7 @@ typealias AnimatedFrameViewBase = NSView
 #endif
 
 final class AnimatedFrameView: AnimatedFrameViewBase {
-    private var animation: GIFAnimation?
+    private var animation: PictureAnimation?
     private var playing: Task<Void, Never>?
     /// What is on screen; the tests read its contents.
     let frameLayer = CALayer()
@@ -102,7 +103,7 @@ final class AnimatedFrameView: AnimatedFrameViewBase {
 
     required init?(coder: NSCoder) { nil }
 
-    func play(_ animation: GIFAnimation, gravity: CALayerContentsGravity) {
+    func play(_ animation: PictureAnimation, gravity: CALayerContentsGravity) {
         frameLayer.contentsGravity = gravity
         guard animation !== self.animation else { return }
         self.animation = animation
@@ -192,15 +193,16 @@ final class AnimatedFrameView: AnimatedFrameViewBase {
 
 // MARK: - Over a still picture
 
-/// Where the bytes of a GIF come from; the id tells one from another.
-struct GIFSource {
+/// Where the bytes of an animated picture come from; the id tells one from another.
+struct AnimatedPictureSource {
     let id: String
     let load: @MainActor () async -> Data?
 
-    /// The item of a message, once it is here. Nil for anything that is not a GIF.
+    /// The item of a message, once it is here. Nil for a type that has no frames; a WebP may turn
+    /// out to have one.
     @MainActor
     init?(item: [String: Any]) {
-        guard Self.isGIF(item), let media = MediaLoader<Data>.Descriptor(item: item) else { return nil }
+        guard Self.mayBeAnimated(item), let media = MediaLoader<Data>.Descriptor(item: item) else { return nil }
         id = media.mediaId
         load = {
             try? await MediaManager.shared.downloadAndDecryptMedia(
@@ -214,30 +216,39 @@ struct GIFSource {
         load = { attachment.originalData }
     }
 
-    static func isGIF(_ item: [String: Any]) -> Bool {
-        (item["mediaType"] as? String)?.lowercased() == "image/gif"
+    private static func mayBeAnimated(_ item: [String: Any]) -> Bool {
+        ["image/gif", "image/webp"].contains((item["mediaType"] as? String)?.lowercased())
     }
 
-    /// A plaintext copy of a GIF that is already on this device, for sharing and saving: the
+    /// The bytes and type of an animated picture that is already on this device.
+    @MainActor
+    static func file(for item: [String: Any]) -> PictureFile? {
+        guard mayBeAnimated(item), let mediaId = item["mediaId"] as? String,
+              let data = MediaManager.shared.memoryCachedData(for: mediaId)
+                ?? MediaManager.shared.loadFromDiskCache(mediaId: mediaId),
+              let file = pictureFile(data: data), file.isAnimated
+        else { return nil }
+        return file
+    }
+
+    /// A plaintext copy of an animated picture that is already on this device, for sharing and saving: the
     /// decoded picture has one frame.
     @MainActor
     static func localFile(for item: [String: Any]) -> URL? {
-        guard isGIF(item), let mediaId = item["mediaId"] as? String,
-              let data = MediaManager.shared.memoryCachedData(for: mediaId)
-                ?? MediaManager.shared.loadFromDiskCache(mediaId: mediaId)
-        else { return nil }
-        return try? OpenedFiles.write(data, mediaId: mediaId, name: "image.gif")
+        guard let file = file(for: item), let mediaId = item["mediaId"] as? String else { return nil }
+        return try? OpenedFiles.write(
+            file.bytes, mediaId: mediaId, name: "image.\(file.type.preferredFilenameExtension ?? "gif")")
     }
 }
 
-private struct PlaysGIF: ViewModifier {
-    let source: GIFSource?
+private struct PlaysAnimation: ViewModifier {
+    let source: AnimatedPictureSource?
     let fills: Bool
     let maxPixelSize: Int
     let playsWhenAsked: Bool
 
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
-    @State private var animation: GIFAnimation?
+    @State private var animation: PictureAnimation?
 
     private var id: String? { playsAnimatedImages || playsWhenAsked ? source?.id : nil }
 
@@ -255,7 +266,7 @@ private struct PlaysGIF: ViewModifier {
                 guard id != nil, let data = await source?.load() else { return }
                 let size = maxPixelSize
                 let loaded = await Task.detached(priority: .userInitiated) {
-                    GIFAnimation(data, maxPixelSize: size)
+                    PictureAnimation(data, maxPixelSize: size)
                 }.value
                 if !Task.isCancelled { animation = loaded }
             }
@@ -265,10 +276,10 @@ private struct PlaysGIF: ViewModifier {
 extension View {
     /// Plays `source` over this still picture. `playsWhenAsked` is for a picture the person opened
     /// themselves: it plays there even with "Auto-Play Animated Images" off in Accessibility.
-    func playsGIF(
-        _ source: GIFSource?, fills: Bool, maxPixelSize: Int = ImageDownsampler.bubbleMaxPixelSize,
+    func playsAnimation(
+        _ source: AnimatedPictureSource?, fills: Bool, maxPixelSize: Int = ImageDownsampler.bubbleMaxPixelSize,
         playsWhenAsked: Bool = false
     ) -> some View {
-        modifier(PlaysGIF(source: source, fills: fills, maxPixelSize: maxPixelSize, playsWhenAsked: playsWhenAsked))
+        modifier(PlaysAnimation(source: source, fills: fills, maxPixelSize: maxPixelSize, playsWhenAsked: playsWhenAsked))
     }
 }

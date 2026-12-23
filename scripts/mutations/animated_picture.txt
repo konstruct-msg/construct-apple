@@ -1,0 +1,80 @@
+# A GIF or WebP is sent with its frames and without its metadata, and plays wherever it is shown.
+# How the file is taken apart is the core's, and its mutations are run there.
+
+name: an animation is compressed like a photo
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: if attachment.isAnimated, let file = pictureFile(data: attachment.originalData) {
+replace: if false, let file = pictureFile(data: attachment.originalData) {
+
+name: the picked bytes go out with their metadata
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: bytes: file.bytes, mimeType: file.mimeType,
+replace: bytes: attachment.originalData, mimeType: file.mimeType,
+
+name: every animation is called a GIF
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: bytes: file.bytes, mimeType: file.mimeType,
+replace: bytes: file.bytes, mimeType: "image/gif",
+
+name: a still GIF or WebP goes back to ImageIO
+file: ConstructMessenger/Services/Media/ImageMetadataStripper.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: if let file = pictureFile(data: data) { return file.bytes }
+replace:
+
+name: a picture that is not to be played is
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: let file = pictureFile(data: data), file.plays,
+replace: let file = pictureFile(data: data),
+
+name: milliseconds are taken for hundredths
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: TimeInterval($0) / 1000
+replace: TimeInterval($0) / 100
+
+name: only a GIF is known when it arrives
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: ["image/gif", "image/webp"].contains(
+replace: ["image/gif"].contains(
+
+name: a still WebP is shared as a file
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: let file = pictureFile(data: data), file.isAnimated
+replace: let file = pictureFile(data: data)
+
+name: plays off screen
+file: ConstructMessenger/Views/Components/AnimatedImageView.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: return convert(bounds, to: window).intersects(window.bounds)
+replace: return true
+
+name: the bubble does not play
+file: ConstructMessenger/Views/Chat/SingleMediaCell.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: .playsAnimation(hasFullCopy ? AnimatedPictureSource(item: itemDict) : nil, fills: true)
+replace: .playsAnimation(nil, fills: true)
+
+name: the album does not play
+file: ConstructMessenger/Views/Chat/MediaAlbumGrid.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: hasFullCopy ? AnimatedPictureSource(item: itemDict) : nil, fills: true,
+replace: nil, fills: true,
+
+name: the full screen does not play
+file: ConstructMessenger/Views/Chat/MediaGalleryViewer.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: AnimatedPictureSource(item: mediaItem), fills: false,
+replace: nil, fills: false,
+
+name: a dropped animation is decoded to one frame
+file: ConstructMessenger/Services/Media/DroppedPicture.swift
+tests: ConstructMessengerTests/AnimatedPictureTests
+find: attachment = asSent.isAnimated ? asSent : MediaAttachment(image: image)
+replace: attachment = MediaAttachment(image: image)

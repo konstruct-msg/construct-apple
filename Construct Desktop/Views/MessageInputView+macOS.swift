@@ -148,9 +148,12 @@ struct DesktopMessageInputView: View {
             attachments.handlePickedFiles(urls)
             return true
         case .image:
-            // A browser copies a GIF beside a still rendering of it, and `NSImage` takes the still.
-            let gif = pasteboard.data(forType: .init(UTType.gif.identifier)).flatMap(DroppedPicture.init(data:))
-            guard let picture = gif ?? NSImage(pasteboard: pasteboard).map(DroppedPicture.init(image:))
+            // A browser copies an animated picture beside a still rendering of it, and `NSImage`
+            // takes the still.
+            let asSent = DroppedPicture.animatedTypes.lazy
+                .compactMap { pasteboard.data(forType: .init($0.identifier)) }.first
+                .flatMap(DroppedPicture.init(data:))
+            guard let picture = asSent ?? NSImage(pasteboard: pasteboard).map(DroppedPicture.init(image:))
             else { return false }
             attachments.appendDroppedImages([picture])
             return true
