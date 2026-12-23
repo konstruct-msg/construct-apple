@@ -250,7 +250,7 @@ extension MessageRouter {
             suiteId: 0, isEdited: false, editedAt: nil,
             replyToMessageId: reply?.messageId, replyQuote: reply?.quote,
             transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
-        ), searchText: LocalMessagePayload.decode(storagePayload).plainText)
+        ), searchText: LocalMessagePayload.decode(storagePayload).searchText)
         MessagePersistenceService.refreshPreview(ofChat: chatId)
 
         Log.info("SENDER_SYNC: saved outgoing message in conversation with \(partnerUserId.prefix(8))…", category: "MessageRouter")

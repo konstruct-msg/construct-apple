@@ -427,6 +427,8 @@ enum AccountWipeKeys {
         "construct.localStore.importedFromCoreData.v1",
         // Same, `LegacyBodyUpgrade.doneKey`.
         "construct.localStore.legacyMediaBodiesConverted.v1",
+        // Same, `CaptionIndexUpgrade.doneKey`.
+        "construct.localStore.captionsIndexed.v1",
         // Block wishes are CFE in construct.db's kv, wiped with the account's store.
         "block-sync:pending",
 

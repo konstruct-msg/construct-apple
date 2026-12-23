@@ -134,6 +134,13 @@ enum LocalMessagePayload: Equatable {
         Self.readableText(fromBody: displayString)
     }
 
+    /// What search finds the message by: its words, or nil for a message that has none. Until
+    /// 2026-12-23 the writers indexed `plainText`, and a caption was never found.
+    var searchText: String? {
+        let words = readableText
+        return words.isEmpty ? nil : words
+    }
+
     /// The text of a text message, or nil for anything else. What may be sent again as a text
     /// message: a media body sent as text arrives at the peer as a bubble of JSON.
     var plainText: String? {

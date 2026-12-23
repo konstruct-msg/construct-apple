@@ -120,7 +120,7 @@ enum LegacyBodyUpgrade {
             guard let last = rows.last else { break }
             for row in rows {
                 if let body = converted(row.body) {
-                    try messages.setBody(row.id, body: body, searchText: LocalMessagePayload.decode(body).plainText)
+                    try messages.setBody(row.id, body: body, searchText: LocalMessagePayload.decode(body).searchText)
                     counts.converted += 1
                 } else if case .legacyUTF8(let data) = LocalMessagePayload.decode(row.body),
                           let text = String(data: data, encoding: .utf8),
@@ -132,5 +132,38 @@ enum LegacyBodyUpgrade {
         }
         try keyValue.put(doneKey, Data([1]))
         return counts
+    }
+}
+
+/// Captions written before 2026-12-23 were not indexed (`LocalMessagePayload.searchText`): the
+/// search over a chat would find this week's and not last month's. Indexed once, by writing the
+/// body a row already has with the words it is found by.
+///
+/// Goes with the first release after 2027-06-23: whoever has not opened the app in six months
+/// keeps every message and finds the old captions by scrolling.
+enum CaptionIndexUpgrade {
+
+    static let doneKey = "construct.localStore.captionsIndexed.v1"
+
+    /// The number indexed; nil when it was done before. Where nothing else writes meanwhile, as
+    /// `LegacyBodyUpgrade.runIfDue`: a body written back late would undo an edit.
+    @discardableResult
+    static func runIfDue(messages: any MessageStore, keyValue: any KeyValueStore) throws -> Int? {
+        guard try keyValue.get(doneKey) == nil else { return nil }
+        var indexed = 0
+        var cursor: (orderKey: String, id: String)?
+        while true {
+            let rows = try messages.allMessages(after: cursor, limit: LegacyBodyUpgrade.page)
+            guard let last = rows.last else { break }
+            for row in rows where row.contentType == .regular {
+                let payload = row.payload
+                // A text message was indexed when it was written.
+                guard payload.plainText == nil, let words = payload.searchText else { continue }
+                if try messages.setBody(row.id, body: row.body, searchText: words) { indexed += 1 }
+            }
+            cursor = (last.orderKey, last.id)
+        }
+        try keyValue.put(doneKey, Data([1]))
+        return indexed
     }
 }

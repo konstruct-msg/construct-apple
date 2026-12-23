@@ -160,7 +160,7 @@ enum LocalStoreImport {
             let page = try source.messages.allMessages(after: cursor, limit: messagePage)
             guard let last = page.last else { break }
             try destination.messages.insert(page.map {
-                (message: $0, searchText: LocalMessagePayload.decode($0.body).plainText)
+                (message: $0, searchText: LocalMessagePayload.decode($0.body).searchText)
             })
             counts.messages += page.count
             cursor = (last.orderKey, last.id)

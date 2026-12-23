@@ -953,7 +953,7 @@ final class MessageRouter {
             body: storagePayload, contentType: .regular, deliveryStatus: .delivered, retryCount: 0,
             suiteId: 0, isEdited: false, editedAt: nil, replyToMessageId: reply?.messageId,
             replyQuote: reply?.quote, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
-        ), searchText: LocalMessagePayload.decode(storagePayload).plainText)
+        ), searchText: LocalMessagePayload.decode(storagePayload).searchText)
         // The list row, after the message is saved — through the repository, never in this context.
         MessagePersistenceService.refreshPreview(ofChat: chatId)
         let attention = attention(for: canonicalId, in: envelope, chatId: chatId)
@@ -1052,7 +1052,7 @@ final class MessageRouter {
             changed = try store.setOrderKey(existing.id, serverOrderKey)
         }
         if existing.body.isEmpty, !body.isEmpty,
-           try store.setBody(existing.id, body: body, searchText: LocalMessagePayload.decode(body).plainText) {
+           try store.setBody(existing.id, body: body, searchText: LocalMessagePayload.decode(body).searchText) {
             Log.debug("Updating decrypted content for message \(existing.id.prefix(8))…", category: "MessageRouter")
             changed = true
         }
