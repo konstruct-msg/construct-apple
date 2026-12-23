@@ -138,6 +138,9 @@ final class GIFPlaybackTests: XCTestCase {
         XCTAssertNil(GIFAnimation(Data("text".utf8), maxPixelSize: 1024))
         XCTAssertNil(GIFAnimation(GIFBytes.animated(claiming: (60_000, 60_000)), maxPixelSize: 1024),
                      "a canvas of 14 GB must not be decoded")
+        // ImageIO itself refuses the size above; these two are on either side of our own limit.
+        XCTAssertNotNil(GIFAnimation(GIFBytes.animated(claiming: (4096, 4096)), maxPixelSize: 64))
+        XCTAssertNil(GIFAnimation(GIFBytes.animated(claiming: (4097, 4096)), maxPixelSize: 64))
     }
 
     @MainActor
