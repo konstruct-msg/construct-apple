@@ -254,7 +254,12 @@ struct RecoveryEntryView: View {
                     .font(CTFont.secondary)
                     .foregroundColor(Color.CT.textDim)
             }
-            .padding(.bottom)
+            Text(NSLocalizedString("diagnostics_log_contents", comment: ""))
+                .font(CTFont.caption)
+                .foregroundColor(Color.CT.textDim)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+                .padding(.bottom)
             #endif
         }
     }

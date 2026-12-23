@@ -72,6 +72,33 @@ final class LogRedactionTests: XCTestCase {
         XCTAssertNil(LogRedaction.host(of: "[::1]:9050"))
     }
 
+    /// Beta logs leave the phone in a tester's hands. Call sites print whole ids in some fifty
+    /// places, and errors from the core bring their own (TODO 455).
+    func testAnIdentifierKeepsItsFirstEightCharacters() {
+        XCTAssertEqual(redact("userId: 3F2504E0-4F89-41D3-9A0C-0305E82C3301"), "userId: 3F2504E0…")
+        XCTAssertEqual(redact("No session with contact: 0123456789abcdef0123456789abcdef, retry"),
+                       "No session with contact: 01234567…, retry", "inside an error's text")
+        XCTAssertEqual(redact("key=" + String(repeating: "ab", count: 32)), "key=abababab…", "a 32-byte value in hex")
+        XCTAssertEqual(redact("key q83vEjRWeJCrze8/NFZ4kKvN+xI0VniQq83vEjRWeJA= bad"), "key q83vEjRW… bad")
+        XCTAssertEqual(redact("token=q83vEjRWeJCrze8_NFZ4kKvN-xI0VniQq83vEjRWeJA"), "token=q83vEjRW…", "base64url")
+        XCTAssertEqual(redact("a 0123456789abcdef0123456789abcdef b 3f2504e0-4f89-41d3-9a0c-0305e82c3301"),
+                       "a 01234567… b 3f2504e0…", "every one in the line")
+    }
+
+    /// The rule is for identifiers: what tells one error from another stays.
+    func testWhatIsNotAnIdentifierStaysWhole() {
+        for line in [
+            "NotificationService/RegisterDeviceTokenForAccount failed",
+            "kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly",
+            "construct_message_queue_v2_migration_finished",
+            "core 0.121.0+5337ed46eaef, build 833",
+            "device 0123456789abcdef… (31 hex) 0123456789abcdef0123456789abcde",
+            "-------------------------------------------",
+        ] {
+            XCTAssertEqual(redact(line), line)
+        }
+    }
+
     /// A veil-config link names its front inside the query (base64url JSON) — hidden whether or
     /// not the front was registered before the line was logged.
     func testAVeilConfigLinkLosesItsQuery() {

@@ -212,6 +212,8 @@ final class CrashDiagnosticsCollector: NSObject {
             // ended mid-sentence and the relaunch rotated the rest away, so "what was on screen"
             // had to be inferred twice from a stack with no frames of ours in it.
             let tail = LogCollector.shared.recentLines(40).joined(separator: "\n  ")
+            // Cut here: the report does not pass through `Log`. No lock and no Keychain in it.
+            let reason = LogRedaction.shortenIdentifiers(exception.reason ?? "<none>")
             let report = """
 
             ========================================
@@ -219,7 +221,7 @@ final class CrashDiagnosticsCollector: NSObject {
             ========================================
             When:   \(stamp)
             Name:   \(exception.name.rawValue)
-            Reason: \(exception.reason ?? "<none>")
+            Reason: \(reason)
             Stack:
               \(frames)
             Last log lines before the throw:

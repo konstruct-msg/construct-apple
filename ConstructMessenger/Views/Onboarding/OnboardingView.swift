@@ -148,6 +148,11 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 12)
+                    Text(NSLocalizedString("diagnostics_log_contents", comment: ""))
+                        .font(CTFont.caption)
+                        .foregroundColor(Color.CT.textDim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, CTSpace.xs)
                     #endif
                 }
                 .padding(.horizontal, 24)

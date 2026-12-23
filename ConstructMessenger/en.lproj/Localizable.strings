@@ -729,6 +729,7 @@
 "diagnostics_size" = "Size";
 "diagnostics_share_logs" = "Share logs";
 "diagnostics_send_logs_to_chat" = "Send logs to a chat";
+"diagnostics_log_contents" = "The log has no message text and no names. It does show which devices you wrote to and when, by the first eight characters of their identifiers, and your device model. Send it only to someone you trust with that.";
 "diagnostics_clear_logs" = "Clear logs";
 "diagnostics_stealth_override_title" = "Stealth sender (debug override)";
 "diagnostics_stealth_override_hint" = "Always on in Release. Turn off here to exercise the legacy identified-send path during development.";

@@ -14,6 +14,9 @@
 //  call: the address also travels inside state descriptions and error text, which no call site
 //  sees.
 //
+//  An identifier is cut to its first eight characters here too (TODO 455), for the same reason:
+//  an error the core returns carries a whole device id, and the call site prints only `\(error)`.
+//
 
 import CryptoKit
 import Foundation
@@ -116,7 +119,29 @@ enum LogRedaction {
                 out.replaceSubrange(range, with: "ip#\(label(address, key: key))")
             }
         }
-        return out
+        return shortenIdentifiers(out)
+    }
+
+    /// An account or message id (UUID), a device or session id (32 or more hex characters).
+    private static let hexIdentifier = try! NSRegularExpression(
+        pattern: #"([0-9A-Fa-f]{8})(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}|([0-9A-Fa-f]{8})[0-9A-Fa-f]{24,}"#
+    )
+    /// Keys and tokens: base64 or base64url of 24 bytes and more. All three of a digit, a capital
+    /// and a small letter, so a long type name, a Keychain constant or a gRPC method stays whole.
+    private static let base64Identifier = try! NSRegularExpression(
+        pattern: #"(?<![A-Za-z0-9+/_-])(?=[A-Za-z+/_-]*[0-9])(?=[a-z0-9+/_-]*[A-Z])(?=[A-Z0-9+/_-]*[a-z])([A-Za-z0-9+/_-]{8})[A-Za-z0-9+/_-]{24,}={0,2}"#
+    )
+
+    /// Eight characters follow one person, device or message through a log and between two logs;
+    /// the rest only makes the line usable somewhere else. The core cuts its own log lines the
+    /// same way (`core_log.rs`), but not the errors it returns.
+    static func shortenIdentifiers(_ line: String) -> String {
+        let hexCut = hexIdentifier.stringByReplacingMatches(
+            in: line, range: NSRange(line.startIndex..., in: line), withTemplate: "$1$2…"
+        )
+        return base64Identifier.stringByReplacingMatches(
+            in: hexCut, range: NSRange(hexCut.startIndex..., in: hexCut), withTemplate: "$1…"
+        )
     }
 
     static func label(_ name: String, key: SymmetricKey) -> String {
