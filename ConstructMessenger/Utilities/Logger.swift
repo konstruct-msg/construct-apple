@@ -11,7 +11,11 @@ import Foundation
 import os.log
 
 struct Log {
+    /// The App Store build writes nothing, to the phone's system log either: that log is on disk,
+    /// goes into a sysdiagnose, and carried our categories, times and states (TODO 455). Debug and
+    /// Beta write to both.
     private static func log(level: OSLogType, category: String, message raw: String) {
+        #if DEBUG || INTERNAL_TOOLS
         // The one place a VEIL front's name is taken out of a line (`LogRedaction`, TODO 135).
         let message = LogRedaction.redact(raw)
         let logger = OSLog(subsystem: Bundle.main.bundleIdentifier ?? "cc.konstruct.messenger", category: category)
@@ -28,6 +32,7 @@ struct Log {
         }
 
         LogCollector.shared.append(level: levelString, category: category, message: message)
+        #endif
     }
 
     /// Debug diagnostics. **No-op in Release**: message is not evaluated (`@autoclosure`),

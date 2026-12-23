@@ -15,9 +15,19 @@
 
 import UserNotifications
 import Security
+#if DEBUG
 import os
 
 private let log = Logger(subsystem: "konstruct.notifications", category: "service")
+#endif
+
+/// Read in Console with the phone on a cable. No tester can export it, so only Debug writes it.
+private func note(_ line: @autoclosure () -> String) {
+    #if DEBUG
+    let line = line()
+    log.notice("\(line, privacy: .public)")
+    #endif
+}
 
 final class NotificationService: UNNotificationServiceExtension {
 
@@ -60,7 +70,7 @@ final class NotificationService: UNNotificationServiceExtension {
         do {
             page = try await PendingFetch.page(snapshot.credentials, timeout: fetchTimeout)
         } catch {
-            log.notice("NSE fetch failed: \(String(describing: error), privacy: .public)")
+            note("NSE fetch failed: \(String(describing: error))")
             return AlertDecision.decide(fetch: .failed, verdicts: [])
         }
         let peek: NotificationPeek
@@ -116,16 +126,16 @@ private final class OneDelivery: @unchecked Sendable {
         }
         switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts) {
         case .dropped:
-            log.notice("NSE: hide — \(why, privacy: .public)")
+            note("NSE: hide — \(why)")
             handler(UNNotificationContent())
         case .passive:
             // Not entitled: iOS 27 presents empty content (the 2026-10-16 → 10-19 trial — testers
             // got notifications "with no message at all"), so the alert stays, made passive, and
             // the app withdraws it once a wake finds nothing new (`withdrawPushBannersIfNothingNew`).
-            log.notice("NSE: passive — \(why, privacy: .public); not entitled to hide")
+            note("NSE: passive — \(why); not entitled to hide")
             handler(ProbeBanner.marked(Self.passive(original), "\(why) · passive"))
         case .asIs:
-            log.notice("NSE: show — \(why, privacy: .public)")
+            note("NSE: show — \(why)")
             handler(ProbeBanner.marked(original, why))
         }
     }

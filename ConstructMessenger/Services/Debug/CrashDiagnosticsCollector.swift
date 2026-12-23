@@ -79,6 +79,8 @@ final class CrashDiagnosticsCollector: NSObject {
     /// Subscribe at launch. Cheap and idempotent; a no-op where MetricKit does not exist
     /// (simulator delivers nothing, macOS Desktop is a different target).
     func start() {
+        // Nothing is collected where nothing is kept: the App Store build does not subscribe.
+        guard LogCollector.shared.isEnabled else { return }
         Self.installUncaughtExceptionHandler()
 #if canImport(MetricKit) && os(iOS)
         MXMetricManager.shared.add(self)

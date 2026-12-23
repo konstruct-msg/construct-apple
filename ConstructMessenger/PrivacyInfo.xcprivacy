@@ -23,9 +23,9 @@
 	      collects it — retained beyond real time, and therefore arguably collected, but it
 	      is E2EE and unreadable by us. Apple publishes no exception for encryption. This is
 	      an open developer judgement call (see below), not an oversight.
-	    · Usage Data / Diagnostics / Analytics. Genuinely none: no analytics SDK, and the
-	      MetricKit crash reports stay on device, leaving only when the user shares them
-	      (CrashDiagnosticsCollector → LogCollector.createLogArchive).
+	    · Usage Data / Diagnostics / Analytics. Genuinely none: no analytics SDK, and the App
+	      Store build writes no log and collects no crash reports. Beta builds keep both on the
+	      device; they leave only when the person shares them (LogCollector.createLogArchive).
 	    · Contact Info. Registration takes a username, not an email or phone number.
 
 	  These entries must AGREE with the App Store Connect privacy nutrition labels, which are

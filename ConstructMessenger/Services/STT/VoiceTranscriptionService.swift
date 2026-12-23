@@ -139,7 +139,9 @@ extension VoiceTranscriptionService {
         }
 
         let modelPath = modelManager.modelDirectory(for: model).path
-        let whisper = try await WhisperKit(modelFolder: modelPath)
+        // Its own log is on by default and goes to the phone's system log as public text, past `Log`:
+        // that a voice message was transcribed, when, how long it was. One level down, what it said.
+        let whisper = try await WhisperKit(modelFolder: modelPath, verbose: false, logLevel: .none)
 
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".m4a")
