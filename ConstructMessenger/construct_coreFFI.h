@@ -2769,6 +2769,11 @@ RustBuffer uniffi_construct_core_fn_func_open_local_media(RustBuffer database_di
 RustBuffer uniffi_construct_core_fn_func_open_media(RustBuffer key, RustBuffer blob, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PICTURE_FILE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PICTURE_FILE
+RustBuffer uniffi_construct_core_fn_func_picture_file(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PLAN_INITIATION
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_PLAN_INITIATION
 RustBuffer uniffi_construct_core_fn_func_plan_initiation(RustBuffer context, RustCallStatus *_Nonnull out_status
@@ -3959,6 +3964,12 @@ uint16_t uniffi_construct_core_checksum_func_open_local_media(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_OPEN_MEDIA
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_OPEN_MEDIA
 uint16_t uniffi_construct_core_checksum_func_open_media(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PICTURE_FILE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_PICTURE_FILE
+uint16_t uniffi_construct_core_checksum_func_picture_file(void
     
 );
 #endif

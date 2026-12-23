@@ -76,7 +76,7 @@ struct AttachmentReviewView: View {
     @ViewBuilder
     private func page(for attachment: MediaAttachment) -> some View {
         if let image = attachment.displayImage {
-            ZoomableImage(image: image, gif: GIFSource(attachment: attachment))
+            ZoomableImage(image: image, animation: AnimatedPictureSource(attachment: attachment))
         } else {
             Rectangle().fill(Color.CT.bgMsg)
         }
@@ -103,7 +103,7 @@ struct AttachmentReviewView: View {
             .buttonStyle(.plain)
 
             // Video has no editor here — trimming is a different tool and pretending
-            // otherwise would offer a button that opens a crop for a poster frame. Nor has a GIF:
+            // otherwise would offer a button that opens a crop for a poster frame. Nor has an animation:
             // the editor gives back one frame.
             if let current, current.kind == .image, !current.isAnimated {
                 Button { editing = true } label: {
@@ -126,7 +126,7 @@ struct AttachmentReviewView: View {
 
 private struct ZoomableImage: View {
     let image: UIImage
-    let gif: GIFSource?
+    let animation: AnimatedPictureSource?
 
     @State private var scale: CGFloat = 1
     @State private var committed: CGFloat = 1
@@ -135,7 +135,7 @@ private struct ZoomableImage: View {
         Image(uiImage: image)
             .resizable()
             .scaledToFit()
-            .playsGIF(gif, fills: false, playsWhenAsked: true)
+            .playsAnimation(animation, fills: false, playsWhenAsked: true)
             .scaleEffect(scale)
             .gesture(
                 MagnificationGesture()

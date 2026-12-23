@@ -150,8 +150,8 @@ struct DesktopMediaViewer: View {
     private func save() {
         guard let source = savableSource else { return }
         let outcome: MediaSaver.Outcome
-        if let gif = current.flatMap({ GIFSource.localFile(for: $0.mediaItem) }) {
-            outcome = MediaSaver.export(fileAt: gif)
+        if let file = current.flatMap({ AnimatedPictureSource.localFile(for: $0.mediaItem) }) {
+            outcome = MediaSaver.export(fileAt: file)
         } else if let video = source.video {
             outcome = MediaSaver.export(fileAt: video)
         } else if let image = source.image {
@@ -169,8 +169,8 @@ struct DesktopMediaViewer: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([image])
         // Beside the still, for whoever can take the whole of it.
-        if let gif = GIFSource.localFile(for: entry.mediaItem).flatMap({ try? Data(contentsOf: $0) }) {
-            NSPasteboard.general.setData(gif, forType: .init(UTType.gif.identifier))
+        if let file = AnimatedPictureSource.file(for: entry.mediaItem) {
+            NSPasteboard.general.setData(file.bytes, forType: .init(file.type.identifier))
         }
         flash(.copied)
     }

@@ -49,13 +49,13 @@ extension MediaManager {
 
     /// The same prepared bytes feed live uploads and the durable photo job.
     static func preparePhoto(_ attachment: MediaAttachment) throws -> PreparedPhoto {
-        if attachment.isAnimated, let gif = GIFFile(attachment.originalData) {
-            guard Int64(gif.bytes.count) <= MessageSizeLimits.maxUploadBytes else {
-                throw MediaUploadError.fileTooLarge(gif.bytes.count, Int(MessageSizeLimits.maxUploadBytes))
+        if attachment.isAnimated, let file = pictureFile(data: attachment.originalData) {
+            guard Int64(file.bytes.count) <= MessageSizeLimits.maxUploadBytes else {
+                throw MediaUploadError.fileTooLarge(file.bytes.count, Int(MessageSizeLimits.maxUploadBytes))
             }
             return PreparedPhoto(
                 // By its bytes, not by the name it was picked under.
-                bytes: gif.bytes, mimeType: "image/gif", width: gif.width, height: gif.height,
+                bytes: file.bytes, mimeType: file.mimeType, width: Int(file.width), height: Int(file.height),
                 thumbnail: attachment.displayImage.flatMap {
                     try? MediaOptimizer.generateThumbnail(from: $0, budget: ThumbnailBudget.wireMaxBytes)
                 },

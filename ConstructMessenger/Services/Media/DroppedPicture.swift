@@ -3,7 +3,7 @@
 //  Construct Messenger
 //
 //  A picture dropped on a chat or pasted into the composer. The decoded image is enough for all
-//  but a GIF, whose frames are only in the bytes it came as.
+//  but an animated one, whose frames are only in the bytes it came as.
 //
 
 import Foundation
@@ -24,15 +24,19 @@ struct DroppedPicture: Equatable, @unchecked Sendable {
     /// Nil for bytes that do not draw.
     init?(data: Data) {
         guard let image = PlatformImage(data: data) else { return nil }
-        let asSent = MediaAttachment(originalData: data, mimeType: "image/gif", displayImage: image)
+        let asSent = MediaAttachment(
+            originalData: data, mimeType: pictureFile(data: data)?.mimeType ?? "image/jpeg", displayImage: image)
         attachment = asSent.isAnimated ? asSent : MediaAttachment(image: image)
     }
 
     static func == (a: Self, b: Self) -> Bool { a.attachment.id == b.attachment.id }
 
-    /// What to ask a drop for: a browser offers a GIF beside a still rendering of it.
+    /// The types that can have frames, and what to ask a drop for first: a browser offers such a
+    /// picture beside a still rendering of it.
+    static let animatedTypes: [UTType] = [.gif, .webP]
+
     static func preferredType(offered: (UTType) -> Bool) -> UTType? {
-        [UTType.gif, .image].first(where: offered)
+        (animatedTypes + [.image]).first(where: offered)
     }
 
     static func preferredType(of provider: NSItemProvider) -> UTType? {

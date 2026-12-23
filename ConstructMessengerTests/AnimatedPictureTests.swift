@@ -1,10 +1,11 @@
 //
-//  GIFPlaybackTests.swift
+//  AnimatedPictureTests.swift
 //  ConstructMessengerTests
 //
-//  A GIF left as a JPEG of its first frame, and nothing played one that arrived (2026-12-23).
-//  The files here are written block by block: ImageIO writes neither comments nor a frame that
-//  covers part of the canvas.
+//  A GIF or animated WebP left as a JPEG of its first frame, and nothing played one that arrived
+//  (2026-12-23). The GIFs here are written block by block, the WebP by libwebp: ImageIO writes
+//  neither comments nor a frame that covers part of the canvas, and no WebP at all. How a file is
+//  taken apart is the core's and tested there (`media::picture`).
 //
 
 import ImageIO
@@ -13,69 +14,58 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import Construct_Messenger
 
-final class GIFPlaybackTests: XCTestCase {
+final class AnimatedPictureTests: XCTestCase {
 
     // MARK: - The file
 
+    /// The system decodes what the core left of the file to the same frames.
     func testMetadataGoesAndEveryFrameStays() throws {
-        let source = GIFBytes.animated()
-        XCTAssertNotNil(source.range(of: GIFBytes.secret), "the source must carry the secret, or this proves nothing")
+        for (type, source) in Samples.animated {
+            XCTAssertNotNil(source.range(of: Samples.secret), "\(type): the source must carry the secret")
+            let file = try XCTUnwrap(pictureFile(data: source), type)
+            XCTAssertEqual(file.mimeType, type)
+            XCTAssertNil(file.bytes.range(of: Samples.secret), type)
 
-        let file = try XCTUnwrap(GIFFile(source))
-        XCTAssertNil(file.bytes.range(of: GIFBytes.secret))
-        XCTAssertNil(file.bytes.range(of: Data("XMP".utf8)))
-        XCTAssertEqual(file.bytes.last, 0x3B, "what follows the end of the file must go")
-        XCTAssertNotNil(file.bytes.range(of: Data("NETSCAPE2.0".utf8)), "it must still repeat in other apps")
-
-        let before = try XCTUnwrap(CGImageSourceCreateWithData(source as CFData, nil))
-        let after = try XCTUnwrap(CGImageSourceCreateWithData(file.bytes as CFData, nil))
-        XCTAssertEqual(CGImageSourceGetCount(after), 3)
-        for index in 0..<3 {
-            XCTAssertEqual(try pixels(before, index), try pixels(after, index), "frame \(index)")
+            let before = try XCTUnwrap(CGImageSourceCreateWithData(source as CFData, nil))
+            let after = try XCTUnwrap(CGImageSourceCreateWithData(file.bytes as CFData, nil))
+            XCTAssertEqual(CGImageSourceGetCount(after), 3, type)
+            for index in 0..<3 {
+                XCTAssertEqual(try pixels(before, index), try pixels(after, index), "\(type) frame \(index)")
+            }
         }
     }
 
-    func testSizeAndDelays() throws {
-        let file = try XCTUnwrap(GIFFile(GIFBytes.animated(delays: [5, 0, 120])))
-        XCTAssertEqual([file.width, file.height], [8, 4])
-        XCTAssertEqual(file.delays, [0.05, 0.1, 1.2], "a delay of 0 is a tenth of a second, as in browsers")
-        XCTAssertTrue(file.isAnimated)
-    }
-
-    func testAStillGIFIsNotAnimated() throws {
-        XCTAssertFalse(try XCTUnwrap(GIFFile(GIFBytes.still())).isAnimated)
-    }
-
-    func testBrokenFiles() throws {
-        let whole = try XCTUnwrap(GIFFile(GIFBytes.animated())).bytes
-        XCTAssertEqual(GIFFile(whole.dropLast())?.bytes, whole, "a missing end marker is put back")
-        XCTAssertNil(GIFFile(whole.dropLast(4)), "ends inside a frame")
-        XCTAssertNil(GIFFile(Data("GIF89a".utf8)))
-        XCTAssertNil(GIFFile(Data("not a gif at all".utf8)))
-        XCTAssertNil(GIFFile(Data()))
-    }
-
-    /// Bytes cut out of a larger buffer do not start at index 0.
-    func testASliceIsRead() {
-        let slice = (Data([1, 2, 3]) + GIFBytes.animated()).dropFirst(3)
-        XCTAssertEqual(GIFFile(slice)?.delays.count, 3)
+    /// ImageIO writes no WebP, so an original one could not be sent. Orientation 6 is what turns
+    /// this one upright; the camera's name goes.
+    @MainActor
+    func testAnOriginalStillWebPIsSentUprightAndClean() throws {
+        let data = Samples.stillWebP
+        XCTAssertNotNil(data.range(of: Data("CAMERA".utf8)))
+        let photo = try MediaManager.preparePhoto(MediaAttachment(
+            originalData: data, mimeType: "image/webp", displayImage: PlatformImage(data: data), quality: .original))
+        XCTAssertEqual(photo.mimeType, "image/webp")
+        XCTAssertNil(photo.bytes.range(of: Data("CAMERA".utf8)))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(photo.bytes as CFData, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        XCTAssertEqual(properties?[kCGImagePropertyOrientation] as? Int, 6)
     }
 
     // MARK: - Sending
 
     @MainActor
-    func testAGIFIsSentWithItsFramesAtEitherQuality() throws {
-        let data = GIFBytes.animated()
-        for quality in [MediaQuality.compressed, .original] {
-            // The library names it by the type it was stored under; the bytes decide.
-            let attachment = MediaAttachment(
-                originalData: data, mimeType: "image/jpeg", displayImage: PlatformImage(data: data), quality: quality)
-            let photo = try MediaManager.preparePhoto(attachment)
-            XCTAssertEqual(photo.mimeType, "image/gif", "\(quality)")
-            XCTAssertEqual(GIFFile(photo.bytes)?.delays.count, 3, "\(quality)")
-            XCTAssertNil(photo.bytes.range(of: GIFBytes.secret), "\(quality)")
-            XCTAssertEqual([photo.width, photo.height], [8, 4])
-            XCTAssertNotNil(photo.thumbnail)
+    func testItIsSentWithItsFramesAtEitherQuality() throws {
+        for (type, data) in Samples.animated {
+            for quality in [MediaQuality.compressed, .original] {
+                // The library names it by the type it was stored under; the bytes decide.
+                let attachment = MediaAttachment(
+                    originalData: data, mimeType: "image/jpeg", displayImage: PlatformImage(data: data), quality: quality)
+                let photo = try MediaManager.preparePhoto(attachment)
+                XCTAssertEqual(photo.mimeType, type, "\(quality)")
+                XCTAssertEqual(pictureFile(data: photo.bytes)?.delaysMs.count, 3, "\(type) \(quality)")
+                XCTAssertNil(photo.bytes.range(of: Samples.secret), "\(type) \(quality)")
+                XCTAssertEqual([photo.width, photo.height], [8, 4])
+                XCTAssertNotNil(photo.thumbnail)
+            }
         }
     }
 
@@ -84,34 +74,57 @@ final class GIFPlaybackTests: XCTestCase {
     @MainActor
     func testAStillGIFGoesAsAPhotoAndItsOriginalIsClean() throws {
         let data = GIFBytes.still()
-        XCTAssertNotNil(data.range(of: GIFBytes.secret))
+        XCTAssertNotNil(data.range(of: Samples.secret))
         let compressed = try MediaManager.preparePhoto(
             MediaAttachment(originalData: data, mimeType: "image/gif", displayImage: PlatformImage(data: data)))
         XCTAssertNotEqual(compressed.mimeType, "image/gif")
         let original = try MediaManager.preparePhoto(MediaAttachment(
             originalData: data, mimeType: "image/gif", displayImage: PlatformImage(data: data), quality: .original))
-        XCTAssertNil(original.bytes.range(of: GIFBytes.secret))
+        XCTAssertNil(original.bytes.range(of: Samples.secret))
         XCTAssertNotNil(PlatformImage(data: original.bytes))
     }
 
     @MainActor
-    func testWhatArrivesIsKnownForAGIF() throws {
-        let data = GIFBytes.animated()
-        let photo = try MediaManager.preparePhoto(
-            MediaAttachment(originalData: data, mimeType: "image/gif", displayImage: PlatformImage(data: data)))
-        let album = MediaWireCodec.albumContent(mediaList: [photo.descriptor()], caption: "", quoted: nil).mediaAlbum
-        XCTAssertEqual(album.items.first?.mediaType, .animated)
-        let media = try XCTUnwrap(parseMediaContent(from: XCTUnwrap(MediaWireCodec.mediaJSON(from: album))))
-        XCTAssertNotNil(GIFSource(item: try XCTUnwrap(media.mediaItems.first)))
-        XCTAssertNil(GIFSource(item: ["mediaType": "image/png", "mediaId": "a", "mediaUrl": "b", "mediaKey": "AA=="]))
+    func testWhatArrivesIsKnownForAnAnimation() throws {
+        for (type, data) in Samples.animated {
+            let photo = try MediaManager.preparePhoto(
+                MediaAttachment(originalData: data, mimeType: type, displayImage: PlatformImage(data: data)))
+            let album = MediaWireCodec.albumContent(mediaList: [photo.descriptor()], caption: "", quoted: nil).mediaAlbum
+            XCTAssertEqual(album.items.first?.mediaType, type == "image/gif" ? .animated : .image)
+            let media = try XCTUnwrap(parseMediaContent(from: XCTUnwrap(MediaWireCodec.mediaJSON(from: album))))
+            XCTAssertNotNil(AnimatedPictureSource(item: try XCTUnwrap(media.mediaItems.first)), type)
+        }
+        XCTAssertNil(AnimatedPictureSource(
+            item: ["mediaType": "image/png", "mediaId": "a", "mediaUrl": "b", "mediaKey": "AA=="]))
     }
 
-    func testADroppedGIFKeepsItsBytes() throws {
-        let dropped = try XCTUnwrap(DroppedPicture(data: GIFBytes.animated()))
-        XCTAssertTrue(dropped.attachment.isAnimated)
+    /// Sharing and saving hand over the file, not the frame on screen.
+    @MainActor
+    func testAnAnimationIsSharedAsAFileAndAStillWebPAsAPicture() throws {
+        func item(_ data: Data, _ type: String) -> [String: Any] {
+            let id = "share-test-\(UUID().uuidString)"
+            MediaManager.shared.storeInMemoryCache(data, mediaId: id)
+            return ["mediaId": id, "mediaType": type]
+        }
+        for (type, data) in Samples.animated {
+            let url = try XCTUnwrap(AnimatedPictureSource.localFile(for: item(data, type)), type)
+            defer { try? FileManager.default.removeItem(at: url) }
+            XCTAssertEqual(url.pathExtension, type == "image/gif" ? "gif" : "webp")
+            XCTAssertEqual(pictureFile(data: try Data(contentsOf: url))?.delaysMs.count, 3)
+        }
+        XCTAssertNil(AnimatedPictureSource.localFile(for: item(Samples.stillWebP, "image/webp")))
+    }
+
+    func testADroppedAnimationKeepsItsBytes() throws {
+        for (type, data) in Samples.animated {
+            let dropped = try XCTUnwrap(DroppedPicture(data: data), type)
+            XCTAssertTrue(dropped.attachment.isAnimated, type)
+            XCTAssertEqual(dropped.attachment.mimeType, type)
+        }
         XCTAssertFalse(try XCTUnwrap(DroppedPicture(data: GIFBytes.still())).attachment.isAnimated)
         XCTAssertNil(DroppedPicture(data: Data("text".utf8)))
         XCTAssertEqual(DroppedPicture.preferredType { [.gif, .image, .tiff].contains($0) }, .gif)
+        XCTAssertEqual(DroppedPicture.preferredType { [.webP, .image].contains($0) }, .webP)
         XCTAssertEqual(DroppedPicture.preferredType { $0 == .image }, .image)
         XCTAssertNil(DroppedPicture.preferredType { _ in false })
     }
@@ -120,27 +133,31 @@ final class GIFPlaybackTests: XCTestCase {
 
     /// The second frame covers the left half only: the right half is still the first frame's.
     func testAPartialFrameIsDrawnOverTheOneBefore() async throws {
-        let animation = try XCTUnwrap(GIFAnimation(GIFBytes.animated(), maxPixelSize: 1024))
-        let decoded = await animation.frame(1)
-        let frame = try pixels(try XCTUnwrap(decoded))
-        XCTAssertEqual(Array(frame[0..<3]), GIFBytes.green)
-        XCTAssertEqual(Array(frame[7 * 4..<7 * 4 + 3]), GIFBytes.red)
+        for (type, data) in Samples.animated {
+            let animation = try XCTUnwrap(PictureAnimation(data, maxPixelSize: 1024), type)
+            let decoded = await animation.frame(1)
+            let frame = try pixels(try XCTUnwrap(decoded, type))
+            XCTAssertEqual(Array(frame[0..<3]), GIFBytes.green, type)
+            XCTAssertEqual(Array(frame[7 * 4..<7 * 4 + 3]), GIFBytes.red, type)
+        }
     }
 
     func testFramesAreDecodedAtTheSizeTheyAreDrawn() async throws {
-        let animation = try XCTUnwrap(GIFAnimation(GIFBytes.animated(), maxPixelSize: 4))
+        let animation = try XCTUnwrap(PictureAnimation(GIFBytes.animated(), maxPixelSize: 4))
         let frame = await animation.frame(0)
         XCTAssertEqual(frame?.width, 4)
     }
 
     func testWhatIsNotPlayed() {
-        XCTAssertNil(GIFAnimation(GIFBytes.still(), maxPixelSize: 1024))
-        XCTAssertNil(GIFAnimation(Data("text".utf8), maxPixelSize: 1024))
-        XCTAssertNil(GIFAnimation(GIFBytes.animated(claiming: (60_000, 60_000)), maxPixelSize: 1024),
+        XCTAssertNil(PictureAnimation(GIFBytes.still(), maxPixelSize: 1024))
+        XCTAssertNil(PictureAnimation(Samples.stillWebP, maxPixelSize: 1024))
+        XCTAssertNil(PictureAnimation(Data("text".utf8), maxPixelSize: 1024))
+        XCTAssertEqual(PictureAnimation(GIFBytes.animated(delays: [5, 0, 120]), maxPixelSize: 8)?.delays, [0.05, 0.1, 1.2])
+        XCTAssertNil(PictureAnimation(GIFBytes.animated(claiming: (60_000, 60_000)), maxPixelSize: 1024),
                      "a canvas of 14 GB must not be decoded")
         // ImageIO itself refuses the size above; these two are on either side of our own limit.
-        XCTAssertNotNil(GIFAnimation(GIFBytes.animated(claiming: (4096, 4096)), maxPixelSize: 64))
-        XCTAssertNil(GIFAnimation(GIFBytes.animated(claiming: (4097, 4096)), maxPixelSize: 64))
+        XCTAssertNotNil(PictureAnimation(GIFBytes.animated(claiming: (4096, 4096)), maxPixelSize: 64))
+        XCTAssertNil(PictureAnimation(GIFBytes.animated(claiming: (4097, 4096)), maxPixelSize: 64))
     }
 
     @MainActor
@@ -149,7 +166,7 @@ final class GIFPlaybackTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.isHidden = false
         defer { window.isHidden = true }
-        let animation = try XCTUnwrap(GIFAnimation(GIFBytes.animated(delays: [3, 3, 3]), maxPixelSize: 1024))
+        let animation = try XCTUnwrap(PictureAnimation(GIFBytes.animated(delays: [3, 3, 3]), maxPixelSize: 1024))
 
         let shown = AnimatedFrameView()
         shown.frame = CGRect(x: 0, y: 100, width: 80, height: 40)
@@ -179,14 +196,15 @@ final class GIFPlaybackTests: XCTestCase {
         XCTAssertTrue(last === (shown.frameLayer.contents as! CGImage), "plays after leaving the window")
     }
 
-    /// The bubble, the album tile and the full-screen page each start the GIF by themselves.
+    /// The bubble, the album tile and the full-screen page each start the animation by themselves:
+    /// a GIF and a WebP side by side in the album.
     @MainActor
-    func testEveryPlaceThatShowsAMessagesGIFPlaysIt() async throws {
-        let items: [[String: Any]] = (0..<2).map { _ in
-            let id = "gif-test-\(UUID().uuidString)"
-            MediaManager.shared.storeInMemoryCache(GIFBytes.animated(delays: [3, 3, 3]), mediaId: id)
+    func testEveryPlaceThatShowsAMessagesAnimationPlaysIt() async throws {
+        let items: [[String: Any]] = Samples.animated.map { type, data in
+            let id = "animation-test-\(UUID().uuidString)"
+            MediaManager.shared.storeInMemoryCache(data, mediaId: id)
             return ["mediaId": id, "mediaUrl": "", "mediaKey": Data(repeating: 1, count: 32).base64EncodedString(),
-                    "mediaType": "image/gif", "size": 100, "width": 8, "height": 4]
+                    "mediaType": type, "size": 100, "width": 8, "height": 4]
         }
         func message(_ items: [[String: Any]]) -> some View {
             MediaMessageView(
@@ -256,22 +274,47 @@ final class GIFPlaybackTests: XCTestCase {
     }
 }
 
+private enum Samples {
+    static let secret = Data("taken at 40.1792 44.4991".utf8)
+    /// Both have the same three frames, the secret beside them, and 30 ms a frame.
+    static let animated = [("image/gif", GIFBytes.animated(delays: [3, 3, 3])), ("image/webp", webP)]
+
+    /// webpmux: three lossless frames, the second 4×4 at the left, the secret as XMP.
+    private static let webP = hex(
+        "52494646d400000057454250565038580a00000006000000070000030000414e494d06000000000000000000414e4d46" +
+        "280000000000000000000700000300001e0000005650384c0f0000002f07c000000710fd8ffe0722a2ff0100414e4d46" +
+        "280000000000000000000300000300001e0000005650384c0f0000002f03c0000007d0ff88fe0722a2ff0100414e4d46" +
+        "280000000000000000000700000300001e0000005650384c0f0000002f07c000000710d1fffe0722a2ff0100584d5020" +
+        "1800000074616b656e2061742034302e313739322034342e34393931")
+
+    /// 60×30 with EXIF: orientation 6, made by CAMERA.
+    static let stillWebP = hex(
+        "524946469200000057454250565038580a000000080000003b00001d0000565038203e0000005003009d012a3c001e00" +
+        "3e6d369748a4232221240800800d896700760000469428996000fef0e8f7ffeb6bdb786507fffdc1c7fd838ffb071faf" +
+        "00000000455849462e0000004d4d002a000000080002010f000200000007000000260112000300000001000600000000" +
+        "000043414d4552410000")
+
+    private static func hex(_ text: String) -> Data {
+        let digits = Array(text)
+        return Data(stride(from: 0, to: digits.count, by: 2).map { UInt8(String(digits[$0...$0 + 1]), radix: 16)! })
+    }
+}
+
 /// GIFs of 8×4: red, then the left half green, then all blue.
 private enum GIFBytes {
-    static let secret = Data("taken at 40.1792 44.4991".utf8)
     static let red: [UInt8] = [255, 0, 0], green: [UInt8] = [0, 255, 0], blue: [UInt8] = [0, 0, 255]
 
     static func animated(delays: [UInt16] = [5, 5, 5], claiming size: (UInt16, UInt16) = (8, 4)) -> Data {
         var data = header(size)
         data += application("NETSCAPE2.0", [[1, 0, 0]])
         data += comment
-        data += application("XMP DataXMP", [[UInt8](secret)])
+        data += application("XMP DataXMP", [[UInt8](Samples.secret)])
         data += frame(color: 0, width: 8, delay: delays[0])
         data += frame(color: 1, width: 4, delay: delays[1])
         data += comment
         data += frame(color: 2, width: 8, delay: delays[2])
         data.append(0x3B)
-        return data + secret
+        return data + Samples.secret
     }
 
     static func still() -> Data {
@@ -291,7 +334,7 @@ private enum GIFBytes {
     }
 
     private static var comment: Data {
-        Data([0x21, 0xFE, UInt8(secret.count)]) + secret + Data([0])
+        Data([0x21, 0xFE, UInt8(Samples.secret.count)]) + Samples.secret + Data([0])
     }
 
     private static func application(_ name: String, _ blocks: [[UInt8]]) -> Data {

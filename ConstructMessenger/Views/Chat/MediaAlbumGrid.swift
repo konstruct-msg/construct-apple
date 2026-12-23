@@ -182,8 +182,8 @@ struct GridCell: View {
                 Image(platformImage: poster).resizable().scaledToFill()
             } else if let img = thumbnailImage {
                 Image(platformImage: img).resizable().scaledToFill()
-                    .playsGIF(
-                        hasFullCopy ? GIFSource(item: itemDict) : nil, fills: true,
+                    .playsAnimation(
+                        hasFullCopy ? AnimatedPictureSource(item: itemDict) : nil, fills: true,
                         maxPixelSize: ChatUIConstants.Media.albumTilePixels
                     )
             } else {
