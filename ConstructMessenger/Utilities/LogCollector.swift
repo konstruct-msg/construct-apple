@@ -48,13 +48,42 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
         logDirectory = documentsPath.appendingPathComponent("Logs", isDirectory: true)
         currentLogFile = logDirectory.appendingPathComponent("current.log")
         
-        // Create directory if needed
-        try? FileManager.default.createDirectory(at: logDirectory, withIntermediateDirectories: true)
-        
+        Self.prepare(logDirectory, enabled: isEnabled)
+        Self.removeArchives(in: FileManager.default.temporaryDirectory)
+
         // Log initial state
         if isEnabled {
             preservePreviousSession()
             writeSystemInfo()
+        }
+    }
+
+    /// The directory as this build may keep it. A build that logs has one that stays out of the
+    /// phone's backup: who wrote to whom and when does not go to iCloud with it. A build that does
+    /// not log has none: a tester who moves to the App Store version keeps the container, and the
+    /// log of the beta would stay in it with no screen left to clear it from.
+    static func prepare(_ directory: URL, enabled: Bool) {
+        let fm = FileManager.default
+        guard enabled else {
+            try? fm.removeItem(at: directory)
+            return
+        }
+        try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        var directory = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
+    }
+
+    static let archivePrefix = "construct-logs-"
+
+    /// Copies made for sharing. One is removed when the share sheet is done with it; what a crash,
+    /// a chat draft or the Mac's picker left goes at the next launch or when logs are cleared.
+    static func removeArchives(in directory: URL) {
+        let fm = FileManager.default
+        let entries = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries where entry.lastPathComponent.hasPrefix(archivePrefix) {
+            try? fm.removeItem(at: entry)
         }
     }
 
@@ -202,11 +231,10 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
         return files.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
     
-    /// Create combined log archive for sharing. Main actor: the header names the vendor id.
-    @MainActor
+    /// Create combined log archive for sharing.
     func createLogArchive() throws -> URL {
         let tempDir = FileManager.default.temporaryDirectory
-        let archiveName = "construct-logs-\(Date().timeIntervalSince1970).txt"
+        let archiveName = "\(Self.archivePrefix)\(Date().timeIntervalSince1970).txt"
         let archiveURL = tempDir.appendingPathComponent(archiveName)
         
         var combinedLogs = ""
@@ -221,7 +249,6 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
         Build: \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "Unknown")
         Device: \(DeviceInfo.deviceModel)
         iOS Version: \(DeviceInfo.systemVersion)
-        Identifier: \(DeviceInfo.identifierForVendor ?? "Unknown")
         ========================================
         
         
@@ -274,7 +301,11 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
                 try? FileManager.default.removeItem(at: rotatedFile)
             }
 
-            self.writeSystemInfo()
+            // A crash report quotes the last lines of the log.
+            try? FileManager.default.removeItem(at: CrashDiagnosticsCollector.crashFileURL)
+            Self.removeArchives(in: FileManager.default.temporaryDirectory)
+
+            if self.isEnabled { self.writeSystemInfo() }
             // After writeSystemInfo, so the line lands in the fresh file rather than in the one
             // being deleted — it used to be logged first and was itself erased.
             Log.info("All logs cleared", category: "LogCollector")

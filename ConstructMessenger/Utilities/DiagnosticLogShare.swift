@@ -29,7 +29,9 @@ enum DiagnosticLogShare {
         }
 #if canImport(UIKit)
         // Must use ActivityShare on iPad — bare present() crashes without a popover source.
-        ActivityShare.present(items: [url], sourceView: sourceView)
+        ActivityShare.present(items: [url], sourceView: sourceView) {
+            try? FileManager.default.removeItem(at: url)
+        }
 #elseif os(macOS)
         NSSharingServicePicker(items: [url])
             .show(relativeTo: .zero, of: sourceView ?? NSApp.keyWindow?.contentView ?? NSView(),

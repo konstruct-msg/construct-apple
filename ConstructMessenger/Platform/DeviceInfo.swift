@@ -45,15 +45,4 @@ enum DeviceInfo {
         sysctlbyname(name, &value, &size, nil, 0)
         return String(decoding: value.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
-
-    /// Stable per-install identifier (UIDevice on iOS/Catalyst; nil on macOS — use Keychain).
-    /// Main actor: it is `UIDevice`'s.
-    @MainActor
-    static var identifierForVendor: String? {
-        #if canImport(UIKit)
-        return UIDevice.current.identifierForVendor?.uuidString
-        #else
-        return nil
-        #endif
-    }
 }

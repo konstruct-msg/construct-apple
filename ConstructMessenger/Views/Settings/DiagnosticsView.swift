@@ -342,6 +342,7 @@ struct DiagnosticsView: View {
                     }
                     #endif
                 }
+                CTSectionFooter("diagnostics_log_contents")
 
                 // MARK: - Recent Logs
                 if !logText.isEmpty {
