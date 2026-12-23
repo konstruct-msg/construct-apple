@@ -930,6 +930,11 @@ RustBuffer uniffi_construct_core_fn_method_localstore_every_contact(uint64_t ptr
 uint32_t uniffi_construct_core_fn_method_localstore_expire_reactions(uint64_t ptr, int64_t cutoff, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FIRST_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FIRST_UNREAD
+RustBuffer uniffi_construct_core_fn_method_localstore_first_unread(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 uint64_t uniffi_construct_core_fn_method_localstore_forget_processed_before(uint64_t ptr, int64_t cutoff, RustCallStatus *_Nonnull out_status
@@ -973,6 +978,11 @@ void uniffi_construct_core_fn_method_localstore_hold_copy(uint64_t ptr, RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 RustBuffer uniffi_construct_core_fn_method_localstore_identity_key_pins(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_INCOMING_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_INCOMING_AFTER
+uint32_t uniffi_construct_core_fn_method_localstore_incoming_after(uint64_t ptr, RustBuffer chat_id, RustBuffer after, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_INCREMENT_RETRY_COUNT
@@ -1178,6 +1188,11 @@ RustBuffer uniffi_construct_core_fn_method_localstore_retain_peer_devices(uint64
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SEARCH
 RustBuffer uniffi_construct_core_fn_method_localstore_search(uint64_t ptr, RustBuffer query, uint32_t limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SEARCH_CHAT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SEARCH_CHAT
+RustBuffer uniffi_construct_core_fn_method_localstore_search_chat(uint64_t ptr, RustBuffer chat_id, RustBuffer query, uint32_t limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_METHOD_LOCALSTORE_SEARCH_NOTES
@@ -3018,6 +3033,11 @@ RustBuffer uniffi_construct_core_fn_func_sr_generate_vault_key(RustCallStatus *_
 RustBuffer uniffi_construct_core_fn_func_sr_reconstruct_vault_key(RustBuffer mnemonics, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_DAY_HEADERS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_DAY_HEADERS
+RustBuffer uniffi_construct_core_fn_func_transcript_day_headers(RustBuffer days, int32_t today, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_LOCAL_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_LOCAL_KEY
 RustBuffer uniffi_construct_core_fn_func_transcript_local_key(int64_t timestamp_ms, RustBuffer message_id, RustCallStatus *_Nonnull out_status
@@ -4261,6 +4281,12 @@ uint16_t uniffi_construct_core_checksum_func_sr_reconstruct_vault_key(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_DAY_HEADERS
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_DAY_HEADERS
+uint16_t uniffi_construct_core_checksum_func_transcript_day_headers(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_LOCAL_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_LOCAL_KEY
 uint16_t uniffi_construct_core_checksum_func_transcript_local_key(void
@@ -4891,6 +4917,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_expire_reactions(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FIRST_UNREAD
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FIRST_UNREAD
+uint16_t uniffi_construct_core_checksum_method_localstore_first_unread(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_FORGET_PROCESSED_BEFORE
 uint16_t uniffi_construct_core_checksum_method_localstore_forget_processed_before(void
@@ -4942,6 +4974,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_hold_copy(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_IDENTITY_KEY_PINS
 uint16_t uniffi_construct_core_checksum_method_localstore_identity_key_pins(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_INCOMING_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_INCOMING_AFTER
+uint16_t uniffi_construct_core_checksum_method_localstore_incoming_after(void
     
 );
 #endif
@@ -5188,6 +5226,12 @@ uint16_t uniffi_construct_core_checksum_method_localstore_retain_peer_devices(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SEARCH
 uint16_t uniffi_construct_core_checksum_method_localstore_search(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SEARCH_CHAT
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_LOCALSTORE_SEARCH_CHAT
+uint16_t uniffi_construct_core_checksum_method_localstore_search_chat(void
     
 );
 #endif
