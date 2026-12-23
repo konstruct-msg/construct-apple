@@ -39,6 +39,7 @@ struct Construct_MessengerApp: App {
         LocalStoreImport.removeCoreDataLeftovers()
         // Every front this install knows leaves the logs before the first line could name one.
         LogRedaction.registerKnownFronts()
+        CoreLogLines.install()
         let importPending = !isPreview && LocalStoreImport.isDueAtLaunch
         _storeImportPending = State(initialValue: importPending)
         let container = isPreview

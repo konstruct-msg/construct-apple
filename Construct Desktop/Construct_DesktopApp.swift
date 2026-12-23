@@ -25,6 +25,9 @@ struct Construct_DesktopApp: App {
 
     @NSApplicationDelegateAdaptor(DesktopAppDelegate.self) private var appDelegate
 
+    /// First of the properties: the view models below call the core as they are made.
+    private let coreLog: Void = CoreLogLines.install()
+
     @State private var authViewModel     = AuthViewModel(context: PersistenceController.shared.container.viewContext)
     @State private var chatsViewModel    = ChatsViewModel()
     @State private var securityViewModel = SecurityViewModel()

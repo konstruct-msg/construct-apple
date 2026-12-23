@@ -243,6 +243,13 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_LOG_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_CORE_LOG_METHOD0
+typedef void (*UniffiCallbackInterfaceCoreLogMethod0)(uint64_t, RustBuffer, RustBuffer, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOCAL_STORE_OBSERVER_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOCAL_STORE_OBSERVER_METHOD0
 typedef void (*UniffiCallbackInterfaceLocalStoreObserverMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
@@ -262,6 +269,15 @@ typedef void (*UniffiCallbackInterfacePeekSessionSourceMethod0)(uint64_t, RustBu
 typedef void (*UniffiCallbackInterfacePowProgressCallbackMethod0)(uint64_t, uint64_t, uint64_t, float, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_LOG
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_CORE_LOG
+typedef struct UniffiVTableCallbackInterfaceCoreLog {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceCoreLogMethod0 _Nonnull write;
+} UniffiVTableCallbackInterfaceCoreLog;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LOCAL_STORE_OBSERVER
@@ -2217,6 +2233,11 @@ RustBuffer uniffi_construct_core_fn_method_tokenwallet_spend(uint64_t ptr, RustB
 RustBuffer uniffi_construct_core_fn_method_tokenwallet_to_bytes(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_INIT_CALLBACK_VTABLE_CORELOG
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_INIT_CALLBACK_VTABLE_CORELOG
+void uniffi_construct_core_fn_init_callback_vtable_corelog(const UniffiVTableCallbackInterfaceCoreLog* _Nonnull vtable
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_INIT_CALLBACK_VTABLE_LOCALSTOREOBSERVER
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_INIT_CALLBACK_VTABLE_LOCALSTOREOBSERVER
 void uniffi_construct_core_fn_init_callback_vtable_localstoreobserver(const UniffiVTableCallbackInterfaceLocalStoreObserver* _Nonnull vtable
@@ -2965,6 +2986,11 @@ RustBuffer uniffi_construct_core_fn_func_sealed_seal_sender_cert(RustBuffer cert
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SESSION_TOKEN_CLAIMS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SESSION_TOKEN_CLAIMS
 RustBuffer uniffi_construct_core_fn_func_session_token_claims(RustBuffer token, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SET_CORE_LOG
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SET_CORE_LOG
+void uniffi_construct_core_fn_func_set_core_log(uint64_t log, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SHARE_DRAFT_DECODE
@@ -4200,6 +4226,12 @@ uint16_t uniffi_construct_core_checksum_func_sealed_seal_sender_cert(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SESSION_TOKEN_CLAIMS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SESSION_TOKEN_CLAIMS
 uint16_t uniffi_construct_core_checksum_func_session_token_claims(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SET_CORE_LOG
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SET_CORE_LOG
+uint16_t uniffi_construct_core_checksum_func_set_core_log(void
     
 );
 #endif
@@ -6378,6 +6410,12 @@ uint16_t uniffi_construct_core_checksum_constructor_tokenwallet_from_bytes(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_TOKENWALLET_NEW
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_CONSTRUCTOR_TOKENWALLET_NEW
 uint16_t uniffi_construct_core_checksum_constructor_tokenwallet_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_CORELOG_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_METHOD_CORELOG_WRITE
+uint16_t uniffi_construct_core_checksum_method_corelog_write(void
     
 );
 #endif
