@@ -57,9 +57,6 @@ enum LocalDataWipe {
         }
 
         LogCollector.shared.clearLogs()
-        if let logs = directory(.documents)?.appendingPathComponent("Logs", isDirectory: true) {
-            try? FileManager.default.removeItem(at: logs.appendingPathComponent("crashes.log"))
-        }
 
         AccountWipeKeys.wipe()
         // Read again now the journal's rows are gone: on iOS they live in `UserDefaults`, which

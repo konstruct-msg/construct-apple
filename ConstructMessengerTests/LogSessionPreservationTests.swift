@@ -75,6 +75,19 @@ final class LogSessionPreservationTests: XCTestCase {
         XCTAssertFalse(ActivityShare.isDone(destination: .mail, completed: false))
     }
 
+    /// A crash report carries the last forty lines of the log; "clear" means them too, as on
+    /// Android.
+    func testClearingTheLogClearsTheCrashReports() throws {
+        let reports = CrashDiagnosticsCollector.crashFileURL
+        let earlier = try? Data(contentsOf: reports)
+        try Data("report".utf8).write(to: reports)
+        let cleared = expectation(description: "cleared")
+        LogCollector.shared.clearLogs { cleared.fulfill() }
+        wait(for: [cleared], timeout: 10)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reports.path))
+        try earlier?.write(to: reports)
+    }
+
     func testTheArchiveNamesNoLastingDeviceIdentifier() throws {
         let url = try LogCollector.shared.createLogArchive()
         defer { try? FileManager.default.removeItem(at: url) }

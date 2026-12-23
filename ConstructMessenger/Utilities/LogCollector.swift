@@ -301,6 +301,8 @@ class LogCollector: @unchecked Sendable {  // `recent` behind `recentLock`, file
                 try? FileManager.default.removeItem(at: rotatedFile)
             }
 
+            // A crash report quotes the last lines of the log.
+            try? FileManager.default.removeItem(at: CrashDiagnosticsCollector.crashFileURL)
             Self.removeArchives(in: FileManager.default.temporaryDirectory)
 
             if self.isEnabled { self.writeSystemInfo() }
