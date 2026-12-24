@@ -34,7 +34,8 @@ enum LogRecording: Equatable, Sendable {
     var stored: Double {
         switch self {
         case .off: return 0
-        case .until(let end): return end.timeIntervalSince1970
+        // Whole seconds, down: a rounding step up would make it longer than a term can be.
+        case .until(let end): return end.timeIntervalSince1970.rounded(.down)
         case .untilTurnedOff: return Self.noEnd
         }
     }

@@ -17706,11 +17706,149 @@ public func FfiConverterTypeControlType_lower(_ value: ControlType) -> RustBuffe
 
 
 
+public enum CoreLogError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Failed(message: String)
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension CoreLogError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLogError: FfiConverterRustBuffer {
+    typealias SwiftType = CoreLogError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLogError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Failed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreLogError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        case .Failed(_ /* message is ignored*/):
+            writeInt(&buf, Int32(1))
+
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLogError_lift(_ buf: RustBuffer) throws -> CoreLogError {
+    return try FfiConverterTypeCoreLogError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLogError_lower(_ value: CoreLogError) -> RustBuffer {
+    return FfiConverterTypeCoreLogError.lower(value)
+}
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum CoreLogLevel: Equatable, Hashable {
+    
+    case warning
+    case error
+
+
+
+}
+
+#if compiler(>=6)
+extension CoreLogLevel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCoreLogLevel: FfiConverterRustBuffer {
+    typealias SwiftType = CoreLogLevel
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoreLogLevel {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .warning
+        
+        case 2: return .error
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CoreLogLevel, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .warning:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .error:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLogLevel_lift(_ buf: RustBuffer) throws -> CoreLogLevel {
+    return try FfiConverterTypeCoreLogLevel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCoreLogLevel_lower(_ value: CoreLogLevel) -> RustBuffer {
+    return FfiConverterTypeCoreLogLevel.lower(value)
+}
+
+
+
 public enum CryptoError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
-    case InitializationFailed
+    case OperationFailed(detail: String
+    )
     case SessionNotFound
     case SessionInitializationFailed(detail: String
     )
@@ -17722,7 +17860,6 @@ public enum CryptoError: Swift.Error, Equatable, Hashable, Foundation.LocalizedE
     case InvalidCiphertext
     case SerializationFailed(detail: String
     )
-    case MessagePackDeserializationFailed
     case PeerSpkStale(ageSecs: UInt64
     )
     case PowDifficultyTooHigh(difficulty: UInt32, max: UInt32
@@ -17760,7 +17897,9 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
         
 
         
-        case 1: return .InitializationFailed
+        case 1: return .OperationFailed(
+            detail: try FfiConverterString.read(from: &buf)
+            )
         case 2: return .SessionNotFound
         case 3: return .SessionInitializationFailed(
             detail: try FfiConverterString.read(from: &buf)
@@ -17776,22 +17915,21 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
         case 8: return .SerializationFailed(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 9: return .MessagePackDeserializationFailed
-        case 10: return .PeerSpkStale(
+        case 9: return .PeerSpkStale(
             ageSecs: try FfiConverterUInt64.read(from: &buf)
             )
-        case 11: return .PowDifficultyTooHigh(
+        case 10: return .PowDifficultyTooHigh(
             difficulty: try FfiConverterUInt32.read(from: &buf), 
             max: try FfiConverterUInt32.read(from: &buf)
             )
-        case 12: return .PeerSpkEpochRegressed(
+        case 11: return .PeerSpkEpochRegressed(
             received: try FfiConverterUInt32.read(from: &buf), 
             known: try FfiConverterUInt32.read(from: &buf)
             )
-        case 13: return .PqRequired(
+        case 12: return .PqRequired(
             reason: try FfiConverterTypePqxdhRefusal.read(from: &buf)
             )
-        case 14: return .StoreUnavailable(
+        case 13: return .StoreUnavailable(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -17806,9 +17944,10 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
 
         
         
-        case .InitializationFailed:
+        case let .OperationFailed(detail):
             writeInt(&buf, Int32(1))
-        
+            FfiConverterString.write(detail, into: &buf)
+            
         
         case .SessionNotFound:
             writeInt(&buf, Int32(2))
@@ -17842,34 +17981,30 @@ public struct FfiConverterTypeCryptoError: FfiConverterRustBuffer {
             FfiConverterString.write(detail, into: &buf)
             
         
-        case .MessagePackDeserializationFailed:
-            writeInt(&buf, Int32(9))
-        
-        
         case let .PeerSpkStale(ageSecs):
-            writeInt(&buf, Int32(10))
+            writeInt(&buf, Int32(9))
             FfiConverterUInt64.write(ageSecs, into: &buf)
             
         
         case let .PowDifficultyTooHigh(difficulty,max):
-            writeInt(&buf, Int32(11))
+            writeInt(&buf, Int32(10))
             FfiConverterUInt32.write(difficulty, into: &buf)
             FfiConverterUInt32.write(max, into: &buf)
             
         
         case let .PeerSpkEpochRegressed(received,known):
-            writeInt(&buf, Int32(12))
+            writeInt(&buf, Int32(11))
             FfiConverterUInt32.write(received, into: &buf)
             FfiConverterUInt32.write(known, into: &buf)
             
         
         case let .PqRequired(reason):
-            writeInt(&buf, Int32(13))
+            writeInt(&buf, Int32(12))
             FfiConverterTypePqxdhRefusal.write(reason, into: &buf)
             
         
         case let .StoreUnavailable(detail):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(13))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -24954,6 +25089,146 @@ public func FfiConverterTypeTranscriptDayLabel_lower(_ value: TranscriptDayLabel
 
 
 /**
+ * The app's log, as the core writes to it. An ordinary conversation writes nothing.
+ *
+ * Called from any thread, in the middle of the operation the line is about and under the core's
+ * lock: be quick, and do not call the core. A throw is ignored: a log that fails does not fail
+ * the message.
+ */
+public protocol CoreLog: AnyObject, Sendable {
+    
+    /**
+     * `area` is the part of the core, e.g. `crypto::lifecycle`. `line` holds no key material and
+     * no text a person wrote; long identifiers are cut to eight characters.
+     */
+    func write(level: CoreLogLevel, area: String, line: String) throws 
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceCoreLog {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfaceCoreLog] = [UniffiVTableCallbackInterfaceCoreLog(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceCoreLog.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface CoreLog: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceCoreLog.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface CoreLog: handle missing in uniffiClone")
+            }
+        },
+        write: { (
+            uniffiHandle: UInt64,
+            level: RustBuffer,
+            area: RustBuffer,
+            line: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceCoreLog.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.write(
+                     level: try FfiConverterTypeCoreLogLevel_lift(level),
+                     area: try FfiConverterString.lift(area),
+                     line: try FfiConverterString.lift(line)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeCoreLogError_lower
+            )
+        }
+    )]
+}
+
+private func uniffiCallbackInitCoreLog() {
+    uniffi_construct_core_fn_init_callback_vtable_corelog(UniffiCallbackInterfaceCoreLog.vtable)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceCoreLog {
+    fileprivate static let handleMap = UniffiHandleMap<CoreLog>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceCoreLog : FfiConverter {
+    typealias SwiftType = CoreLog
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceCoreLog_lift(_ handle: UInt64) throws -> CoreLog {
+    return try FfiConverterCallbackInterfaceCoreLog.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceCoreLog_lower(_ v: CoreLog) -> UInt64 {
+    return FfiConverterCallbackInterfaceCoreLog.lower(v)
+}
+
+
+
+
+/**
  * Told after every committed write, on the writing thread, never under the store's lock.
  */
 public protocol LocalStoreObserver: AnyObject, Sendable {
@@ -29458,6 +29733,16 @@ public func sessionTokenClaims(token: String) -> SessionTokenClaims?  {
     )
 })
 }
+/**
+ * The core's warnings and errors go to `log` from now on. Call it once, before the first other
+ * call into the core: a line written earlier is lost. A second call replaces the first.
+ */
+public func setCoreLog(log: CoreLog)  {try! rustCall() {
+    uniffi_construct_core_fn_func_set_core_log(
+        FfiConverterCallbackInterfaceCoreLog_lower(log),$0
+    )
+}
+}
 public func shareDraftDecode(kept: Data)throws  -> ShareDraft  {
     return try  FfiConverterTypeShareDraft_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_share_draft_decode(
@@ -30143,6 +30428,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_session_token_claims() != 18331) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_set_core_log() != 57415) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_share_draft_decode() != 28972) {
@@ -31234,6 +31522,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_constructor_tokenwallet_new() != 47746) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_corelog_write() != 48071) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstoreobserver_on_change() != 28445) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31244,6 +31535,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitCoreLog()
     uniffiCallbackInitLocalStoreObserver()
     uniffiCallbackInitPeekSessionSource()
     uniffiCallbackInitPowProgressCallback()
