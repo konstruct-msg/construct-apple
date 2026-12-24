@@ -4,8 +4,9 @@
 //
 //  What stands between the messages of a transcript: the day they were sent, the "new messages"
 //  line, and the one where the chat went on with another account of the same person. Where a day
-//  begins and what it is called is the core's (`transcript_day_headers`), so Android draws the
-//  same; the words of a date are the platform's.
+//  begins, what it is called and where the new account's line stands is the core's
+//  (`transcript_day_headers`, `transcript_account_lines`), so Android draws the same; the words of a
+//  date are the platform's.
 //
 
 import Foundation
@@ -89,15 +90,16 @@ struct TranscriptSections {
             return (index, TranscriptDay.text(header.label, entries[index].safeTimestamp, in: zone))
         })
         lineIndex = unreadLine.flatMap { id in entries.firstIndex { $0.id == id } }
-        // The message itself may be a row a person never sees, so it is the first shown from there.
-        var lines = continuations.compactMap { $0 }.map { place in
-            entries.firstIndex { !$0.place.isBefore(place) } ?? entries.count
+        guard !continuations.isEmpty else {
+            accountLines = []
+            endsWithAccountLine = false
+            return
         }
-        // An account nothing was said with, and another after it: the next one's line says it all.
-        if let last = continuations.last, last == nil { lines.append(entries.count) }
-        // Above the first row there is nothing it could divide, or it stands further back.
-        accountLines = Set(lines.filter { $0 > 0 && $0 < entries.count })
-        endsWithAccountLine = endsWithChat && !entries.isEmpty && lines.contains(entries.count)
+        let lines = transcriptAccountLines(
+            rows: entries.map(\.place), starts: continuations, endsWithChat: endsWithChat
+        )
+        accountLines = Set(lines.beforeRows.map(Int.init))
+        endsWithAccountLine = lines.atEnd
     }
 
     /// The day to write above the row, when it is the first of one.

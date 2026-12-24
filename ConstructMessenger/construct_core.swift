@@ -9136,6 +9136,82 @@ public func FfiConverterTypeCallTimings_lower(_ value: CallTimings) -> RustBuffe
 }
 
 
+public struct ChatContinuationOffer: Equatable, Hashable {
+    /**
+     * The chat is with this account, so it can go on with another.
+     */
+    public var canContinue: Bool
+    /**
+     * The past accounts this card can take out: every one in its own chat, or itself in the chat
+     * that went on without it.
+     */
+    public var separable: [String]
+    /**
+     * Whom the chat is with now, when that is another account.
+     */
+    public var continuesWith: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The chat is with this account, so it can go on with another.
+         */canContinue: Bool, 
+        /**
+         * The past accounts this card can take out: every one in its own chat, or itself in the chat
+         * that went on without it.
+         */separable: [String], 
+        /**
+         * Whom the chat is with now, when that is another account.
+         */continuesWith: String?) {
+        self.canContinue = canContinue
+        self.separable = separable
+        self.continuesWith = continuesWith
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ChatContinuationOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatContinuationOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatContinuationOffer {
+        return
+            try ChatContinuationOffer(
+                canContinue: FfiConverterBool.read(from: &buf), 
+                separable: FfiConverterSequenceString.read(from: &buf), 
+                continuesWith: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatContinuationOffer, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.canContinue, into: &buf)
+        FfiConverterSequenceString.write(value.separable, into: &buf)
+        FfiConverterOptionString.write(value.continuesWith, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatContinuationOffer_lift(_ buf: RustBuffer) throws -> ChatContinuationOffer {
+    return try FfiConverterTypeChatContinuationOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatContinuationOffer_lower(_ value: ChatContinuationOffer) -> RustBuffer {
+    return FfiConverterTypeChatContinuationOffer.lower(value)
+}
+
+
 /**
  * Content type 27. A field of the wrong length reads as null.
  */
@@ -14972,6 +15048,70 @@ public func FfiConverterTypeStreamLinkStep_lift(_ buf: RustBuffer) throws -> Str
 #endif
 public func FfiConverterTypeStreamLinkStep_lower(_ value: StreamLinkStep) -> RustBuffer {
     return FfiConverterTypeStreamLinkStep.lower(value)
+}
+
+
+public struct TranscriptAccountLines: Equatable, Hashable {
+    /**
+     * The rows a line stands before, in order.
+     */
+    public var beforeRows: [UInt32]
+    /**
+     * A line stands after the last row: nothing was said with the account the chat is with now.
+     */
+    public var atEnd: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The rows a line stands before, in order.
+         */beforeRows: [UInt32], 
+        /**
+         * A line stands after the last row: nothing was said with the account the chat is with now.
+         */atEnd: Bool) {
+        self.beforeRows = beforeRows
+        self.atEnd = atEnd
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension TranscriptAccountLines: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptAccountLines: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptAccountLines {
+        return
+            try TranscriptAccountLines(
+                beforeRows: FfiConverterSequenceUInt32.read(from: &buf), 
+                atEnd: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TranscriptAccountLines, into buf: inout [UInt8]) {
+        FfiConverterSequenceUInt32.write(value.beforeRows, into: &buf)
+        FfiConverterBool.write(value.atEnd, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptAccountLines_lift(_ buf: RustBuffer) throws -> TranscriptAccountLines {
+    return try FfiConverterTypeTranscriptAccountLines.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptAccountLines_lower(_ value: TranscriptAccountLines) -> RustBuffer {
+    return FfiConverterTypeTranscriptAccountLines.lower(value)
 }
 
 
@@ -28028,6 +28168,31 @@ fileprivate struct FfiConverterSequenceTypeLocalMessageInsert: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLocalMessagePlace: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalMessagePlace]
+
+    public static func write(_ value: [LocalMessagePlace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLocalMessagePlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalMessagePlace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalMessagePlace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLocalMessagePlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLocalNote: FfiConverterRustBuffer {
     typealias SwiftType = [LocalNote]
 
@@ -28528,6 +28693,31 @@ fileprivate struct FfiConverterSequenceTypeStreamLinkCommand: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceOptionTypeLocalMessagePlace: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalMessagePlace?]
+
+    public static func write(_ value: [LocalMessagePlace?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionTypeLocalMessagePlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalMessagePlace?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalMessagePlace?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionTypeLocalMessagePlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [[String]]
 
@@ -28808,6 +28998,19 @@ public func callSignalTargets(chosen: String?, offered: [String], pinned: String
 public func callTimings() -> CallTimings  {
     return try!  FfiConverterTypeCallTimings_lift(try! rustCall() {
     uniffi_construct_core_fn_func_call_timings($0
+    )
+})
+}
+/**
+ * What the card of `account_id` can do about its chat (`chat_of_account`), which is with
+ * `peer_id` now and was with `past_accounts` before (`chat_continuations`).
+ */
+public func chatContinuationOffer(accountId: String, peerId: String, pastAccounts: [String]) -> ChatContinuationOffer  {
+    return try!  FfiConverterTypeChatContinuationOffer_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_chat_continuation_offer(
+        FfiConverterString.lower(accountId),
+        FfiConverterString.lower(peerId),
+        FfiConverterSequenceString.lower(pastAccounts),$0
     )
 })
 }
@@ -30238,6 +30441,21 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
 })
 }
 /**
+ * The "new account" lines of a transcript showing `rows`, oldest first (construct-rules
+ * `chat::continuation`). `starts` is `LocalChatContinuation.starts` of each continuation, in
+ * the order `chat_continuations` gives them; with none there is no line, and no need to ask.
+ * `ends_with_chat`: the last row shown is the chat's newest.
+ */
+public func transcriptAccountLines(rows: [LocalMessagePlace], starts: [LocalMessagePlace?], endsWithChat: Bool) -> TranscriptAccountLines  {
+    return try!  FfiConverterTypeTranscriptAccountLines_lift(try! rustCall() {
+    uniffi_construct_core_fn_func_transcript_account_lines(
+        FfiConverterSequenceTypeLocalMessagePlace.lower(rows),
+        FfiConverterSequenceOptionTypeLocalMessagePlace.lower(starts),
+        FfiConverterBool.lower(endsWithChat),$0
+    )
+})
+}
+/**
  * The day headers of a transcript whose rows, oldest first, are of `days`: local calendar days
  * counted from 1970-01-01 in the reader's time zone, of the time the bubble shows. The client
  * writes the date (construct-rules `chat::days`).
@@ -30421,6 +30639,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_call_timings() != 7056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_chat_continuation_offer() != 48535) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_check_front_key() != 61558) {
@@ -30820,6 +31041,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_transcript_account_lines() != 11080) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_transcript_day_headers() != 10119) {
