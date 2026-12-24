@@ -11,6 +11,11 @@
 //  drift between the host's card and this one — the hour-long measurement the decision asks for
 //  is that line, read over an hour.
 //
+//  The engine stops when the output changes its format (AirPods connected in a call do), and stays
+//  stopped until it is told to start. `StudioStallWatch` sees that no samples are asked for and
+//  the same engine is started again on whatever is the default output now. The engine is never
+//  replaced: freeing one while devices change crashes inside AVFAudio (vault todo 371).
+//
 //  The render block takes no lock and allocates nothing: the ring is lock-free, and the scratch
 //  for a non-interleaved output is allocated here, once.
 //
@@ -39,6 +44,8 @@ final class StudioPlayoutOutput: StudioProgramOutput {
     private var lastLog = Date()
     private var underrunsSeen = 0
     private var rate = 1.0
+    private var watch = StudioStallWatch()
+    private var restarts = 0
 
     static func make(playout: StudioPlayout) throws -> any StudioProgramOutput {
         try StudioPlayoutOutput(playout: playout)
@@ -106,6 +113,8 @@ final class StudioPlayoutOutput: StudioProgramOutput {
         let now = Date()
         let dt = now.timeIntervalSince(lastTick)
         lastTick = now
+        // The regulator waits for the next tick: the fill is still what piled up.
+        if watch.shouldRestart(count: playout.renders, dt: dt) { return restart() }
         let underruns = playout.underruns
         if underruns > underrunsSeen {
             underrunsSeen = underruns
@@ -119,11 +128,28 @@ final class StudioPlayoutOutput: StudioProgramOutput {
         }
     }
 
+    /// The default output stopped asking for samples.
+    private func restart() {
+        restarts += 1
+        engine.stop()
+        playout.outputRestarts()
+        regulator.refilled()
+        do {
+            try engine.start()
+            log("restarted (\(restarts))")
+        } catch {
+            // Tried again until it starts: there may be no output at all for a while.
+            Log.error("Studio playout not restarted (\(restarts)): \(error)", category: "Calls")
+        }
+    }
+
     private func log(_ what: String) {
         let ppm = (rate - 1) * 1_000_000
         Log.info(
             "Studio playout \(what): fill \(Int(playout.fillSeconds * 1_000)) ms, rate \(String(format: "%+.1f", ppm)) ppm, "
-            + "\(playout.underruns) underruns, \(playout.gapFrames) gap frames, \(playout.droppedSamples) dropped",
+            + "\(playout.underruns) underruns, \(playout.gapFrames) gap frames, "
+            + "\(playout.droppedSamples) dropped, \(playout.skippedFrames) skipped, "
+            + "output \(Int(engine.outputNode.outputFormat(forBus: 0).sampleRate)) Hz",
             category: "Calls"
         )
     }

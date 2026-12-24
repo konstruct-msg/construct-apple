@@ -1,0 +1,55 @@
+# Studio's sound comes back after the output device changes, at the target depth (todo/457).
+
+name: playback begins as deep as the pile
+file: ConstructMessenger/Services/Studio/StudioPlayout.swift
+tests: ConstructMessengerTests/StudioPlayoutTests
+find: droppedBefore ? targetFrames * channels : 0
+replace: droppedBefore ? Int.max / 2 : 0
+
+name: the restart is forgotten
+file: ConstructMessenger/Services/Studio/StudioPlayout.swift
+tests: ConstructMessengerTests/StudioPlayoutTests
+find:             playing = false\n            catchingUp = true
+replace:             catchingUp = true
+
+name: an overflowed ring is played from its old part
+file: ConstructMessenger/Services/Studio/StudioPlayout.swift
+tests: ConstructMessengerTests/StudioPlayoutTests
+find:                 let kept = dropped == droppedBefore ?
+replace:                 let kept = dropped >= droppedBefore ?
+
+name: the first start skips too
+file: ConstructMessenger/Services/Studio/StudioPlayout.swift
+tests: ConstructMessengerTests/StudioPlayoutTests
+find:             if catchingUp {
+replace:             if !playing {
+
+name: renders are not counted
+file: ConstructMessenger/Services/Studio/StudioPlayout.swift
+tests: ConstructMessengerTests/StudioPlayoutTests
+find:         renderCount.add(1, ordering: .relaxed)\n
+replace: 
+
+name: a stop is never seen
+file: ConstructMessenger/Services/Studio/StudioStallWatch.swift
+tests: ConstructMessengerTests/StudioStallWatchTests
+find:         guard still >= allowance else { return false }
+replace:         guard still >= allowance, still < 0 else { return false }
+
+name: a restart gets no time to show itself
+file: ConstructMessenger/Services/Studio/StudioStallWatch.swift
+tests: ConstructMessengerTests/StudioStallWatchTests
+find:         still = 0\n        allowance = Self.restartSeconds
+replace:         still = 0
+
+name: the time without movement is not forgotten
+file: ConstructMessenger/Services/Studio/StudioStallWatch.swift
+tests: ConstructMessengerTests/StudioStallWatchTests
+find:             seen = count\n            still = 0
+replace:             seen = count
+
+name: a wrong rate is said as silence
+file: ConstructMessenger/Services/Studio/StudioSource.swift
+tests: ConstructMessengerTests/StudioProblemTests
+find:             self = .sampleRate(rate)
+replace:             self = .programNotCaptured

@@ -123,4 +123,20 @@ enum StudioProblem: Equatable, Sendable {
     /// The DAW's windows could not be taken: no screen-recording permission, or no window open.
     /// The studio goes on as sound.
     case screenNotCaptured
+    /// The output device runs at this rate, and the program is 48 kHz.
+    case sampleRate(Int)
+
+    /// Why the program is not captured, from what the capture threw.
+    init(captureError error: any Error) {
+        if case .sampleRate(let rate) = (error as? any StudioCaptureFailure)?.finding {
+            self = .sampleRate(rate)
+        } else {
+            self = .programNotCaptured
+        }
+    }
+}
+
+/// A capture's error that knows what to tell the person.
+protocol StudioCaptureFailure: Error {
+    var finding: StudioCheckFinding { get }
 }

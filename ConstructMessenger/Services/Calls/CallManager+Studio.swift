@@ -54,6 +54,9 @@ enum StudioOffer {
 protocol StudioProgramCapture: AnyObject {
     /// A line for the log: what is being captured.
     var sourceDescription: String { get }
+    /// Called once, on the main actor, when what it captures through is no longer what it started
+    /// with: the output device went, or runs at another rate. It wants to be replaced.
+    var onLost: (@MainActor () -> Void)? { get set }
     func start(into packetizer: StudioCapturePacketizer) throws
     func stop()
 }
@@ -266,11 +269,24 @@ extension CallManager {
             let capture = try make()
             try capture.start(into: packetizer)
             run.capture = capture
+            replaceWhenLost(capture, of: run)
             Log.info("Studio program: now capturing \(capture.sourceDescription)", category: "Calls")
         } catch {
             Log.error("Studio program not switched: \(error)", category: "Calls")
-            studioProblemInCall = (active.session.id, .programNotCaptured)
+            studioProblemInCall = (active.session.id, StudioProblem(captureError: error))
             run.link.handle(.leave)
+        }
+    }
+
+    /// Host: the output device the capture is clocked by went or changed its rate. The program is
+    /// captured anew on the present one, as when the host picks another application; if that one
+    /// cannot carry it (not 48 kHz), the studio ends and says so, as it would have at the start.
+    /// Until 2026-12-24 it went on: 44.1 kHz sent as 48, too fast and with holes (vault todo 457).
+    private func replaceWhenLost(_ capture: any StudioProgramCapture, of run: StudioRun) {
+        capture.onLost = { [weak self, weak run, weak capture] in
+            guard let self, let run, let capture, run.capture === capture, self.active?.studio === run else { return }
+            Log.info("Studio program: the output device changed under the capture", category: "Calls")
+            self.switchStudioSound()
         }
     }
 
@@ -416,11 +432,12 @@ extension CallManager {
             try capture.start(into: packetizer)
             run.capture = capture
             run.packetizer = packetizer
+            replaceWhenLost(capture, of: run)
             Log.info("Studio program: capturing \(capture.sourceDescription) → FLAC 48/24", category: "Calls")
             startStudioScreen(run, callId: active.session.id)
         } catch {
             Log.error("Studio program not started: \(error)", category: "Calls")
-            studioProblemInCall = (active.session.id, .programNotCaptured)
+            studioProblemInCall = (active.session.id, StudioProblem(captureError: error))
             run.link.handle(.leave)
         }
     }
