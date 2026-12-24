@@ -30,9 +30,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         UnsealedMemory.forgetOnBackground()
 
         // Register UserDefaults defaults — only applies when key has never been set.
-        // This makes push notifications and background fetch ON for new installs.
+        // This makes background fetch ON for new installs.
         UserDefaults.standard.register(defaults: [
-            "pushNotificationsEnabled": true,
             "backgroundFetchEnabled": true,
             "stt_auto_transcribe": false,
             "stt_engine": "auto",
@@ -95,7 +94,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Initialize local notification manager
         // This ensures it's ready when needed
         _ = LocalNotificationManager.shared
-        
+        LocalNotificationManager.publishSettingsForExtension()
+
         // NEW: Initialize push notification manager
         // This sets up the UNUserNotificationCenter delegate
         _ = PushNotificationManager.shared

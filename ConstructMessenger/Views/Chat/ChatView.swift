@@ -239,11 +239,12 @@ struct ChatView: View {
                         }
                     }
                 }
-                .onChange(of: viewModel.editingMessage) { _, editMsg in
-                    if let editMsg {
-                        // A media message edits its caption.
-                        messageText = editMsg.readableText
-                    }
+                .onChange(of: viewModel.editingMessage) { before, now in
+                    // A media message edits its caption.
+                    messageText = DraftStore.shared.composerText(
+                        editing: now?.readableText, wasEditing: before != nil,
+                        typed: messageText, in: viewModel.conversation.chatId
+                    )
                 }
 
             // Search and the banners, under the system bar.
@@ -473,16 +474,18 @@ struct ChatView: View {
             editingMessage: viewModel.editingMessage,
             onSend: { attachments, fileURLs in
                 if let editMsg = viewModel.editingMessage {
+                    // The text leaves when the edit has reached the server (`DraftStore.composerText`);
+                    // what is attached was for a new message and stays.
                     viewModel.editMessage(editMsg, newText: messageText)
-                    messageText = ""
+                    return false
                 } else {
-                    viewModel.sendMessage(
+                    guard viewModel.sendMessage(
                         text: messageText,
                         attachments: attachments,
                         fileURLs: fileURLs,
                         replyTo: replyingTo,
                         replyToContentOverride: replyQuoteText
-                    )
+                    ) else { return false }
                     messageText = ""
                     DraftStore.shared.clear(for: viewModel.conversation.chatId)
                     replyingTo = nil
@@ -493,6 +496,7 @@ struct ChatView: View {
                     // reading history and sent something means to see it land. One call, not a
                     // flag plus a second scroll from the count change fighting it.
                     goToNewest()
+                    return true
                 }
             },
             onSendVoice: { url, duration, waveform in
@@ -520,7 +524,6 @@ struct ChatView: View {
             },
             onCancelEdit: {
                 viewModel.editingMessage = nil
-                messageText = ""
             }
         )
         .disabled(isEditMode || viewModel.isInitializingSession)

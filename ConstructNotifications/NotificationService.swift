@@ -124,7 +124,8 @@ private final class OneDelivery: @unchecked Sendable {
         case .hide(let frames): why = "\(frames) protocol frame(s)"
         case .show(let reason): why = reason
         }
-        switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts) {
+        let settings = MessageAlertSettings(published: AppKeychain.data(KeychainSessionAccounts.messageAlertSettings))
+        switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts, settings: settings) {
         case .dropped:
             note("NSE: hide — \(why)")
             handler(UNNotificationContent())
@@ -134,10 +135,20 @@ private final class OneDelivery: @unchecked Sendable {
             // the app withdraws it once a wake finds nothing new (`withdrawPushBannersIfNothingNew`).
             note("NSE: passive — \(why); not entitled to hide")
             handler(ProbeBanner.marked(Self.passive(original), "\(why) · passive"))
+        case .silent:
+            note("NSE: show without a sound — \(why)")
+            handler(ProbeBanner.marked(Self.silent(original), why))
         case .asIs:
             note("NSE: show — \(why)")
             handler(ProbeBanner.marked(original, why))
         }
+    }
+
+    /// The same banner with no sound: the person turned the sound off.
+    private static func silent(_ content: UNNotificationContent) -> UNNotificationContent {
+        guard let quiet = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        quiet.sound = nil
+        return quiet
     }
 
     /// The same alert, delivered quietly: Notification Center only, no sound, the screen stays dark.

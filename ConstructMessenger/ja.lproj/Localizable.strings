@@ -151,20 +151,13 @@
 "custom_server" = "カスタムサーバー";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "通知を有効にする";
-"notifications_footer" = "通知の受信方法とタイミングを制御します";
 "message_notifications" = "メッセージ通知";
 "show_message_notifications" = "メッセージ通知を表示";
-"preview_name_and_message" = "名前とメッセージ";
-"preview_name_only" = "名前のみ";
-"preview_none" = "プレビューなし";
+"message_notifications_footer" = "通知をオフにしても、メッセージは届きますが、バナーと音は出ません。通話とコンタクトリクエストは、これまでどおり通知されます。";
 "sound_and_haptics" = "サウンドと触覚";
 "notification_sound" = "通知音";
-"vibration" = "バイブレーション";
 "sound_haptics_footer" = "通知音とバイブレーションをカスタマイズします";
 "push_notifications" = "プッシュ通知";
-"enable_push_notifications" = "プッシュ通知を有効にする";
-"push_notifications_footer" = "アプリがバックグラウンドにあるときに通知を受け取ります。メッセージはエンドツーエンドで暗号化されたままです。";
 "push_privacy_notice" = "プライバシーに関する注意";
 "push_privacy_notice_text" = "プッシュ通知は暗号化された匿名トークンで配信されます。Konstructはメッセージを読んだり、誰と話しているかを特定したりできません。";
 "system_notification_settings" = "システムの通知設定";
@@ -469,8 +462,6 @@
 "recovery_banner_subtitle" = "アクセスできなくなるのを防ぐため、復旧フレーズを設定してください。";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "デスクトップではプッシュ通知を利用できません";
-"push_not_available_mac_hint" = "デスクトップアプリはリアルタイム配信のために常時接続を使用します。プッシュ通知はiOSアプリで利用可能です。";
 
 // Profile sharing
 "failed_to_establish_session" = "安全な接続の確立に失敗しました。もう一度お試しください。";
@@ -671,13 +662,9 @@
 "diagnostics_dev_tools_footer" = "Keychain内の全キー、セッション、UserDefaultsを削除します。再インストールせずに初期化フローをテストするために使用します。";
 "diagnostics_recent_logs" = "最近のログ";
 "diagnostics_empty" = "空";
-"preview_desc_name_and_message" = "送信者名とメッセージ内容を表示";
-"preview_desc_name_only" = "送信者名のみ表示";
-"preview_desc_none" = "「新着メッセージ」のみ表示";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "既存のアイデンティティを連携";
-"device_link_scan_title" = "スキャンして連携";
 "device_link_scan_instructions" = "既存のデバイスを開く → 設定 → 連携済みデバイス → 新しいデバイスを連携 を選択し、QRコードをスキャンしてください。";
 "device_link_linking" = "デバイスを連携中...";
 "device_link_success" = "デバイスを正常に連携しました";

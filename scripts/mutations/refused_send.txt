@@ -1,0 +1,134 @@
+# What cannot be sent stays in the composer; the notification switches are read; the display stays
+# on through a video call (todo/424, 450, 419).
+
+name: a refusal does not stop the send
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:             ErrorRouter.shared.report(refusal)\n            return false
+replace:             ErrorRouter.shared.report(refusal)
+
+name: a refused send says it was taken
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:             ErrorRouter.shared.report(refusal)\n            return false
+replace:             ErrorRouter.shared.report(refusal)\n            return true
+
+name: a long paste says nothing was taken
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:                 taken = taken || sent
+replace:                 taken = taken && sent
+
+name: with no account it says it was taken
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:             Log.error("No current user ID", category: "ChatViewModel")\n            return false
+replace:             Log.error("No current user ID", category: "ChatViewModel")\n            return true
+
+name: the text goes with the pictures and again with the files
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find: caption: first ? text : "", isFirst: first
+replace: caption: text, isFirst: first
+
+name: the pictures are dropped beside files
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:         if !attachments.isEmpty { parts.append(
+replace:         if !attachments.isEmpty, fileURLs.isEmpty { parts.append(
+
+name: a caption is not checked
+file: ConstructMessenger/Utilities/MessageValidator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:             if attachmentCount > 0 { try validateCaption(text) }
+replace:             if attachmentCount > 1 { try validateCaption(text) }
+
+name: files beside pictures are not checked
+file: ConstructMessenger/Utilities/MessageValidator.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:             if !fileURLs.isEmpty {\n                try validateMessage(
+replace:             if !fileURLs.isEmpty, attachmentCount == 0 {\n                try validateMessage(
+
+name: the typed text is saved while an edit runs
+file: ConstructMessenger/Utilities/DraftStore.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:         if !wasEditing { save(typed, for: chatId) }
+replace:         save(typed, for: chatId)
+
+name: the typed text is not put aside
+file: ConstructMessenger/Utilities/DraftStore.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:         if !wasEditing { save(typed, for: chatId) }\n
+replace: 
+
+name: the counter counts a caption as a message
+file: ConstructMessenger/Views/Chat/MessageInputAttachmentStore.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find: .upTo(MessageSizeLimits.maxCaptionCharacters)
+replace: .upTo(MessageSizeLimits.maxTextCharacters)
+
+name: a caption too long is said to split
+file: ConstructMessenger/Views/Chat/MessageInputTextBar.swift
+tests: ConstructMessengerTests/RefusedSendTests
+find:         return self == .splits ?
+replace:         return self != .splits ?
+
+name: never set reads as off
+file: ConstructNotifications/MessageAlertSettings.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find: forKey: Self.soundsKey) as? Bool ?? true
+replace: forKey: Self.soundsKey) as? Bool ?? false
+
+name: other bytes are read
+file: ConstructNotifications/MessageAlertSettings.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find: published.count == 2, published.allSatisfy({ $0 <= 1 })
+replace: published.count >= 2
+
+name: the published flags are swapped
+file: ConstructNotifications/MessageAlertSettings.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find: Data([shows ? 1 : 0, sounds ? 1 : 0])
+replace: Data([sounds ? 1 : 0, shows ? 1 : 0])
+
+name: the push ignores the banner switch
+file: ConstructNotifications/AlertDecision.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find:         guard settings.shows else { return withheld }\n
+replace: 
+
+name: the push rings with the sound off
+file: ConstructNotifications/AlertDecision.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find: settings.sounds ? .asIs : .silent
+replace: .asIs
+
+name: the app's banner ignores its switch
+file: ConstructMessenger/Services/BackgroundFetch/LocalNotificationManager.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find:         guard settings.shows else { return nil }\n
+replace: 
+
+name: the app's banner rings with the sound off
+file: ConstructMessenger/Services/BackgroundFetch/LocalNotificationManager.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find:         content.sound = settings.sounds ? .default : nil
+replace:         content.sound = .default
+
+name: the extension is told the defaults
+file: ConstructMessenger/Services/BackgroundFetch/LocalNotificationManager.swift
+tests: ConstructMessengerTests/MessageAlertSettingsTests
+find:             MessageAlertSettings(defaults: defaults).published,
+replace:             MessageAlertSettings().published,
+
+name: one screen leaving lets the display sleep
+file: ConstructMessenger/Utilities/ScreenAwake.swift
+tests: ConstructMessengerTests/ScreenAwakeTests
+find:         apply(!holders.isEmpty)
+replace:         apply(false)
+
+name: the call does not hold the display
+file: ConstructMessenger/Views/Calls/VideoCallView.swift
+tests: ConstructMessengerTests/ScreenAwakeTests
+find:         .keepsScreenOn()\n
+replace: 

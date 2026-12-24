@@ -14,13 +14,10 @@ import UserNotifications
 struct NotificationsSettingsView: View {
     var showNavBar: Bool = true
 
-    // MARK: - Notification Settings
-    @AppStorage("notificationsEnabled") private var notificationsEnabled: Bool = true
-    @AppStorage("showMessageNotifications") private var showMessageNotifications: Bool = true
-    @AppStorage("notificationPreviewType") private var notificationPreviewType: NotificationPreviewType = .nameAndMessage
-    @AppStorage("notificationSound") private var notificationSound: Bool = true
-    @AppStorage("notificationVibration") private var notificationVibration: Bool = true
-    @AppStorage("pushNotificationsEnabled") private var pushNotificationsEnabled: Bool = true
+    /// Every switch here has a reader (`MessageAlertSettings`). Adding one means adding what
+    /// obeys it: until 2026-12-24 six stood here and none did anything.
+    @AppStorage(MessageAlertSettings.showsKey) private var showsMessages: Bool = true
+    @AppStorage(MessageAlertSettings.soundsKey) private var sounds: Bool = true
 
     // MARK: - State
     @State private var authorizationStatus: UNAuthorizationStatus = .notDetermined
@@ -31,22 +28,16 @@ struct NotificationsSettingsView: View {
             ScrollView {
             LazyVStack(spacing: NotificationsSettingsLayout.compactSectionSpacing) {
 
-                // MARK: - General Notifications
-                CTSettingsSectionHeader(title: NSLocalizedString("notifications", comment: ""))
+                // MARK: - Message Notifications
+                CTSettingsSectionHeader(title: NSLocalizedString("message_notifications", comment: ""))
                 CTSectionGroup {
-                    HStack {
-                        Text(LocalizedStringKey("enable_notifications"))
-                            .font(CTFont.body)
-                            .foregroundColor(SettingsLayout.rowLabel)
-                        Spacer()
-                        Toggle("", isOn: $notificationsEnabled)
-                            .labelsHidden()
-                            .tint(Color.CT.accent)
+                    switchRow("show_message_notifications", isOn: $showsMessages)
+                    if showsMessages {
+                        ConstructRowDivider(indent: CTLayout.edgePad)
+                        switchRow("notification_sound", isOn: $sounds)
                     }
-                    .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                    .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
                 }
-                CTSectionFooter("notifications_footer")
+                CTSectionFooter("message_notifications_footer")
 
                 // MARK: - System Permission Status
                 CTSettingsSectionHeader(title: NSLocalizedString("system_notification_settings", comment: ""))
@@ -107,107 +98,26 @@ struct NotificationsSettingsView: View {
                     CTSectionFooter("system_settings_footer")
                 }
 
-                // MARK: - Message Notifications
-                if notificationsEnabled {
-                    CTSettingsSectionHeader(title: NSLocalizedString("message_notifications", comment: ""))
-                    CTSectionGroup {
-                        HStack {
-                            Text(LocalizedStringKey("show_message_notifications"))
-                                .font(CTFont.body)
-                                .foregroundColor(SettingsLayout.rowLabel)
-                            Spacer()
-                            Toggle("", isOn: $showMessageNotifications)
-                                .labelsHidden()
-                                .tint(Color.CT.accent)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-
-                        ConstructRowDivider(indent: CTLayout.edgePad)
-
-                        HStack {
-                            Text(LocalizedStringKey("notification_sound"))
-                                .font(CTFont.body)
-                                .foregroundColor(SettingsLayout.rowLabel)
-                            Spacer()
-                            Toggle("", isOn: $notificationSound)
-                                .labelsHidden()
-                                .tint(Color.CT.accent)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-
-                        // A Mac does not vibrate.
-                        #if os(iOS)
-                        ConstructRowDivider(indent: CTLayout.edgePad)
-
-                        HStack {
-                            Text(LocalizedStringKey("vibration"))
-                                .font(CTFont.body)
-                                .foregroundColor(SettingsLayout.rowLabel)
-                            Spacer()
-                            Toggle("", isOn: $notificationVibration)
-                                .labelsHidden()
-                                .tint(Color.CT.accent)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-                        #endif
+                // MARK: - Push Notifications
+                // The Desktop app takes no push: it has no entitlement for one, and hears of a
+                // message over its own connection.
+                #if os(iOS)
+                CTSettingsSectionHeader(title: NSLocalizedString("push_notifications", comment: ""))
+                CTSectionGroup {
+                    VStack(alignment: .leading, spacing: NotificationsSettingsLayout.pushDetailSpacing) {
+                        Text(LocalizedStringKey("push_privacy_notice"))
+                            .font(CTFont.body)
+                            .foregroundColor(Color.CT.textDim)
+                        Text(LocalizedStringKey("push_privacy_notice_text"))
+                            .font(CTFont.caption)
+                            .foregroundColor(Color.CT.textDim)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-
-                    // MARK: - Push Notifications
-                    // The Desktop app takes no push: it has no entitlement for one, and hears of a
-                    // message over its own connection.
-                    #if os(iOS)
-                    CTSettingsSectionHeader(title: NSLocalizedString("push_notifications", comment: ""))
-                    CTSectionGroup {
-                        #if targetEnvironment(macCatalyst)
-                        VStack(alignment: .leading, spacing: NotificationsSettingsLayout.pushDetailSpacing) {
-                            Text(NSLocalizedString("push_not_available_mac", comment: ""))
-                                .font(CTFont.body)
-                                .foregroundColor(Color.CT.textDim)
-                            Text(NSLocalizedString("push_not_available_mac_hint", comment: ""))
-                                .font(CTFont.caption)
-                                .foregroundColor(Color.CT.textDim)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-                        #else
-                        HStack {
-                            VStack(alignment: .leading, spacing: NotificationsSettingsLayout.pushDetailSpacing) {
-                                Text(LocalizedStringKey("enable_push_notifications"))
-                                    .font(CTFont.body)
-                                    .foregroundColor(Color.CT.textDim)
-                                Text(LocalizedStringKey("push_notifications_footer"))
-                                    .font(CTFont.caption)
-                                    .foregroundColor(Color.CT.textDim)
-                            }
-                            Spacer()
-                            Toggle("", isOn: $pushNotificationsEnabled)
-                                .labelsHidden()
-                                .tint(Color.CT.accent)
-                                .disabled(authorizationStatus != .authorized)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-
-                        ConstructRowDivider(indent: CTLayout.edgePad)
-
-                        VStack(alignment: .leading, spacing: NotificationsSettingsLayout.pushDetailSpacing) {
-                            Text(LocalizedStringKey("push_privacy_notice"))
-                                .font(CTFont.body)
-                                .foregroundColor(Color.CT.textDim)
-                            Text(LocalizedStringKey("push_privacy_notice_text"))
-                                .font(CTFont.caption)
-                                .foregroundColor(Color.CT.textDim)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
-                        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
-                        #endif
-                    }
-                    #endif
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
+                    .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
                 }
+                #endif
             }
             .padding(.vertical, NotificationsSettingsLayout.sectionVerticalPadding)
             #if os(iOS)
@@ -217,8 +127,23 @@ struct NotificationsSettingsView: View {
             .onAppear {
                 checkNotificationAuthorization()
             }
+            .onChange(of: [showsMessages, sounds]) { _, _ in
+                LocalNotificationManager.publishSettingsForExtension()
+            }
             }
         .background(Color.CT.bg.ignoresSafeArea())
+    }
+
+    private func switchRow(_ title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+                .font(CTFont.body)
+                .foregroundColor(SettingsLayout.rowLabel)
+        }
+        .toggleStyle(.switch)
+        .tint(Color.CT.accent)
+        .padding(.horizontal, NotificationsSettingsLayout.rowHorizontalPadding)
+        .padding(.vertical, NotificationsSettingsLayout.rowVerticalPadding)
     }
 
     // MARK: - Computed Properties
@@ -282,7 +207,7 @@ struct NotificationsSettingsView: View {
             Task { @MainActor in
                 checkNotificationAuthorization()
                 if granted {
-                    notificationsEnabled = true
+                    showsMessages = true
                 }
             }
         }
@@ -296,37 +221,6 @@ struct NotificationsSettingsView: View {
         #else
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/PreferencePanes/Notifications.prefPane"))
         #endif
-    }
-}
-
-// MARK: - Notification Preview Type
-enum NotificationPreviewType: String, CaseIterable {
-    case nameAndMessage
-    case nameOnly
-    case none
-
-    var displayName: LocalizedStringKey {
-        switch self {
-        case .nameAndMessage: return "preview_name_and_message"
-        case .nameOnly: return "preview_name_only"
-        case .none: return "preview_none"
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .nameAndMessage: return NSLocalizedString("preview_desc_name_and_message", comment: "")
-        case .nameOnly: return NSLocalizedString("preview_desc_name_only", comment: "")
-        case .none: return NSLocalizedString("preview_desc_none", comment: "")
-        }
-    }
-
-    var iconName: String {
-        switch self {
-        case .nameAndMessage: return "text.bubble.fill"
-        case .nameOnly: return "person.fill"
-        case .none: return "eye.slash.fill"
-        }
     }
 }
 

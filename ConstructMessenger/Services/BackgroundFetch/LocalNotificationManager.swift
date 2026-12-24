@@ -127,17 +127,36 @@ class LocalNotificationManager: NSObject {
         // asynchronously, causing race conditions during background wakeup.
         // UNUserNotificationCenter silently drops the request if not authorized.
 
-        let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("construct_app_name", comment: "App name")
-        content.body = NSLocalizedString("construct_new_message", comment: "New message")
-        content.sound = .default
-        content.badge = NSNumber(value: 1)
-        content.userInfo = ["type": "newMessage"]
+        guard let content = Self.newMessageContent(MessageAlertSettings(defaults: .standard)) else { return }
 
         // Use a stable per-chat identifier so back-to-back messages in the same
         // conversation collapse to a single banner instead of spamming the lock screen.
         let identifier = chatId.map(Self.chatBannerId) ?? "msg-\(UUID().uuidString)"
         post(content, identifier: identifier, coveredByPushOf: "new_message")
+    }
+
+    /// The banner for a new message as the person's switches have it; nil when they turned it off.
+    nonisolated static func newMessageContent(_ settings: MessageAlertSettings) -> UNMutableNotificationContent? {
+        guard settings.shows else { return nil }
+        let content = UNMutableNotificationContent()
+        content.title = NSLocalizedString("construct_app_name", comment: "App name")
+        content.body = NSLocalizedString("construct_new_message", comment: "New message")
+        content.sound = settings.sounds ? .default : nil
+        content.badge = NSNumber(value: 1)
+        content.userInfo = ["type": "newMessage"]
+        return content
+    }
+
+    /// Copies the switches to where the notification extension reads them. On every change, at
+    /// launch, and after a wipe, which puts them back to on.
+    static func publishSettingsForExtension(_ defaults: UserDefaults = .standard) {
+        #if os(iOS)
+        _ = KeychainManager.shared.saveData(
+            MessageAlertSettings(defaults: defaults).published,
+            forKey: KeychainSessionAccounts.messageAlertSettings,
+            accessible: KeychainManager.cryptoKeyAccessible
+        )
+        #endif
     }
 
     /// Posts `content`, unless the server's push banner for this message is already on screen.

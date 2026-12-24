@@ -70,6 +70,8 @@ enum KeychainSessionAccounts {
     static let serverEndpoint = "server_endpoint"
     /// Whether the extension may reach the server directly (`ExtensionDirectPath`).
     static let extensionDirectPath = "extension_direct_path"
+    /// The person's switches for message banners (`MessageAlertSettings`).
+    static let messageAlertSettings = "message_alert_settings"
 
     /// The account a core `SecureStoreSlot` is stored under on this platform.
     ///

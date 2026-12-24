@@ -79,6 +79,8 @@ struct VideoCallView: View {
         .onChange(of: stage) { _, _ in scheduleHide() }
         .onChange(of: isConnecting) { _, _ in scheduleHide() }
         .onDisappear { hideTask?.cancel() }
+        // Watched, not touched. A call minimised to its bar is not this screen, and may sleep.
+        .keepsScreenOn()
     }
 
     // MARK: - Panes

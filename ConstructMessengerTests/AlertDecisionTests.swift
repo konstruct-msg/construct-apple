@@ -100,16 +100,16 @@ final class AlertDecisionTests: XCTestCase {
     /// Without the filtering entitlement a frame-only alert is kept but made quiet — never shown
     /// as it came (it would ring for a receipt), never emptied (iOS presents empty content).
     func testAFrameOnlyAlertIsPassiveWithoutTheEntitlement() {
-        XCTAssertEqual(AlertPresentation.of(.hide(controlFrames: 2), filtersAlerts: false), .passive)
+        XCTAssertEqual(AlertPresentation.of(.hide(controlFrames: 2), filtersAlerts: false, settings: MessageAlertSettings()), .passive)
     }
 
     func testAFrameOnlyAlertIsDroppedWithTheEntitlement() {
-        XCTAssertEqual(AlertPresentation.of(.hide(controlFrames: 1), filtersAlerts: true), .dropped)
+        XCTAssertEqual(AlertPresentation.of(.hide(controlFrames: 1), filtersAlerts: true, settings: MessageAlertSettings()), .dropped)
     }
 
     /// A message, or any doubt, keeps its sound and banner whatever the entitlement.
     func testAShownAlertIsDeliveredAsItCame() {
-        XCTAssertEqual(AlertPresentation.of(.show(reason: "a message"), filtersAlerts: false), .asIs)
-        XCTAssertEqual(AlertPresentation.of(.show(reason: "fetch failed"), filtersAlerts: true), .asIs)
+        XCTAssertEqual(AlertPresentation.of(.show(reason: "a message"), filtersAlerts: false, settings: MessageAlertSettings()), .asIs)
+        XCTAssertEqual(AlertPresentation.of(.show(reason: "fetch failed"), filtersAlerts: true, settings: MessageAlertSettings()), .asIs)
     }
 }
