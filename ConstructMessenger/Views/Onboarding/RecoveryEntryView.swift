@@ -70,21 +70,6 @@ struct RecoveryEntryView: View {
                     .foregroundColor(.secondary)
                     .padding(.horizontal)
 
-                // Identifier
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(NSLocalizedString("recovery_identifier_label", comment: ""))
-                        .font(CTFont.secondary)
-                        .foregroundColor(.secondary)
-                    TextField(NSLocalizedString("recovery_identifier_placeholder", comment: ""),
-                              text: $vm.recoverIdentifier)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .ctInputChrome(.standard)
-                }
-                .padding(.horizontal)
-
                 // 12-word grid
                 Text(NSLocalizedString("recovery_enter_phrase", comment: ""))
                     .font(CTFont.secondary)
@@ -119,7 +104,7 @@ struct RecoveryEntryView: View {
                         .background(Color.CT.bgMsg)
                         .overlay(Rectangle().stroke(Color.CT.accent, lineWidth: 1))
                 }
-                .disabled(!vm.enteredMnemonicValid || vm.recoverIdentifier.isEmpty)
+                .disabled(!vm.enteredMnemonicValid)
                 .padding(.horizontal)
                 .padding(.bottom)
             }
