@@ -5,6 +5,7 @@
 //  Two flows on one screen (`AccountRecoveryViewModel.SetupMode`):
 //  - create: show 12 new words → pick 3 of them → set the key on the server. Runs where the key
 //    could not be made silently (no passcode on the device).
+//    In both flows the words may go into a file instead: it is read back in place of the quiz.
 //  - backupHeld: the key was made silently at registration; unlock the phrase → show it → pick 3
 //    → the phrase leaves the device. Nothing is sent.
 //  - alreadySet: the account has its key and this device has no phrase to show. The screen says
@@ -15,11 +16,14 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RecoverySetupView: View {
     @Environment(AccountRecoveryViewModel.self) private var vm
     @Environment(AuthViewModel.self) private var authVM
     @Environment(\.dismiss) private var dismiss
+    @State private var askingAboutFile = false
+    @State private var exportingFile = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -41,6 +45,8 @@ struct RecoverySetupView: View {
                     wordDisplayView
                 case .quiz:
                     quizView
+                case .fileSaved:
+                    fileSavedView
                 case .uploading:
                     uploadingView
                 case .done(let fingerprint):
@@ -243,7 +249,52 @@ struct RecoverySetupView: View {
 
     // MARK: - Word Display (12 words grid)
 
+    private var phraseFile: RecoveryPhraseFile {
+        RecoveryPhraseFile(
+            words: vm.mnemonic,
+            username: authVM.currentUsername,
+            accountId: authVM.currentUserId ?? ""
+        )
+    }
+
     private var wordDisplayView: some View {
+        ScrollView {
+            wordDisplayContent
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: CTLayout.chromeGap) {
+                CTButton(label: NSLocalizedString("recovery_wrote_it_down", comment: "")) {
+                    vm.proceedToQuiz()
+                }
+                CTButton(
+                    label: NSLocalizedString("recovery_file_save", comment: ""),
+                    systemImage: "square.and.arrow.down",
+                    role: .secondary
+                ) {
+                    askingAboutFile = true
+                }
+            }
+            .padding()
+            .background(Color.CT.bg)
+        }
+        .alert(NSLocalizedString("recovery_file_ask_title", comment: ""), isPresented: $askingAboutFile) {
+            Button(NSLocalizedString("recovery_file_ask_action", comment: "")) { exportingFile = true }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("recovery_file_ask_body", comment: ""))
+        }
+        .fileExporter(
+            isPresented: $exportingFile,
+            document: phraseFile,
+            contentType: .plainText,
+            defaultFilename: RecoveryPhraseFile.name
+        ) { result in
+            guard case .success(let url) = result else { return }
+            vm.fileExported(phraseFile, to: url)
+        }
+    }
+
+    private var wordDisplayContent: some View {
         VStack(spacing: 16) {
             Text(NSLocalizedString("recovery_write_down", comment: ""))
                 .font(CTFont.headline)
@@ -264,23 +315,71 @@ struct RecoverySetupView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
 
-            Spacer()
+            accountBlock
 
-            Button {
-                vm.proceedToQuiz()
-            } label: {
-                Text(NSLocalizedString("recovery_wrote_it_down", comment: ""))
-                    .font(CTFont.body)
-                    .foregroundColor(Color.CT.text)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.CT.bgMsg)
-                    .overlay(CTShape.card().stroke(Color.CT.accent, lineWidth: 1))
+            if vm.fileUnreadable {
+                Label(
+                    NSLocalizedString("recovery_file_unreadable", comment: ""),
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(CTFont.secondary)
+                .foregroundColor(Color.CT.danger)
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
-            .padding(.bottom)
         }
-        .padding(.top)
+        .padding(.vertical)
+    }
+
+    /// What the words alone do not say: whose account they open. The username when there is one;
+    /// it is optional, and without it only the id finds the account.
+    private var accountBlock: some View {
+        let username = authVM.currentUsername
+        return VStack(spacing: CTSpace.xs) {
+            Text(NSLocalizedString("recovery_account_needed", comment: ""))
+                .font(CTFont.caption)
+                .foregroundColor(Color.CT.textDim)
+                .multilineTextAlignment(.center)
+            Text(username.isEmpty ? (authVM.currentUserId ?? "") : username)
+                .font(CTFont.mono(12))
+                .foregroundColor(Color.CT.text)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+                .padding(8)
+                .background(Color.CT.bgMsg)
+                .overlay(CTShape.card().stroke(Color.CT.noise, lineWidth: 1))
+        }
+        .padding(.horizontal)
+    }
+
+    // MARK: - File saved
+
+    private var fileSavedView: some View {
+        VStack(spacing: CTSpace.xl) {
+            Spacer()
+            Image(systemName: "checkmark.circle.fill")
+                .font(CTIcon.font(CTIcon.hero, weight: .regular))
+                .foregroundStyle(Color.CT.accent)
+                .accessibilityHidden(true)
+            Text(NSLocalizedString("recovery_file_saved_title", comment: ""))
+                .font(CTFont.title)
+                .foregroundColor(Color.CT.text)
+                .multilineTextAlignment(.center)
+            Text(NSLocalizedString("recovery_file_saved_body", comment: ""))
+                .font(CTFont.body)
+                .foregroundColor(Color.CT.textDim)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+            Spacer()
+            VStack(spacing: CTLayout.chromeGap) {
+                CTButton(label: NSLocalizedString("recovery_file_elsewhere", comment: "")) {
+                    Task { await vm.confirmFileCopy(userId: authVM.currentUserId ?? "") }
+                }
+                CTButton(label: NSLocalizedString("recovery_file_again", comment: ""), role: .secondary) {
+                    vm.showWordsAgain()
+                }
+            }
+            .padding()
+        }
     }
 
     private func wordCell(index: Int, word: String) -> some View {
@@ -522,6 +621,15 @@ private func makePreviewVM(step: AccountRecoveryViewModel.SetupStep) -> AccountR
     authVM.configureMockAuth()
     return RecoverySetupView()
         .environment(makePreviewVM(step: .displayWords))
+        .environment(authVM)
+}
+
+#Preview("File saved") {
+    let container = PreviewHelpers.createPreviewContainer()
+    let authVM = AuthViewModel(context: container.viewContext)
+    authVM.configureMockAuth()
+    return RecoverySetupView()
+        .environment(makePreviewVM(step: .fileSaved))
         .environment(authVM)
 }
 

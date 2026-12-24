@@ -426,9 +426,23 @@
 "recovery_confirm_other_account" = "このアカウントの復旧フレーズではありません。単語を確認してください。";
 "invite_error_recovery_key_required" = "連絡先を追加する前に復旧フレーズを設定してください。";
 "recovery_generate" = "復旧フレーズを生成";
-"recovery_write_down" = "これらの12語を順番に書き留めてください。安全な場所に保管し、決して共有しないでください。";
-"recovery_never_share" = "復旧フレーズを決して誰にも教えないでください。";
+"recovery_write_down" = "この12語を順番どおりに、紙またはパスワードマネージャーに書き留めてください。";
+"recovery_never_share" = "この12語を持つ人は、あなたのアカウントを奪えます。また、このデバイスだけに保管しないでください。故障すると、言葉も一緒に失われます。";
 "recovery_wrote_it_down" = "書き留めました";
+"recovery_account_needed" = "アカウントの復元には、これも必要です：";
+"recovery_account_id" = "アカウントID";
+"recovery_file_save" = "ファイルに保存";
+"recovery_file_ask_title" = "12語をファイルに保存しますか？";
+"recovery_file_ask_body" = "ファイルを開いた人は、あなたのアカウントを奪えます。自分だけが開ける、このデバイス以外の場所（自分のクラウドやUSBメモリ）を選んでください。";
+"recovery_file_ask_action" = "保存先を選ぶ";
+"recovery_file_unreadable" = "ファイルを読み戻せませんでした。もう一度保存するか、12語を書き留めてください。";
+"recovery_file_saved_title" = "ファイルを保存しました";
+"recovery_file_saved_body" = "読み戻して、12語がそろっていることを確認しました。このデバイスにある場合は、別の場所にコピーしてください。デバイスが故障すると、ファイルも一緒に失われます。";
+"recovery_file_elsewhere" = "ここ以外にもあります";
+"recovery_file_again" = "12語に戻る";
+"recovery_file_heading" = "Konstruct：復旧フレーズ";
+"recovery_file_how" = "アカウントを復元するには、Konstructをインストールして「復旧キーから復元」を選び、ユーザー名またはアカウントIDと12語を入力してください。";
+"recovery_file_warning" = "この12語を持つ人は、アカウントを奪えます。このファイルを誰にも送らないでください。";
 "recovery_quiz_title" = "復旧フレーズの確認";
 "recovery_quiz_word_n" = "%d番目の単語";
 "recovery_quiz_placeholder" = "単語を入力";
@@ -436,7 +450,7 @@
 "recovery_quiz_failed" = "いくつかの単語が正しくありません。復旧フレーズを確認してください。";
 "recovery_uploading" = "復旧キーを有効化中...";
 "recovery_done_title" = "復旧フレーズを有効化しました";
-"recovery_done_body" = "アイデンティティが保護されました。復旧フレーズを安全に保管してください。";
+"recovery_done_body" = "アカウントが保護されました。フレーズはこのデバイス以外の場所に保管してください。";
 "recovery_fingerprint" = "キーフィンガープリント";
 "recovery_error_title" = "エラーが発生しました";
 "recovery_error_not_found" = "アイデンティティが見つからないか、復旧が有効になっていません。";
@@ -1409,7 +1423,7 @@
 // Recovery key made silently, copied later (decisions/recovery-key-backup-is-deferred-not-skipped.md)
 "recovery_backup_auth_reason" = "リカバリーキーを表示";
 "recovery_backup_intro_title" = "リカバリーキーを保存";
-"recovery_backup_intro_body" = "Konstructはあなたの電話番号もメールアドレスも持っていません。すべての端末を失ったとき、アカウントを取り戻す方法はこのキーだけです。12個の単語を書き留め、安全な場所に保管してください。";
+"recovery_backup_intro_body" = "Konstructはあなたの電話番号もメールアドレスも持っていません。すべての端末を失ったとき、アカウントを取り戻す方法はこのキーだけです。12個の単語を書き留め、このデバイス以外の場所に保管してください。";
 "recovery_backup_show" = "キーを表示";
 "recovery_backup_pending_title" = "リカバリーキーが未保存です";
 "recovery_backup_pending_subtitle" = "リカバリーキーを書き留めてください。すべての端末を失ったときに戻れる唯一の方法です。";

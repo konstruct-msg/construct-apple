@@ -457,9 +457,23 @@
 "recovery_confirm_other_account" = "This isn't this account's recovery phrase. Check the words.";
 "invite_error_recovery_key_required" = "Set up your recovery phrase before adding contacts.";
 "recovery_generate" = "Generate Recovery Phrase";
-"recovery_write_down" = "Write down these 12 words in order. Store them somewhere safe — never share them.";
-"recovery_never_share" = "Never share your recovery phrase with anyone.";
+"recovery_write_down" = "Write down these 12 words in order, on paper or in a password manager.";
+"recovery_never_share" = "Whoever has these words can take your account. And don't keep them only on this device: if it breaks, the words go with it.";
 "recovery_wrote_it_down" = "I've Written It Down";
+"recovery_account_needed" = "You will also need this to restore the account:";
+"recovery_account_id" = "Account ID";
+"recovery_file_save" = "Save to a File";
+"recovery_file_ask_title" = "Save the words to a file?";
+"recovery_file_ask_body" = "Whoever opens the file can take your account. Choose a place only you can open, and not this device: your cloud or a USB drive.";
+"recovery_file_ask_action" = "Choose a Place";
+"recovery_file_unreadable" = "The file could not be read back. Save it again or write the words down.";
+"recovery_file_saved_title" = "The file is saved";
+"recovery_file_saved_body" = "We read it back, and the words are all there. If it is on this device, copy it somewhere else: if the device breaks, the file goes with it.";
+"recovery_file_elsewhere" = "I Have It Elsewhere Too";
+"recovery_file_again" = "Back to the Words";
+"recovery_file_heading" = "Konstruct: recovery phrase";
+"recovery_file_how" = "To restore the account: install Konstruct, choose “Restore from recovery key”, enter the username or account ID and the 12 words.";
+"recovery_file_warning" = "Whoever has these words can take the account. Do not send this file to anyone.";
 "recovery_quiz_title" = "Verify Your Recovery Phrase";
 "recovery_quiz_word_n" = "Word #%d";
 "recovery_quiz_placeholder" = "Enter word";
@@ -467,7 +481,7 @@
 "recovery_quiz_failed" = "Some words are incorrect. Please check your recovery phrase.";
 "recovery_uploading" = "Activating recovery key…";
 "recovery_done_title" = "Recovery Phrase Activated";
-"recovery_done_body" = "Your account is now protected. Keep your recovery phrase safe.";
+"recovery_done_body" = "Your account is now protected. Keep the phrase somewhere other than this device.";
 "recovery_fingerprint" = "Key Fingerprint";
 "recovery_error_title" = "Something went wrong";
 "recovery_error_not_found" = "Account not found or recovery not enabled.";
@@ -1408,7 +1422,7 @@
 // Recovery key made silently, copied later (decisions/recovery-key-backup-is-deferred-not-skipped.md)
 "recovery_backup_auth_reason" = "Show your recovery key";
 "recovery_backup_intro_title" = "Save your recovery key";
-"recovery_backup_intro_body" = "Konstruct has no phone number or email for you. This key is the only way back into your account if you lose every device. Write the 12 words down and keep them somewhere safe.";
+"recovery_backup_intro_body" = "Konstruct has no phone number or email for you. This key is the only way back into your account if you lose every device. Write the 12 words down and keep them somewhere other than this device.";
 "recovery_backup_show" = "Show the key";
 "recovery_backup_pending_title" = "Recovery key not saved";
 "recovery_backup_pending_subtitle" = "Write down your recovery key — it is the only way back if you lose every device.";
