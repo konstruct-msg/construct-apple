@@ -164,20 +164,13 @@
 "custom_server" = "Пользовательский сервер";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "Включить уведомления";
-"notifications_footer" = "Управляйте тем, как и когда вы получаете уведомления";
 "message_notifications" = "Уведомления о сообщениях";
 "show_message_notifications" = "Показывать уведомления о сообщениях";
-"preview_name_and_message" = "Имя и сообщение";
-"preview_name_only" = "Только имя";
-"preview_none" = "Без превью";
+"message_notifications_footer" = "Если выключить уведомления, сообщения приходят как раньше, но без баннера и звука. О звонках и запросах на переписку вы узнаете как прежде.";
 "sound_and_haptics" = "Звук и вибрация";
 "notification_sound" = "Звук уведомления";
-"vibration" = "Вибрация";
 "sound_haptics_footer" = "Настройте звук и вибрацию уведомлений";
 "push_notifications" = "Push-уведомления";
-"enable_push_notifications" = "Включить push-уведомления";
-"push_notifications_footer" = "Получайте уведомления, когда приложение работает в фоновом режиме. Ваши сообщения остаются сквозно зашифрованными.";
 "push_privacy_notice" = "Уведомление о конфиденциальности";
 "push_privacy_notice_text" = "Push-уведомления доставляются с использованием зашифрованных анонимных токенов. Сервер не может читать ваши сообщения или идентифицировать, с кем вы общаетесь.";
 "system_notification_settings" = "Настройки уведомлений системы";
@@ -504,8 +497,6 @@
 "recovery_setup_action" = "Настроить";
 
 // macOS Catalyst — push уведомления
-"push_not_available_mac" = "Push-уведомления недоступны на десктопе";
-"push_not_available_mac_hint" = "Десктопная версия использует постоянное соединение для доставки сообщений в реальном времени. Push-уведомления доступны в iOS-приложении.";
 
 // Шеринг профиля
 "failed_to_establish_session" = "Не удалось установить защищённое соединение. Попробуйте ещё раз.";
@@ -762,9 +753,6 @@
 "diagnostics_dev_tools_footer" = "Удаляет все ключи из Keychain, сессии и UserDefaults. Используйте для теста чистой инициализации без переустановки.";
 "diagnostics_recent_logs" = "Последние логи";
 "diagnostics_empty" = "пусто";
-"preview_desc_name_and_message" = "Показывать имя отправителя и текст сообщения";
-"preview_desc_name_only" = "Показывать только имя отправителя";
-"preview_desc_none" = "Показывать только «Новое сообщение»";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Привязать существующую идентичность";

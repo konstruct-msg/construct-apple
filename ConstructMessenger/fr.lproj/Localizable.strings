@@ -170,20 +170,13 @@
 "custom_server" = "Serveur personnalisé";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "Activer les notifications";
-"notifications_footer" = "Contrôlez comment et quand vous recevez des notifications";
 "message_notifications" = "Notifications de messages";
 "show_message_notifications" = "Afficher les notifications de messages";
-"preview_name_and_message" = "Nom et message";
-"preview_name_only" = "Nom uniquement";
-"preview_none" = "Aucun aperçu";
+"message_notifications_footer" = "Si les notifications de messages sont désactivées, les messages arrivent toujours, sans bannière ni son. Les appels et les demandes de contact vous sont signalés comme avant.";
 "sound_and_haptics" = "Son et retours haptiques";
 "notification_sound" = "Son de notification";
-"vibration" = "Vibration";
 "sound_haptics_footer" = "Personnalisez le son et les retours haptiques des notifications";
 "push_notifications" = "Notifications push";
-"enable_push_notifications" = "Activer les notifications push";
-"push_notifications_footer" = "Recevez des notifications lorsque l'application est en arrière-plan. Vos messages restent chiffrés de bout en bout.";
 "push_privacy_notice" = "Avis de confidentialité";
 "push_privacy_notice_text" = "Les notifications push sont délivrées via des jetons anonymes chiffrés. Le serveur ne peut pas lire vos messages ni identifier vos interlocuteurs.";
 "system_notification_settings" = "Paramètres de notifications système";
@@ -477,8 +470,6 @@
 "recovery_setup_action" = "Configurer";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "Notifications push indisponibles sur ordinateur";
-"push_not_available_mac_hint" = "L'application de bureau utilise une connexion persistante pour la livraison en temps réel. Les notifications push sont disponibles sur l'application iOS.";
 
 // Profile sharing
 "failed_to_establish_session" = "Échec de l'établissement d'une connexion sécurisée. Veuillez réessayer.";
@@ -773,9 +764,6 @@
 "diagnostics_dev_tools_footer" = "Efface toutes les clés du trousseau, les sessions et UserDefaults. Sert à tester une initialisation vierge sans réinstaller.";
 "diagnostics_recent_logs" = "Journaux récents";
 "diagnostics_empty" = "vide";
-"preview_desc_name_and_message" = "Afficher le nom de l’expéditeur et le contenu";
-"preview_desc_name_only" = "Afficher uniquement le nom de l’expéditeur";
-"preview_desc_none" = "Afficher uniquement « Nouveau message »";
 "onboarding_link_device" = "Lier une identité existante";
 "device_link_scan_title" = "Scanner pour lier";
 "link_method_title" = "Lier un appareil";

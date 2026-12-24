@@ -170,20 +170,13 @@
 "custom_server" = "Custom Server";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "Enable notifications";
-"notifications_footer" = "Control how and when you receive notifications";
 "message_notifications" = "Message notifications";
 "show_message_notifications" = "Show message notifications";
-"preview_name_and_message" = "Name and Message";
-"preview_name_only" = "Name Only";
-"preview_none" = "No Preview";
+"message_notifications_footer" = "With message notifications off, messages still arrive, without a banner or a sound. Calls and contact requests notify you as before.";
 "sound_and_haptics" = "Sound & Haptics";
 "notification_sound" = "Notification sound";
-"vibration" = "Vibration";
 "sound_haptics_footer" = "Customize notification sound and vibration";
 "push_notifications" = "Push notifications";
-"enable_push_notifications" = "Enable push notifications";
-"push_notifications_footer" = "Receive notifications when the app is in the background. Your messages remain end-to-end encrypted.";
 "push_privacy_notice" = "Privacy notice";
 "push_privacy_notice_text" = "Push notifications are delivered using encrypted, anonymous tokens. The server cannot read your messages or identify who you're talking to.";
 "system_notification_settings" = "System notification settings";
@@ -503,8 +496,6 @@
 "recovery_setup_action" = "Set up";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "Push notifications unavailable on desktop";
-"push_not_available_mac_hint" = "The desktop app uses a persistent connection for real-time delivery. Push notifications are available on the iOS app.";
 
 // Profile sharing
 "failed_to_establish_session" = "Failed to establish a secure connection. Please try again.";
@@ -761,9 +752,6 @@
 "diagnostics_dev_tools_footer" = "Clears all Keychain keys, sessions, and UserDefaults. Use to test fresh initialization without reinstalling.";
 "diagnostics_recent_logs" = "Recent Logs";
 "diagnostics_empty" = "empty";
-"preview_desc_name_and_message" = "Show sender name and message content";
-"preview_desc_name_only" = "Show only sender name";
-"preview_desc_none" = "Show only 'New Message'";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Link Existing Identity";

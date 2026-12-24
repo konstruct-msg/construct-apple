@@ -59,6 +59,8 @@ enum LocalDataWipe {
         LogCollector.shared.reset()
 
         AccountWipeKeys.wipe()
+        // Their Keychain copy, which the line above does not reach: the switches are back to on.
+        LocalNotificationManager.publishSettingsForExtension()
         // Read again now the journal's rows are gone: on iOS they live in `UserDefaults`, which
         // the line above clears after `.localStoreReplaced` was already posted.
         InviteJournal.shared.reload()

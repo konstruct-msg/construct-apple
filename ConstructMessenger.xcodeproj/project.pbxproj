@@ -27,6 +27,9 @@
 		ACDE1C1688919CC6C388B8CE /* KonstructNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E780D9E6B3962C7EEABAAE17 /* KonstructNotifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B6A82B54985E4B690AB05577 /* ServerEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */; };
 		B802DE8CEDE6947AC460CE1E /* ServerEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */; };
+		B0CE429B73F37394CB85F82D /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
+		2CF784C164E1515D2A65E802 /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
+		2DE9CCD89CC0F89795E7CDA1 /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
 		BF0A1D232FCF418600D0597C /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = BF0A1D222FCF418600D0597C /* WhisperKit */; };
 		BF3DE8702F62C2000058C1AA /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		BF3DE8722F62C2000058C1AA /* GRPCCore in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8712F62C2000058C1AA /* GRPCCore */; };
@@ -101,6 +104,7 @@
 		80B493D3DD2C627D27FA9D63 /* identity.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = identity.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/core/identity.pb.swift; sourceTree = SOURCE_ROOT; };
 		84FCF4EAB8938FBE5C954C79 /* messaging_service.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = messaging_service.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/services/messaging_service.pb.swift; sourceTree = SOURCE_ROOT; };
 		99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ServerEndpoint.swift; sourceTree = "<group>"; };
+		478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessageAlertSettings.swift; sourceTree = "<group>"; };
 		9F4353680E29D849BBB5D3D7 /* construct_core.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = construct_core.swift; path = ConstructMessenger/construct_core.swift; sourceTree = SOURCE_ROOT; };
 		A16BC8E3CB4A389C0E7CFF2E /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		A8F734356F8B330F7BA68866 /* AlertDecision.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlertDecision.swift; sourceTree = "<group>"; };
@@ -344,6 +348,7 @@
 				EFA1A37D17E9A7D4557EE9CA /* Info.plist */,
 				E7A70662FB36326215776D2D /* ConstructNotifications.entitlements */,
 				A8F734356F8B330F7BA68866 /* AlertDecision.swift */,
+				478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */,
 				E0840D4A6B253EEE9A78C33D /* PendingFetch.swift */,
 				99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */,
 				F5781CECBCA2E5FB8866E17D /* NotificationService-Bridging-Header.h */,
@@ -687,6 +692,7 @@
 				58B16C1D7FB166CB8B7BC3A2 /* AlertDecision.swift in Sources */,
 				1BAFBBB8EE1A9752BC25C486 /* PendingFetch.swift in Sources */,
 				B6A82B54985E4B690AB05577 /* ServerEndpoint.swift in Sources */,
+				B0CE429B73F37394CB85F82D /* MessageAlertSettings.swift in Sources */,
 				3C115A50FBFB0709D9F86B58 /* KeychainSessionAccounts.swift in Sources */,
 				8DD84F66E1149D4D2FB16527 /* construct_core.swift in Sources */,
 				D53B306E5EB491C5ED642DCD /* messaging_service.pb.swift in Sources */,
@@ -704,6 +710,7 @@
 			files = (
 				39E74390774DDC8AEF7E3DF6 /* AlertDecision.swift in Sources */,
 				460D93398052DBB0EFB9BACD /* ServerEndpoint.swift in Sources */,
+				2CF784C164E1515D2A65E802 /* MessageAlertSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -712,6 +719,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B802DE8CEDE6947AC460CE1E /* ServerEndpoint.swift in Sources */,
+				2DE9CCD89CC0F89795E7CDA1 /* MessageAlertSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

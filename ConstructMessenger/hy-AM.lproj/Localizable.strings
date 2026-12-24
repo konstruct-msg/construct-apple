@@ -170,20 +170,13 @@
 "custom_server" = "Սեփական սերվեր";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "Միացնել ծանուցումները";
-"notifications_footer" = "Կառավարեք, թե ինչպես և երբ եք ստանում ծանուցումներ";
 "message_notifications" = "Հաղորդագրությունների ծանուցումներ";
 "show_message_notifications" = "Ցույց տալ հաղորդագրությունների ծանուցումները";
-"preview_name_and_message" = "Անուն և հաղորդագրություն";
-"preview_name_only" = "Միայն անուն";
-"preview_none" = "Առանց նախադիտման";
+"message_notifications_footer" = "Եթե ծանուցումներն անջատեք, հաղորդագրությունները կշարունակեն գալ՝ առանց ծանուցման և ձայնի։ Զանգերի և կոնտակտի հարցումների մասին կտեղեկացվեք ինչպես նախկինում։";
 "sound_and_haptics" = "Ձայն և թրթռում";
 "notification_sound" = "Ծանուցման ձայն";
-"vibration" = "Թրթռում";
 "sound_haptics_footer" = "Կարգավորեք ծանուցման ձայնն ու թրթռումը";
 "push_notifications" = "Push ծանուցումներ";
-"enable_push_notifications" = "Միացնել push ծանուցումները";
-"push_notifications_footer" = "Ստացեք ծանուցումներ, երբ հավելվածը ֆոնում է։ Ձեր հաղորդագրությունները մնում են ծայրից ծայր գաղտնագրված։";
 "push_privacy_notice" = "Գաղտնիության ծանուցում";
 "push_privacy_notice_text" = "Push ծանուցումները առաքվում են գաղտնագրված, անանուն նշաններով։ Սերվերը չի կարող կարդալ ձեր հաղորդագրությունները կամ իմանալ, թե ում հետ եք խոսում։";
 "system_notification_settings" = "Համակարգի ծանուցումների կարգավորումներ";
@@ -503,8 +496,6 @@
 "recovery_setup_action" = "Կարգավորել";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "Push ծանուցումները հասանելի չեն աշխատասեղանին";
-"push_not_available_mac_hint" = "Աշխատասեղանի հավելվածն օգտագործում է մշտական կապ իրական ժամանակի առաքման համար։ Push ծանուցումները հասանելի են iOS հավելվածում։";
 
 // Profile sharing
 "failed_to_establish_session" = "Չհաջողվեց հաստատել անվտանգ կապ։ Փորձեք նորից։";
@@ -761,9 +752,6 @@
 "diagnostics_dev_tools_footer" = "Մաքրում է բոլոր Keychain բանալիները, նիստերը և UserDefaults-ը։ Օգտագործեք թարմ սկզբնավորումը փորձարկելու համար՝ առանց վերատեղադրելու։";
 "diagnostics_recent_logs" = "Վերջին մատյաններ";
 "diagnostics_empty" = "դատարկ";
-"preview_desc_name_and_message" = "Ցույց տալ ուղարկողի անունը և հաղորդագրության բովանդակությունը";
-"preview_desc_name_only" = "Ցույց տալ միայն ուղարկողի անունը";
-"preview_desc_none" = "Ցույց տալ միայն «Նոր հաղորդագրություն»";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Կապել առկա ինքնությունը";

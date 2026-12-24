@@ -23,7 +23,7 @@ final class NotificationEmptyContentTests: XCTestCase {
             encoding: .utf8
         ).components(separatedBy: "\n")
         XCTAssertTrue(
-            lines.contains { $0.contains("switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts)") },
+            lines.contains { $0.contains("switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts, settings: settings)") },
             "the presentation is decided with the entitlement"
         )
         let empties = lines.indices.filter { lines[$0].contains("handler(UNNotificationContent())") }

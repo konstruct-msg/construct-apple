@@ -55,18 +55,25 @@ enum AlertDecision: Equatable {
 /// Info.plist; a build without it keeps the alert but makes it passive — it goes to Notification
 /// Center without a sound, a vibration or a lit screen, and the app withdraws it on its next wake.
 /// The server sends the same push either way and learns nothing.
+///
+/// The person's own switches come in here and not before the fetch, so that a phone with banners
+/// off asks the server for the same things as one with banners on (`MessageAlertSettings`).
 enum AlertPresentation: Equatable {
     /// The alert as the server sent it.
     case asIs
+    /// The alert without its sound, and so without a vibration.
+    case silent
     /// Notification Center only (`interruptionLevel = .passive`, no sound).
     case passive
     /// Nothing (empty content): only with the filtering entitlement.
     case dropped
 
-    static func of(_ decision: AlertDecision, filtersAlerts: Bool) -> AlertPresentation {
+    static func of(_ decision: AlertDecision, filtersAlerts: Bool, settings: MessageAlertSettings) -> AlertPresentation {
+        let withheld: AlertPresentation = filtersAlerts ? .dropped : .passive
+        guard settings.shows else { return withheld }
         switch decision {
-        case .show: return .asIs
-        case .hide: return filtersAlerts ? .dropped : .passive
+        case .show: return settings.sounds ? .asIs : .silent
+        case .hide: return withheld
         }
     }
 }

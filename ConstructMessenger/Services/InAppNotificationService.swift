@@ -7,6 +7,7 @@
 //  Flow:
 //    MessageRouter.saveMessage() → InAppNotificationService.handle(...)
 //    → skipped if chat is muted
+//    → skipped if message banners are off in Settings (MessageAlertSettings)
 //    → skipped if the chat is VISIBLE (open AND app on screen — see isChatVisible)
 //    → fires UNNotificationRequest immediately
 //
@@ -98,6 +99,9 @@ final class InAppNotificationService {
     /// Privacy: generic title — no sender name exposed in notification.
     func handleFloodAlert(chatId: String, senderName: String, messageCount: Int) {
         guard chatId != ChatOnScreen.shared.chatId else { return }
+        // A burst of messages is about messages: the same two switches.
+        let settings = MessageAlertSettings(defaults: .standard)
+        guard settings.shows else { return }
 
         #if canImport(UIKit)
         guard UIApplication.shared.applicationState == .active else { return }
@@ -106,7 +110,7 @@ final class InAppNotificationService {
         let content = UNMutableNotificationContent()
         content.title = NSLocalizedString("construct_app_name", comment: "")
         content.body  = String(format: NSLocalizedString("flood_alert_body", comment: ""), messageCount)
-        content.sound = .defaultCritical
+        content.sound = settings.sounds ? .defaultCritical : nil
         content.userInfo = ["chatID": chatId, "floodAlert": true]
 
         let request = UNNotificationRequest(
