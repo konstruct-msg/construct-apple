@@ -61,6 +61,15 @@ final class StudioSampleRing: @unchecked Sendable {
         consumed.store(r + n, ordering: .releasing)
         return n
     }
+
+    /// Reader side. Drops the oldest samples until `count` are left; returns how many went.
+    @discardableResult
+    func skip(leaving count: Int) -> Int {
+        let r = consumed.load(ordering: .relaxed)
+        let n = max(0, written.load(ordering: .acquiring) - r - count)
+        consumed.store(r + n, ordering: .releasing)
+        return n
+    }
 }
 
 final class StudioPlayout: @unchecked Sendable {
@@ -72,6 +81,9 @@ final class StudioPlayout: @unchecked Sendable {
     private let ring: StudioSampleRing
     private let underrunCount = Atomic<Int>(0)
     private let droppedCount = Atomic<Int>(0)
+    private let renderCount = Atomic<Int>(0)
+    private let skippedCount = Atomic<Int>(0)
+    private let restartAsked = Atomic<Bool>(false)
 
     // Writer side only.
     private var nextFrame: UInt64?
@@ -80,6 +92,10 @@ final class StudioPlayout: @unchecked Sendable {
 
     // Render side only.
     private var playing = false
+    /// The output has restarted, and playback has not begun since.
+    private var catchingUp = false
+    /// `droppedSamples` as playback last began.
+    private var droppedBefore = 0
 
     /// `capacitySeconds` bounds the ring; a writer that outruns it loses the excess (counted).
     init(channels: Int, sampleRate: Double, targetSeconds: Double, capacitySeconds: Double = 4) {
@@ -92,6 +108,10 @@ final class StudioPlayout: @unchecked Sendable {
     var underruns: Int { underrunCount.load(ordering: .relaxed) }
     /// Samples refused because the ring was full.
     var droppedSamples: Int { droppedCount.load(ordering: .relaxed) }
+    /// How many times the output has asked for sound. It stands still when the output does.
+    var renders: Int { renderCount.load(ordering: .relaxed) }
+    /// Frames passed over after the output restarted.
+    var skippedFrames: Int { skippedCount.load(ordering: .relaxed) }
     var fillSeconds: Double { Double(ring.count / channels) / sampleRate }
 
     /// Writer side. `chunk` is interleaved 24-bit PCM whose first frame is `firstFrame` on the
@@ -120,13 +140,35 @@ final class StudioPlayout: @unchecked Sendable {
         if taken < samples.count { droppedCount.add(samples.count - taken, ordering: .relaxed) }
     }
 
+    /// The output stopped and is about to start again. The program went on arriving meanwhile, and
+    /// what piled up is passed over: played, it would hold the program behind the host's screen by
+    /// as much for the rest of the studio (the regulator takes back half a millisecond a second).
+    func outputRestarts() {
+        restartAsked.store(true, ordering: .releasing)
+    }
+
     /// Render side. Fills `frames` interleaved frames: silence until the target depth is reached,
     /// and on an underrun, which also re-arms the build-up so playback resumes with headroom.
     func render(into out: UnsafeMutablePointer<Float>, frames: Int) {
+        renderCount.add(1, ordering: .relaxed)
+        if restartAsked.exchange(false, ordering: .acquiring) {
+            playing = false
+            catchingUp = true
+        }
         let wanted = frames * channels
         if !playing {
+            if catchingUp {
+                // A ring that overflowed holds what came before the overflow, not the latest: all
+                // of it is late, and the depth is built up anew.
+                let dropped = droppedSamples
+                let kept = dropped == droppedBefore ? targetFrames * channels : 0
+                droppedBefore = dropped
+                skippedCount.add(ring.skip(leaving: kept) / channels, ordering: .relaxed)
+            }
             if ring.count >= targetFrames * channels {
                 playing = true
+                catchingUp = false
+                droppedBefore = droppedSamples
             } else {
                 out.update(repeating: 0, count: wanted)
                 return

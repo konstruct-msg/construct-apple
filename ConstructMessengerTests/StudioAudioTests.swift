@@ -184,6 +184,101 @@ final class StudioPlayoutTests: XCTestCase {
         p.write(chunk(20, 7), firstFrame: 0) // 40 samples into a 32-sample ring
         XCTAssertEqual(p.droppedSamples, 8)
     }
+
+    // MARK: - The output stopped and started again (todo 457)
+
+    private func value(_ v: Int) -> Float { Float(v) / studioSampleFullScale }
+
+    /// The latest is played, at the target depth. Mutations: begin at whatever depth is there;
+    /// forget that the output restarted.
+    func testAfterARestartThePileIsPassedOver() {
+        let p = StudioPlayout(channels: 2, sampleRate: 1_000, targetSeconds: 0.01)
+        var out = [Float](repeating: 0, count: 10)
+        p.write(chunk(10, 1), firstFrame: 0)
+        p.render(into: &out, frames: 5)
+        // Nobody reads while these arrive.
+        p.write(chunk(40, 2), firstFrame: 10)
+        p.write(chunk(10, 3), firstFrame: 50)
+        p.outputRestarts()
+        p.render(into: &out, frames: 5)
+        XCTAssertEqual(out, [Float](repeating: value(3), count: 10))
+        XCTAssertEqual(p.fillSeconds, 0.005, accuracy: 1e-9)
+        XCTAssertEqual(p.skippedFrames, 45)
+        XCTAssertEqual(p.underruns, 0)
+    }
+
+    /// Stopped so long that the ring overflowed: what it holds is older than what was refused, and
+    /// none of it is played.
+    func testAfterAnOverflowNothingOldIsPlayed() {
+        let p = StudioPlayout(channels: 2, sampleRate: 1_000, targetSeconds: 0.004, capacitySeconds: 0.016)
+        var out = [Float](repeating: 1, count: 4)
+        p.write(chunk(20, 1), firstFrame: 0)
+        XCTAssertGreaterThan(p.droppedSamples, 0)
+        p.outputRestarts()
+        p.render(into: &out, frames: 2)
+        XCTAssertEqual(out, [0, 0, 0, 0])
+        XCTAssertEqual(p.fillSeconds, 0)
+        p.write(chunk(4, 2), firstFrame: 20)
+        p.render(into: &out, frames: 2)
+        XCTAssertEqual(out, [Float](repeating: value(2), count: 4), "builds up anew and plays the present")
+    }
+
+    /// Without a restart what is there is played in full, from the first sample.
+    func testWithoutARestartNothingIsSkipped() {
+        let p = StudioPlayout(channels: 2, sampleRate: 1_000, targetSeconds: 0.01)
+        var out = [Float](repeating: 0, count: 10)
+        p.write(chunk(10, 1), firstFrame: 0)
+        p.write(chunk(40, 2), firstFrame: 10)
+        p.render(into: &out, frames: 5)
+        p.render(into: &out, frames: 5)
+        XCTAssertEqual(out, [Float](repeating: value(1), count: 10))
+        XCTAssertEqual(p.skippedFrames, 0)
+        XCTAssertEqual(p.renders, 2)
+    }
+}
+
+final class StudioProblemTests: XCTestCase {
+    private struct Refused: StudioCaptureFailure { var finding: StudioCheckFinding }
+
+    /// «Play something in it once» is no help against a wrong sample rate.
+    func testAWrongRateIsSaidAsSuch() {
+        XCTAssertEqual(StudioProblem(captureError: Refused(finding: .sampleRate(24_000))), .sampleRate(24_000))
+        XCTAssertEqual(StudioProblem(captureError: Refused(finding: .sourceNeverPlayed)), .programNotCaptured)
+        XCTAssertEqual(StudioProblem(captureError: CancellationError()), .programNotCaptured)
+    }
+}
+
+final class StudioStallWatchTests: XCTestCase {
+    /// Feeds one reading every half second; returns the readings at which it asked for a restart.
+    private func restarts(_ counts: [Int], dt: Double = 0.5) -> [Int] {
+        var watch = StudioStallWatch()
+        return counts.indices.filter { watch.shouldRestart(count: counts[$0], dt: dt) }
+    }
+
+    func testMovingSoundIsLeftAlone() {
+        XCTAssertEqual(restarts([0, 40, 80, 120, 160]), [])
+    }
+
+    /// Mutation: never restart.
+    func testAStopIsSeenAtTheNextReading() {
+        XCTAssertEqual(restarts([0, 40, 80, 80]), [3])
+    }
+
+    /// A headset takes a second or two to begin: a restart has that long before the next.
+    /// Mutation: the short allowance after a restart.
+    func testARestartIsGivenTimeToShowItself() {
+        XCTAssertEqual(restarts([0, 40, 40, 40, 40, 40, 40, 40]), [2, 6])
+        XCTAssertEqual(restarts([0, 40, 40, 40, 40, 60, 100, 100]), [2, 7])
+    }
+
+    func testTheFirstStartIsGivenTheSameTime() {
+        XCTAssertEqual(restarts([0, 0, 0, 0, 0, 0]), [4])
+    }
+
+    /// Two readings close together (the main thread was busy, the timer caught up) are no stop.
+    func testReadingsCloseTogetherAreNotAStop() {
+        XCTAssertEqual(restarts([0, 40, 40, 80, 80, 120], dt: 0.01), [])
+    }
 }
 
 final class StudioDriftRegulatorTests: XCTestCase {

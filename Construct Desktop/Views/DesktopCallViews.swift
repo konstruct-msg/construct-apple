@@ -190,6 +190,8 @@ private struct StudioProblemNotice: View {
             switch problem {
             case .programNotCaptured:
                 Text(String(format: NSLocalizedString("studio_problem_program", comment: ""), name))
+            case .sampleRate(let rate):
+                Text(String(format: NSLocalizedString("studio_finding_sample_rate", comment: ""), rate))
             case .screenNotCaptured:
                 Text(String(format: NSLocalizedString("studio_problem_screen", comment: ""), name))
                 Button(NSLocalizedString("studio_open_screen_settings", comment: ""), action: model.openScreenRecordingSettings)

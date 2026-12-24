@@ -7,7 +7,8 @@
 //  (`Prototypes/StudioSpike`, construct-ios #307), feeding `StudioCapturePacketizer`.
 //
 //  A tap is read through a private aggregate device whose main sub-device is the default output,
-//  so the tap runs on that device's clock. Without the system's audio-capture permission the tap
+//  so the tap runs on that device's clock. The device can go, and it can change its rate, with
+//  which the aggregate changes too and says nothing; `onLost` reports both. Without the system's audio-capture permission the tap
 //  delivers silence rather than an error — the packetizer counts silent packets, and the stop line
 //  in the log says how many there were.
 //
@@ -18,13 +19,19 @@ import CoreAudio
 import Foundation
 
 final class StudioProcessTap: StudioProgramCapture {
-    struct Failure: Error, CustomStringConvertible {
+    struct Failure: StudioCaptureFailure, CustomStringConvertible {
         let description: String
         /// What the check before a call says about it.
         var finding: StudioCheckFinding = .captureFailed
     }
 
     let sourceDescription: String
+    var onLost: (@MainActor () -> Void)?
+    private static let tickSeconds = 0.5
+    /// Advanced by every call of the I/O thread.
+    private let reads = StudioCounter()
+    private var watch = StudioStallWatch()
+    private var timer: Timer?
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
@@ -111,6 +118,7 @@ final class StudioProcessTap: StudioProgramCapture {
         let interleaved = tapFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
         try Self.check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { [weak self] _, input, _, _, _ in
             guard let self, let packetizer = self.packetizer else { return }
+            self.reads.advance()
             let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             // The aggregate's input is the main sub-device's own inputs first, then the tap. On an
             // output device with inputs (any audio interface) `list.first` is the preamp's noise
@@ -132,9 +140,29 @@ final class StudioProcessTap: StudioProgramCapture {
             }
         }, "create IO proc")
         try Self.check(AudioDeviceStart(aggregateID, procID), "start aggregate")
+        var last = Date()
+        timer = Timer.scheduledTimer(withTimeInterval: Self.tickSeconds, repeats: true) { [weak self] _ in
+            let now = Date()
+            let dt = now.timeIntervalSince(last)
+            last = now
+            self?.tick(dt: dt)
+        }
+    }
+
+    /// On the main run loop, where the capture was started.
+    private func tick(dt: Double) {
+        let still = watch.shouldRestart(count: reads.value, dt: dt)
+        guard still || Self.sampleRate(of: aggregateID) != tapFormat.mSampleRate else { return }
+        timer?.invalidate()
+        timer = nil
+        Log.error("Studio capture lost: \(still ? "nothing is read" : "the device runs at \(Int(Self.sampleRate(of: aggregateID))) Hz")",
+                  category: "Calls")
+        if let onLost { MainActor.assumeIsolated { onLost() } }
     }
 
     func stop() {
+        timer?.invalidate()
+        timer = nil
         if let procID {
             AudioDeviceStop(aggregateID, procID)
             AudioDeviceDestroyIOProcID(aggregateID, procID)
@@ -156,6 +184,16 @@ final class StudioProcessTap: StudioProgramCapture {
             )
             self.packetizer = nil
         }
+    }
+
+    private static func sampleRate(of device: AudioObjectID) -> Double {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var rate = Float64(0)
+        var size = UInt32(MemoryLayout<Float64>.size)
+        AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &rate)
+        return rate
     }
 
     private static func defaultOutputUID() throws -> String {
