@@ -335,7 +335,7 @@ struct RecoverySetupView: View {
     private var accountBlock: some View {
         let username = authVM.currentUsername
         return VStack(spacing: CTSpace.xs) {
-            Text(NSLocalizedString("recovery_account_needed", comment: ""))
+            Text(NSLocalizedString("recovery_account_opened", comment: ""))
                 .font(CTFont.caption)
                 .foregroundColor(Color.CT.textDim)
                 .multilineTextAlignment(.center)

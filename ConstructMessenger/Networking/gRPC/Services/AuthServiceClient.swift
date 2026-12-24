@@ -196,7 +196,6 @@ final class AuthServiceClient: Sendable {
     /// `claim` must name `deviceId` and `publicKeys`' verifying and identity keys: the server
     /// checks the signature over exactly these.
     func recoverAccount(
-        identifier: String,
         claim: RecoveryKey.Signed,
         deviceId: String,
         deviceName: String,
@@ -212,7 +211,8 @@ final class AuthServiceClient: Sendable {
             newDevice.publicKeys = publicKeys
 
             var request = Shared_Proto_Services_V1_RecoverAccountRequest()
-            request.identifier = identifier
+            // No identifier: the account is the one this key belongs to (vault decision
+            // `the-phrase-alone-names-the-account`).
             // The hybrid claim; `challenge` (the legacy one) stays empty.
             request.recoveryPublicKey = claim.publicKey
             request.timestamp = claim.timestamp

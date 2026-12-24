@@ -47,9 +47,8 @@ final class ARefusedRecoveryLeavesTheKeysTests: XCTestCase {
     private func recovery(refusingWith code: RPCError.Code) throws -> (AccountRecoveryViewModel, () -> String?) {
         let vm = AccountRecoveryViewModel()
         vm.enteredWords = try generateMnemonic(wordCount: 12).split(separator: " ").map(String.init)
-        vm.recoverIdentifier = "someone"
         var offered: String?
-        vm.recoverRequest = { _, _, deviceId, _, _ in
+        vm.recoverRequest = { _, deviceId, _, _ in
             offered = deviceId
             throw RPCError(code: code, message: "refused in a test")
         }
