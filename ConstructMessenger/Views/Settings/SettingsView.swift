@@ -10,7 +10,6 @@ struct SettingsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(AccountRecoveryViewModel.self) private var recoveryVM
-    @Environment(SocialRecoveryService.self) private var socialRecoveryService
     @Environment(ChatsViewModel.self) private var chatsViewModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var viewModel = SettingsViewModel()
@@ -155,7 +154,6 @@ struct SettingsView: View {
             AccountSettingsView()
                 .environment(authViewModel)
                 .environment(recoveryVM)
-                .environment(socialRecoveryService)
                 .environment(viewModel)
         } label: {
             label()
@@ -435,7 +433,6 @@ struct SettingsView: View {
         .environment(\.managedObjectContext, context)
         .environment(authViewModel)
         .environment(recoveryVM)
-        .environment(SocialRecoveryService())
         .environment(chatsVM)
         .environment(SecurityViewModel())
 }

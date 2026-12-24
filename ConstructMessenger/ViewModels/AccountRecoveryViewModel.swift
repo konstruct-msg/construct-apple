@@ -31,6 +31,8 @@ final class AccountRecoveryViewModel {
         case idle
         case displayWords
         case quiz
+        /// The phrase is in a file that read back whole. The person says it is not only here.
+        case fileSaved
         case uploading
         case done(fingerprint: String)
         case failed(String)
@@ -43,6 +45,8 @@ final class AccountRecoveryViewModel {
     /// Index → the words offered for it: the right one and others from the same phrase. Picking
     /// is the check (owner's decision 2026-10-04); typing on a phone was the wall.
     var quizOptions: [Int: [String]] = [:]
+    /// The saved file did not read back: said beside the words, which stay on the screen.
+    private(set) var fileUnreadable = false
 
     /// What the setup screen is doing: making a key and setting it (no passcode on this device,
     /// or no key yet), showing one that was made silently so the person can copy it, or one of
@@ -258,6 +262,29 @@ final class AccountRecoveryViewModel {
         setupStep = .quiz
     }
 
+    /// The person chose a place and the system says the file is written: read it back.
+    func fileExported(_ file: RecoveryPhraseFile, to url: URL) {
+        guard case .displayWords = setupStep else { return }
+        fileUnreadable = !file.isWhole(at: url)
+        if fileUnreadable {
+            Log.error("Recovery phrase file did not read back", category: "Recovery")
+        } else {
+            setupStep = .fileSaved
+        }
+    }
+
+    /// Back to the words, to save the file somewhere else or write them down.
+    func showWordsAgain() {
+        guard case .fileSaved = setupStep else { return }
+        setupStep = .displayWords
+    }
+
+    /// The file is kept somewhere besides this device: the copy is made, no quiz.
+    func confirmFileCopy(userId: String) async {
+        guard case .fileSaved = setupStep else { return }
+        await finishSetup(userId: userId)
+    }
+
     var quizPassed: Bool {
         guard !mnemonic.isEmpty, !quizIndices.isEmpty else { return false }
         return quizIndices.allSatisfy { idx in
@@ -272,6 +299,11 @@ final class AccountRecoveryViewModel {
             setupStep = .failed(NSLocalizedString("recovery_quiz_failed", comment: ""))
             return
         }
+        await finishSetup(userId: userId)
+    }
+
+    /// The copy is made, by either form.
+    private func finishSetup(userId: String) async {
         if setupMode == .backupHeld {
             // The key is on the server already; copying it is all that was left. The phrase
             // leaves the device now, and the rule "never stored" applies again — so a key still
@@ -319,6 +351,7 @@ final class AccountRecoveryViewModel {
         quizIndices = []
         quizAnswers = [:]
         quizOptions = [:]
+        fileUnreadable = false
     }
 
     // MARK: - Status check

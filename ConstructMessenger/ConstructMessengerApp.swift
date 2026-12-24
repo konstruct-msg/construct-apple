@@ -20,7 +20,6 @@ struct Construct_MessengerApp: App {
     @State private var authViewModel: AuthViewModel
     @State private var securityViewModel: SecurityViewModel
     @State private var recoveryViewModel: AccountRecoveryViewModel
-    @State private var socialRecoveryService: SocialRecoveryService
     /// Bumped when `LocalDataWipe` swaps the store for an empty one. Everything under
     /// `ContentView` is rebuilt with it, because a `@FetchRequest` that outlives the swap keeps
     /// objects from the removed store, and the next fetch on the view context throws "persistent
@@ -49,7 +48,6 @@ struct Construct_MessengerApp: App {
         _authViewModel = State(initialValue: AuthViewModel(context: container.viewContext, startRuntime: !isPreview && !importPending))
         _securityViewModel = State(initialValue: SecurityViewModel())
         _recoveryViewModel = State(initialValue: AccountRecoveryViewModel())
-        _socialRecoveryService = State(initialValue: SocialRecoveryService())
         // Eagerly load the CoreData stack so NSManagedObjectModel is registered
         // before any view body runs. On iOS 26 TabView / ZStack initialises
         // @FetchRequest for all children during the first layout pass; without
@@ -95,7 +93,6 @@ struct Construct_MessengerApp: App {
             .environment(securityViewModel)
             .environment(authViewModel)   // PinLockView needs AuthViewModel for duress wipe
             .environment(recoveryViewModel)
-            .environment(socialRecoveryService)
             .task {
                 if PreviewDetector.isRunningInPreview {
                     return
