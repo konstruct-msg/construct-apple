@@ -13,7 +13,6 @@ struct AccountSettingsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(AccountRecoveryViewModel.self) private var recoveryVM
-    @Environment(SocialRecoveryService.self) private var socialRecoveryService
     @Environment(SettingsViewModel.self) private var viewModel
     @Environment(\.dismiss) private var dismiss
 
@@ -37,7 +36,6 @@ struct AccountSettingsView: View {
     @State private var showingSignOut = false
     @State private var showingNoBackupWarning = false
     @State private var showingRecoverySetup = false
-    @State private var showingSocialRecoverySetup = false
     /// Short identity-key fingerprint (user-facing external identity, thread 5.3).
     private var ownFingerprint: String? { viewModel.ownFingerprint }
     @State private var fingerprintCopied = false
@@ -171,11 +169,6 @@ struct AccountSettingsView: View {
             RecoverySetupView()
                 .environment(recoveryVM)
                 .environment(authViewModel)
-        }
-        .sheet(isPresented: $showingSocialRecoverySetup) {
-            SocialRecoverySetupView()
-                .sheetNavigation(closes: false)
-                .environment(socialRecoveryService)
         }
         .alert("account_discard_changes_title", isPresented: $showingDiscardProfileChangesConfirm) {
             Button("account_discard_changes_discard", role: .destructive) {
@@ -377,29 +370,6 @@ struct AccountSettingsView: View {
             navigationRow(label: NSLocalizedString("linked_devices", comment: "")) {
                 DevicesView()
             }
-            ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
-
-            // social recovery
-            Button { showingSocialRecoverySetup = true } label: {
-                HStack(spacing: AccountSettingsLayout.inlineStatusSpacing) {
-                    Text(NSLocalizedString("social_recovery_title", comment: ""))
-                        .font(CTFont.ui(14))
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    CTStatusBadge(status: socialRecoveryService.isConfigured ? .on : .off, size: 12)
-                    Text(NSLocalizedString(
-                        socialRecoveryService.isConfigured ? "social_recovery_active" : "recovery_not_configured",
-                        comment: ""
-                    ))
-                        .font(CTFont.caption)
-                        .foregroundStyle(socialRecoveryService.isConfigured ? Color.CT.accent : Color.CT.textDim)
-                    rowAccessoryView(.chevron, color: Color.CT.textDim)
-                }
-                .padding(.horizontal, AccountSettingsLayout.rowHorizontalPadding)
-                .padding(.vertical, AccountSettingsLayout.rowVerticalPadding)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
             ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
 
             // sign out this device
@@ -718,7 +688,6 @@ struct AccountSettingsView: View {
             .environment(\.managedObjectContext, context)
             .environment(authViewModel)
             .environment(AccountRecoveryViewModel())
-            .environment(SocialRecoveryService())
             .environment(SettingsViewModel())
     }
     .preferredColorScheme(.dark)
