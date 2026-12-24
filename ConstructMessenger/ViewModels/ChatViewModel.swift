@@ -158,21 +158,23 @@ class ChatViewModel {
 
     // MARK: - Send
 
+    /// False when the send was refused: the composer keeps everything.
     func sendMessage(
         text: String,
         attachments: [MediaAttachment] = [],
         fileURLs: [URL] = [],
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
-    ) {
-        transcript.clearUnreadLine()
-        sendCoordinator.sendMessage(
+    ) -> Bool {
+        let taken = sendCoordinator.sendMessage(
             text: text,
             attachments: attachments,
             fileURLs: fileURLs,
             replyTo: replyTo,
             replyToContentOverride: replyToContentOverride
         )
+        if taken { transcript.clearUnreadLine() }
+        return taken
     }
 
     func sendVoiceMessage(

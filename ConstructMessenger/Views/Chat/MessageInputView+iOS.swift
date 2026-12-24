@@ -21,7 +21,9 @@ struct IOSMessageInputView: View {
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
     /// From the picker's Stickers tab. Sends at once — no composer strip.
     var onSendSticker: ((StickerReference) -> Void)? = nil
@@ -261,6 +263,7 @@ struct IOSMessageInputView: View {
             MessageInputTextBar(
                 text: $text,
                 canSend: canSend,
+                limit: attachments.textLimit,
                 onSend: sendMessage,
                 onStartVoice: startVoiceRecording,
                 onStartVideoNote: { isRecordingVideoNote = true }
@@ -272,7 +275,7 @@ struct IOSMessageInputView: View {
         // stack above, and two covers on one view do not both present.
         .fullScreenCover(isPresented: $isRecordingVideoNote) {
             VideoNoteRecordingView(
-                onSend: { note in onSend([note], []) },
+                onSend: { note in _ = onSend([note], []) },
                 onClose: { isRecordingVideoNote = false }
             )
             .presentationBackground(.clear)
@@ -319,7 +322,7 @@ struct IOSMessageInputView: View {
     private func sendMessage() {
         // Quality is stamped by the media picker (or camera/drop helpers below).
         // Do not batch-overwrite here — that used to fight the picker's HD / video menu.
-        onSend(attachments.selectedAttachments, attachments.selectedFileURLs)
+        guard onSend(attachments.selectedAttachments, attachments.selectedFileURLs) else { return }
         attachments.clear()
     }
 
@@ -373,7 +376,7 @@ struct CameraPickerView: UIViewControllerRepresentable {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

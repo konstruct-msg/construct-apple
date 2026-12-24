@@ -19,7 +19,9 @@ struct DesktopMessageInputView: View {
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
     /// A tap in the sticker popover sends at once, as the iOS picker's Stickers tab does.
     /// nil hides the button.
@@ -168,6 +170,7 @@ struct DesktopMessageInputView: View {
             MessageInputTextBar(
                 text: $text,
                 canSend: canSend,
+                limit: attachments.textLimit,
                 sendOnReturn: sendOnEnter,
                 onSend: sendMessage,
                 onStartVoice: startVoiceRecording,
@@ -343,7 +346,7 @@ struct DesktopMessageInputView: View {
     }
 
     private func sendMessage() {
-        onSend(attachments.selectedAttachments, attachments.selectedFileURLs)
+        guard onSend(attachments.selectedAttachments, attachments.selectedFileURLs) else { return }
         selectedPhotos.removeAll()
         attachments.clear()
     }
@@ -362,7 +365,7 @@ struct DesktopMessageInputView: View {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )
@@ -384,7 +387,7 @@ struct DesktopMessageInputView: View {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

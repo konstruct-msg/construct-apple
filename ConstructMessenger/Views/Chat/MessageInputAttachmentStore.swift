@@ -97,6 +97,14 @@ final class MessageInputAttachmentStore: ObservableObject {
         selectedFileURLs.removeAll()
     }
 
+    /// What the text beside these attachments may be (`MessageValidator.refusal`): a caption under
+    /// pictures, one message with files, and any length alone.
+    var textLimit: ComposerTextLimit {
+        if !selectedAttachments.isEmpty { return .upTo(MessageSizeLimits.maxCaptionCharacters) }
+        if !selectedFileURLs.isEmpty { return .upTo(MessageSizeLimits.maxTextCharacters) }
+        return .splits
+    }
+
     func canSend(text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !selectedAttachments.isEmpty

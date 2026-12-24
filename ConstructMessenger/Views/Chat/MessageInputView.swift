@@ -16,7 +16,9 @@ struct MessageInputView: View {
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
     var onSendSticker: ((StickerReference) -> Void)? = nil
     let onCancelReply: () -> Void
@@ -70,7 +72,7 @@ struct MessageInputView: View {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

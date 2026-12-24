@@ -755,7 +755,6 @@
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Link Existing Identity";
-"device_link_scan_title" = "Scan to Link";
 "link_method_title" = "Link Device";
 "link_method_intro" = "Add this device to your existing Konstruct identity. Use whichever device is easiest to point a camera with.";
 "link_method_scan_title" = "Scan a code";

@@ -40,40 +40,24 @@ struct DeviceLinkScanView: View {
     @State private var activeHistorySyncSender: HistorySyncSenderSheet? = nil
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                // Camera only: linking from a picture waits on vault todo 248.
-                QRScannerView(acceptsImages: false) { scannedURL in
-                    guard !vm.isLinking else { return }
-                    Task { await vm.scanAndLink(scannedURL: scannedURL) }
-                }
-                .ignoresSafeArea()
-                #if os(iOS)
-                .navigationBarHidden(true)
-                #endif
-
-                if vm.isLinking {
-                    Color.black.opacity(0.55).ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.6)
-                            .tint(Color.CT.onMedia)
-                        Text(LocalizedStringKey("device_link_linking"))
-                            .foregroundStyle(Color.CT.onMedia)
-                            .font(CTFont.ui(17, weight: .semibold))
-                    }
-                }
+        // The scanner brings its own bar with "Cancel". Inside a second stack here the two hid each
+        // other, and there was no way off this screen but to scan (todo 424).
+        ZStack {
+            // Camera only: linking from a picture waits on vault todo 248.
+            QRScannerView(acceptsImages: false) { scannedURL in
+                guard !vm.isLinking else { return }
+                Task { await vm.scanAndLink(scannedURL: scannedURL) }
             }
-            .navigationTitle(LocalizedStringKey("device_link_scan_title"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(LocalizedStringKey("cancel")) { dismiss() }
+
+            if vm.isLinking {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.6)
+                        .tint(Color.CT.onMedia)
+                    Text(LocalizedStringKey("device_link_linking"))
                         .foregroundStyle(Color.CT.onMedia)
+                        .font(CTFont.ui(17, weight: .semibold))
                 }
             }
         }

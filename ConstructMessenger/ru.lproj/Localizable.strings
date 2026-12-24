@@ -756,7 +756,6 @@
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Привязать существующую идентичность";
-"device_link_scan_title" = "Сканировать для привязки";
 "link_method_title" = "Привязать устройство";
 "link_method_intro" = "Добавьте это устройство к вашей существующей идентичности в Konstruct. Выберите способ по тому, какой камерой удобнее навести.";
 "link_method_scan_title" = "Сканировать код";

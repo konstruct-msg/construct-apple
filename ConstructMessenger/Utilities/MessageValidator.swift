@@ -131,6 +131,29 @@ struct MessageValidator {
         }
     }
 
+    // MARK: - What the composer holds
+
+    /// Why the whole send would be refused, asked before anything of it leaves the composer; nil
+    /// when it may go. Until 2026-12-24 each part was checked on its way out, after the composer
+    /// had been cleared: a caption a character too long took the photo and the text with it
+    /// (todo 424).
+    ///
+    /// Text alone is cut into messages, and each is checked. Text with pictures is their caption;
+    /// text with files alone is a message's worth.
+    static func refusal(text: String, attachmentCount: Int, fileURLs: [URL]) -> Error? {
+        do {
+            if attachmentCount > 0 { try validateCaption(text) }
+            if !fileURLs.isEmpty {
+                try validateMessage(text: attachmentCount > 0 ? "" : text, fileURLs: fileURLs)
+            } else if attachmentCount == 0 {
+                for chunk in splitIntoChunks(text) { try validateText(chunk) }
+            }
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     // MARK: - File Validation
 
     /// Validates a single file attachment

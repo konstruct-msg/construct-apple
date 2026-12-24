@@ -765,7 +765,6 @@
 "diagnostics_recent_logs" = "Journaux récents";
 "diagnostics_empty" = "vide";
 "onboarding_link_device" = "Lier une identité existante";
-"device_link_scan_title" = "Scanner pour lier";
 "link_method_title" = "Lier un appareil";
 "link_method_intro" = "Ajoutez cet appareil à votre identité Konstruct existante. Utilisez l’appareil avec lequel il est le plus simple de viser avec la caméra.";
 "link_method_scan_title" = "Scanner un code";

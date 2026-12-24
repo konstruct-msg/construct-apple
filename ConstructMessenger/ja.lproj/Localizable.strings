@@ -667,7 +667,6 @@
 
 // MARK: - Device Linking
 "onboarding_link_device" = "既存のアイデンティティを連携";
-"device_link_scan_title" = "スキャンして連携";
 "device_link_scan_instructions" = "既存のデバイスを開く → 設定 → 連携済みデバイス → 新しいデバイスを連携 を選択し、QRコードをスキャンしてください。";
 "device_link_linking" = "デバイスを連携中...";
 "device_link_success" = "デバイスを正常に連携しました";

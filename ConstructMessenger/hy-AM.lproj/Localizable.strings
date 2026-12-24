@@ -755,7 +755,6 @@
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Կապել առկա ինքնությունը";
-"device_link_scan_title" = "Սկանավորել կապելու համար";
 "link_method_title" = "Կապել սարք";
 "link_method_intro" = "Ավելացրեք այս սարքը ձեր առկա Konstruct ինքնությանը։ Օգտագործեք այն սարքը, որով ավելի հեշտ է տեսախցիկ ուղղել։";
 "link_method_scan_title" = "Սկանավորել կոդ";

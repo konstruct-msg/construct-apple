@@ -66,6 +66,9 @@ final class ChatSendCoordinator {
     /// waiting on a different event and are still perfectly live.
     private var queuedTextRowIds: Set<String> = []
 
+    /// Messages whose edit is on its way.
+    private var editsInFlight: Set<String> = []
+
     /// Where an upload's retry finds its files — shared, so a chat reopened after its upload
     /// failed can still retry it.
     private let pendingUploads: PendingUploads
@@ -105,47 +108,56 @@ final class ChatSendCoordinator {
 
     // MARK: - Public send entry
 
+    /// True once the send is ours to finish: it is in the chat, or queued for it. False means
+    /// nothing was taken, and the caller keeps what the person wrote.
+    @discardableResult
     func sendMessage(
         text: String,
         attachments: [MediaAttachment] = [],
         fileURLs: [URL] = [],
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
-    ) {
+    ) -> Bool {
         Log.info("sendMessage called with \(attachments.count) images, \(fileURLs.count) files", category: "ChatViewModel")
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let refusal = MessageValidator.refusal(text: text, attachmentCount: attachments.count, fileURLs: fileURLs) {
+            ErrorRouter.shared.report(refusal)
+            return false
+        }
         if attachments.isEmpty && fileURLs.isEmpty && text.count > MessageSizeLimits.maxTextCharacters {
             let chunks = MessageValidator.splitIntoChunks(text)
             Log.info("Long paste split into \(chunks.count) messages", category: "ChatViewModel")
+            // Taken once the first part is: kept in the composer, it would go a second time.
+            var taken = false
             for (index, chunk) in chunks.enumerated() {
-                sendMessage(
+                let sent = sendMessage(
                     text: chunk,
                     replyTo: index == 0 ? replyTo : nil,
                     replyToContentOverride: index == 0 ? replyToContentOverride : nil
                 )
+                taken = taken || sent
             }
-            return
+            return taken
         }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             Log.error("No current user ID", category: "ChatViewModel")
-            return
+            return false
         }
         guard recipientId != currentUserId else {
             ErrorRouter.shared.report(.validation(.selfSend))
             Log.debug("Blocked attempt to send message to self", category: "ChatViewModel")
-            return
+            return false
         }
 
         // A selected photo no longer waits in memory for preflight; only its uploaded
         // message needs a session. Other media keep their live upload path.
         if fileURLs.isEmpty, attachments.count == 1, let photo = attachments.first,
            photo.kind == .image, !photo.isForwarded, let store = LocalRepositories.session {
-            stagePhoto(
+            return stagePhoto(
                 photo, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
                 currentUserId: currentUserId, session: store
             )
-            return
         }
 
         let hasSession = CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: recipientId)
@@ -161,15 +173,14 @@ final class ChatSendCoordinator {
                 currentUserId: currentUserId,
                 reason: "no_session"
             )
-            return
+            return true
         }
 
         if attachments.isEmpty && fileURLs.isEmpty {
-            sendTextWithExistingSession(
+            return sendTextWithExistingSession(
                 text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
                 senderId: currentUserId
-            )
-            return
+            ) != nil
         }
 
         Log.info("Sending to: \(recipientId), from: \(currentUserId)", category: "ChatViewModel")
@@ -197,6 +208,7 @@ final class ChatSendCoordinator {
                 replyToContentOverride: replyToContentOverride
             )
         }
+        return true
     }
 
     // MARK: - Queue on missing session
@@ -322,31 +334,43 @@ final class ChatSendCoordinator {
         replyTo: TranscriptRow?,
         replyToContentOverride: String?
     ) {
+        // Checked before the composer let it go (`MessageValidator.refusal`).
+        for part in Self.mediaParts(text: text, attachments: attachments, fileURLs: fileURLs) {
+            if part.fileURLs.isEmpty {
+                sendMediaMessage(
+                    attachments: part.attachments, caption: part.caption,
+                    replyTo: part.isFirst ? replyTo : nil,
+                    replyToContentOverride: part.isFirst ? replyToContentOverride : nil
+                )
+            } else {
+                sendFileMessage(
+                    fileURLs: part.fileURLs, caption: part.caption,
+                    replyTo: part.isFirst ? replyTo : nil,
+                    replyToContentOverride: part.isFirst ? replyToContentOverride : nil
+                )
+            }
+        }
+    }
+
+    /// One message of a media send: an album, or files.
+    struct MediaPart {
+        var attachments: [MediaAttachment] = []
+        var fileURLs: [URL] = []
+        var caption = ""
+        /// The one the quote goes with.
+        var isFirst = true
+    }
+
+    /// Pictures and files in one composer are two messages, the album first; the text goes once,
+    /// with the first. Until 2026-12-24 the files went and the pictures were dropped without a word.
+    static func mediaParts(text: String, attachments: [MediaAttachment], fileURLs: [URL]) -> [MediaPart] {
+        var parts: [MediaPart] = []
+        if !attachments.isEmpty { parts.append(MediaPart(attachments: attachments, caption: text)) }
         if !fileURLs.isEmpty {
-            do {
-                try MessageValidator.validateMessage(text: text, fileURLs: fileURLs)
-            } catch let error as MessageValidationError {
-                ErrorRouter.shared.report(error)
-                return
-            } catch {
-                ErrorRouter.shared.report(error)
-                return
-            }
-            sendFileMessage(fileURLs: fileURLs, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-            return
+            let first = parts.isEmpty
+            parts.append(MediaPart(fileURLs: fileURLs, caption: first ? text : "", isFirst: first))
         }
-        if !attachments.isEmpty {
-            do {
-                try MessageValidator.validateCaption(text)
-            } catch let error as MessageValidationError {
-                ErrorRouter.shared.report(error)
-                return
-            } catch {
-                ErrorRouter.shared.report(error)
-                return
-            }
-            sendMediaMessage(attachments: attachments, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-        }
+        return parts
     }
 
     @discardableResult
@@ -697,6 +721,7 @@ final class ChatSendCoordinator {
 
     // MARK: - Media messages
 
+    /// True when the photo is in the outbox.
     private func stagePhoto(
         _ attachment: MediaAttachment,
         caption: String,
@@ -704,9 +729,8 @@ final class ChatSendCoordinator {
         replyToContentOverride: String?,
         currentUserId: String,
         session: LocalStoreSession
-    ) {
+    ) -> Bool {
         do {
-            try MessageValidator.validateCaption(caption)
             let photo = try MediaManager.preparePhoto(attachment)
             let template = MediaWireCodec.albumContent(
                 mediaList: [photo.descriptor()],
@@ -726,14 +750,16 @@ final class ChatSendCoordinator {
                 placeholder: row.local, photo: photo.bytes, albumTemplate: template.serializedData()
             ) else {
                 ErrorRouter.shared.report(.unknown(detail: "photo outbox could not stage for this chat"))
-                return
+                return false
             }
             MessagePersistenceService.storeUploadThumbnails(items, for: row.id)
             MessagePersistenceService.refreshPreview(ofChat: row.chatId)
             Log.info("Staged photo \(row.id.prefix(8))… before upload", category: "PhotoOutbox")
             DurablePhotoUploads.shared.start(row.id, session: session, currentUserId: currentUserId)
+            return true
         } catch {
             ErrorRouter.shared.report(error, context: "staging photo")
+            return false
         }
     }
 
@@ -1038,6 +1064,9 @@ final class ChatSendCoordinator {
     func editMessage(_ message: TranscriptRow, newText: String, editingBinding: @escaping () -> Void) {
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
+        // The text stays in the composer until the server has the edit, so the button can be
+        // pressed again meanwhile.
+        guard editsInFlight.insert(message.id).inserted else { return }
         // For a media message, editing the caption must rebuild the album (binary wire +
         // local JSON) — sending plain text would replace the descriptor and destroy the media.
         // Read legacyBody here (current actor) before hopping onto the Task.
@@ -1045,6 +1074,7 @@ final class ChatSendCoordinator {
         let mediaEdit = MediaWireCodec.editedCaptionPayload(storedPlaintext: storedPayload, newCaption: newText)
         Task { [weak self] in
             guard let self else { return }
+            defer { editsInFlight.remove(message.id) }
             do {
                 let localContent: String
                 let storagePayload: Data?

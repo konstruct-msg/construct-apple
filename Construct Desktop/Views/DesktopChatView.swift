@@ -144,11 +144,12 @@ struct DesktopChatView: View {
                 .onChange(of: isEditMode) { _, editMode in
                     if editMode && isSearchActive { isSearchActive = false; searchText = "" }
                 }
-                .onChange(of: viewModel.editingMessage) { _, editMsg in
-                    if let editMsg {
-                        // A media message edits its caption.
-                        messageText = editMsg.readableText
-                    }
+                .onChange(of: viewModel.editingMessage) { before, now in
+                    // A media message edits its caption.
+                    messageText = DraftStore.shared.composerText(
+                        editing: now?.readableText, wasEditing: before != nil,
+                        typed: messageText, in: viewModel.conversation.chatId
+                    )
                 }
         
         
@@ -394,25 +395,27 @@ struct DesktopChatView: View {
                 if let editMsg = viewModel.editingMessage {
                     let safeToEdit = editMsg.deliveryStatus != .sending && editMsg.deliveryStatus != .queued
                     guard safeToEdit else {
-                        viewModel.editingMessage = nil
-                        messageText = ""
-                        return
+                        ErrorRouter.shared.report(.said(UserText("edit_message_failed")))
+                        return false
                     }
+                    // The text leaves when the edit has reached the server; what is attached was
+                    // for a new message and stays.
                     viewModel.editMessage(editMsg, newText: messageText)
-                    messageText = ""
+                    return false
                 } else {
-                    viewModel.sendMessage(
+                    guard viewModel.sendMessage(
                         text: messageText,
                         attachments: attachments,
                         fileURLs: fileURLs,
                         replyTo: replyingTo,
                         replyToContentOverride: replyQuoteText
-                    )
+                    ) else { return false }
                     messageText = ""
                     replyingTo = nil
                     replyQuoteText = nil
                     clearReplyFocus(animated: true)
                     goToNewest()
+                    return true
                 }
             },
             onSendVoice: { url, duration, waveform in
@@ -433,7 +436,6 @@ struct DesktopChatView: View {
             },
             onCancelEdit: {
                 viewModel.editingMessage = nil
-                messageText = ""
             }
         )
         .disabled(isEditMode)
