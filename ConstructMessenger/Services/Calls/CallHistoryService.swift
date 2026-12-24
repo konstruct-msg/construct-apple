@@ -91,7 +91,7 @@ final class CallHistoryService {
         do {
             try messages.delete(Set(calls.map { CallTranscript.messageId(callId: $0.id) }))
             for peer in Set(calls.map(\.peerUserId)) {
-                guard let chat = try chats.chat(withPeer: peer) else { continue }
+                guard let chat = try chats.chat(ofAccount: peer) else { continue }
                 MessagePersistenceService.refreshPreview(ofChat: chat.id, store: messages, chats: chats)
             }
         } catch {

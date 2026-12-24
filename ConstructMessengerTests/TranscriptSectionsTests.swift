@@ -61,6 +61,66 @@ final class TranscriptSectionsTests: XCTestCase {
         XCTAssertEqual(TranscriptDay.text(.thisYear, date("2026-12-12T21:00:00Z"), in: yerevan, locale: ru), "13 декабря")
     }
 
+    // MARK: - The chat went on with another account (459)
+
+    private func accountLines(
+        _ continuations: [String?], in entries: [TranscriptEntry], endsWithChat: Bool = true
+    ) -> (above: [Int], atEnd: Bool) {
+        let s = TranscriptSections(
+            entries, unreadLine: nil,
+            continuations: continuations.map { id in id.map { LocalMessagePlace(messageId: $0, orderKey: $0) } },
+            endsWithChat: endsWithChat, today: 0, zone: yerevan
+        )
+        return (entries.indices.filter { s.isAccountLine(at: $0) }, s.endsWithAccountLine)
+    }
+
+    /// The line stands above the first row a person sees from the next account on. "b2" is a
+    /// message no row shows. Mutation: look for the message itself.
+    func testTheAccountLineStandsWhereTheNextAccountBegins() {
+        let rows = ["a", "b", "c"].map { entry($0, "2026-12-23T10:00:00Z") }
+        for (place, above) in [("b", [1]), ("b2", [2]), ("a", [])] {
+            let lines = accountLines([place], in: rows)
+            XCTAssertEqual(lines.above, above, place)
+            XCTAssertFalse(lines.atEnd, place)
+        }
+        XCTAssertEqual(accountLines([], in: rows).above, [])
+        XCTAssertFalse(accountLines([], in: rows).atEnd)
+        XCTAssertEqual(accountLines(["b", "c"], in: rows).above, [1, 2])
+    }
+
+    /// Nothing said with the new account yet: the line is the last thing in the chat, and only
+    /// where the chat ends. Mutation: leave `endsWithChat` out.
+    func testTheAccountLineEndsAChatTheNewAccountIsSilentIn() {
+        let rows = ["a", "b"].map { entry($0, "2026-12-23T10:00:00Z") }
+        for continuations: [String?] in [[nil], ["z"], [nil, nil]] {
+            XCTAssertTrue(accountLines(continuations, in: rows).atEnd)
+            XCTAssertEqual(accountLines(continuations, in: rows).above, [])
+            XCTAssertFalse(accountLines(continuations, in: rows, endsWithChat: false).atEnd, "older rows on screen")
+        }
+        XCTAssertFalse(accountLines([nil], in: []).atEnd, "an empty chat has nothing to divide")
+        let both = accountLines(["b", nil], in: rows)
+        XCTAssertEqual(both.above, [1])
+        XCTAssertTrue(both.atEnd)
+    }
+
+    /// Two moves with nothing said between them are one line. Mutation: put every nil at the end —
+    /// a line stands under a conversation that is going on.
+    func testAnAccountNothingWasSaidWithLeavesNoLine() {
+        let lines = accountLines([nil, "b"], in: ["a", "b", "c"].map { entry($0, "2026-12-23T10:00:00Z") })
+        XCTAssertEqual(lines.above, [1])
+        XCTAssertFalse(lines.atEnd)
+    }
+
+    /// Mutation: leave `accountLines` out of `hasMark`.
+    func testTheAccountLineEndsTheGroup() {
+        let s = TranscriptSections(
+            [entry("a", "2026-12-23T10:00:00Z"), entry("b", "2026-12-23T10:01:00Z")], unreadLine: nil,
+            continuations: [LocalMessagePlace(messageId: "b", orderKey: "b")], today: 0, zone: yerevan
+        )
+        XCTAssertNil(s.nextInGroup(at: 0))
+        XCTAssertEqual(s.spacingAfter(0), ChatUIConstants.Shell.betweenGroupSpacing)
+    }
+
     /// A minute apart, from one person: one group, unless a date or the line stands between.
     /// Mutation: drop `hasMark` from `nextInGroup` — the first message loses its time.
     func testAMarkBetweenTwoMessagesEndsTheGroup() {

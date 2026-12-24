@@ -49,6 +49,14 @@ protocol ChatStore: Sendable {
     /// The chat with `peerId`, if there is one.
     func chat(withPeer peerId: String) throws -> ChatRecord?
 
+    /// The chat to show for an account: its own, or the one that went on from it with another
+    /// account. Then `peerId` is another: a message from `accountId` does not go there, nor
+    /// anything to it.
+    func chat(ofAccount accountId: String) throws -> ChatRecord?
+
+    /// The accounts the chat was with before, the earliest first.
+    func continuations(_ id: String) throws -> [LocalChatContinuation]
+
     /// Pinned first, then most recent, chats with no message last; id breaks ties.
     func chats() throws -> [ChatRecord]
 
@@ -75,11 +83,25 @@ protocol ChatStore: Sendable {
     @discardableResult func setPinned(_ id: String, _ pinned: Bool) throws -> Bool
     /// The chat and its messages. The contact stays.
     func delete(_ id: String) throws
+
+    /// The person says their contact has a new account: the chat goes on with `accountId`
+    /// (`continue_chat`). False when there is no such chat or contact, or it is with them already.
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool
+
+    /// Takes a past account out again with its messages; nil when the chat was never with it. Both
+    /// previews are left without a text (`ChatContinuation.separate` sets them).
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats?
 }
 
 extension ChatStore {
     /// Core Data's chats have no line: it comes with the move to `construct.db`.
     func firstUnread(_ id: String) throws -> LocalMessagePlace? { nil }
+
+    // Nor does a Core Data chat go on with another account.
+    func chat(ofAccount accountId: String) throws -> ChatRecord? { try chat(withPeer: accountId) }
+    func continuations(_ id: String) throws -> [LocalChatContinuation] { [] }
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool { false }
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? { nil }
 
     /// The chat with `peerId`, added if there is none. A new one shows `now` as its time, so a
     /// chat just opened sits at the top of the list before anything is said in it; an existing
@@ -293,6 +315,14 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
         try store.chatForPeer(peerId: peerId).map(ChatRecord.init)
     }
 
+    func chat(ofAccount accountId: String) throws -> ChatRecord? {
+        try store.chatOfAccount(accountId: accountId).map(ChatRecord.init)
+    }
+
+    func continuations(_ id: String) throws -> [LocalChatContinuation] {
+        try store.chatContinuations(chatId: id)
+    }
+
     func chats() throws -> [ChatRecord] {
         try store.chats().map(ChatRecord.init)
     }
@@ -327,5 +357,13 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
     func delete(_ id: String) throws {
         try store.deleteChat(id: id)
         session.collectPhotoFiles()
+    }
+
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool {
+        try store.continueChat(chatId: id, accountId: accountId, atMs: date.unixMs) == .continued
+    }
+
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? {
+        try store.undoChatContinuation(chatId: id, pastAccount: pastAccount)
     }
 }

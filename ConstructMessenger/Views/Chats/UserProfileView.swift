@@ -115,6 +115,7 @@ struct UserProfileView: View {
                     sharingSection
                     mediaSection
                     securitySection
+                    continuationSection
                     dangerSection
                 }
                 .padding(.bottom, 32)
@@ -345,9 +346,10 @@ struct UserProfileView: View {
 
     // MARK: - Media section
 
-    /// The chat with this person, when there is one: its media lives there (todo 327).
+    /// The chat with this person, when there is one: its media lives there (todo 327). For an
+    /// account whose chat went on with another one, that chat.
     private var chatId: String? {
-        (try? LocalRepositories.chats.chat(withPeer: userId))?.id
+        (try? LocalRepositories.chats.chat(ofAccount: userId))?.id
     }
 
     /// What was sent in the chat with this person — the gallery. Not shown before a chat exists.
@@ -455,6 +457,31 @@ struct UserProfileView: View {
         .background(Color.CT.danger.opacity(0.08))
     }
 
+    // MARK: - A new account of theirs
+
+    /// `ChatContinuation`: only when there is a chat to go on with.
+    @ViewBuilder
+    private var continuationSection: some View {
+        if chatId != nil {
+            VStack(alignment: .leading, spacing: .zero) {
+                CTSettingsSectionHeader(title: NSLocalizedString("chat_continue_section", comment: ""))
+                CTSectionGroup {
+                    ChatContinuationRows(userId: userId, onContinued: chatContinued) { row in
+                        if row.hasDivider { ConstructRowDivider(indent: 20) }
+                        actionRow(label: row.title, detail: row.detail, color: Color.CT.text, action: row.action)
+                            .accessibilityIdentifier(row.identifier)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The card was the old account's: the chat it leads to is with the new one now.
+    func chatContinued() {
+        onOpenChat?()
+        dismiss()
+    }
+
     // MARK: - Danger section
 
     private var dangerSection: some View {
@@ -500,12 +527,22 @@ struct UserProfileView: View {
         .padding(.vertical, 14)
     }
 
-    private func actionRow(label: String, color: Color, isLoading: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionRow(
+        label: String, detail: String? = nil, color: Color, isLoading: Bool = false, action: @escaping () -> Void
+    ) -> some View {
         Button(action: { guard !isLoading else { return }; action() }) {
             HStack {
-                Text(label)
-                    .font(CTFont.ui(14))
-                    .foregroundStyle(color)
+                VStack(alignment: .leading, spacing: CTSpace.xs) {
+                    Text(label)
+                        .font(CTFont.ui(14))
+                        .foregroundStyle(color)
+                    if let detail {
+                        Text(detail)
+                            .font(CTFont.caption)
+                            .foregroundStyle(Color.CT.textDim)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
                 Spacer()
                 if isLoading {
                     ProgressView().scaleEffect(0.75).tint(Color.CT.textDim)

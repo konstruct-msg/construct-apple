@@ -19,8 +19,10 @@ struct TranscriptMarkView: View {
     var body: some View {
         let day = sections.day(at: index)
         let isLine = sections.isUnreadLine(at: index)
-        if day != nil || isLine {
+        let isAccountLine = sections.isAccountLine(at: index)
+        if day != nil || isLine || isAccountLine {
             VStack(spacing: CTSpace.xs) {
+                if isAccountLine { AccountLineView() }
                 if let day {
                     Text(day)
                         .font(CTFont.secondary)
@@ -49,22 +51,39 @@ struct TranscriptMarkView: View {
 
 private struct UnreadLineView: View {
     var body: some View {
+        TranscriptLine(title: "new_messages", color: Color.CT.accent)
+            .accessibilityIdentifier(A11y.Chat.unreadLine)
+    }
+}
+
+/// From here on the chat is with another account of the same person (`ChatContinuation`).
+struct AccountLineView: View {
+    var body: some View {
+        TranscriptLine(title: "chat_continues_line", color: Color.CT.textDim)
+            .accessibilityIdentifier(A11y.Chat.accountLine)
+    }
+}
+
+private struct TranscriptLine: View {
+    let title: LocalizedStringKey
+    let color: Color
+
+    var body: some View {
         HStack(spacing: CTSpace.s) {
             rule
-            Text(LocalizedStringKey("new_messages"))
+            Text(title)
                 .font(CTFont.secondary)
-                .foregroundStyle(Color.CT.accent)
+                .foregroundStyle(color)
                 .fixedSize()
             rule
         }
         .padding(.vertical, CTSpace.s)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier(A11y.Chat.unreadLine)
     }
 
     private var rule: some View {
-        Rectangle().fill(Color.CT.accent.opacity(0.4)).frame(height: 1)
+        Rectangle().fill(color.opacity(0.4)).frame(height: 1)
     }
 }
 

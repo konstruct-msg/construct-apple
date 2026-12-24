@@ -484,6 +484,7 @@ struct MessageBubbleRegularView: View {
                     .foregroundColor(Color.CT.danger)
             }
             .buttonStyle(.plain)
+            .allowsHitTesting(onRetry != nil)
         }
     }
 

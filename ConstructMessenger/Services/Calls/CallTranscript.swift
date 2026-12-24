@@ -90,11 +90,14 @@ enum CallTranscript {
     @discardableResult
     static func write(
         _ call: CallRecord, announce: Bool, ownUserId: String, chatId: String? = nil,
+        pastAccount: String? = nil,
         messages: any MessageStore = LocalRepositories.messages,
         chats: any ChatStore = LocalRepositories.chats
     ) throws -> Bool {
         let chatId = try chatId ?? chats.openChat(withPeer: call.peerUserId, now: nil).chat.id
-        let added = try messages.insert(row(for: call, chatId: chatId, ownUserId: ownUserId), searchText: nil)
+        var row = row(for: call, chatId: chatId, ownUserId: ownUserId)
+        row.pastAccount = pastAccount
+        let added = try messages.insert(row, searchText: nil)
         guard added, announce else { return added }
         try chats.setPreview(chatId, text: Chat.formatPreviewText(label(for: call)), time: time(of: call))
         if raisesUnread(call) { try chats.incrementUnread(chatId) }

@@ -2,9 +2,10 @@
 //  TranscriptSections.swift
 //  Construct Messenger
 //
-//  What stands between the messages of a transcript: the day they were sent, and the "new messages"
-//  line. Where a day begins and what it is called is the core's (`transcript_day_headers`), so
-//  Android draws the same; the words of a date are the platform's.
+//  What stands between the messages of a transcript: the day they were sent, the "new messages"
+//  line, and the one where the chat went on with another account of the same person. Where a day
+//  begins and what it is called is the core's (`transcript_day_headers`), so Android draws the
+//  same; the words of a date are the platform's.
 //
 
 import Foundation
@@ -68,8 +69,17 @@ struct TranscriptSections {
     let entries: [TranscriptEntry]
     private let days: [Int: String]
     private let lineIndex: Int?
+    /// Rows the "new account" line stands above.
+    private let accountLines: Set<Int>
+    /// The chat went on with an account nothing was said with yet: the line stands after the last row.
+    let endsWithAccountLine: Bool
 
-    init(_ entries: [TranscriptEntry], unreadLine: String?, today: Int32, zone: TimeZone) {
+    /// `continuations`: the first message of each next account, nil while there is none.
+    /// `endsWithChat`: the last entry is the chat's newest.
+    init(
+        _ entries: [TranscriptEntry], unreadLine: String?, continuations: [LocalMessagePlace?] = [],
+        endsWithChat: Bool = true, today: Int32, zone: TimeZone
+    ) {
         self.entries = entries
         let headers = transcriptDayHeaders(
             days: entries.map { TranscriptDay.number(of: $0.safeTimestamp, in: zone) }, today: today
@@ -79,6 +89,15 @@ struct TranscriptSections {
             return (index, TranscriptDay.text(header.label, entries[index].safeTimestamp, in: zone))
         })
         lineIndex = unreadLine.flatMap { id in entries.firstIndex { $0.id == id } }
+        // The message itself may be a row a person never sees, so it is the first shown from there.
+        var lines = continuations.compactMap { $0 }.map { place in
+            entries.firstIndex { !$0.place.isBefore(place) } ?? entries.count
+        }
+        // An account nothing was said with, and another after it: the next one's line says it all.
+        if let last = continuations.last, last == nil { lines.append(entries.count) }
+        // Above the first row there is nothing it could divide, or it stands further back.
+        accountLines = Set(lines.filter { $0 > 0 && $0 < entries.count })
+        endsWithAccountLine = endsWithChat && !entries.isEmpty && lines.contains(entries.count)
     }
 
     /// The day to write above the row, when it is the first of one.
@@ -86,7 +105,11 @@ struct TranscriptSections {
 
     func isUnreadLine(at index: Int) -> Bool { lineIndex == index }
 
-    private func hasMark(at index: Int) -> Bool { days[index] != nil || lineIndex == index }
+    func isAccountLine(at index: Int) -> Bool { accountLines.contains(index) }
+
+    private func hasMark(at index: Int) -> Bool {
+        days[index] != nil || lineIndex == index || accountLines.contains(index)
+    }
 
     /// The row after this one in its group. A date or the line between two rows ends the group:
     /// the time under the first would otherwise be left out with nothing beneath it to say it.

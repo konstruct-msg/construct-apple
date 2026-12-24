@@ -61,15 +61,12 @@ final class BackgroundPushNotificationTests: XCTestCase {
     /// `isChatVisible(_:)`; make `ChatOnScreen.disappeared` keep the chat.
     @MainActor
     func testTheOpenChatIsTheOneOnScreen() {
-        let before = ChatOnScreen.shared.chatId
-        defer {
-            ChatOnScreen.shared.disappeared("chat-288")
-            if let before { ChatOnScreen.shared.appeared(before) }
-        }
-        ChatOnScreen.shared.appeared("chat-288")
+        let chat = Conversation(chatId: "chat-288", peerId: "peer-288")
+        defer { ChatOnScreen.shared.disappeared(chat) }
+        ChatOnScreen.shared.appeared(chat)
         XCTAssertTrue(InAppNotificationService.isChatVisible("chat-288", appIsActive: true), "the chat on screen is visible")
 
-        ChatOnScreen.shared.disappeared("chat-288")
+        ChatOnScreen.shared.disappeared(chat)
         XCTAssertFalse(InAppNotificationService.isChatVisible("chat-288", appIsActive: true), "a chat left is not visible")
     }
 }

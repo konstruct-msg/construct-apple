@@ -46,6 +46,9 @@ struct MessageRecord: Equatable, Sendable, Identifiable {
     var transcript: String?
     var transcriptLanguage: String?
     var transcriptGeneratedAt: Date?
+    /// The account this message was exchanged with, when the chat has gone on with another one
+    /// since (`ChatStore.continueChat`); nil for the chat's peer.
+    var pastAccount: String?
 
     /// The account on the other side of this message.
     var peerId: String { isSentByMe ? toUserId : fromUserId }

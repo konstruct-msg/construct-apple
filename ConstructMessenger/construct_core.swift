@@ -2651,6 +2651,11 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func chatAutoSaveMedia(id: String) throws  -> Bool
     
+    /**
+     * The accounts the chat was with before, the earliest continuation first.
+     */
+    func chatContinuations(chatId: String) throws  -> [LocalChatContinuation]
+    
     func chatForPeer(peerId: String) throws  -> LocalChat?
     
     /**
@@ -2668,6 +2673,13 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      * How many messages a chat holds.
      */
     func chatMessageCount(chatId: String) throws  -> UInt64
+    
+    /**
+     * The chat to show for an account: its own, or the one that went on from it with another
+     * account. Then `peer_id` is another: a message arriving from `account_id` does not go there
+     * (`chat_for_peer`), and nothing is sent there for it.
+     */
+    func chatOfAccount(accountId: String) throws  -> LocalChat?
     
     /**
      * Pinned first, then most recent, chats with no message last.
@@ -2700,6 +2712,14 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func contacts() throws  -> [LocalContact]
     
     func contactsWithPendingAvatar() throws  -> [LocalContact]
+    
+    /**
+     * The person says their contact has a new account: the chat goes on with it. It keeps its id,
+     * messages and settings; a chat that account already had is merged into it. What was not sent
+     * yet to the old account is failed and never sent to the new one. Only ever on the person's
+     * word — an account that says so of itself may be anybody.
+     */
+    func continueChat(chatId: String, accountId: String, atMs: Int64) throws  -> LocalChatContinued
     
     /**
      * The attempts now, or null when not queued.
@@ -3109,6 +3129,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate: Data) throws  -> Bool
     
     /**
+     * Takes the past account out again, with its messages: both chats, or null when the chat was
+     * never with it. Both previews lose their text; set them from each transcript's last message.
+     */
+    func undoChatContinuation(chatId: String, pastAccount: String) throws  -> LocalSeparatedChats?
+    
+    /**
      * Up to `limit` messages not indexed yet whose body may hold media (CTM1 album or message
      * content — a text among them too), oldest first: rows an older build wrote, and any a crash
      * caught between the insert and `set_message_media`.
@@ -3319,6 +3345,18 @@ open func chatAutoSaveMedia(id: String)throws  -> Bool  {
 })
 }
     
+    /**
+     * The accounts the chat was with before, the earliest continuation first.
+     */
+open func chatContinuations(chatId: String)throws  -> [LocalChatContinuation]  {
+    return try  FfiConverterSequenceTypeLocalChatContinuation.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_chat_continuations(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),$0
+    )
+})
+}
+    
 open func chatForPeer(peerId: String)throws  -> LocalChat?  {
     return try  FfiConverterOptionTypeLocalChat.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_chat_for_peer(
@@ -3367,6 +3405,20 @@ open func chatMessageCount(chatId: String)throws  -> UInt64  {
     uniffi_construct_core_fn_method_localstore_chat_message_count(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chatId),$0
+    )
+})
+}
+    
+    /**
+     * The chat to show for an account: its own, or the one that went on from it with another
+     * account. Then `peer_id` is another: a message arriving from `account_id` does not go there
+     * (`chat_for_peer`), and nothing is sent there for it.
+     */
+open func chatOfAccount(accountId: String)throws  -> LocalChat?  {
+    return try  FfiConverterOptionTypeLocalChat.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_chat_of_account(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),$0
     )
 })
 }
@@ -3448,6 +3500,23 @@ open func contactsWithPendingAvatar()throws  -> [LocalContact]  {
     return try  FfiConverterSequenceTypeLocalContact.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_contacts_with_pending_avatar(
             self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The person says their contact has a new account: the chat goes on with it. It keeps its id,
+     * messages and settings; a chat that account already had is merged into it. What was not sent
+     * yet to the old account is failed and never sent to the new one. Only ever on the person's
+     * word — an account that says so of itself may be anybody.
+     */
+open func continueChat(chatId: String, accountId: String, atMs: Int64)throws  -> LocalChatContinued  {
+    return try  FfiConverterTypeLocalChatContinued_lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_continue_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),
+        FfiConverterString.lower(accountId),
+        FfiConverterInt64.lower(atMs),$0
     )
 })
 }
@@ -4582,6 +4651,20 @@ open func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate
         FfiConverterTypeLocalMessage_lower(placeholder),
         FfiConverterData.lower(photo),
         FfiConverterData.lower(albumTemplate),$0
+    )
+})
+}
+    
+    /**
+     * Takes the past account out again, with its messages: both chats, or null when the chat was
+     * never with it. Both previews lose their text; set them from each transcript's last message.
+     */
+open func undoChatContinuation(chatId: String, pastAccount: String)throws  -> LocalSeparatedChats?  {
+    return try  FfiConverterOptionTypeLocalSeparatedChats.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_undo_chat_continuation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),
+        FfiConverterString.lower(pastAccount),$0
     )
 })
 }
@@ -10952,6 +11035,71 @@ public func FfiConverterTypeLocalChat_lower(_ value: LocalChat) -> RustBuffer {
 
 
 /**
+ * An account a chat was with before it went on with another one. `starts` is the first message
+ * exchanged with the next account, where the line about it stands; null while there is none, and
+ * the same for two accounts that went on with one.
+ */
+public struct LocalChatContinuation: Equatable, Hashable {
+    public var accountId: String
+    public var nextAccountId: String
+    public var continuedAt: Int64
+    public var starts: LocalMessagePlace?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(accountId: String, nextAccountId: String, continuedAt: Int64, starts: LocalMessagePlace?) {
+        self.accountId = accountId
+        self.nextAccountId = nextAccountId
+        self.continuedAt = continuedAt
+        self.starts = starts
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalChatContinuation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalChatContinuation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalChatContinuation {
+        return
+            try LocalChatContinuation(
+                accountId: FfiConverterString.read(from: &buf), 
+                nextAccountId: FfiConverterString.read(from: &buf), 
+                continuedAt: FfiConverterInt64.read(from: &buf), 
+                starts: FfiConverterOptionTypeLocalMessagePlace.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalChatContinuation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accountId, into: &buf)
+        FfiConverterString.write(value.nextAccountId, into: &buf)
+        FfiConverterInt64.write(value.continuedAt, into: &buf)
+        FfiConverterOptionTypeLocalMessagePlace.write(value.starts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatContinuation_lift(_ buf: RustBuffer) throws -> LocalChatContinuation {
+    return try FfiConverterTypeLocalChatContinuation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatContinuation_lower(_ value: LocalChatContinuation) -> RustBuffer {
+    return FfiConverterTypeLocalChatContinuation.lower(value)
+}
+
+
+/**
  * A chat's media item, read through its message. `order_key`, `message_id` and `item` of the
  * last one are the next page's cursor.
  */
@@ -11600,10 +11748,21 @@ public struct LocalMessage: Equatable, Hashable {
     public var transcriptText: String?
     public var transcriptLanguage: String?
     public var transcriptGeneratedAt: Int64?
+    /**
+     * The account the message was exchanged with, when the chat has gone on with another one
+     * since (`continue_chat`); null for the chat's peer. Not editable, resendable or answerable:
+     * what the chat sends goes to its peer, who never had this message.
+     */
+    public var pastAccount: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, chatId: String, fromUserId: String, toUserId: String, isSentByMe: Bool, timestamp: Int64, orderKey: String, body: Data, contentType: Int16, deliveryStatus: Int16, retryCount: Int16, suiteId: Int16, isEdited: Bool, editedAt: Int64?, replyToMessageId: String?, replyToContent: String?, transcriptText: String?, transcriptLanguage: String?, transcriptGeneratedAt: Int64?) {
+    public init(id: String, chatId: String, fromUserId: String, toUserId: String, isSentByMe: Bool, timestamp: Int64, orderKey: String, body: Data, contentType: Int16, deliveryStatus: Int16, retryCount: Int16, suiteId: Int16, isEdited: Bool, editedAt: Int64?, replyToMessageId: String?, replyToContent: String?, transcriptText: String?, transcriptLanguage: String?, transcriptGeneratedAt: Int64?, 
+        /**
+         * The account the message was exchanged with, when the chat has gone on with another one
+         * since (`continue_chat`); null for the chat's peer. Not editable, resendable or answerable:
+         * what the chat sends goes to its peer, who never had this message.
+         */pastAccount: String? = nil) {
         self.id = id
         self.chatId = chatId
         self.fromUserId = fromUserId
@@ -11623,6 +11782,7 @@ public struct LocalMessage: Equatable, Hashable {
         self.transcriptText = transcriptText
         self.transcriptLanguage = transcriptLanguage
         self.transcriptGeneratedAt = transcriptGeneratedAt
+        self.pastAccount = pastAccount
     }
 
     
@@ -11657,7 +11817,8 @@ public struct FfiConverterTypeLocalMessage: FfiConverterRustBuffer {
                 replyToContent: FfiConverterOptionString.read(from: &buf), 
                 transcriptText: FfiConverterOptionString.read(from: &buf), 
                 transcriptLanguage: FfiConverterOptionString.read(from: &buf), 
-                transcriptGeneratedAt: FfiConverterOptionInt64.read(from: &buf)
+                transcriptGeneratedAt: FfiConverterOptionInt64.read(from: &buf), 
+                pastAccount: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -11681,6 +11842,7 @@ public struct FfiConverterTypeLocalMessage: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.transcriptText, into: &buf)
         FfiConverterOptionString.write(value.transcriptLanguage, into: &buf)
         FfiConverterOptionInt64.write(value.transcriptGeneratedAt, into: &buf)
+        FfiConverterOptionString.write(value.pastAccount, into: &buf)
     }
 }
 
@@ -12339,6 +12501,67 @@ public func FfiConverterTypeLocalSearchHit_lift(_ buf: RustBuffer) throws -> Loc
 #endif
 public func FfiConverterTypeLocalSearchHit_lower(_ value: LocalSearchHit) -> RustBuffer {
     return FfiConverterTypeLocalSearchHit.lower(value)
+}
+
+
+/**
+ * The two chats left by `undo_chat_continuation`.
+ */
+public struct LocalSeparatedChats: Equatable, Hashable {
+    /**
+     * With the past account again.
+     */
+    public var pastChatId: String
+    public var chatId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * With the past account again.
+         */pastChatId: String, chatId: String) {
+        self.pastChatId = pastChatId
+        self.chatId = chatId
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalSeparatedChats: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalSeparatedChats: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalSeparatedChats {
+        return
+            try LocalSeparatedChats(
+                pastChatId: FfiConverterString.read(from: &buf), 
+                chatId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalSeparatedChats, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.pastChatId, into: &buf)
+        FfiConverterString.write(value.chatId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalSeparatedChats_lift(_ buf: RustBuffer) throws -> LocalSeparatedChats {
+    return try FfiConverterTypeLocalSeparatedChats.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalSeparatedChats_lower(_ value: LocalSeparatedChats) -> RustBuffer {
+    return FfiConverterTypeLocalSeparatedChats.lower(value)
 }
 
 
@@ -20782,6 +21005,84 @@ public func FfiConverterTypeLocalArchiveOutcome_lower(_ value: LocalArchiveOutco
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
+public enum LocalChatContinued: Equatable, Hashable {
+    
+    case continued
+    /**
+     * The chat was with that account already.
+     */
+    case sameAccount
+    /**
+     * No such chat, or no contact for the account; nothing was changed.
+     */
+    case missing
+
+
+
+}
+
+#if compiler(>=6)
+extension LocalChatContinued: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalChatContinued: FfiConverterRustBuffer {
+    typealias SwiftType = LocalChatContinued
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalChatContinued {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .continued
+        
+        case 2: return .sameAccount
+        
+        case 3: return .missing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LocalChatContinued, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .continued:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .sameAccount:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .missing:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatContinued_lift(_ buf: RustBuffer) throws -> LocalChatContinued {
+    return try FfiConverterTypeLocalChatContinued.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatContinued_lower(_ value: LocalChatContinued) -> RustBuffer {
+    return FfiConverterTypeLocalChatContinued.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 public enum LocalInsert: Equatable, Hashable {
     
     case inserted
@@ -26306,6 +26607,30 @@ fileprivate struct FfiConverterOptionTypeLocalPhotoUpload: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLocalSeparatedChats: FfiConverterRustBuffer {
+    typealias SwiftType = LocalSeparatedChats?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLocalSeparatedChats.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLocalSeparatedChats.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMailboxGapInterval: FfiConverterRustBuffer {
     typealias SwiftType = MailboxGapInterval?
 
@@ -27395,6 +27720,31 @@ fileprivate struct FfiConverterSequenceTypeLocalChat: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLocalChat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLocalChatContinuation: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalChatContinuation]
+
+    public static func write(_ value: [LocalChatContinuation], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLocalChatContinuation.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalChatContinuation] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalChatContinuation]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLocalChatContinuation.read(from: &buf))
         }
         return seq
     }
@@ -30709,6 +31059,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_chat_auto_save_media() != 61484) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_chat_continuations() != 29145) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_chat_for_peer() != 26460) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30719,6 +31072,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chat_message_count() != 28786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_chat_of_account() != 26386) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chats() != 2703) {
@@ -30740,6 +31096,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_contacts_with_pending_avatar() != 30938) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_continue_chat() != 33017) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_count_resend_attempt() != 33415) {
@@ -31028,6 +31387,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_stage_photo_upload() != 3206) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_undo_chat_continuation() != 58254) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_unindexed_media_messages() != 54505) {

@@ -267,7 +267,7 @@ struct DesktopChatView: View {
                 markChatAsRead()
                 loadContactKTStatus()
                 refreshSessionAtRiskState()
-                ChatOnScreen.shared.appeared(viewModel.conversation.chatId)
+                ChatOnScreen.shared.appeared(viewModel.conversation)
             }
             .onReceive(NotificationCenter.default.publisher(for: .contactKeyChanged)) { note in
                 guard let changedId = note.userInfo?["userId"] as? String,
@@ -286,7 +286,7 @@ struct DesktopChatView: View {
             .onDisappear {
                 replyFocusPeekTask?.cancel()
                 replyFocusPeekTask = nil
-                ChatOnScreen.shared.disappeared(viewModel.conversation.chatId)
+                ChatOnScreen.shared.disappeared(viewModel.conversation)
             }
             .alert(callManager.lastError ?? "", isPresented: Binding(
                 get: { callManager.lastError != nil },
@@ -845,10 +845,7 @@ struct DesktopChatView: View {
 
     @ViewBuilder
     private var transcriptRows: some View {
-                let sections = TranscriptSections(
-                    viewModel.entries, unreadLine: viewModel.unreadLine,
-                    today: TodayLive.shared.day, zone: TodayLive.shared.zone
-                )
+                let sections = viewModel.sections
                 ForEach(Array(sections.entries.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
                         if sections.isUnreadLine(at: index) {
@@ -904,6 +901,8 @@ struct DesktopChatView: View {
                         if index < sections.entries.count - 1 {
                             Spacer()
                                 .frame(height: sections.spacingAfter(index))
+                        } else if sections.endsWithAccountLine {
+                            AccountLineView().padding(.top, ChatUIConstants.Shell.betweenGroupSpacing)
                         }
                     }
                 }

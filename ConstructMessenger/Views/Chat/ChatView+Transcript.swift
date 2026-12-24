@@ -288,10 +288,7 @@ extension ChatView {
     /// Every callback still belongs to `ChatView` — the container never sees a view model.
     @ViewBuilder
     private func transcriptRows(_ renderedMessages: [TranscriptEntry]) -> some View {
-                let sections = TranscriptSections(
-                    renderedMessages, unreadLine: viewModel.unreadLine,
-                    today: TodayLive.shared.day, zone: TodayLive.shared.zone
-                )
+                let sections = viewModel.sections
                 // Messages in oldest-first order (ScrollView anchored to bottom via .defaultScrollAnchor)
                 ForEach(Array(renderedMessages.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
@@ -389,6 +386,8 @@ extension ChatView {
                         if index < renderedMessages.count - 1 {
                             Spacer()
                                 .frame(height: sections.spacingAfter(index))
+                        } else if sections.endsWithAccountLine {
+                            AccountLineView().padding(.top, ChatUIConstants.Shell.betweenGroupSpacing)
                         }
                     }
                 }

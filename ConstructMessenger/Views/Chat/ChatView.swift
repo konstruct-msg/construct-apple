@@ -661,7 +661,7 @@ struct ChatView: View {
         markChatAsRead()
         loadContactKTStatus()
         setActiveChatState(isActive: true)
-        ChatOnScreen.shared.appeared(viewModel.conversation.chatId)
+        ChatOnScreen.shared.appeared(viewModel.conversation)
         // Active chat owns continuous voice playback: advance to the next voice message
         // (older → newer) when one finishes, if the setting is on.
         AudioPlayerService.shared.onTrackFinished = { [weak viewModel] finishedMediaId in
@@ -682,8 +682,9 @@ struct ChatView: View {
         if viewModel.editingMessage == nil {
             DraftStore.shared.save(messageText, for: viewModel.conversation.chatId)
         }
+        // The chat that took this one's place has set both for itself.
+        guard ChatOnScreen.shared.disappeared(viewModel.conversation) else { return }
         setActiveChatState(isActive: false)
-        ChatOnScreen.shared.disappeared(viewModel.conversation.chatId)
         AudioPlayerService.shared.onTrackFinished = nil
     }
 

@@ -1484,3 +1484,22 @@
 "legal_report_how" = "Ouvrez le profil de la personne et choisissez « %@ ». Nous saurons de quel compte il s’agit, et vous ne recevrez plus ses messages ni ses appels. Vos messages ne nous sont pas envoyés.";
 "legal_report_write" = "Si l’affaire est grave, écrivez-nous :";
 "onboarding_legal" = "En continuant, vous acceptez les règles et la politique de confidentialité";
+
+"chat_continue_section" = "Conversation";
+"chat_continue_action" = "Continuer avec un nouveau compte";
+"chat_continue_hint" = "Si la personne a perdu son compte et en a créé un autre";
+"chat_continue_picker_title" = "Nouveau compte";
+"chat_continue_picker_note" = "Absent de la liste ? Ajoutez d’abord le nouveau compte avec son code QR.";
+"chat_continue_added" = "Ajouté le %@";
+"chat_continue_title" = "Continuer la conversation avec %@ ?";
+"chat_continue_message" = "Ne le faites que si vous êtes sûr qu’il s’agit de la même personne : vous vous êtes vus ou parlé. Les messages restent ici et les nouveaux iront au nouveau compte. Vous ne pourrez plus répondre aux anciens messages ni les modifier. Vous pouvez annuler.";
+"chat_continue_confirm" = "Continuer";
+"chat_continue_failed" = "La conversation n’a pas été modifiée. Réessayez.";
+"chat_continues_line" = "Nouveau compte à partir d’ici";
+"chat_continues_with" = "Se poursuit avec %@";
+"chat_past_account_until" = "%1$@, jusqu’au %2$@";
+"chat_past_account_deleted" = "Contact supprimé";
+"chat_separate_action" = "Séparer l’ancien compte";
+"chat_separate_title" = "Séparer les conversations ?";
+"chat_separate_message" = "L’ancien compte et ses messages retrouveront leur propre conversation. Les messages du nouveau compte restent ici.";
+"chat_separate_confirm" = "Séparer";
