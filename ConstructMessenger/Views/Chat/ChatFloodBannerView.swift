@@ -38,10 +38,7 @@ struct ChatFloodBannerView: View {
             }
             .padding(.horizontal, CTLayout.edgePad)
             .padding(.vertical, CTLayout.chromeGap)
-            .background(Color.CT.warning.opacity(0.08))
-            .clipShape(CTShape.card())
-            .overlay(CTShape.card().stroke(Color.CT.warning.opacity(0.35), lineWidth: 0.5))
-            .padding(.horizontal, ChatUIConstants.Shell.auxOuterPad)
+            .chatBannerCard(tint: Color.CT.warning, fill: 0.08, stroke: 0.35, lineWidth: 0.5)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }

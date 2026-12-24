@@ -75,10 +75,7 @@ struct ChatKeyChangeBannerView: View {
             }
             .padding(.horizontal, CTLayout.edgePad)
             .padding(.vertical, CTLayout.chromeGap)
-            .background(Color.CT.danger.opacity(0.10))
-            .clipShape(CTShape.card())
-            .overlay(CTShape.card().stroke(Color.CT.danger.opacity(0.45), lineWidth: 1))
-            .padding(.horizontal, ChatUIConstants.Shell.auxOuterPad)
+            .chatBannerCard(tint: Color.CT.danger, fill: 0.10, stroke: 0.45, lineWidth: 1)
             .transition(.move(edge: .top).combined(with: .opacity))
             .accessibilityElement(children: .contain)
         }

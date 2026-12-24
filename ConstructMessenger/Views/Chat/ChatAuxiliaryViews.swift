@@ -7,6 +7,18 @@
 
 import SwiftUI
 
+extension View {
+    /// The card of a banner over the transcript. The tint lies on an opaque ground: messages
+    /// scroll under it, and a tint alone let their text through the banner's own.
+    func chatBannerCard(tint: Color, fill: Double, stroke: Double, lineWidth: CGFloat) -> some View {
+        background(tint.opacity(fill))
+            .background(Color.CT.bg)
+            .clipShape(CTShape.card())
+            .overlay(CTShape.card().stroke(tint.opacity(stroke), lineWidth: lineWidth))
+            .padding(.horizontal, ChatUIConstants.Shell.auxOuterPad)
+    }
+}
+
 struct ChatDropOverlayView: View {
     let isVisible: Bool
 
