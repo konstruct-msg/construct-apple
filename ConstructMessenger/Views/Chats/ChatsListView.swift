@@ -43,10 +43,10 @@ struct ChatsListView: View {
                     .navigationDestination(for: String.self) { chatId in
                         if chatId == ChatsListEntry.notesId {
                             NotesView()
-                        } else if let conversation = ChatsLive.shared.conversation(chatId) {
+                        } else {
                             // Messenger convention: the bottom tab bar yields to the message
                             // input bar while inside a conversation — `ChatView` hides it.
-                            ChatView(conversation: conversation, context: viewContext)
+                            OpenChat(chatId: chatId)
                         }
                     }
             }
@@ -65,7 +65,7 @@ struct ChatsListView: View {
             NavigationStack {
                 ChatView(conversation: conversation, context: viewContext)
             }
-            .id(conversation.chatId)
+            .id(conversation)
         } else {
             ContentUnavailableView(
                 String(localized: "select_chat"),
@@ -565,6 +565,21 @@ struct ChatsEmptyState: View {
         }
         .font(CTFont.body)
         .accessibilityIdentifier(A11y.Chats.empty)
+    }
+}
+
+/// The pushed chat. A chat that goes on with another account (`ChatContinuation`) is a new
+/// `ChatView`: everything in it — the sender, the session, the draft of a reply — was made for the
+/// old one. In a view of its own, so the list's changes are read here and not by the stack.
+private struct OpenChat: View {
+    let chatId: String
+    @Environment(\.managedObjectContext) private var viewContext
+
+    var body: some View {
+        if let conversation = ChatsLive.shared.conversation(chatId) {
+            ChatView(conversation: conversation, context: viewContext)
+                .id(conversation)
+        }
     }
 }
 

@@ -1,0 +1,175 @@
+# A chat goes on with a contact's new account, and back (todo 459).
+
+name: look for the message itself
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: entries.firstIndex { !$0.place.isBefore(place) } ?? entries.count
+replace: entries.firstIndex { $0.id == place.messageId } ?? entries.count
+
+name: a silent middle account draws a line at the end
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: if let last = continuations.last, last == nil {
+replace: if continuations.contains(where: { $0 == nil }) {
+
+name: a silent last account draws none
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: if let last = continuations.last, last == nil { lines.append(entries.count) }
+replace: _ = lines.count; lines += []
+
+name: a line above the first row
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: lines.filter { $0 > 0 && $0 < entries.count }
+replace: lines.filter { $0 < entries.count }
+
+name: the end line in the middle of the chat
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: endsWithAccountLine = endsWithChat && !entries.isEmpty
+replace: endsWithAccountLine = !entries.isEmpty
+
+name: the end line in an empty chat
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: endsWithChat && !entries.isEmpty && lines
+replace: endsWithChat && lines
+
+name: the line does not end the group
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: || lineIndex == index || accountLines.contains(index)
+replace: || lineIndex == index
+
+name: the places are read once
+file: ConstructMessenger/Services/Messaging/TranscriptWindow.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: if places != continuations { continuations = places }
+replace: if continuations.isEmpty { continuations = places }
+
+name: any card can continue
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: canContinue: isOwn, past
+replace: canContinue: true, past
+
+name: a past card lists every past account
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: .filter { isOwn || $0.accountId == accountId }
+replace: .filter { _ in true }
+
+name: an own card lists no past account
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: .filter { isOwn || $0.accountId == accountId }
+replace: .filter { $0.accountId == accountId }
+
+name: the card does not say whom it continues with
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: continuesWith: isOwn ? nil : chat.peerId
+replace: continuesWith: nil
+
+name: the offer looks by peer
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: try chats.chat(ofAccount: accountId) else
+replace: try chats.chat(withPeer: accountId) else
+
+name: itself among the candidates
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: $0.id != accountId && !$0.isBlocked
+replace: !$0.isBlocked
+
+name: a blocked one among the candidates
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: $0.id != accountId && !$0.isBlocked
+replace: $0.id != accountId
+
+name: only the new chat gets its preview
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: for id in [both.chatId, both.pastChatId]
+replace: for id in [both.chatId]
+
+name: only the old chat gets its preview
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: for id in [both.chatId, both.pastChatId]
+replace: for id in [both.pastChatId]
+
+name: the record loses the past account
+file: ConstructMessenger/Services/Storage/LocalStoreRecords.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: pastAccount: row.pastAccount
+replace: pastAccount: nil
+
+name: retry to the new account
+file: ConstructMessenger/Services/Messaging/TranscriptRow.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: pastAccount == nil && deliveryStatus == .failed
+replace: deliveryStatus == .failed
+
+name: any chat clears the screen
+file: ConstructMessenger/Services/Audio/PlaybackSource.swift
+tests: ConstructMessengerTests/NowPlayingBannerTests
+find: guard shown == conversation else
+replace: guard shown != nil else
+
+name: the same chat clears the next screen
+file: ConstructMessenger/Services/Audio/PlaybackSource.swift
+tests: ConstructMessengerTests/NowPlayingBannerTests
+find: guard shown == conversation else
+replace: guard shown?.chatId == conversation.chatId else
+
+name: import looks by peer
+file: ConstructMessenger/Services/HistorySync/HistorySnapshotImporter.swift
+tests: ConstructMessengerTests/LocalStoreHistorySnapshotImporterTests
+find: try chats.chat(ofAccount: peer)
+replace: try chats.chat(withPeer: peer)
+
+name: import forgets whose message it was
+file: ConstructMessenger/Services/HistorySync/HistorySnapshotImporter.swift
+tests: ConstructMessengerTests/LocalStoreHistorySnapshotImporterTests
+find: message.pastAccount = pastAccount(peerId)
+replace: message.pastAccount = nil
+
+name: import forgets whose call it was
+file: ConstructMessenger/Services/HistorySync/HistorySnapshotImporter.swift
+tests: ConstructMessengerTests/LocalStoreHistorySnapshotImporterTests
+find: pastAccount: pastAccount(call.peerUserId), messages
+replace: pastAccount: nil, messages
+
+name: onRetry on a past message
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: self.onRetry = answerable ? onRetry : nil
+replace: self.onRetry = onRetry
+
+name: onReply on a past message
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: self.onReply = answerable ? onReply : nil
+replace: self.onReply = onReply
+
+name: onEdit on a past message
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: self.onEdit = answerable ? onEdit : nil
+replace: self.onEdit = onEdit
+
+name: onReplyWithQuote on a past message
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: self.onReplyWithQuote = answerable ? onReplyWithQuote : nil
+replace: self.onReplyWithQuote = onReplyWithQuote
+
+name: onReact on a past message
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: self.onReact = answerable ? onReact : nil
+replace: self.onReact = onReact

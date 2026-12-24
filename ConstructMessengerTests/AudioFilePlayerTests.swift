@@ -77,10 +77,12 @@ final class NowPlayingBannerTests: XCTestCase {
     private let player = AudioPlayerService.shared
     private let screen = ChatOnScreen.shared
     private let a = PlaybackSource(chatId: "chat-a", messageId: "msg-1", fileName: "song.wav")
+    private let chatA = Conversation(chatId: "chat-a", peerId: "peer-a")
+    private let chatB = Conversation(chatId: "chat-b", peerId: "peer-b")
 
     override func tearDown() async throws {
         player.stop()
-        screen.disappeared(screen.chatId ?? "")
+        for chat in [chatA, chatB] { screen.disappeared(chat) }
         _ = screen.takeFocus(in: a.chatId)
         _ = screen.takeJump(in: a.chatId)
         try await super.tearDown()
@@ -108,7 +110,7 @@ final class NowPlayingBannerTests: XCTestCase {
         XCTAssertTrue(screen.bring(a.message), "the caller has a chat to open")
         XCTAssertNil(screen.takeJump(in: a.chatId))
         XCTAssertEqual(screen.takeFocus(in: a.chatId), a.messageId)
-        screen.appeared(a.chatId)
+        screen.appeared(chatA)
         XCTAssertFalse(screen.bring(a.message))
         XCTAssertEqual(screen.takeJump(in: a.chatId), a.messageId)
         XCTAssertNil(screen.takeFocus(in: a.chatId))
@@ -139,11 +141,23 @@ final class NowPlayingBannerTests: XCTestCase {
 
     /// Pushing chat B over chat A shows B before A has gone; A leaving must not clear B.
     func testOnlyTheChatOnScreenClearsItself() {
-        screen.appeared("chat-a")
-        screen.appeared("chat-b")
-        screen.disappeared("chat-a")
+        screen.appeared(chatA)
+        screen.appeared(chatB)
+        XCTAssertFalse(screen.disappeared(chatA), "another chat stands there")
         XCTAssertEqual(screen.chatId, "chat-b")
-        screen.disappeared("chat-b")
+        XCTAssertTrue(screen.disappeared(chatB))
+        XCTAssertNil(screen.chatId)
+    }
+
+    /// A chat that goes on with another account is a new screen of the same chat (459): the old
+    /// one leaving must not clear it. Mutation: compare the chat ids only.
+    func testTheSameChatWithAnotherAccountIsAnotherScreen() {
+        let continued = Conversation(chatId: "chat-a", peerId: "peer-new")
+        screen.appeared(chatA)
+        screen.appeared(continued)
+        XCTAssertFalse(screen.disappeared(chatA))
+        XCTAssertEqual(screen.chatId, "chat-a")
+        XCTAssertTrue(screen.disappeared(continued))
         XCTAssertNil(screen.chatId)
     }
 

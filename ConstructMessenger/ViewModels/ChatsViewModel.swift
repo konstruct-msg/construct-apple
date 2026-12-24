@@ -208,12 +208,17 @@ class ChatsViewModel {
         )
     }
 
-    /// Open the chat with the contact `contactId`, adding it if there is none. The contact's row
-    /// must exist.
+    /// Open the chat of the contact `contactId`, adding it if there is none: for an account whose
+    /// chat went on with another one, that chat. The contact's row must exist.
     func openOrCreateChat(withContact contactId: String) {
         selectedTab = 0
         do {
-            chatToOpen = try LocalRepositories.chats.openChat(withPeer: contactId).chat.id
+            let chats = LocalRepositories.chats
+            if let held = try chats.chat(ofAccount: contactId), held.peerId != contactId {
+                chatToOpen = held.id
+            } else {
+                chatToOpen = try chats.openChat(withPeer: contactId).chat.id
+            }
         } catch {
             Log.error("openOrCreateChat: \(contactId.prefix(8))…: \(error)", category: "ChatsViewModel")
         }

@@ -21,9 +21,9 @@ class HistorySnapshotImporterTests: XCTestCase {
 
     private var container: NSPersistentContainer!
 
-    private let local = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-    private let peer = "11111111-2222-4333-8444-555555555555"
-    private let messageId = "cccccccc-dddd-4eee-8fff-000000000001"
+    fileprivate let local = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    fileprivate let peer = "11111111-2222-4333-8444-555555555555"
+    fileprivate let messageId = "cccccccc-dddd-4eee-8fff-000000000001"
 
     override func setUp() async throws {
         try await super.setUp()
@@ -262,15 +262,15 @@ class HistorySnapshotImporterTests: XCTestCase {
         ]
     }
 
-    private func record(_ type: UInt8, _ proto: Data) -> HistoryRecord {
+    fileprivate func record(_ type: UInt8, _ proto: Data) -> HistoryRecord {
         .transcript(type: type, proto: proto)
     }
 
-    private func importAll(_ records: [HistoryRecord]) throws -> HistoryImportSummary {
+    fileprivate func importAll(_ records: [HistoryRecord]) throws -> HistoryImportSummary {
         try HistorySnapshotImporter(expectedUserId: local).importRecords(records)
     }
 
-    private func textMessage(id: String, text: String) throws -> Construct_Client_History_V1_HistoryMessage {
+    fileprivate func textMessage(id: String, text: String) throws -> Construct_Client_History_V1_HistoryMessage {
         var body = Shared_Proto_Messaging_V1_TextMessage()
         body.text = text
         var content = Shared_Proto_Messaging_V1_MessageContent()
@@ -317,5 +317,33 @@ final class LocalStoreHistorySnapshotImporterTests: HistorySnapshotImporterTests
     override func tearDown() async throws {
         LocalRepositories.useLocalStoreForTesting(nil)
         try await super.tearDown()
+    }
+
+    /// History written before the chat went on with another account (459) comes into that chat, as
+    /// the past account's; a second chat for it would split what the person joined.
+    /// Mutation: look the chat up by its peer, or leave `pastAccount` out of the row.
+    func testAPastAccountsHistoryComesIntoTheContinuedChat() throws {
+        for id in [peer, "new-account"] {
+            try LocalRepositories.contacts.insert(.new(id: id, isContact: true, addedAt: nil))
+        }
+        let chat = try LocalRepositories.chats.openChat(withPeer: peer, now: nil).chat
+        XCTAssertTrue(try LocalRepositories.chats.continueChat(chat.id, with: "new-account", at: Date()))
+
+        var message = try textMessage(id: messageId, text: "from before")
+        message.isSentByMe = true
+        var call = Construct_Client_History_V1_HistoryCall()
+        call.id = "call-1"
+        call.peerUserID = try XCTUnwrap(HistoryAccountID.raw(peer))
+        call.startedAtUnix = 1_700_000_000
+        _ = try importAll([
+            record(HistoryRecordType.message, try message.serializedData()),
+            record(HistoryRecordType.call, try call.serializedData()),
+        ])
+
+        XCTAssertEqual(try LocalRepositories.chats.chats().map(\.id), [chat.id])
+        let rows = try LocalRepositories.messages.allMessages(after: nil, limit: 10)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(Set(rows.map(\.chatId)), [chat.id])
+        XCTAssertEqual(rows.map(\.pastAccount), [peer, peer])
     }
 }

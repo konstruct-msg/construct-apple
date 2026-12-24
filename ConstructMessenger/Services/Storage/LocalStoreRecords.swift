@@ -59,7 +59,8 @@ extension MessageRecord {
             isEdited: row.isEdited, editedAt: row.editedAt.map(Date.init(unixMs:)),
             replyToMessageId: row.replyToMessageId, replyQuote: row.replyToContent,
             transcript: row.transcriptText, transcriptLanguage: row.transcriptLanguage,
-            transcriptGeneratedAt: row.transcriptGeneratedAt.map(Date.init(unixMs:))
+            transcriptGeneratedAt: row.transcriptGeneratedAt.map(Date.init(unixMs:)),
+            pastAccount: row.pastAccount
         )
     }
 
@@ -71,7 +72,8 @@ extension MessageRecord {
             retryCount: retryCount, suiteId: Int16(bitPattern: suiteId), isEdited: isEdited,
             editedAt: editedAt?.unixMs, replyToMessageId: replyToMessageId,
             replyToContent: replyQuote, transcriptText: transcript,
-            transcriptLanguage: transcriptLanguage, transcriptGeneratedAt: transcriptGeneratedAt?.unixMs
+            transcriptLanguage: transcriptLanguage, transcriptGeneratedAt: transcriptGeneratedAt?.unixMs,
+            pastAccount: pastAccount
         )
     }
 }

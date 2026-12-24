@@ -57,21 +57,23 @@ struct MessageBubble: View {
         onForward: ((TranscriptRow) -> Void)? = nil,
         onSaveToNotes: ((TranscriptRow) -> Void)? = nil
     ) {
+        // What is said to a past account's message would go to the chat's peer, with its words quoted.
+        let answerable = message.pastAccount == nil
         self.message = message
         self.showsStatusLine = showsStatusLine
         self.isSelected = isSelected
         self.isEditMode = isEditMode
-        self.onRetry = onRetry
-        self.onReply = onReply
+        self.onRetry = answerable ? onRetry : nil
+        self.onReply = answerable ? onReply : nil
         self.onDelete = onDelete
         self.onSelect = onSelect
         self.onEnterSelectMode = onEnterSelectMode
         self.onTapMedia = onTapMedia
         self.onTapSticker = onTapSticker
-        self.onEdit = onEdit
-        self.onReplyWithQuote = onReplyWithQuote
+        self.onEdit = answerable ? onEdit : nil
+        self.onReplyWithQuote = answerable ? onReplyWithQuote : nil
         self.onJumpToReply = onJumpToReply
-        self.onReact = onReact
+        self.onReact = answerable ? onReact : nil
         self.onForward = onForward
         self.onSaveToNotes = onSaveToNotes
     }

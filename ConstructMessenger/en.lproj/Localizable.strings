@@ -1577,3 +1577,22 @@
 "legal_report_how" = "Open the person's profile and choose “%@”. We learn which account it is, and you no longer get messages or calls from it. Your messages are not sent to us.";
 "legal_report_write" = "If the matter is serious, write to us:";
 "onboarding_legal" = "By continuing, you agree to the rules and the privacy policy";
+
+"chat_continue_section" = "Chat";
+"chat_continue_action" = "Continue with a new account";
+"chat_continue_hint" = "If they lost their account and made a new one";
+"chat_continue_picker_title" = "New account";
+"chat_continue_picker_note" = "Not in the list? Add the new account by its QR code first.";
+"chat_continue_added" = "Added %@";
+"chat_continue_title" = "Continue the chat with %@?";
+"chat_continue_message" = "Do this only if you are sure it is the same person: you met or spoke. The messages stay here, and new ones go to the new account. Replies and edits are not possible for the old messages. You can undo this.";
+"chat_continue_confirm" = "Continue";
+"chat_continue_failed" = "The chat was not changed. Try again.";
+"chat_continues_line" = "New account from here";
+"chat_continues_with" = "Now continues with %@";
+"chat_past_account_until" = "%1$@, until %2$@";
+"chat_past_account_deleted" = "Deleted contact";
+"chat_separate_action" = "Separate the old account";
+"chat_separate_title" = "Separate the chats?";
+"chat_separate_message" = "The old account and its messages go back to a chat of their own. The new account’s messages stay here.";
+"chat_separate_confirm" = "Separate";

@@ -337,7 +337,8 @@ struct DesktopRootView: View {
                 // SwiftUI reuses the node: the model still points at whichever chat was opened
                 // first, and clicking a different row changes nothing on screen. iOS never hit this
                 // because it pushes onto a NavigationStack, where every push is a new identity.
-                .id(chatId)
+                // The account at the other end is part of it (`ChatContinuation`).
+                .id(conversation)
                 .onDrop(of: [.image, .fileURL], isTargeted: nil) { providers in
                     handleDrop(providers: providers)
                 }

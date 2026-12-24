@@ -24,6 +24,13 @@ class ChatViewModel {
     /// The message the "new messages" line stands above.
     var unreadLine: String? { transcript.unreadLine }
     var newBelow: Int { transcript.newBelow }
+    /// What stands between the rows, for one render.
+    var sections: TranscriptSections {
+        TranscriptSections(
+            entries, unreadLine: unreadLine, continuations: transcript.continuations, endsWithChat: !hasNewerMessages,
+            today: TodayLive.shared.day, zone: TodayLive.shared.zone
+        )
+    }
     /// Where the transcript is to be taken; the chat's view does it (`TranscriptJump`).
     private(set) var jump: TranscriptJump?
     var editingMessage: TranscriptRow?

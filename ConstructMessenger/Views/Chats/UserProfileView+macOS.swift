@@ -106,6 +106,24 @@ extension UserProfileView {
                 }
             }
 
+            Section(Self.sectionTitle("chat_continue_section")) {
+                ChatContinuationRows(userId: userId, onContinued: chatContinued) { row in
+                    Button(action: row.action) {
+                        LabeledContent {
+                            Image(systemName: "chevron.right")
+                                .font(CTIcon.font(CTIcon.caption, weight: .semibold))
+                                .foregroundStyle(Color.CT.textDim)
+                        } label: {
+                            Text(row.title)
+                            Text(row.detail)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(row.identifier)
+                }
+            }
+
             Section(Self.sectionTitle("danger_zone")) {
                 macRowButton(
                     NSLocalizedString(user.isBlocked ? "unblock_user" : "block_user", comment: ""),

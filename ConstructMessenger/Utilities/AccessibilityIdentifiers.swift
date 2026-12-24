@@ -78,6 +78,7 @@ enum A11y {
         static let voice       = "chat.voice"
         static let title       = "chat.title"
         static let unreadLine  = "chat.unreadLine"
+        static let accountLine = "chat.accountLine"
         static let toNewest    = "chat.toNewest"
         static let searchOlder = "chat.search.older"
         static let searchNewer = "chat.search.newer"
@@ -131,6 +132,10 @@ enum A11y {
         static let chatMedia = "profile.chatMedia"
         /// The row into the calls with this person (`CallHistoryView(peerUserId:)`).
         static let calls = "profile.calls"
+        /// The chat goes on with a new account of theirs (`ChatContinuation`), and back.
+        static let continueChat = "profile.continueChat"
+        static func separate(_ pastAccount: String) -> String { "profile.separate.\(pastAccount)" }
+        static func newAccount(_ accountId: String) -> String { "profile.newAccount.\(accountId)" }
     }
 
     // MARK: - Pairing

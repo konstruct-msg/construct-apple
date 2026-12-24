@@ -38,12 +38,22 @@ final class ChatOnScreen {
     /// A message the chat opens at: the now-playing banner's, or a search match.
     @ObservationIgnored private var focus: MessageAddress?
 
-    func appeared(_ chatId: String) { self.chatId = chatId }
+    @ObservationIgnored private var shown: Conversation?
 
-    /// Only the chat that appeared clears it: a push shows the next chat before the last one
-    /// has gone.
-    func disappeared(_ chatId: String) {
-        if self.chatId == chatId { self.chatId = nil }
+    func appeared(_ conversation: Conversation) {
+        shown = conversation
+        chatId = conversation.chatId
+    }
+
+    /// Only the screen that appeared clears it: a push shows the next chat before the last one has
+    /// gone, and a chat that goes on with another account is a new screen of the same chat. False
+    /// when another stands there already.
+    @discardableResult
+    func disappeared(_ conversation: Conversation) -> Bool {
+        guard shown == conversation else { return false }
+        shown = nil
+        chatId = nil
+        return true
     }
 
     func requestFocus(_ message: MessageAddress) { focus = message }

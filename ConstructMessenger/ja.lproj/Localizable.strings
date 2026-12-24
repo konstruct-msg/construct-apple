@@ -1577,3 +1577,22 @@
 "legal_report_how" = "相手のプロフィールを開き、「%@」を選んでください。どのアカウントかが当方に伝わり、相手からのメッセージや通話は届かなくなります。メッセージの内容は送信されません。";
 "legal_report_write" = "深刻な場合はご連絡ください：";
 "onboarding_legal" = "続行すると、ルールとプライバシーポリシーに同意したことになります";
+
+"chat_continue_section" = "チャット";
+"chat_continue_action" = "新しいアカウントで続ける";
+"chat_continue_hint" = "相手がアカウントを失い、新しく作り直した場合";
+"chat_continue_picker_title" = "新しいアカウント";
+"chat_continue_picker_note" = "一覧にない場合は、先に新しいアカウントをQRコードで追加してください。";
+"chat_continue_added" = "追加日：%@";
+"chat_continue_title" = "%@とのチャットとして続けますか？";
+"chat_continue_message" = "同じ人だと確信できる場合だけ行ってください（会った、または電話で話したなど）。メッセージはここに残り、新しいメッセージは新しいアカウントに送られます。以前のメッセージへの返信と編集はできなくなります。この操作は取り消せます。";
+"chat_continue_confirm" = "続ける";
+"chat_continue_failed" = "チャットは変更されませんでした。もう一度お試しください。";
+"chat_continues_line" = "ここから新しいアカウント";
+"chat_continues_with" = "現在は%@と継続中";
+"chat_past_account_until" = "%1$@（%2$@まで）";
+"chat_past_account_deleted" = "削除した連絡先";
+"chat_separate_action" = "以前のアカウントを分ける";
+"chat_separate_title" = "チャットを分けますか？";
+"chat_separate_message" = "以前のアカウントとそのメッセージは別のチャットに戻ります。新しいアカウントのメッセージはここに残ります。";
+"chat_separate_confirm" = "分ける";

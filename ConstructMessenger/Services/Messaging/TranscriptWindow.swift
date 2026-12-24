@@ -53,11 +53,15 @@ final class TranscriptWindow {
     /// The message the "new messages" line stands above: the first unread when the chat was opened,
     /// or came back on screen. It stays there while the chat is read; a send takes it away.
     private(set) var unreadLine: String?
+    /// Where the chat went on with another account (`LocalChatContinuation.starts`); a nil in it is
+    /// one with no message of the next account yet.
+    private(set) var continuations: [LocalMessagePlace?] = []
     /// Incoming messages below the last one the reader has had on screen.
     private(set) var newBelow = 0
 
     @ObservationIgnored private let chatId: String
     @ObservationIgnored private let store: any MessageStore
+    @ObservationIgnored private let chats: any ChatStore
     @ObservationIgnored private let debounce: Duration
     /// `(orderKey, id)` of the oldest row read — visible or not, so a hidden row at the edge does
     /// not move the window when the page is read again.
@@ -82,9 +86,13 @@ final class TranscriptWindow {
     /// More than any chat is read in one sitting; a bound, not a page.
     private static let windowCeiling = 10_000
 
-    init(chatId: String, store: any MessageStore = LocalRepositories.messages, debounce: Duration = .milliseconds(120)) {
+    init(
+        chatId: String, store: any MessageStore = LocalRepositories.messages,
+        chats: any ChatStore = LocalRepositories.chats, debounce: Duration = .milliseconds(120)
+    ) {
         self.chatId = chatId
         self.store = store
+        self.chats = chats
         self.debounce = debounce
     }
 
@@ -329,7 +337,11 @@ final class TranscriptWindow {
             }
             return entry
         }
-        if reshaped { entries = updated }
+        if reshaped {
+            entries = updated
+            let places = ((try? chats.continuations(chatId)) ?? []).map(\.starts)
+            if places != continuations { continuations = places }
+        }
         recount()
     }
 
