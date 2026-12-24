@@ -1,40 +1,53 @@
 # A chat goes on with a contact's new account, and back (todo 459).
+# The rules themselves are the core's (`chat::continuation`) and are mutated there; here is the wiring.
 
-name: look for the message itself
+name: the core is always told the chat ends here
 file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
 tests: ConstructMessengerTests/TranscriptSectionsTests
-find: entries.firstIndex { !$0.place.isBefore(place) } ?? entries.count
-replace: entries.firstIndex { $0.id == place.messageId } ?? entries.count
+find: starts: continuations, endsWithChat: endsWithChat
+replace: starts: continuations, endsWithChat: true
 
-name: a silent middle account draws a line at the end
+name: a silent account is left out of what the core is asked
 file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
 tests: ConstructMessengerTests/TranscriptSectionsTests
-find: if let last = continuations.last, last == nil {
-replace: if continuations.contains(where: { $0 == nil }) {
+find: starts: continuations, endsWithChat
+replace: starts: continuations.filter { $0 != nil }, endsWithChat
 
-name: a silent last account draws none
+name: the lines above rows are not drawn
 file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
 tests: ConstructMessengerTests/TranscriptSectionsTests
-find: if let last = continuations.last, last == nil { lines.append(entries.count) }
-replace: _ = lines.count; lines += []
+find: accountLines = Set(lines.beforeRows.map(Int.init))
+replace: accountLines = []
 
-name: a line above the first row
+name: the line at the end is not drawn
 file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
 tests: ConstructMessengerTests/TranscriptSectionsTests
-find: lines.filter { $0 > 0 && $0 < entries.count }
-replace: lines.filter { $0 < entries.count }
+find: endsWithAccountLine = lines.atEnd
+replace: endsWithAccountLine = false
 
-name: the end line in the middle of the chat
-file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
-tests: ConstructMessengerTests/TranscriptSectionsTests
-find: endsWithAccountLine = endsWithChat && !entries.isEmpty
-replace: endsWithAccountLine = !entries.isEmpty
+name: the core is asked about the peer's own card
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: accountId: accountId, peerId: chat.peerId, pastAccounts
+replace: accountId: chat.peerId, peerId: chat.peerId, pastAccounts
 
-name: the end line in an empty chat
-file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
-tests: ConstructMessengerTests/TranscriptSectionsTests
-find: endsWithChat && !entries.isEmpty && lines
-replace: endsWithChat && lines
+name: any card can continue
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: canContinue: offer.canContinue
+replace: canContinue: true
+
+name: a past card lists every past account
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: past.filter { offer.separable.contains($0.accountId) }
+replace: past.filter { _ in true }
+
+name: the card does not say whom it continues with
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: continuesWith: offer.continuesWith
+replace: continuesWith: nil
 
 name: the line does not end the group
 file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
@@ -47,30 +60,6 @@ file: ConstructMessenger/Services/Messaging/TranscriptWindow.swift
 tests: ConstructMessengerTests/ChatContinuationTests
 find: if places != continuations { continuations = places }
 replace: if continuations.isEmpty { continuations = places }
-
-name: any card can continue
-file: ConstructMessenger/Services/Storage/ChatContinuation.swift
-tests: ConstructMessengerTests/ChatContinuationTests
-find: canContinue: isOwn, past
-replace: canContinue: true, past
-
-name: a past card lists every past account
-file: ConstructMessenger/Services/Storage/ChatContinuation.swift
-tests: ConstructMessengerTests/ChatContinuationTests
-find: .filter { isOwn || $0.accountId == accountId }
-replace: .filter { _ in true }
-
-name: an own card lists no past account
-file: ConstructMessenger/Services/Storage/ChatContinuation.swift
-tests: ConstructMessengerTests/ChatContinuationTests
-find: .filter { isOwn || $0.accountId == accountId }
-replace: .filter { $0.accountId == accountId }
-
-name: the card does not say whom it continues with
-file: ConstructMessenger/Services/Storage/ChatContinuation.swift
-tests: ConstructMessengerTests/ChatContinuationTests
-find: continuesWith: isOwn ? nil : chat.peerId
-replace: continuesWith: nil
 
 name: the offer looks by peer
 file: ConstructMessenger/Services/Storage/ChatContinuation.swift

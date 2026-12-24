@@ -2400,6 +2400,11 @@ RustBuffer uniffi_construct_core_fn_func_call_timings(RustCallStatus *_Nonnull o
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHAT_CONTINUATION_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHAT_CONTINUATION_OFFER
+RustBuffer uniffi_construct_core_fn_func_chat_continuation_offer(RustBuffer account_id, RustBuffer peer_id, RustBuffer past_accounts, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHECK_FRONT_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_CHECK_FRONT_KEY
 RustBuffer uniffi_construct_core_fn_func_check_front_key(RustBuffer certificate, RustBuffer pin, RustCallStatus *_Nonnull out_status
@@ -3079,6 +3084,11 @@ RustBuffer uniffi_construct_core_fn_func_sr_generate_vault_key(RustCallStatus *_
 RustBuffer uniffi_construct_core_fn_func_sr_reconstruct_vault_key(RustBuffer mnemonics, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_ACCOUNT_LINES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_ACCOUNT_LINES
+RustBuffer uniffi_construct_core_fn_func_transcript_account_lines(RustBuffer rows, RustBuffer starts, int8_t ends_with_chat, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_DAY_HEADERS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_TRANSCRIPT_DAY_HEADERS
 RustBuffer uniffi_construct_core_fn_func_transcript_day_headers(RustBuffer days, int32_t today, RustCallStatus *_Nonnull out_status
@@ -3532,6 +3542,12 @@ uint16_t uniffi_construct_core_checksum_func_call_signal_targets(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_TIMINGS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CALL_TIMINGS
 uint16_t uniffi_construct_core_checksum_func_call_timings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CHAT_CONTINUATION_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_CHAT_CONTINUATION_OFFER
+uint16_t uniffi_construct_core_checksum_func_chat_continuation_offer(void
     
 );
 #endif
@@ -4330,6 +4346,12 @@ uint16_t uniffi_construct_core_checksum_func_sr_generate_vault_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SR_RECONSTRUCT_VAULT_KEY
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SR_RECONSTRUCT_VAULT_KEY
 uint16_t uniffi_construct_core_checksum_func_sr_reconstruct_vault_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_ACCOUNT_LINES
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_TRANSCRIPT_ACCOUNT_LINES
+uint16_t uniffi_construct_core_checksum_func_transcript_account_lines(void
     
 );
 #endif

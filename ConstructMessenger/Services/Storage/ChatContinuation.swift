@@ -3,10 +3,10 @@
 //  Construct Messenger
 //
 //  Somebody lost the phone and the recovery phrase and made a new account; the old chat goes on
-//  with it, and can be taken apart again. The store does both (`continue_chat`); this says what a
-//  contact's card offers. Only the person holding this phone starts it: the app never suggests it,
-//  because "it's me, I have a new account" is what a stranger writes too
-//  (construct-docs `decisions/a-chat-continues-with-a-new-account.md`).
+//  with it, and can be taken apart again. The store does both (`continue_chat`); what a contact's
+//  card offers is the core's rule (`chat_continuation_offer`). Only the person holding this phone
+//  starts it: the app never suggests it, because "it's me, I have a new account" is what a stranger
+//  writes too (construct-docs `decisions/a-chat-continues-with-a-new-account.md`).
 //
 
 import Foundation
@@ -34,11 +34,16 @@ enum ChatContinuation {
     /// nil when there is no chat: nothing to go on with.
     static func offer(for accountId: String, chats: any ChatStore = LocalRepositories.chats) throws -> Offer? {
         guard let chat = try chats.chat(ofAccount: accountId) else { return nil }
-        let isOwn = chat.peerId == accountId
         let past = try chats.continuations(chat.id)
-            .filter { isOwn || $0.accountId == accountId }
-            .map { Past(accountId: $0.accountId, until: Date(unixMs: $0.continuedAt)) }
-        return Offer(chatId: chat.id, canContinue: isOwn, past: past, continuesWith: isOwn ? nil : chat.peerId)
+        let offer = chatContinuationOffer(
+            accountId: accountId, peerId: chat.peerId, pastAccounts: past.map(\.accountId)
+        )
+        return Offer(
+            chatId: chat.id, canContinue: offer.canContinue,
+            past: past.filter { offer.separable.contains($0.accountId) }
+                .map { Past(accountId: $0.accountId, until: Date(unixMs: $0.continuedAt)) },
+            continuesWith: offer.continuesWith
+        )
     }
 
     /// Who the chat with `accountId` can go on with: contacts already added the usual way, by their
