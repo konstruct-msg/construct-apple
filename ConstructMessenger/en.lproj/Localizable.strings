@@ -453,7 +453,7 @@
 "recovery_write_down" = "Write down these 12 words in order, on paper or in a password manager.";
 "recovery_never_share" = "Whoever has these words can take your account. And don't keep them only on this device: if it breaks, the words go with it.";
 "recovery_wrote_it_down" = "I've Written It Down";
-"recovery_account_needed" = "You will also need this to restore the account:";
+"recovery_account_opened" = "The words open this account:";
 "recovery_account_id" = "Account ID";
 "recovery_file_save" = "Save to a File";
 "recovery_file_ask_title" = "Save the words to a file?";
@@ -465,7 +465,7 @@
 "recovery_file_elsewhere" = "I Have It Elsewhere Too";
 "recovery_file_again" = "Back to the Words";
 "recovery_file_heading" = "Konstruct: recovery phrase";
-"recovery_file_how" = "To restore the account: install Konstruct, choose “Restore from recovery key”, enter the username or account ID and the 12 words.";
+"recovery_file_how" = "To restore the account: install Konstruct, choose “Restore from recovery key” and enter the 12 words.";
 "recovery_file_warning" = "Whoever has these words can take the account. Do not send this file to anyone.";
 "recovery_quiz_title" = "Verify Your Recovery Phrase";
 "recovery_quiz_word_n" = "Word #%d";
@@ -477,14 +477,12 @@
 "recovery_done_body" = "Your account is now protected. Keep the phrase somewhere other than this device.";
 "recovery_fingerprint" = "Key Fingerprint";
 "recovery_error_title" = "Something went wrong";
-"recovery_error_not_found" = "Account not found or recovery not enabled.";
+"recovery_error_not_found" = "No account has this recovery phrase. Check the words and their order.";
 "recovery_error_not_configured" = "Recovery phrase was never set up for this identity.";
 "recovery_error_wrong_phrase" = "Incorrect recovery phrase.";
 "recovery_error_cooldown" = "Recovery was recently used. Please try again later.";
 "recovery_error_already_set" = "Recovery key is already set (immutable).";
 "recovery_entry_instructions" = "Enter your 12-word recovery phrase to restore your identity on this device.";
-"recovery_identifier_label" = "Account ID or Username";
-"recovery_identifier_placeholder" = "username or UUID";
 "recovery_enter_phrase" = "Recovery phrase (12 words)";
 "recovery_invalid_phrase" = "Invalid recovery phrase. Check the words and try again.";
 "recovery_restore_account" = "Restore Account";

@@ -422,7 +422,7 @@
 "recovery_write_down" = "この12語を順番どおりに、紙またはパスワードマネージャーに書き留めてください。";
 "recovery_never_share" = "この12語を持つ人は、あなたのアカウントを奪えます。また、このデバイスだけに保管しないでください。故障すると、言葉も一緒に失われます。";
 "recovery_wrote_it_down" = "書き留めました";
-"recovery_account_needed" = "アカウントの復元には、これも必要です：";
+"recovery_account_opened" = "この言葉で開くアカウント：";
 "recovery_account_id" = "アカウントID";
 "recovery_file_save" = "ファイルに保存";
 "recovery_file_ask_title" = "12語をファイルに保存しますか？";
@@ -434,7 +434,7 @@
 "recovery_file_elsewhere" = "ここ以外にもあります";
 "recovery_file_again" = "12語に戻る";
 "recovery_file_heading" = "Konstruct：復旧フレーズ";
-"recovery_file_how" = "アカウントを復元するには、Konstructをインストールして「復旧キーから復元」を選び、ユーザー名またはアカウントIDと12語を入力してください。";
+"recovery_file_how" = "アカウントを復元するには、Konstructをインストールして「復旧キーから復元」を選び、12語を入力してください。";
 "recovery_file_warning" = "この12語を持つ人は、アカウントを奪えます。このファイルを誰にも送らないでください。";
 "recovery_quiz_title" = "復旧フレーズの確認";
 "recovery_quiz_word_n" = "%d番目の単語";
@@ -446,14 +446,12 @@
 "recovery_done_body" = "アカウントが保護されました。フレーズはこのデバイス以外の場所に保管してください。";
 "recovery_fingerprint" = "キーフィンガープリント";
 "recovery_error_title" = "エラーが発生しました";
-"recovery_error_not_found" = "アイデンティティが見つからないか、復旧が有効になっていません。";
+"recovery_error_not_found" = "この復旧フレーズのアカウントはありません。単語と順番を確認してください。";
 "recovery_error_not_configured" = "このアイデンティティに復旧フレーズは設定されていません。";
 "recovery_error_wrong_phrase" = "復旧フレーズが正しくありません。";
 "recovery_error_cooldown" = "復旧機能が最近使用されました。後でもう一度お試しください。";
 "recovery_error_already_set" = "復旧キーは既に設定されています (変更不可)。";
 "recovery_entry_instructions" = "12語の復旧フレーズを入力して、このデバイスでアイデンティティを復元します。";
-"recovery_identifier_label" = "アイデンティティIDまたはユーザー名";
-"recovery_identifier_placeholder" = "ユーザー名またはUUID";
 "recovery_enter_phrase" = "復旧フレーズ (12語)";
 "recovery_invalid_phrase" = "無効な復旧フレーズです。単語を確認して、もう一度お試しください。";
 "recovery_restore_account" = "アイデンティティを復元";

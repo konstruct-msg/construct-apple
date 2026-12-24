@@ -427,7 +427,7 @@
 "recovery_write_down" = "Notez ces 12 mots dans l'ordre, sur papier ou dans un gestionnaire de mots de passe.";
 "recovery_never_share" = "Quiconque possède ces mots peut prendre votre compte. Et ne les gardez pas uniquement sur cet appareil : s'il tombe en panne, les mots disparaissent avec lui.";
 "recovery_wrote_it_down" = "Je l'ai noté";
-"recovery_account_needed" = "Il vous faudra aussi ceci pour restaurer le compte :";
+"recovery_account_opened" = "Ces mots ouvrent ce compte :";
 "recovery_account_id" = "ID de compte";
 "recovery_file_save" = "Enregistrer dans un fichier";
 "recovery_file_ask_title" = "Enregistrer les mots dans un fichier ?";
@@ -439,7 +439,7 @@
 "recovery_file_elsewhere" = "Il n'est pas seulement ici";
 "recovery_file_again" = "Revenir aux mots";
 "recovery_file_heading" = "Konstruct : phrase de récupération";
-"recovery_file_how" = "Pour restaurer le compte : installez Konstruct, choisissez « Restaurer à partir de la clé de récupération », saisissez le nom d'utilisateur ou l'ID de compte et les 12 mots.";
+"recovery_file_how" = "Pour restaurer le compte : installez Konstruct, choisissez « Restaurer à partir de la clé de récupération » et saisissez les 12 mots.";
 "recovery_file_warning" = "Quiconque possède ces mots peut prendre le compte. N'envoyez ce fichier à personne.";
 "recovery_quiz_title" = "Vérifiez votre phrase de récupération";
 "recovery_quiz_word_n" = "Mot n°%d";
@@ -451,14 +451,12 @@
 "recovery_done_body" = "Votre compte est maintenant protégé. Gardez la phrase ailleurs que sur cet appareil.";
 "recovery_fingerprint" = "Empreinte de la clé";
 "recovery_error_title" = "Une erreur s'est produite";
-"recovery_error_not_found" = "Compte introuvable ou récupération non activée.";
+"recovery_error_not_found" = "Aucun compte n'a cette phrase de récupération. Vérifiez les mots et leur ordre.";
 "recovery_error_not_configured" = "La phrase de récupération n'a jamais été configurée pour ce compte.";
 "recovery_error_wrong_phrase" = "Phrase de récupération incorrecte.";
 "recovery_error_cooldown" = "La récupération a été utilisée récemment. Veuillez réessayer plus tard.";
 "recovery_error_already_set" = "La clé de récupération est déjà définie (immuable).";
 "recovery_entry_instructions" = "Entrez votre phrase de récupération de 12 mots pour restaurer votre compte sur cet appareil.";
-"recovery_identifier_label" = "ID de compte ou nom d'utilisateur";
-"recovery_identifier_placeholder" = "nom d'utilisateur ou UUID";
 "recovery_enter_phrase" = "Phrase de récupération (12 mots)";
 "recovery_invalid_phrase" = "Phrase de récupération invalide. Vérifiez les mots et réessayez.";
 "recovery_restore_account" = "Restaurer le compte";

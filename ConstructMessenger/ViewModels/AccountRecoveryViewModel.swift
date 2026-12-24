@@ -138,14 +138,12 @@ final class AccountRecoveryViewModel {
     var recoverStep: RecoverStep = .idle
     /// `RecoverAccount`, replaceable in tests.
     var recoverRequest: (
-        _ identifier: String,
         _ claim: RecoveryKey.Signed,
         _ deviceId: String,
         _ deviceName: String,
         _ publicKeys: Shared_Proto_Services_V1_DevicePublicKeys
-    ) async throws -> AuthResponse = { identifier, claim, deviceId, deviceName, publicKeys in
+    ) async throws -> AuthResponse = { claim, deviceId, deviceName, publicKeys in
         try await AuthServiceClient.shared.recoverAccount(
-            identifier: identifier,
             claim: claim,
             deviceId: deviceId,
             deviceName: deviceName,
@@ -154,7 +152,6 @@ final class AccountRecoveryViewModel {
     }
 
     var enteredWords: [String] = Array(repeating: "", count: 12)
-    var recoverIdentifier: String = ""    // username or UUID to identify account
 
     // MARK: - Confirm flow state
 
@@ -414,7 +411,6 @@ final class AccountRecoveryViewModel {
 
     func startRecover() {
         enteredWords = Array(repeating: "", count: 12)
-        recoverIdentifier = ""
         recoverStep = .enterPhrase
     }
 
@@ -427,7 +423,7 @@ final class AccountRecoveryViewModel {
     }
 
     func submitRecover() async {
-        guard enteredMnemonicValid, !recoverIdentifier.isEmpty else { return }
+        guard enteredMnemonicValid else { return }
         recoverStep = .recovering
         do {
             // 1. Fresh device keys, kept out of the key record until the server takes them: a
@@ -452,13 +448,7 @@ final class AccountRecoveryViewModel {
             publicKeys.cryptoSuite = "Curve25519+Ed25519"
 
             // 3. Call RecoverAccount (no auth header).
-            // Normalize the identifier to match registration (server hashes
-            // `username.trim().to_lowercase()`); a UUID is unaffected by lowercasing.
-            // Defense-in-depth: the server now normalizes too, but this makes recovery work
-            // against an older server and mirrors what the user actually registered.
-            let identifier = recoverIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let response = try await recoverRequest(
-                identifier,
                 claim,
                 deviceId,
                 DeviceInfo.deviceName,
@@ -543,7 +533,6 @@ final class AccountRecoveryViewModel {
     func resetRecover() {
         recoverStep = .idle
         enteredWords = Array(repeating: "", count: 12)
-        recoverIdentifier = ""
     }
 
     // MARK: - Upgrade
