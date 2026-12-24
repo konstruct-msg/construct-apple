@@ -275,9 +275,10 @@ final class StudioStallWatchTests: XCTestCase {
         XCTAssertEqual(restarts([0, 0, 0, 0, 0, 0]), [4])
     }
 
-    /// Two readings close together (the main thread was busy, the timer caught up) are no stop.
-    func testReadingsCloseTogetherAreNotAStop() {
-        XCTAssertEqual(restarts([0, 40, 40, 80, 80, 120], dt: 0.01), [])
+    /// Two readings close together (the main thread was busy, the timer caught up) are no stop, and
+    /// short ones do not add up. Mutation: keep the time without movement when it moves.
+    func testShortPausesAreNotAStop() {
+        XCTAssertEqual(restarts([0, 40, 40, 80, 80, 120, 120], dt: 0.3), [])
     }
 }
 
