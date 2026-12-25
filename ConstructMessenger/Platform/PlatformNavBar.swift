@@ -157,17 +157,28 @@ private struct TabBarHider: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: Controller, context: Context) {}
 
     final class Controller: UIViewController {
+        /// The screens over a tab bar now. Two at once while one takes the other's place: a chat
+        /// that goes on with a new account is a new screen, which appears before the old one
+        /// leaves, and the old one must not bring the bar back over it (459).
+        private static let covering = NSHashTable<Controller>.weakObjects()
+        private weak var covered: UITabBarController?
+
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             // Only where the chat covers the list. Beside it (the iPad split view) the tab bar
             // is the sidebar, and the chat does not hide the way back to the other tabs.
             guard traitCollection.horizontalSizeClass == .compact else { return }
+            covered = tabBarController
+            Self.covering.add(self)
             tabBarController?.setTabBarHidden(true, animated: animated)
         }
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            tabBarController?.setTabBarHidden(false, animated: animated)
+            Self.covering.remove(self)
+            guard let bar = tabBarController ?? covered,
+                  !Self.covering.allObjects.contains(where: { $0.covered === bar }) else { return }
+            bar.setTabBarHidden(false, animated: animated)
         }
     }
 }
