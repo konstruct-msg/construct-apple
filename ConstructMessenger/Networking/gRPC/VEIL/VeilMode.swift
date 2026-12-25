@@ -64,4 +64,9 @@ enum VeilTunnelWait {
         }
         return true
     }
+
+    /// `untilRouted` for a transfer, which does not go directly while a front is coming up either.
+    static func untilMediaRouted() async -> Bool {
+        await untilRouted { GRPCChannelManager.shared.mediaMayStart }
+    }
 }

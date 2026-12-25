@@ -52,6 +52,15 @@ final class RoutedChannel: @unchecked Sendable {
     /// switch and says nothing about the path.
     var generation: UInt64 { lock.withLock { _generation } }
 
+    /// Whether `client` is still the one new calls get. False once the route moved or the connection
+    /// was given up: a call under way on it goes on alone.
+    func holds(_ client: Client) -> Bool { lock.withLock { held?.client === client } }
+
+    /// The server answered on `client` in the middle of a call.
+    func noteAnswer(on client: Client) {
+        lock.withLock { held?.client === client ? held?.answers : nil }?.note()
+    }
+
     /// The connection for `key`, made by `make` when there is none or the route has moved.
     func client(key: String, make: () throws -> Client) rethrows -> Client {
         try lease(key: key, make: make).client

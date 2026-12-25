@@ -55,19 +55,28 @@ final class GRPCCallExecutor: Sendable {
             // ------------------------------------------------------------------
             let usingPersistent: Bool
             var capturedGen: UInt64 = 0
+            // An upload's, with what is needed to read its failure.
+            var lease: RoutedChannel.Lease?
             let client: GRPCClient<HTTP2ClientTransport.TransportServices>
-            if let pc = try? cm.acquireClient(for: lane) {
+            if lane == .media {
+                // Never a client of its own: it would go directly while a front is coming up.
+                let held = try cm.leaseMedia(signedIn: true)
+                lease = held
+                client = held.client
+                usingPersistent = true
+            } else if let pc = try? cm.acquirePersistentClient() {
                 client = pc
                 usingPersistent = true
                 // Capture generation AFTER acquiring so the catch block can skip invalidation
                 // if routing changed while this RPC was in-flight.
-                capturedGen = cm.captureConnectionGeneration(of: lane)
+                capturedGen = cm.captureConnectionGeneration()
             } else {
                 client = try cm.makeClient()
                 usingPersistent = false
             }
 
             let rpcStart = Date()
+            let started = ContinuousClock.now
             do {
                 let result = try await executeWithTimeout(
                     client: client,
@@ -75,6 +84,7 @@ final class GRPCCallExecutor: Sendable {
                     timeout: effectiveTimeout,
                     operation: operation
                 )
+                lease?.answers.note()
                 PerformanceMetrics.shared.end(.grpcConnectStart, endEvent: .grpcConnectEnd, label: cm.currentRoutingKey)
                 let latencyMs = Int(Date().timeIntervalSince(rpcStart) * 1000)
                 let target: TransportTarget
@@ -117,7 +127,7 @@ final class GRPCCallExecutor: Sendable {
                 // Classify the failure and feed it into the TransportRouter FSM.
                 // The router decides on rotation / probe restart / cooldown via effects;
                 // here we only decide whether to retry the local for-loop.
-                let kind = RPCFailureClassifier.classify(error, method: usingVEIL ? routerSnapshot.state.veilMethod : nil)
+                var kind = RPCFailureClassifier.classify(error, method: usingVEIL ? routerSnapshot.state.veilMethod : nil)
 
                 // Channel yanked out from under this RPC: some other event invalidated the
                 // persistent connection mid-call (a routing change, a VEIL relay rotation, or
@@ -129,8 +139,21 @@ final class GRPCCallExecutor: Sendable {
                 // H2-direct was healthy). Detect it via the generation counter — the same signal
                 // handleConnectionCleanup uses to skip invalidation — and retry on the fresh
                 // channel instead of counting a self-inflicted failure against the direct path.
-                if usingPersistent {
-                    let currentGen = cm.captureConnectionGeneration(of: lane)
+                if let lease {
+                    // Stopped by the person: nothing to tell, and nothing to open again.
+                    if Task.isCancelled { throw error }
+                    // Four photos of an album share one connection, and it fails them all at once:
+                    // the router hears of it once (2026-12-25: four reports in 5 ms, a front left).
+                    switch cm.endUpload(of: lease, failed: kind, waited: started.duration(to: .now)) {
+                    case .answer: break
+                    case .death(let read): kind = read
+                    case .alreadyReplaced:
+                        Log.debug("Upload cut with its connection, already replaced (gen \(lease.generation), kind=\(kind)) — not fed to router", category: "GRPCChannel")
+                        if attempt < 2 { continue }
+                        throw error
+                    }
+                } else if usingPersistent {
+                    let currentGen = cm.captureConnectionGeneration()
                     if currentGen != capturedGen {
                         Log.debug("gRPC failure not fed to router — persistent channel invalidated mid-RPC (gen \(capturedGen)→\(currentGen), kind=\(kind))", category: "GRPCChannel")
                         if attempt < 2 { continue }

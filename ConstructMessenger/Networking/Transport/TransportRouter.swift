@@ -124,7 +124,12 @@ actor TransportRouter {
 
         // Apply the synchronous effects first so the channel reflects the new state
         // before any external observer (e.g. the next RPC) reads it.
+        // Said before the old way is taken down and unsaid after the new one stands, so that no
+        // transfer finds a gap to go directly in.
+        let comingUp = nextState == .veilProbing
+        if comingUp { await channelEffector.setVeilComingUp(true) }
         await applySync(effects)
+        if !comingUp { await channelEffector.setVeilComingUp(false) }
         if effects.contains(.invalidateGrpcClient) { channels += 1 }
         tellStream()
 

@@ -408,7 +408,7 @@ extension MediaManager {
             try await retryingTransfer(
                 "upload of \(data.count / 1024) KB",
                 delays: NetworkTiming.Media.retryDelaysNs,
-                waitForTunnel: { await VeilTunnelWait.untilRouted() }
+                waitForTunnel: { await VeilTunnelWait.untilMediaRouted() }
             ) {
                 try await MediaServiceClient.shared.uploadData(data, mimeType: mimeType, onProgress: onProgress)
             }
@@ -506,7 +506,7 @@ extension MediaManager {
         try await retryingTransfer(
             "download of \(mediaId.prefix(8))…",
             delays: NetworkTiming.Media.downloadRetryDelaysNs,
-            waitForTunnel: { await VeilTunnelWait.untilRouted() }
+            waitForTunnel: { await VeilTunnelWait.untilMediaRouted() }
         ) {
             try await MediaServiceClient.shared.downloadEncryptedFile(mediaId: mediaId, onProgress: onProgress)
         }

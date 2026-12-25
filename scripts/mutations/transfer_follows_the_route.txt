@@ -1,0 +1,105 @@
+# A transfer follows the route, and an album's connection dies once (todo 437). Each block is one
+# mutation of the rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/transfer_follows_the_route.txt
+
+name: silence on a replaced connection is waited out like any
+file: ConstructMessenger/Networking/gRPC/TransferSilence.swift
+tests: ConstructMessengerTests/TransferSilenceTests
+find: guard replaced else { return limit }
+replace: guard replaced, false else { return limit }
+
+name: a transfer that moves is ended with its connection
+file: ConstructMessenger/Networking/gRPC/TransferSilence.swift
+tests: ConstructMessengerTests/TransferSilenceTests
+find: return moved ? min(limit, afterReplaced) : .zero
+replace: return .zero
+
+name: a transfer that carried nothing is given the full wait
+file: ConstructMessenger/Networking/gRPC/TransferSilence.swift
+tests: ConstructMessengerTests/TransferSilenceTests
+find: return moved ? min(limit, afterReplaced) : .zero
+replace: return min(limit, afterReplaced)
+
+name: the route is looked at once
+file: ConstructMessenger/Networking/gRPC/TransferSilence.swift
+tests: ConstructMessengerTests/TransferSilenceTests
+find: until: min(end, now + look)
+replace: until: end
+
+name: media goes directly while a front is coming up
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return port != nil || (!comingUp && VeilProxyStore.loadMode().allowsDirectPath)
+replace: return port != nil || VeilProxyStore.loadMode().allowsDirectPath
+
+name: media waits though the front is up
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return port != nil || (!comingUp && VeilProxyStore.loadMode().allowsDirectPath)
+replace: return !comingUp && (port != nil || VeilProxyStore.loadMode().allowsDirectPath)
+
+name: a transfer waits for a mode, not for the front
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilMode.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: await untilRouted { GRPCChannelManager.shared.mediaMayStart }
+replace: await untilRouted()
+
+name: every upload reports the death of the connection
+file: ConstructMessenger/Networking/gRPC/UnnamedCall.swift
+tests: ConstructMessengerTests/MediaConnectionTests ConstructMessengerTests/UnnamedCallTests
+find: guard drop(ifGeneration: lease.generation) else { return .alreadyReplaced }
+replace: drop(ifGeneration: lease.generation)
+
+name: an answer costs the connection
+file: ConstructMessenger/Networking/gRPC/UnnamedCall.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: lease.answers.note()\n            return .answer(kind)
+replace: drop(ifGeneration: lease.generation)\n            return .answer(kind)
+
+name: a connection that went silent is an ordinary failure
+file: ConstructMessenger/Networking/gRPC/UnnamedCall.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: return .death(silent ? .wentSilent : kind)
+replace: _ = silent; return .death(kind)
+
+name: an upload is not told that its connection was replaced
+file: ConstructMessenger/Networking/gRPC/GRPCCallExecutor.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: case .alreadyReplaced:
+replace: case .alreadyReplaced where attempt > 5:\n                        break\n                    case .alreadyReplaced where false: break\n                    case .alreadyReplaced:\n                        await TransportRouter.shared.send(.rpcFailed(kind: kind, via: .direct(.h2), foreground: true, lane: .auth))
+
+name: a stopped upload is tried again
+file: ConstructMessenger/Networking/gRPC/GRPCCallExecutor.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: if Task.isCancelled { throw error }
+replace: if Task.isCancelled, attempt > 5 { throw error }
+
+name: the token is no answer
+file: ConstructMessenger/Networking/gRPC/RoutedChannel.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: lock.withLock { held?.client === client ? held?.answers : nil }?.note()
+replace: _ = client
+
+name: an answer on the connection before counts for this one
+file: ConstructMessenger/Networking/gRPC/RoutedChannel.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: lock.withLock { held?.client === client ? held?.answers : nil }?.note()
+replace: lock.withLock { held?.answers }?.note()
+
+name: the token is not noted
+file: ConstructMessenger/Networking/gRPC/Services/MediaServiceClient.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: GRPCChannelManager.shared.noteUploadAnswer(on: grpcClient)
+replace: _ = grpcClient
+
+name: the channel hears of a front coming up after its port went
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find: if comingUp { await channelEffector.setVeilComingUp(true) }\n        await applySync(effects)
+replace: await applySync(effects)\n        if comingUp { await channelEffector.setVeilComingUp(true) }
+
+name: the channel hears that it is over before the port is there
+file: ConstructMessenger/Networking/Transport/TransportRouter.swift
+tests: ConstructMessengerTests/ConnectionLoopTests
+find: await applySync(effects)\n        if !comingUp { await channelEffector.setVeilComingUp(false) }
+replace: if !comingUp { await channelEffector.setVeilComingUp(false) }\n        await applySync(effects)

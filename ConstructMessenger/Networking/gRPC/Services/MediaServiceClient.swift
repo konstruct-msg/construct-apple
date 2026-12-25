@@ -53,7 +53,7 @@ extension MediaServiceClient {
         // channel every download named the account and device that fetched it — who
         // received whose attachment. Avatars come through here too.
         try await GRPCChannelManager.shared.performSealedRPC(lane: .media) { grpcClient in
-            try await TransferSilence.ends { moved in
+            try await TransferSilence.ends(replaced: { !GRPCChannelManager.shared.mediaHolds(grpcClient) }) { moved in
                 let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
 
                 var request = Shared_Proto_Services_V1_DownloadMediaRequest()
@@ -125,7 +125,7 @@ extension MediaServiceClient {
     ) async throws -> (mediaId: String, mediaURL: String) {
         // No time limit in all, only on silence (`TransferSilence`).
         try await GRPCChannelManager.shared.performRPC(lane: .media) { grpcClient in
-            try await TransferSilence.ends { moved in
+            try await TransferSilence.ends(replaced: { !GRPCChannelManager.shared.mediaHolds(grpcClient) }) { moved in
                 let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
 
                 var tokenRequest = Shared_Proto_Services_V1_GenerateUploadTokenRequest()
@@ -136,6 +136,7 @@ extension MediaServiceClient {
                     request: .init(message: tokenRequest)
                 )
                 let uploadToken = tokenResponse.uploadToken
+                GRPCChannelManager.shared.noteUploadAnswer(on: grpcClient)
                 moved()
 
                 let chunkSize = 64 * 1024

@@ -72,12 +72,12 @@ final class MediaConnectionTests: XCTestCase {
     /// one `RoutedChannel` to both directions — each reddens.
     func testMediaSharesNoConnection() throws {
         try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
-        let up = try channels.acquireClient(for: .media)
-        let down = try channels.acquireMediaClient(signedIn: false)
-        let all = [up, down, try channels.acquireClient(for: .messages), try channels.acquireSealedPersistentClient()]
+        let up = try channels.leaseMedia(signedIn: true).client
+        let down = try channels.leaseMedia(signedIn: false).client
+        let all = [up, down, try channels.acquirePersistentClient(), try channels.acquireSealedPersistentClient()]
         XCTAssertEqual(Set(all.map(ObjectIdentifier.init)).count, 4)
-        XCTAssertTrue(try channels.acquireMediaClient(signedIn: true) === up)
-        XCTAssertTrue(try channels.acquireMediaClient(signedIn: false) === down)
+        XCTAssertTrue(try channels.leaseMedia(signedIn: true).client === up)
+        XCTAssertTrue(try channels.leaseMedia(signedIn: false).client === down)
     }
 
     /// The app coming back drops media's too, held alone or not (todo 315: a socket iOS closed in
@@ -86,22 +86,22 @@ final class MediaConnectionTests: XCTestCase {
     func testTheyAreDroppedWithTheMessageConnectionHeldOrNot() throws {
         try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
         channels.invalidatePersistentClient()
-        let up = try channels.acquireMediaClient(signedIn: true)
-        let down = try channels.acquireMediaClient(signedIn: false)
+        let up = try channels.leaseMedia(signedIn: true).client
+        let down = try channels.leaseMedia(signedIn: false).client
         channels.invalidatePersistentClient()
-        XCTAssertFalse(try channels.acquireMediaClient(signedIn: true) === up)
-        XCTAssertFalse(try channels.acquireMediaClient(signedIn: false) === down)
+        XCTAssertFalse(try channels.leaseMedia(signedIn: true).client === up)
+        XCTAssertFalse(try channels.leaseMedia(signedIn: false).client === down)
     }
 
     /// VEIL `on` and no tunnel: a media connection opened directly before is not used again.
-    /// Mutation: drop the check in `acquireMediaClient` — this reddens.
+    /// Mutation: drop the check in `leaseMedia` — this reddens.
     func testUnderVeilOnNoMediaGoesDirect() throws {
         try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
-        _ = try channels.acquireMediaClient(signedIn: true)
-        _ = try channels.acquireMediaClient(signedIn: false)
+        _ = try channels.leaseMedia(signedIn: true).client
+        _ = try channels.leaseMedia(signedIn: false).client
         UserDefaults.standard.set(VeilMode.on.rawValue, forKey: VeilProxyStore.modeKey)
         for signedIn in [true, false] {
-            XCTAssertThrowsError(try channels.acquireMediaClient(signedIn: signedIn)) { XCTAssertTrue($0 is VeilTunnelNotUp) }
+            XCTAssertThrowsError(try channels.leaseMedia(signedIn: signedIn).client) { XCTAssertTrue($0 is VeilTunnelNotUp) }
         }
     }
 
@@ -114,10 +114,102 @@ final class MediaConnectionTests: XCTestCase {
         // And no limit in all: each ends on silence instead.
         XCTAssertTrue(text.contains("performRPC(lane: .media)"))
         XCTAssertTrue(text.contains("performSealedRPC(lane: .media)"))
-        XCTAssertEqual(text.components(separatedBy: "TransferSilence.ends {").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: "TransferSilence.ends(replaced: { !GRPCChannelManager.shared.mediaHolds(grpcClient) })").count - 1, 2)
         XCTAssertEqual(text.components(separatedBy: " moved()").count - 1, 3, "a transfer that moves says so")
+        XCTAssertTrue(text.contains("noteUploadAnswer(on: grpcClient)"), "the token is an answer")
         // `write` returns before the network takes the bytes, so a move would be none.
         XCTAssertFalse(text.contains("writer.write("))
+    }
+
+    // MARK: - While a front is coming up
+
+    /// The router gave the direct path up and has nothing yet: a photo sent there stood 46 s on
+    /// 2026-12-25. It waits, like the message stream, and goes once there is a port, or once no front
+    /// came. Mutations: drop `comingUp` from `mediaMayStart`; ignore the port in it.
+    func testATransferWaitsForTheFrontThatIsComingUp() throws {
+        try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        defer { channels.setVeilComingUp(false); channels.setDirectProxyPort(nil) }
+        let before = try channels.leaseMedia(signedIn: true).client
+        channels.setVeilComingUp(true)
+        for signedIn in [true, false] {
+            XCTAssertThrowsError(try channels.leaseMedia(signedIn: signedIn)) { XCTAssertTrue($0 is VeilTunnelNotUp) }
+        }
+        XCTAssertFalse(channels.mediaHolds(before), "the one under way learns that its way was left")
+        channels.setDirectProxyPort(54_321)
+        XCTAssertNoThrow(try channels.leaseMedia(signedIn: true))
+        channels.setDirectProxyPort(nil)
+        channels.setVeilComingUp(false)
+        XCTAssertNoThrow(try channels.leaseMedia(signedIn: true))
+    }
+
+    /// And the wait is for that, not for "a mode that may go directly", which `auto` always is.
+    /// Mutation: `untilMediaRouted` as `untilRouted()` — this reddens.
+    func testTheWaitOfATransferLastsWhileTheFrontIsComingUp() async throws {
+        try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        channels.setVeilComingUp(true)
+        defer { channels.setVeilComingUp(false) }
+        let began = ContinuousClock.now
+        Task { @MainActor in
+            try await Task.sleep(for: .milliseconds(700))
+            channels.setVeilComingUp(false)
+        }
+        let routed = await VeilTunnelWait.untilMediaRouted()
+        XCTAssertTrue(routed)
+        XCTAssertGreaterThan(ContinuousClock.now - began, .milliseconds(600))
+    }
+
+    // MARK: - An album on one connection
+
+    /// Four uploads, one connection that dies under all of them: the router hears of it once, and all
+    /// four go on. On 2026-12-25 it heard four times in 5 ms and left a front on one death.
+    /// Mutations in `GRPCCallExecutor`: report `.alreadyReplaced` too; do not go on after it.
+    func testTheDeathOfAnAlbumsConnectionIsReportedOnce() async throws {
+        try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        channels.setVeilComingUp(false)
+        let began = Date()
+        let together = Together(4)
+        let uploads = (0..<4).map { _ in
+            Task { () -> Int in
+                let tries = Tries()
+                return try await MediaManager.retryingTransfer(delays: [1], waitForTunnel: { false }) {
+                    try await GRPCCallExecutor.shared.performRPC(lane: .media) { _ in
+                        guard await tries.next() == 1 else { return 7 }
+                        await together.arrive()
+                        throw RPCError(code: .unavailable, message: "album's connection")
+                    }
+                }
+            }
+        }
+        for upload in uploads {
+            let value = try await upload.value
+            XCTAssertEqual(value, 7)
+        }
+        let heard = await TransportRouter.shared.snapshot().log.filter {
+            $0.at >= began && $0.event.hasPrefix("rpc-fail(kind=transportUnknown, via=direct")
+        }
+        XCTAssertEqual(heard.count, 1)
+    }
+
+    /// An upload the person stopped opens nothing more and blames nobody. Mutation: drop the
+    /// `Task.isCancelled` check — this reddens.
+    func testAStoppedUploadIsNotTriedAgain() async throws {
+        try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        channels.setVeilComingUp(false)
+        let tries = Tries()
+        let upload = Task {
+            try await GRPCCallExecutor.shared.performRPC(lane: .media) { _ in
+                _ = await tries.next()
+                try? await Task.sleep(for: .seconds(20))
+                // The route moves in the same moment, as it did on 2026-12-25.
+                GRPCChannelManager.shared.invalidatePersistentClient()
+                throw RPCError(code: .cancelled, message: "stopped")
+            }
+        }
+        while await tries.made == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        upload.cancel()
+        _ = try? await upload.value
+        let made = await tries.made
+        XCTAssertEqual(made, 1)
     }
 
     // MARK: - RoutedChannel
@@ -139,6 +231,39 @@ final class MediaConnectionTests: XCTestCase {
         channel.drop()
         XCTAssertFalse(try channel.client(key: "b", make: client) === second)
         channel.drop()
+    }
+
+    /// What a failed call says of its connection. The first of those it fails says it, with what is
+    /// known of the connection: one that had answered went silent. Mutations: `.death` whether
+    /// or not it was still held; drop it on an answer.
+    func testADeathIsSaidOnceAndAnAnswerIsNone() throws {
+        let channel = RoutedChannel(name: "test")
+        defer { channel.drop() }
+        let ping = Duration.seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds)
+        let lease = try channel.lease(key: "a", make: client)
+        XCTAssertEqual(channel.end(of: lease, failed: .applicationError, waited: ping), .answer(.applicationError))
+        XCTAssertTrue(channel.holds(lease.client))
+        XCTAssertEqual(channel.end(of: lease, failed: .transportUnknown, waited: .zero), .death(.transportUnknown))
+        XCTAssertFalse(channel.holds(lease.client))
+        XCTAssertEqual(channel.end(of: lease, failed: .transportUnknown, waited: ping), .alreadyReplaced)
+    }
+
+    /// The upload's token is an answer: a filter lets the first packets through and freezes the rest,
+    /// and that is what the router leaves a direct path for at once. An answer on the connection
+    /// before says nothing of this one. Mutations: `noteAnswer` does nothing, or notes whoever asks.
+    func testATokenIsAnAnswerOfItsConnection() async throws {
+        let channel = RoutedChannel(name: "test")
+        defer { channel.drop() }
+        let ping = Duration.seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds)
+        let old = try channel.lease(key: "a", make: client)
+        channel.drop()
+        let lease = try channel.lease(key: "a", make: client)
+        channel.noteAnswer(on: old.client)
+        XCTAssertNil(lease.answers.quiet)
+        channel.noteAnswer(on: lease.client)
+        XCTAssertNotNil(lease.answers.quiet)
+        try await Task.sleep(for: ping + .milliseconds(100))
+        XCTAssertEqual(channel.end(of: lease, failed: .transportUnknown, waited: ping), .death(.wentSilent))
     }
 
     // MARK: - The retry rule
@@ -169,4 +294,21 @@ final class MediaConnectionTests: XCTestCase {
         XCTAssertFalse(MediaManager.isDroppedTransfer(RuntimeError(code: .clientIsAlreadyRunning, message: "")))
         XCTAssertFalse(MediaManager.isDroppedTransfer(MediaManagerError.invalidMediaKey))
     }
+}
+
+/// Holds everyone until `count` have come.
+private actor Together {
+    private var missing: Int
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    init(_ count: Int) { missing = count }
+    func arrive() async {
+        missing -= 1
+        guard missing > 0 else { waiting.forEach { $0.resume() }; waiting = []; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+}
+
+private actor Tries {
+    private(set) var made = 0
+    func next() -> Int { made += 1; return made }
 }

@@ -60,6 +60,20 @@ final class GRPCChannelManager: Sendable {
         invalidatePersistentClientIfRoutingChanged()
     }
 
+    /// The router is bringing a VEIL front up: the way calls went before is given up, and there is
+    /// no other yet. Set by `GRPCChannelEffector`.
+    func setVeilComingUp(_ comingUp: Bool) {
+        _overrideProxyPortLock.withLock { _veilComingUp = comingUp }
+    }
+
+    /// Whether a transfer may take a connection now. Not while a front is coming up: the direct path
+    /// has just been given up as dead, and a photo sent there in those seconds stood until its ping
+    /// ran out. The message stream waits them out too. And never directly under VEIL `on`.
+    var mediaMayStart: Bool {
+        let (port, comingUp) = _overrideProxyPortLock.withLock { (_overrideProxyPort, _veilComingUp) }
+        return port != nil || (!comingUp && VeilProxyStore.loadMode().allowsDirectPath)
+    }
+
     /// Returns the local proxy port when VEIL is active, nil for direct routing.
     /// Set by `GRPCChannelEffector` via `setDirectProxyPort()`.
     func veilProxyPort() -> UInt16? {
@@ -158,6 +172,8 @@ final class GRPCChannelManager: Sendable {
 
     // Set by GRPCChannelEffector via setDirectProxyPort(). veilProxyPort() returns this value.
     private nonisolated(unsafe) var _overrideProxyPort: UInt16? = nil
+    /// Under `_overrideProxyPortLock` with the port: the two are read as one.
+    private nonisolated(unsafe) var _veilComingUp = false
     private let _overrideProxyPortLock = NSLock()
 
     // Sealed-sender (stealth-sealed-sender-v2 Phase 2) persistent connection — same
@@ -175,21 +191,6 @@ final class GRPCChannelManager: Sendable {
     private func routingKey() -> String {
         if let veilPort = veilProxyPort() { return TransportRoutingKey.veil(port: veilPort) }
         return TransportRoutingKey.direct(host: currentHost, port: currentPort)
-    }
-
-    /// The signed-in client of `lane`.
-    func acquireClient(for lane: GRPCLane) throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
-        switch lane {
-        case .messages: return try acquirePersistentClient()
-        case .media: return try acquireMediaClient(signedIn: true)
-        }
-    }
-
-    func captureConnectionGeneration(of lane: GRPCLane) -> UInt64 {
-        switch lane {
-        case .messages: return captureConnectionGeneration()
-        case .media: return mediaUp.generation
-        }
     }
 
     /// Exposes the current routing key for debug metrics and logging.
@@ -439,14 +440,10 @@ final class GRPCChannelManager: Sendable {
     // On the shared one a message waited behind the photo's bytes — 2.8 s at 2 Mbit/s up, 6 s at
     // 1 Mbit/s, 0.06 s apart (measured 2026-12-10). Uploads carry the token, downloads none.
 
-    /// The client media goes through; made on first use and replaced when the route changes.
-    func acquireMediaClient(signedIn: Bool) throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
-        try leaseMedia(signedIn: signedIn).client
-    }
-
-    private func leaseMedia(signedIn: Bool) throws -> RoutedChannel.Lease {
+    /// The connection media goes through; made on first use and replaced when the route changes.
+    func leaseMedia(signedIn: Bool) throws -> RoutedChannel.Lease {
         // As `acquirePersistentClient`: one opened directly before VEIL `on` was chosen is not reused.
-        if veilProxyPort() == nil, !VeilProxyStore.loadMode().allowsDirectPath {
+        guard mediaMayStart else {
             dropMediaClients()
             throw VeilTunnelNotUp()
         }
@@ -455,7 +452,21 @@ final class GRPCChannelManager: Sendable {
         }
     }
 
-    /// No new transfer on the connections held; those under way finish.
+    /// Whether a new transfer would still get `client`: false once its connection was replaced.
+    func mediaHolds(_ client: RoutedChannel.Client) -> Bool {
+        mediaUp.holds(client) || mediaDown.holds(client)
+    }
+
+    /// The server answered an upload before it ended: it gave the token.
+    func noteUploadAnswer(on client: RoutedChannel.Client) { mediaUp.noteAnswer(on: client) }
+
+    /// What the failure of an upload on `lease` says of its connection.
+    func endUpload(of lease: RoutedChannel.Lease, failed kind: RPCFailureKind, waited: Duration) -> ConnectionEnd {
+        mediaUp.end(of: lease, failed: kind, waited: waited)
+    }
+
+    /// No new transfer on the connections held; those under way finish, or end on silence
+    /// (`TransferSilence`).
     private func dropMediaClients() {
         mediaUp.drop()
         mediaDown.drop()

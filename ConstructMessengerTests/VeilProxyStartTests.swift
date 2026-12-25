@@ -236,6 +236,7 @@ private actor GatedProxyEffector: ProxyEffector {
 private actor NoChannelEffector: ChannelEffector {
     func invalidateClient() async {}
     func setVeilPort(_ port: UInt16?) async { _ = port }
+    func setVeilComingUp(_ comingUp: Bool) async { _ = comingUp }
 }
 
 private actor NoUIEffector: UIEffector {
