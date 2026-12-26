@@ -5655,10 +5655,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func initReceivingSessionFromWirePayload(senderCertificate: SenderCertificate, wirePayload: Data) throws  -> SessionInitResult
     
-    func initSession(contactId: String, recipientBundle: BinaryKeyBundle) throws  -> String
-    
-    func initSessionAllowingStale(contactId: String, recipientBundle: BinaryKeyBundle) throws  -> String
-    
     /**
      * Vouch for a device being linked to this account. Refused (`EvidenceMismatch`) unless the
      * evidence from the link QR names exactly these keys: keys the server alone vouches for are
@@ -6320,26 +6316,6 @@ open func initReceivingSessionFromWirePayload(senderCertificate: SenderCertifica
             self.uniffiCloneHandle(),
         FfiConverterTypeSenderCertificate_lower(senderCertificate),
         FfiConverterData.lower(wirePayload),$0
-    )
-})
-}
-    
-open func initSession(contactId: String, recipientBundle: BinaryKeyBundle)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_init_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),
-        FfiConverterTypeBinaryKeyBundle_lower(recipientBundle),$0
-    )
-})
-}
-    
-open func initSessionAllowingStale(contactId: String, recipientBundle: BinaryKeyBundle)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_init_session_allowing_stale(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(contactId),
-        FfiConverterTypeBinaryKeyBundle_lower(recipientBundle),$0
     )
 })
 }
@@ -8432,7 +8408,6 @@ public func FfiConverterTypeAvatarRef_lower(_ value: AvatarRef) -> RustBuffer {
 
 /**
  * Binary key bundle passed across the FFI boundary — no JSON encoding.
- * Replaces the former bytes JSON payload for init_session / init_receiving_session.
  */
 public struct BinaryKeyBundle: Equatable, Hashable {
     public var identityPublic: Data
@@ -17695,8 +17670,8 @@ public enum CfeIncomingEvent: Equatable, Hashable {
      * A send of ours needs a session with `contact_id` — a device — and none is held. Answered
      * with `OpenSession` (open it: fetch the bundle, answer with `SessionBundleFetched`),
      * `OpenInFlight` (an open is already running: the send waits in the outbox until it is
-     * answered) or `SessionHeld` (one was opened meanwhile: send now). Instead of calling
-     * `init_session` for a first send: two sends at once opened twice and the second failed.
+     * answered) or `SessionHeld` (one was opened meanwhile: send now). A first send does not
+     * open by itself: two sends at once would open twice.
      */
     case sessionNeeded(contactId: String
     )
@@ -31806,12 +31781,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_init_receiving_session_from_wire_payload() != 33168) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_init_session() != 15049) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_init_session_allowing_stale() != 35577) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_issue_device_certificate() != 9657) {
