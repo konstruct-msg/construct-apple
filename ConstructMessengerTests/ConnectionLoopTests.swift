@@ -404,6 +404,34 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertNotEqual(meanwhile?.state, .veilProbing, "the channel still took the old way")
     }
 
+    /// A transfer asks the channel, not the router, whether it may start, so the two are told in an
+    /// order that leaves no gap to go directly in: "coming up" before the old port goes, "settled"
+    /// after the new one is there. Mutations: say either on the other side of the effects; never say it.
+    func testTheChannelHearsOfAFrontComingUpBeforeItsPortGoes() async {
+        let channel = MockChannelEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: MockProxyEffector(startEvent: .proxyStarted(relay: "b", port: 2, restarted: true)),
+            channelEffector: channel, uiEffector: MockUIEffector()
+        )
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        await router.send(.rpcFailed(kind: .wentSilent, via: .direct(.h2), foreground: true))
+        var state = await router.state
+        for _ in 0..<200 where state.veilPort == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+            state = await router.state
+        }
+        let up = await channel.told
+        XCTAssertEqual(up.suffix(3), ["coming up", "port 2", "settled"])
+
+        await channel.forget()
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        let down = await channel.told
+        XCTAssertTrue(down.contains("no port"), "\(down)")
+        XCTAssertLessThan(down.firstIndex(of: "coming up") ?? .max, down.firstIndex(of: "no port") ?? 0, "\(down)")
+    }
+
     /// Mutation: one label for both carriers of the direct path.
     func testTransportEvent_StreamLabels_NameTheCarrier() {
         XCTAssertEqual(TransportEvent.streamFailed(kind: .midSessionTimeout, via: .direct(.quic)).shortLabel,
@@ -451,7 +479,11 @@ private actor MockChannelEffector: ChannelEffector {
     private(set) var seen: StreamRoute?
     func duringInvalidation(_ look: @escaping @Sendable () async -> StreamRoute?) { self.look = look }
     func invalidateClient() async { if let look { seen = await look() } }
-    func setVeilPort(_ port: UInt16?) async { _ = port }
+    /// What it was told of the port and of a front coming up, in order.
+    private(set) var told: [String] = []
+    func forget() { told = [] }
+    func setVeilPort(_ port: UInt16?) async { told.append(port.map { "port \($0)" } ?? "no port") }
+    func setVeilComingUp(_ comingUp: Bool) async { told.append(comingUp ? "coming up" : "settled") }
 }
 
 private actor MockUIEffector: UIEffector {

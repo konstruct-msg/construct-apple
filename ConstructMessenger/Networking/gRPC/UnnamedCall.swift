@@ -47,24 +47,49 @@ enum UnnamedCall {
                 return result
             } catch {
                 if Task.isCancelled { throw error }
-                let kind = classify(error, route)
-                if isAnswer(kind) {
-                    lease.answers.note()
+                switch channel.end(of: lease, failed: classify(error, route), waited: started.duration(to: .now)) {
+                case .answer(let kind):
                     await report(route, kind)
                     throw error
-                }
-                let silent = wentSilent(kind, quiet: lease.answers.quiet, waited: started.duration(to: .now))
-                // Before the report: while it is awaited the other calls fail too.
-                if channel.drop(ifGeneration: lease.generation) {
+                case .death(let kind):
                     failed += 1
-                    await report(route, silent ? .wentSilent : kind)
+                    await report(route, kind)
+                case .alreadyReplaced:
+                    break
                 }
                 tried += 1
                 if failed == pathFailures || tried == tries { throw error }
             }
         }
     }
+}
 
+/// What the failure of one call says of the connection it went over.
+enum ConnectionEnd: Equatable {
+    /// The server answered: the connection works.
+    case answer(RPCFailureKind)
+    /// The connection died, and this call is the first to notice: the router hears of it.
+    case death(RPCFailureKind)
+    /// Another call noticed first, or the route moved: nothing is known against what is held now.
+    case alreadyReplaced
+}
+
+extension RoutedChannel {
+    /// A call on `lease` failed after `waited`. A connection carries many calls and fails them all at
+    /// once, so its death is counted once, by the call that replaces it — here, before anyone is
+    /// told: while a report is awaited the other calls fail too.
+    func end(of lease: Lease, failed kind: RPCFailureKind, waited: Duration) -> ConnectionEnd {
+        if UnnamedCall.isAnswer(kind) {
+            lease.answers.note()
+            return .answer(kind)
+        }
+        let silent = UnnamedCall.wentSilent(kind, quiet: lease.answers.quiet, waited: waited)
+        guard drop(ifGeneration: lease.generation) else { return .alreadyReplaced }
+        return .death(silent ? .wentSilent : kind)
+    }
+}
+
+extension UnnamedCall {
     /// The server answered — NOT_FOUND for expired media, a refused token: the connection works, and
     /// asking again gets the same. Until 2026-09-30 every failure replaced the connection, so a
     /// download that found its item expired tore down the one sends were using.

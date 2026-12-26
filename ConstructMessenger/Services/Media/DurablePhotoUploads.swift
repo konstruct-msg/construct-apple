@@ -61,7 +61,7 @@ final class DurablePhotoUploads {
                     let ack = try await MediaManager.retryingTransfer(
                         "photo upload \(id.prefix(8)) (\(job.ciphertext.count / 1024) KB)",
                         delays: NetworkTiming.Media.retryDelaysNs,
-                        waitForTunnel: { await VeilTunnelWait.untilRouted() }
+                        waitForTunnel: { await VeilTunnelWait.untilMediaRouted() }
                     ) {
                         try Task.checkCancellation()
                         guard self.isCurrent(session, userId: currentUserId),

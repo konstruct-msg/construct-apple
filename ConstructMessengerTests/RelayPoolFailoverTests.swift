@@ -160,7 +160,7 @@ final class UploadWaitsForTunnelTests: XCTestCase {
         let start = try XCTUnwrap(text.range(of: "static func downloadWithRetry("))
         let body = String(text[start.upperBound...].prefix(600))
         XCTAssertTrue(body.contains("try await retryingTransfer("), "downloadWithRetry has its own retry loop again")
-        XCTAssertTrue(body.contains("VeilTunnelWait.untilRouted()"), "downloadWithRetry does not wait for the tunnel")
+        XCTAssertTrue(body.contains("VeilTunnelWait.untilMediaRouted()"), "downloadWithRetry does not wait for the tunnel")
     }
 
     func testTheWaitEndsWhenTheRouteOpens() async {

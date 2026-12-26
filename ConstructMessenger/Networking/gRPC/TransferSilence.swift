@@ -16,20 +16,30 @@ enum TransferSilence {
     /// `GRPCClientError.mediaTransferStalled` once nothing has for `limit`. The start counts as a
     /// move, so the wait for a connection and the server's answer have the same limit.
     ///
+    /// `replaced` says that the connection under it is no longer the one new calls get. What is under
+    /// way there may still finish, so it goes on while it moves; but silence on a connection already
+    /// given up is not waited out: `afterReplaced`, and nothing at all when it has carried nothing
+    /// yet. On 2026-12-25 an album stood for 46 s on a direct connection the route had left.
+    ///
     /// A gRPC call need not answer to cancellation, so this does not wait for the one it ends.
     static func ends<Result: Sendable>(
         after limit: Duration = .seconds(NetworkTiming.Media.silenceSeconds),
+        afterReplaced: Duration = .seconds(NetworkTiming.Media.silenceOnReplacedSeconds),
+        replaced: @Sendable @escaping () -> Bool,
         _ transfer: @Sendable @escaping (_ moved: @Sendable @escaping () -> Void) async throws -> Result
     ) async throws -> Result {
-        let lastMove = OSAllocatedUnfairLock(initialState: ContinuousClock.now)
+        let last = OSAllocatedUnfairLock(initialState: (move: ContinuousClock.now, moved: false))
         let work = Task<Result, Error> {
-            try await transfer { lastMove.withLock { $0 = .now } }
+            try await transfer { last.withLock { $0 = (.now, true) } }
         }
         let silence = Task<Void, Error> {
             while true {
-                let end = lastMove.withLock { $0 } + limit
-                if end <= .now { return }
-                try await Task.sleep(until: end, clock: .continuous)
+                let (move, moved) = last.withLock { $0 }
+                let end = move + Self.allowed(limit, afterReplaced, replaced: replaced(), moved: moved)
+                let now = ContinuousClock.now
+                if end <= now { return }
+                // Looked at again each second: nobody tells a transfer that its route moved.
+                try await Task.sleep(until: min(end, now + look), clock: .continuous)
             }
         }
         Task { _ = try? await work.value; silence.cancel() }
@@ -49,6 +59,14 @@ enum TransferSilence {
         }
         work.cancel()
         throw GRPCClientError.mediaTransferStalled
+    }
+
+    private static let look = Duration.seconds(1)
+
+    /// How long a transfer may say nothing.
+    static func allowed(_ limit: Duration, _ afterReplaced: Duration, replaced: Bool, moved: Bool) -> Duration {
+        guard replaced else { return limit }
+        return moved ? min(limit, afterReplaced) : .zero
     }
 }
 

@@ -44,6 +44,9 @@ protocol ChannelEffector: Sendable {
 
     /// Configure the local VEIL proxy port (nil to clear / use direct).
     func setVeilPort(_ port: UInt16?) async
+
+    /// A front is being brought up (true), or that is over: it came, or none did.
+    func setVeilComingUp(_ comingUp: Bool) async
 }
 
 // MARK: - UI effector

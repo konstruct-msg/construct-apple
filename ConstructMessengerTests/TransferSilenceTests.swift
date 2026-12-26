@@ -17,7 +17,7 @@ final class TransferSilenceTests: XCTestCase {
 
     /// Longer than the limit in all, and never silent that long.
     func testATransferThatMovesOutlivesTheLimit() async throws {
-        let moves = try await TransferSilence.ends(after: .milliseconds(400)) { moved in
+        let moves = try await TransferSilence.ends(after: .milliseconds(400), replaced: { false }) { moved in
             for _ in 0..<10 {
                 try await Task.sleep(for: .milliseconds(100))
                 moved()
@@ -31,7 +31,7 @@ final class TransferSilenceTests: XCTestCase {
     func testASilentTransferEndsWithoutWaitingForIt() async throws {
         let began = ContinuousClock.now
         do {
-            _ = try await TransferSilence.ends(after: .milliseconds(200)) { _ in
+            _ = try await TransferSilence.ends(after: .milliseconds(200), replaced: { false }) { _ in
                 await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
                     DispatchQueue.global().asyncAfter(deadline: .now() + 3) { done.resume() }
                 }
@@ -47,7 +47,7 @@ final class TransferSilenceTests: XCTestCase {
     func testASilenceInTheMiddleEndsItToo() async throws {
         let began = ContinuousClock.now
         do {
-            _ = try await TransferSilence.ends(after: .milliseconds(400)) { moved in
+            _ = try await TransferSilence.ends(after: .milliseconds(400), replaced: { false }) { moved in
                 try await Task.sleep(for: .milliseconds(300))
                 moved()
                 try await Task.sleep(for: .seconds(10))
@@ -59,12 +59,65 @@ final class TransferSilenceTests: XCTestCase {
         }
     }
 
+    // MARK: - Its connection was replaced
+
+    /// Silent on a connection the route has left: it is not waited out. Mutation: `allowed` that
+    /// answers `limit` whatever `replaced` says — this runs into the 30 s.
+    func testSilenceOnAReplacedConnectionIsNotWaitedOut() async throws {
+        let replaced = OSAllocatedUnfairLock(initialState: false)
+        let began = ContinuousClock.now
+        do {
+            _ = try await TransferSilence.ends(
+                after: .seconds(30), afterReplaced: .seconds(1), replaced: { replaced.withLock { $0 } }
+            ) { moved in
+                moved()
+                try await Task.sleep(for: .milliseconds(300))
+                replaced.withLock { $0 = true }
+                try await Task.sleep(for: .seconds(20))
+            }
+            XCTFail("it went on")
+        } catch GRPCClientError.mediaTransferStalled {
+            XCTAssertGreaterThan(ContinuousClock.now - began, .milliseconds(900))
+            XCTAssertLessThan(ContinuousClock.now - began, .seconds(5))
+        }
+    }
+
+    /// What still moves there finishes: a slow photo is not begun again for a route that moved.
+    /// Mutation: end it as soon as `replaced` — this reddens.
+    func testATransferThatMovesFinishesOnItsReplacedConnection() async throws {
+        let replaced = OSAllocatedUnfairLock(initialState: false)
+        let moves = try await TransferSilence.ends(
+            after: .seconds(30), afterReplaced: .milliseconds(1500), replaced: { replaced.withLock { $0 } }
+        ) { moved in
+            moved()
+            replaced.withLock { $0 = true }
+            for _ in 0..<8 {
+                try await Task.sleep(for: .milliseconds(400))
+                moved()
+            }
+            return 8
+        }
+        XCTAssertEqual(moves, 8)
+    }
+
+    /// The rule itself. Mutations: `min` dropped; `moved` ignored; `replaced` ignored.
+    func testHowLongATransferMaySayNothing() {
+        func allowed(replaced: Bool, moved: Bool, limit: Duration = .seconds(60)) -> Duration {
+            TransferSilence.allowed(limit, .seconds(10), replaced: replaced, moved: moved)
+        }
+        XCTAssertEqual(allowed(replaced: false, moved: true), .seconds(60))
+        XCTAssertEqual(allowed(replaced: false, moved: false), .seconds(60), "a slow first answer is waited for")
+        XCTAssertEqual(allowed(replaced: true, moved: true), .seconds(10))
+        XCTAssertEqual(allowed(replaced: true, moved: false), .zero, "nothing is lost by beginning again")
+        XCTAssertEqual(allowed(replaced: true, moved: true, limit: .seconds(5)), .seconds(5))
+    }
+
     func testASilentTransferIsRetried() async throws {
         var attempts = 0
         let result = try await MediaManager.retryingTransfer(delays: [0], waitForTunnel: { false }) {
             attempts += 1
             guard attempts == 1 else { return 7 }
-            return try await TransferSilence.ends(after: .milliseconds(200)) { _ in
+            return try await TransferSilence.ends(after: .milliseconds(200), replaced: { false }) { _ in
                 await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
                     DispatchQueue.global().asyncAfter(deadline: .now() + 3) { done.resume(returning: -1) }
                 }
@@ -88,7 +141,7 @@ final class TransferSilenceTests: XCTestCase {
 
     func testAFailureIsTheTransfersOwn() async throws {
         do {
-            _ = try await TransferSilence.ends(after: .seconds(30)) { (_) -> Int in throw Broke() }
+            _ = try await TransferSilence.ends(after: .seconds(30), replaced: { false }) { (_) -> Int in throw Broke() }
             XCTFail("no error")
         } catch is Broke {}
     }
@@ -97,7 +150,7 @@ final class TransferSilenceTests: XCTestCase {
     func testStoppingItStopsTheTransfer() async throws {
         let heard = expectation(description: "the transfer was cancelled")
         let call = Task {
-            try await TransferSilence.ends(after: .seconds(30)) { _ in
+            try await TransferSilence.ends(after: .seconds(30), replaced: { false }) { _ in
                 do {
                     try await Task.sleep(for: .seconds(20))
                 } catch {

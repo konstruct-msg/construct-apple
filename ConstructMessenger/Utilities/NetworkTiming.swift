@@ -208,6 +208,9 @@ enum NetworkTiming {
         /// in all. Twice the ping's 30 s, so a dead connection is found by the ping. The same 60 s
         /// on Android.
         static let silenceSeconds: Int64 = 60
+        /// The same on a connection the route has already left: long enough for the last 1 MiB of a
+        /// live upload to drain at 850 kbit/s, after which it is sent again on the new one.
+        static let silenceOnReplacedSeconds: Int64 = 10
         /// Closed soon after the last transfer: nothing waits on it, so it costs no pings.
         static let maxIdleTimeSeconds: Int64 = 60
 
