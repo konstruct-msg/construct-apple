@@ -56,7 +56,7 @@ final class OpenedSessionSurvivesARestartTests: XCTestCase {
     /// The copy a sibling opens with, opened from the core's queue as `SessionCoordinator` opens it.
     /// The core's own save actions have to carry the orchestrator state, not the session alone.
     func testASessionOpenedFromASiblingsCopyReadsTheNextCopyAfterARestart() throws {
-        _ = try peer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try peer.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         let frame = ChunkedMessageCodec.frameWhole(Data("first".utf8), contentType: 1, messageId: UUID())
         let first = try copy(try peer.encryptToWire(contactId: mineId, plaintext: frame))
         let queued = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(

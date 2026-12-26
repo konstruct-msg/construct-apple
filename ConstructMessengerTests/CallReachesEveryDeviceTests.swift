@@ -106,7 +106,7 @@ final class CallReachesEveryDeviceTests: XCTestCase {
     func testADeviceWithNoSessionGetsOneAndIsRung() async throws {
         let phone = try addDevice()
         let mac = try addDevice()
-        _ = try mine.initSession(contactId: phone.id, recipientBundle: try phone.core.pqxdhTestBundle())
+        _ = try mine.reopenSession(contactId: phone.id, recipientBundle: try phone.core.pqxdhTestBundle())
         let epoch = try XCTUnwrap(CryptoManager.shared.sessionEpoch(for: phone.id))
         XCTAssertEqual(CallManager.offerDevices(ofPeer: account), [phone.id], "the defect: one device")
         try holdBundles()

@@ -24,7 +24,7 @@ final class OwnDeviceCopyTests: XCTestCase {
     func testASiblingsFirstCopyOpensFromTheCertificateItCarries() throws {
         let (sender, senderId) = try makeTestDevice()
         let (sibling, siblingId) = try makeTestDevice()
-        _ = try sender.initSession(contactId: siblingId, recipientBundle: try sibling.pqxdhTestBundle())
+        _ = try sender.reopenSession(contactId: siblingId, recipientBundle: try sibling.pqxdhTestBundle())
         let wire = try sender.encryptToWire(contactId: siblingId, plaintext: Data("copy".utf8))
 
         let certificate = try TestCertificateServer.shared.certificate(for: sender, account: account)
@@ -75,7 +75,7 @@ final class OwnDeviceCopyTests: XCTestCase {
     private func midRatchetWire() throws -> Data {
         let (alice, aliceId) = try makeTestDevice()
         let (bob, bobId) = try makeTestDevice()
-        _ = try alice.initSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("first".utf8))
         _ = try bob.pqxdhTestReceive(from: alice, first: first)
         return try bob.encryptToWire(contactId: aliceId, plaintext: Data("reply".utf8))

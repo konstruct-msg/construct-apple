@@ -10,7 +10,7 @@
 //  2. Ping (UTF-8) as msgNum=0 succeeds; session is established correctly
 //  3. User message arrives as msgNum=1 after ping — content preserved end-to-end
 //  4. initReceivingSession is idempotent (double-init does not corrupt state)
-//  5. Session survives END_SESSION → removeSession → fresh initSession → messaging resumes
+//  5. Session survives END_SESSION → removeSession → fresh reopenSession → messaging resumes
 //  6. Bidirectional exchange works after ping-first init
 //  7. (Removed 2026-11-08 with the orphaned-init exception and FailedInitMessageStore, todo/252.)
 //
@@ -47,7 +47,7 @@ private final class SessionPeer {
     // MARK: Session init (INITIATOR)
 
     func initSenderSession(to contactId: String, bundle: Bundle) throws {
-        _ = try core.initSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
+        _ = try core.reopenSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
     }
 
     // MARK: Encrypt
@@ -283,7 +283,7 @@ final class SessionInitFlowTests: XCTestCase {
     // MARK: 7. removeSession → reinit → messages (END_SESSION cycle)
 
     /// Validates the self-recovery path: END_SESSION causes session wipe on both sides,
-    /// then a fresh initSession + initReceivingSession re-establishes E2EE and messages flow.
+    /// then a fresh reopenSession + initReceivingSession re-establishes E2EE and messages flow.
     func testEndSessionCycle_FreshSessionWorks() throws {
         let alice = try SessionPeer()
         let bob   = try SessionPeer()

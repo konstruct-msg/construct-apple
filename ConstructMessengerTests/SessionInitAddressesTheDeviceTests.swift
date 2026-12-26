@@ -35,10 +35,8 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
     var sessionExistsFor: Set<String> = []
     /// Set to make `reopenSession` refuse, the way the core does for a bundle it cannot trust.
     var reopenRefusal: Error?
-    private(set) var initSendingContactIds: [String] = []
     private(set) var reopenContactIds: [String] = []
     private(set) var reopenStaleContactIds: [String] = []
-    private(set) var initStaleContactIds: [String] = []
 
     init() {
         super.init(noHandle: NoHandle())
@@ -63,18 +61,8 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
         return "session-\(contactId)"
     }
 
-    override func initSessionAllowingStale(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
-        initStaleContactIds.append(contactId)
-        return "session-\(contactId)"
-    }
-
     override func exportSession(contactId: String) throws -> Data {
         Data("held-\(contactId)".utf8)
-    }
-
-    override func initSession(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
-        initSendingContactIds.append(contactId)
-        return "session-\(contactId)"
     }
 }
 
@@ -180,7 +168,6 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
 
         XCTAssertEqual(core.reopenStaleContactIds, [bundleDevice])
         XCTAssertEqual(core.reopenContactIds, [], "the strict reopen refuses a stale bundle")
-        XCTAssertEqual(core.initStaleContactIds, [], "an init would refuse while a session is held")
         XCTAssertEqual(saved, [bundleDevice])
     }
 
@@ -198,14 +185,12 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         )
 
         XCTAssertEqual(core.reopenStaleContactIds, [bundleDevice])
-        XCTAssertEqual(core.initStaleContactIds, [])
         XCTAssertEqual(saved, [bundleDevice])
     }
 
-    /// Whether a session is held is not asked here: the core's reopen reads it (todo/253). Neither
-    /// case reaches `init`, which would refuse over a held session and, refused, leave an `Opening`
-    /// to time out. Mutation: pick `init` when nothing is held — this reddens.
-    func testNoInitIsChosenHereEitherWay() throws {
+    /// Whether a session is held is not asked here: the core's reopen reads it (todo/253), so one
+    /// call is made either way. Mutation: open only when nothing is held — this reddens.
+    func testTheOpenIsTheSameWhetherOrNotASessionIsHeld() throws {
         for held in [false, true] {
             for stale in [false, true] {
                 let core = RecordingCore()
@@ -215,7 +200,6 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
                     for: account, bundle: served(), allowStale: stale, core: core, saveSession: { _ in }
                 )
 
-                XCTAssertEqual(core.initSendingContactIds + core.initStaleContactIds, [], "held=\(held) stale=\(stale)")
                 XCTAssertEqual(core.reopenContactIds + core.reopenStaleContactIds, [bundleDevice], "held=\(held) stale=\(stale)")
             }
         }
@@ -237,7 +221,6 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         )
 
         XCTAssertEqual(core.reopenContactIds, [bundleDevice])
-        XCTAssertEqual(core.initSendingContactIds, [], "a held session goes through reopen, not init")
         XCTAssertEqual(saved, [bundleDevice])
     }
 

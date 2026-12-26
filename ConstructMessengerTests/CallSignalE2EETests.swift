@@ -51,7 +51,7 @@ private final class OrchestratorPeer {
     // MARK: Session init
 
     func initSenderSession(to contactId: String, bundle: Bundle) throws {
-        _ = try core.initSession(contactId: contactId, recipientBundle: bundle)
+        _ = try core.reopenSession(contactId: contactId, recipientBundle: bundle)
     }
 
     func initReceiverSession(from sender: OrchestratorPeer, firstMsg: Data) throws {
@@ -115,7 +115,7 @@ private enum PeerError: Error, CustomStringConvertible {
 
 // MARK: - Helpers
 
-/// Bootstraps a two-party PQXDH v2 session (initSession / the responder init from the wire payload).
+/// Bootstraps a two-party PQXDH v2 session (reopenSession / the responder init from the wire payload).
 /// After this returns, both peers have an active DR session and can exchange messages via handleEvent.
 private func establishSession(alice: OrchestratorPeer,
                               bob: OrchestratorPeer) throws {

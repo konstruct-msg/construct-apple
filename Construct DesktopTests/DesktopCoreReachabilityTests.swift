@@ -38,7 +38,7 @@ final class DesktopCoreReachabilityTests: XCTestCase {
         let bundle = try bob.pqxdhTestBundle()
         XCTAssertEqual(bundle.kyberPreKeyPublic?.count, 1568, "an ML-KEM-1024 encapsulation key")
 
-        _ = try alice.initSession(contactId: bobId, recipientBundle: bundle)
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: bundle)
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("parity".utf8))
         let opened = try bob.pqxdhTestReceive(from: alice, first: first)
         XCTAssertEqual(opened.decryptedMessage, Data("parity".utf8))
@@ -65,6 +65,6 @@ final class DesktopCoreReachabilityTests: XCTestCase {
         var signature = try XCTUnwrap(bundle.kyberPreKeyHybridSignature)
         signature[signature.index(before: signature.endIndex)] ^= 0x01
         bundle.kyberPreKeyHybridSignature = signature
-        XCTAssertThrowsError(try alice.initSession(contactId: bobId, recipientBundle: bundle))
+        XCTAssertThrowsError(try alice.reopenSession(contactId: bobId, recipientBundle: bundle))
     }
 }

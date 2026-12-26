@@ -174,7 +174,7 @@ final class MessageLossWindowTests: XCTestCase {
     /// the server assigns its own.
     private func incomingMessage(orderKey: String? = nil) throws -> (message: ChatMessage, rowId: String) {
         let (peer, peerId) = try makeTestDevice()
-        _ = try peer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try peer.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         let first = try peer.encryptToWire(contactId: mineId, plaintext: Data("first".utf8))
         _ = try mine.pqxdhTestReceive(from: peer, first: first)
         let reply = try mine.encryptToWire(contactId: peerId, plaintext: Data("reply".utf8))
