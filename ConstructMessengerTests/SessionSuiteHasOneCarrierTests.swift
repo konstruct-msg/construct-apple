@@ -39,7 +39,7 @@ final class SessionSuiteHasOneCarrierTests: XCTestCase {
         (bob, bobId) = try device()
         coreBefore = CryptoManager.shared.orchestratorCore
         CryptoManager.shared.orchestratorCore = alice
-        _ = try alice.initSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
     }
 
     override func tearDown() async throws {

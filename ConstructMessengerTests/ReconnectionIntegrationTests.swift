@@ -40,7 +40,7 @@ private final class ReconnPeer {
     }
 
     func initSender(to contactId: String, bundle: Bundle) throws {
-        _ = try core.initSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
+        _ = try core.reopenSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
     }
 
     /// The responder init from `firstMsg` as the wire carries it, with `sender`'s certificate.

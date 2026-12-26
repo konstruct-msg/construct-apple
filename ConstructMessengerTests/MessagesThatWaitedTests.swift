@@ -62,7 +62,7 @@ final class MessagesThatWaitedTests: XCTestCase {
     /// drop `resolve` in the executor — three messages hold the stream.
     func testMessagesThatWaitedForTheSessionAreSavedWhenItOpens() throws {
         let (writer, writerId) = try makeTestDevice()
-        _ = try writer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try writer.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         // As after a launch: the core remembers no processed id and asks about each message.
         try mine.importOrchestratorState(data: try mine.exportOrchestratorState())
 

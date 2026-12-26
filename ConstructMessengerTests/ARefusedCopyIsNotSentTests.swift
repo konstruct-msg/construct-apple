@@ -184,7 +184,7 @@ final class ARefusedCopyIsNotSentTests: XCTestCase {
     private func addSibling() throws -> String {
         let (sibling, siblingId) = try makeTestDevice()
         let keys = try sibling.pqxdhTestBundle()
-        _ = try mine.initSession(contactId: siblingId, recipientBundle: keys)
+        _ = try mine.reopenSession(contactId: siblingId, recipientBundle: keys)
         siblings.append(DeviceBundleData(
             deviceId: siblingId,
             bundle: PublicKeyBundleData(

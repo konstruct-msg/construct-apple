@@ -344,7 +344,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     /// A copy from a device we have no session with: it carries the handshake.
     private func firstCopy() throws -> (message: ChatMessage, device: String, rowId: String) {
         let (sibling, siblingId) = try makeTestDevice()
-        _ = try sibling.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try sibling.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         let id = UUID()
         let frame = try XCTUnwrap(try frames("first", id: id).first)
         let message = try copy(
@@ -356,7 +356,7 @@ final class SenderSyncOpensTheDeviceItNamesTests: XCTestCase {
     /// A device whose messages to `mine` carry no handshake header any more: both sides have spoken.
     private func deviceWithSession() throws -> (core: OrchestratorCore, id: String) {
         let (peer, peerId) = try makeTestDevice()
-        _ = try peer.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try peer.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         let first = try peer.encryptToWire(contactId: mineId, plaintext: Data("first".utf8))
         _ = try mine.pqxdhTestReceive(from: peer, first: first)
         let reply = try mine.encryptToWire(contactId: peerId, plaintext: Data("reply".utf8))

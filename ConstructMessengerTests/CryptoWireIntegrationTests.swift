@@ -46,7 +46,7 @@ final class CryptoWireIntegrationTests: XCTestCase {
 
         /// Initiate session as sender (X3DH)
         func initSenderSession(to contactId: String, recipientBundle: BinaryKeyBundle) throws {
-            _ = try core.initSession(contactId: contactId, recipientBundle: recipientBundle)
+            _ = try core.reopenSession(contactId: contactId, recipientBundle: recipientBundle)
         }
 
         /// Encrypt plaintext → the wire payload the core packed.
@@ -75,9 +75,9 @@ final class CryptoWireIntegrationTests: XCTestCase {
         }
 
         /// Initiate a session against a peer whose SPK is `spkAgeDays` old.
-        /// `allowStale == false` exercises the strict gate (`initSession`, expected to throw
+        /// `allowStale == false` exercises the strict gate (`reopenSession`, expected to throw
         /// `PeerSpkStale` past the 30-day limit); `allowStale == true` exercises the degraded
-        /// path (`initSessionAllowingStale`). Verifies the FFI binding + xcframework wiring of
+        /// path (`reopenSessionAllowingStale`). Verifies the FFI binding + xcframework wiring of
         /// the stale-peer-reachability Phase 1 change end-to-end.
         func initSenderSession(to contactId: String,
                                 recipientBundle: BinaryKeyBundle,
@@ -87,9 +87,9 @@ final class CryptoWireIntegrationTests: XCTestCase {
             var bundle = recipientBundle
             bundle.spkUploadedAt = now - spkAgeDays * 86_400
             if allowStale {
-                _ = try core.initSessionAllowingStale(contactId: contactId, recipientBundle: bundle)
+                _ = try core.reopenSessionAllowingStale(contactId: contactId, recipientBundle: bundle)
             } else {
-                _ = try core.initSession(contactId: contactId, recipientBundle: bundle)
+                _ = try core.reopenSession(contactId: contactId, recipientBundle: bundle)
             }
         }
     }
@@ -129,11 +129,11 @@ final class CryptoWireIntegrationTests: XCTestCase {
         let bob = try CryptoPeer()
         var newer = try bob.bundle()
         newer.spkRotationEpoch = 5
-        _ = try alice.core.initSession(contactId: bob.userId, recipientBundle: newer)
+        _ = try alice.core.reopenSession(contactId: bob.userId, recipientBundle: newer)
 
         var replayed = try bob.bundle()
         replayed.spkRotationEpoch = 4
-        XCTAssertThrowsError(try alice.core.initSession(contactId: bob.userId, recipientBundle: replayed)) { error in
+        XCTAssertThrowsError(try alice.core.reopenSession(contactId: bob.userId, recipientBundle: replayed)) { error in
             guard case CryptoError.PeerSpkEpochRegressed = error else {
                 return XCTFail("expected CryptoError.PeerSpkEpochRegressed, got \(error)")
             }

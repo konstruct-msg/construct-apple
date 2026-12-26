@@ -114,7 +114,7 @@ final class MultiDeviceReceiveRegressionTests: XCTestCase {
     func testOnlyTheCarrierTheCoreDoesNotRouteIsDeduplicatedHere() throws {
         let (writer, _) = try makeTestDevice()
         let (reader, readerId) = try makeTestDevice()
-        _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
+        _ = try writer.reopenSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
         let first = try writer.encryptToWire(contactId: readerId, plaintext: Data("0".utf8))
         let second = try writer.encryptToWire(contactId: readerId, plaintext: Data("1".utf8))
         func message(_ type: Shared_Proto_Core_V1_ContentType, _ wire: Data = Data()) -> ChatMessage {

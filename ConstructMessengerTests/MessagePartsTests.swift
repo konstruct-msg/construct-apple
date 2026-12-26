@@ -135,7 +135,7 @@ final class MessageInPartsReceiveTests: XCTestCase {
         AuthSessionManager.shared.updateUserId(me)
         (mine, mineId) = try makeTestDevice()
         (contact, contactId) = try makeTestDevice()
-        _ = try contact.initSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
+        _ = try contact.reopenSession(contactId: mineId, recipientBundle: try mine.pqxdhTestBundle())
         _ = try mine.pqxdhTestReceive(from: contact, first: try contact.encryptToWire(contactId: mineId, plaintext: Data("first".utf8)))
         certificate = try TestCertificateServer.shared.certificate(for: contact, account: contactAccount)
         coreBefore = CryptoManager.shared.orchestratorCore

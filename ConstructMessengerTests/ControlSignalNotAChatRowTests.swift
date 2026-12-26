@@ -29,7 +29,7 @@ final class ControlSignalNotAChatRowTests: XCTestCase {
         let (writer, writerId) = try makeTestDevice()
         let (reader, readerId) = try makeTestDevice()
         reader.keepOpenedIn(store: LocalStoreSession.inMemoryForTesting().store)
-        _ = try writer.initSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
+        _ = try writer.reopenSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
         _ = try reader.pqxdhTestReceive(from: writer, first: try writer.encryptToWire(contactId: readerId, plaintext: Data("first".utf8)))
         for (op, type, control) in [(SessionControlCodec.Op.ping, UInt8(25), ControlType.sessionPing), (.ready, 26, .sessionReady)] {
             let payload = SessionControlCodec.encodePayload(op: op, nonce: "n")

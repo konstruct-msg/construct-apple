@@ -82,7 +82,7 @@ final class PQXDHBundleConversionTests: XCTestCase {
         let vk = Data(try bob.getRegistrationBundleFields().verifyingKey)
         let bundle = KeyServiceClient.bundleData(try served(by: bob), userId: bobId, verifyingKey: vk)
 
-        _ = try alice.initSession(contactId: bobId, recipientBundle: bundle.binaryKeyBundle())
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: bundle.binaryKeyBundle())
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("hello".utf8))
         let header = WireHeaderForTests(first)
         XCTAssertEqual(header.kemCiphertextCount, 1568, "the first message carries the ML-KEM-1024 ciphertext")

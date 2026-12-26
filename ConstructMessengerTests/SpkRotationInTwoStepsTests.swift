@@ -115,7 +115,7 @@ final class SpkRotationInTwoStepsTests: XCTestCase {
 
     private func firstMessage(to request: Request) throws -> (sender: OrchestratorCore, payload: Data) {
         let (sender, _) = try makeTestDevice()
-        _ = try sender.initSession(contactId: myId, recipientBundle: served(request))
+        _ = try sender.reopenSession(contactId: myId, recipientBundle: served(request))
         return (sender, try sender.encryptToWire(contactId: myId, plaintext: Data("first".utf8)))
     }
 
