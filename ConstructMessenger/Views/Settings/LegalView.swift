@@ -10,6 +10,7 @@ import SwiftUI
 
 struct LegalView: View {
     var showNavBar: Bool = true
+    @State private var showingLicenses = false
 
     var body: some View {
         ScrollView {
@@ -51,11 +52,25 @@ struct LegalView: View {
                     statement(NSLocalizedString("legal_report_write", comment: ""))
                     link(LegalLinks.supportEmail, icon: "envelope", to: LegalLinks.supportMail)
                 }
+
+                CTSettingsSectionHeader(title: NSLocalizedString("licenses_section", comment: ""))
+                CTSectionGroup {
+                    Button { showingLicenses = true } label: {
+                        CTSettingsRow(
+                            label: NSLocalizedString("licenses_title", comment: ""),
+                            icon: "doc.plaintext",
+                            disclosure: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(A11y.Settings.licenses)
+                }
             }
             .padding(.bottom, SettingsRootLayout.listBottomPadding)
         }
         .ctBackground()
         .screenTitle(NSLocalizedString("legal_title", comment: ""), shown: showNavBar)
+        .sheet(isPresented: $showingLicenses) { LicensesView().sheetNavigation() }
     }
 
     @ViewBuilder

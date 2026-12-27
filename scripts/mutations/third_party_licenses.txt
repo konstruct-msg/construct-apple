@@ -1,0 +1,19 @@
+# The licence texts the app shows (scripts/third_party_licenses.py, LicensesView).
+
+name: a component shows another one's text
+file: ConstructMessenger/Utilities/ThirdPartyLicenses.swift
+tests: ConstructMessengerTests/ThirdPartyLicensesTests
+find: component.texts.map { texts[$0] }
+replace: component.texts.map { texts[texts.count - 1 - $0] }
+
+name: the file is not in the app
+file: ConstructMessenger/Utilities/ThirdPartyLicenses.swift
+tests: ConstructMessengerTests/ThirdPartyLicensesTests
+find: forResource: "third_party_licenses"
+replace: forResource: "licenses"
+
+name: a linked package is missing from the list
+file: ConstructMessenger/Licenses/third_party_licenses.json
+tests: ConstructMessengerTests/ThirdPartyLicensesTests
+find: "name": "WebRTC",
+replace: "name": "WebRTC-other",
