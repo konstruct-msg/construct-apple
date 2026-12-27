@@ -41,6 +41,7 @@ extension AuthViewModel {
         }
 
         finishAuthenticatedSession(userId: outcome.userId, reason: "device_link")
+        OrientationStore.linked(outcome)
         if outcome.role == .linkedNewDevice { deviceLinkPhase = .receivingHistory }
     }
 

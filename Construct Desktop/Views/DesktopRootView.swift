@@ -121,8 +121,8 @@ struct DesktopRootView: View {
             dismissWindow(id: DesktopWindowID.synaps)
             storeFailure = LocalRepositories.storeFailure
         }
-        .onChange(of: orientationCompletedForCurrentUser) { _, completed in
-            if completed {
+        .onChange(of: root) { old, new in
+            if AppRoot.mayOfferRecoverySetup(from: old, to: new) {
                 Task { await provisionRecoveryKey(promptIfNeeded: true) }
             }
         }

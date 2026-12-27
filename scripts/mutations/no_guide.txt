@@ -1,0 +1,27 @@
+# An account that came by a link or its phrase is not greeted as a new one (todo 462). Each block is
+# one mutation of the rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/no_guide.txt
+
+name: the device that approved a link is marked too
+file: ConstructMessenger/Views/Onboarding/OrientationStore.swift
+tests: ConstructMessengerTests/NoGuideForAnAccountThatIsNotNewTests
+find: if outcome.role == .linkedNewDevice { markCompleted(userId: outcome.userId) }
+replace: markCompleted(userId: outcome.userId)
+
+name: the list keeps the last account only
+file: ConstructMessenger/Views/Onboarding/OrientationStore.swift
+tests: ConstructMessengerTests/NoGuideForAnAccountThatIsNotNewTests
+find: var ids = parse(UserDefaults.standard.string(forKey: completedUserIdsKey) ?? "")\n        ids.insert(userId)
+replace: let ids: Set = [userId]
+
+name: a restored account is greeted as a new one
+file: ConstructMessenger/ViewModels/AccountRecoveryViewModel.swift
+tests: ConstructMessengerTests/NoGuideForAnAccountThatIsNotNewTests
+find: OrientationStore.markCompleted(userId: response.userId)
+replace: _ = response.userId
+
+name: the recovery setup opens over any first screen
+file: ConstructMessenger/ViewModels/AppRoot.swift
+tests: ConstructMessengerTests/NoGuideForAnAccountThatIsNotNewTests
+find: old == .orientation && new == .main
+replace: new == .main
