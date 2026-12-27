@@ -176,6 +176,12 @@ enum A11y {
         static func row(_ id: String) -> String { "notes.row.\(id)" }
     }
 
+    /// The username lookup under the Synapses search field.
+    enum Synaps {
+        static let find   = "synaps.find"
+        static let answer = "synaps.answer"
+    }
+
     /// Linking a second device to this account.
     enum Devices {
         /// Opens the scanner. The camera-free route is the scanner's own paste button.

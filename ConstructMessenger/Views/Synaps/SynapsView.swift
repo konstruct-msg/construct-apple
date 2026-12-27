@@ -88,7 +88,7 @@ struct SynapsView: View {
                 }
 
                 VStack(spacing: 0) {
-                    if !searchText.isEmpty, filteredContacts.isEmpty {
+                    if showsRemoteSearch, filteredContacts.isEmpty {
                         remoteSearchCard
                     }
                     if let vm = contactRequestsVM, !vm.incomingRequests.isEmpty, searchText.isEmpty {
@@ -102,7 +102,12 @@ struct SynapsView: View {
             .inlineNavTitle()
             .searchable(text: $searchText, prompt: Text(LocalizedStringKey("search_prompt")))
             .searchFocused($isSearchFocused)
-            .onSubmit(of: .search) { dismissSearchKeyboard() }
+            // A username is looked up exactly as typed, so the keyboard must not improve it.
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .onSubmit(of: .search) { searchRemotely() }
             #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -138,17 +143,6 @@ struct SynapsView: View {
                 contactRequestsVM?.resetSearch()
                 if newValue.isEmpty {
                     dismissSearchKeyboard()
-                    return
-                }
-                searchTask = Task {
-                    try? await Task.sleep(nanoseconds: 500_000_000)  // 0.5s debounce
-                    guard !Task.isCancelled else { return }
-                    let query = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !query.isEmpty else { return }
-                    let hasLocalMatches = contacts.contains { $0.matches(query: query) }
-                    let vm = contactRequestsVM ?? ContactRequestsViewModel(viewContext: context)
-                    contactRequestsVM = vm
-                    await vm.search(username: query, localMatchesExist: hasLocalMatches)
                 }
             }
             .onChange(of: contacts.count) { _, _ in
@@ -362,22 +356,39 @@ struct SynapsView: View {
     @ViewBuilder
     private var remoteSearchCard: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(LocalizedStringKey("synapses_remote_result_header"))
-                    .font(CTFont.ui(10, weight: .bold))
-                    .foregroundStyle(Color.CT.accent)
-                    .tracking(2)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            if case .found = remoteState {
+                HStack {
+                    Text(LocalizedStringKey("synapses_remote_result_header"))
+                        .font(CTFont.ui(10, weight: .bold))
+                        .foregroundStyle(Color.CT.accent)
+                        .tracking(2)
+                    Spacer()
+                }
+                .padding(.horizontal, CTSpace.m)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
 
-            Rectangle().fill(Color.CT.noise).frame(height: 1)
+                Rectangle().fill(Color.CT.noise).frame(height: 1)
+            }
 
             switch remoteState {
             case .idle:
-                EmptyView()
+                Button { searchRemotely() } label: {
+                    HStack {
+                        Text(String(format: NSLocalizedString("synapses_find_username", comment: ""), typedUsername))
+                            .font(CTFont.body)
+                            .foregroundStyle(Color.CT.accent)
+                        Spacer()
+                        Image(systemName: "magnifyingglass")
+                            .font(CTIcon.font(CTIcon.caption, weight: .semibold))
+                            .foregroundStyle(Color.CT.accent)
+                    }
+                    .padding(.horizontal, CTSpace.m)
+                    .padding(.vertical, CTSpace.m)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(A11y.Synaps.find)
 
             case .searching:
                 HStack {
@@ -387,8 +398,8 @@ struct SynapsView: View {
                     Spacer()
                     ProgressView().tint(Color.CT.accent).scaleEffect(0.7)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                .padding(.horizontal, CTSpace.m)
+                .padding(.vertical, CTSpace.m)
 
             case .found(let profile):
                 let alreadySent = isRequestAlreadySent(toUserId: profile.userID)
@@ -449,7 +460,7 @@ struct SynapsView: View {
                                     .font(CTFont.ui(12, weight: .medium))
                             }
                             .foregroundStyle(Color.CT.bg)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, CTSpace.m)
                             .padding(.vertical, 8)
                             .background(Color.CT.accent)
                             .clipShape(Capsule())
@@ -457,18 +468,14 @@ struct SynapsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                .padding(.horizontal, CTSpace.m)
+                .padding(.vertical, CTSpace.m)
 
             case .notFound:
-                HStack {
-                    Text(LocalizedStringKey("synapses_not_found"))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.textDim)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                searchAnswer(NSLocalizedString("synapses_not_found", comment: ""))
+
+            case .failed(let reason):
+                searchAnswer(reason.resolved)
             }
 
             Rectangle().fill(Color.CT.noise).frame(height: 1)
@@ -476,7 +483,39 @@ struct SynapsView: View {
         .background(Color.CT.bg)
     }
 
+    private func searchAnswer(_ text: String) -> some View {
+        HStack {
+            Text(text)
+                .font(CTFont.body)
+                .foregroundStyle(Color.CT.textDim)
+                .accessibilityIdentifier(A11y.Synaps.answer)
+            Spacer()
+        }
+        .padding(.horizontal, CTSpace.m)
+        .padding(.vertical, CTSpace.m)
+    }
+
     // MARK: - Remote Search Logic
+
+    private var typedUsername: String { ContactName.handle(searchText) }
+
+    /// Before the search is asked for, only a name somebody could have is offered.
+    private var showsRemoteSearch: Bool {
+        if case .idle = remoteState { return typedUsername.isValidUsername }
+        return !searchText.isEmpty
+    }
+
+    private func searchRemotely() {
+        dismissSearchKeyboard()
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        if case .searching = remoteState { return }
+        let vm = contactRequestsVM ?? ContactRequestsViewModel(viewContext: context)
+        contactRequestsVM = vm
+        let hasLocalMatches = contacts.contains { $0.matches(query: query) }
+        searchTask?.cancel()
+        searchTask = Task { await vm.search(username: query, localMatchesExist: hasLocalMatches) }
+    }
 
     /// Sends a contact request to a discoverable user found via remote search.
     @MainActor

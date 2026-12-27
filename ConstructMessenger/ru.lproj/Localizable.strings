@@ -997,6 +997,8 @@
 "synapses_remote_result_header" = "найдено в Konstruct";
 "synapses_searching" = "поиск...";
 "synapses_not_found" = "не найдено";
+"synapses_find_username" = "Найти @%@";
+"synapses_search_limit" = "Слишком много поисков. Попробуйте через час.";
 
 // Contact Requests
 "contact_requests_section" = "запросы";
