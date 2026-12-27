@@ -180,13 +180,13 @@ enum HistoryChannel {
 
     /// Open a file sealed to this device and import it. The core reads the header, stops for the
     /// source device's keys — asked of our own account's directory, never taken from the file —
-    /// checks them and the link QR's pin, and only then decapsulates and opens the chunks. The
+    /// checks them and what vouches for that device (`HistorySource`), and only then decapsulates and opens the chunks. The
     /// file is deleted only after the import returns; every refusal leaves it in place.
     static func importFile(
         at url: URL,
-        local: HistoryLocalKeys,
-        pin: HistoryQRPin
+        local: HistoryLocalKeys
     ) async throws -> HistoryImportSummary {
+        let finder = await HistorySourceFinder(local: local)
         let receiver = try CryptoManager.shared.historyCore().historyReceive(userId: local.userIdRaw, fromFile: true)
         let sink = HistoryImportSink(expectedUserId: local.userIdDashed)
         let outcome: HistoryCoreStream.Outcome
@@ -195,14 +195,7 @@ enum HistoryChannel {
                 from: try HistoryFileSource(url: url),
                 into: receiver,
                 sink: sink,
-                pin: pin,
-                resolve: { deviceIdHex in
-                    try await fetchPeerKeys(
-                        ownUserId: local.userIdDashed,
-                        peerDeviceId: deviceIdHex,
-                        pinnedIdentity: nil
-                    ).knownKeys
-                },
+                resolve: { try await finder.find($0) },
                 reply: nil
             )
         } catch {
@@ -213,6 +206,7 @@ enum HistoryChannel {
             // A file has no skip; a header that says otherwise was refused above.
             throw HistoryError.Malformed(message: "malformed")
         }
+        await finder.settle()
         try FileManager.default.removeItem(at: url)
         Log.info(
             "history_snapshot_done source=file applied=\(summary.applied) conflicts=\(summary.conflictKeepExisting) skipped=\(summary.skipped.values.reduce(0, +))",

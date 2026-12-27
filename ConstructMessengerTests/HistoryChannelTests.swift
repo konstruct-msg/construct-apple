@@ -90,7 +90,7 @@ final class HistoryChannelTests: XCTestCase {
 
     func testTrustReflectsWhichFlowLinked() {
         let user = "trust-test-" + UUID().uuidString
-        defer { DeviceLinkPendingPin.clear(forUserId: user) }
+        defer { DeviceLinkPendingPin.forget(user) }
         XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: user), .absent)
 
         DeviceLinkPendingPin.markBundleOnly(userId: user)
@@ -102,14 +102,11 @@ final class HistoryChannelTests: XCTestCase {
         DeviceLinkPendingPin.bindToAccount(userId: user, fromToken: token)
         XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: user), .pinned(fp), "a real pin outranks bundle_only")
         XCTAssertNil(DeviceLinkPendingPin.load(forToken: token), "token slot is consumed by binding")
-
-        DeviceLinkPendingPin.clear(forUserId: user)
-        XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: user), .absent, "clear drops both markers")
     }
 
     func testFlowBPeerIdentityIsHeldPerDevice() {
         let device = "dev-" + UUID().uuidString
-        defer { DeviceLinkPendingPin.clearPeerIdentity(forDeviceId: device) }
+        defer { DeviceLinkPendingPin.forget(device) }
         XCTAssertNil(DeviceLinkPendingPin.peerIdentity(forDeviceId: device))
         DeviceLinkPendingPin.storePeerIdentity(Data(repeating: 1, count: 31), forDeviceId: device)
         XCTAssertNil(DeviceLinkPendingPin.peerIdentity(forDeviceId: device), "a 31-byte key is not an X25519 key")

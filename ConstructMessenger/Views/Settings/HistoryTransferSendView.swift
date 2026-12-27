@@ -176,7 +176,6 @@ struct HistoryTransferSendView: View {
             case .skip:
                 break
             }
-            DeviceLinkPendingPin.clearPeerIdentity(forDeviceId: peerDeviceId)
             if coordinator.phase == .complete {
                 try await Task.sleep(for: HistoryTransferCoordinator.resultHold)
                 dismiss()
@@ -227,7 +226,6 @@ struct HistoryTransferSendView: View {
         wait.cancel()
         channel.cancel()
         coordinator.markSkipped()
-        DeviceLinkPendingPin.clearPeerIdentity(forDeviceId: peerDeviceId)
     }
 
     // MARK: - File

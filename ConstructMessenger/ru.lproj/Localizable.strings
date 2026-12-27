@@ -1167,6 +1167,8 @@
 "history_sync_settings_chats" = "Чаты";
 "history_sync_settings_media" = "Только медиа";
 "history_sync_settings_hint" = "Отправьте чаты или оставшиеся фото и файлы на уже привязанное устройство.";
+"history_sync_choose_device" = "На какое устройство отправить?";
+"history_sync_no_other_device" = "Сначала привяжите другое устройство.";
 "history_sync_composer_connecting" = "Это устройство ещё подключается к этому человеку.";
 "history_sync_importing" = "Импорт истории…";
 "history_sync_qr_pin_absent" = "В коде привязки не было отпечатка. Обновите другое устройство и привяжите заново.";
@@ -1458,7 +1460,6 @@
 "validation_self_send" = "Записи для себя — в «Заметках» в Настройках.";
 "invite_error_invalid" = "Приглашение недействительно. Попросите новое.";
 "invite_error_verification_failed" = "Не удалось проверить приглашение. Проверьте соединение и попробуйте снова.";
-"backup_error_wrong_password" = "Неверный пароль или копия повреждена.";
 "device_link_error_keys" = "Не удалось создать ключи для этого устройства. Попробуйте снова.";
 "device_link_error_invalid_qr" = "Это не код устройства Konstruct.";
 "device_link_error_rejected" = "Другое ваше устройство отклонило запрос.";
