@@ -1,0 +1,37 @@
+# A voice message with pauses kept only its last phrase (2026-12-27).
+
+name: only the last piece is kept
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/TranscriptionTests
+find: pieces.removeAll { $0.range.overlaps(range) || $0.range == range }
+replace: pieces.removeAll()
+
+name: a piece said again stands beside its first version
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/TranscriptionTests
+find: pieces.removeAll { $0.range.overlaps(range) || $0.range == range }
+replace: _ = range
+
+name: pieces stand in the order they came
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/TranscriptionTests
+find: pieces.sorted { $0.range.lowerBound < $1.range.lowerBound }
+replace: pieces
+
+name: a language is covered only in the same region
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/TranscriptionTests
+find: languages.contains { $0.language.languageCode == locale.language.languageCode }
+replace: languages.contains { $0.identifier == locale.identifier }
+
+name: a drag past the end of the line goes past the end of the track
+file: ConstructMessenger/Views/Chat/NowPlayingBanner.swift
+tests: ConstructMessengerTests/VoicePlaybackTests
+find: return Double(min(max(x / width, 0), 1))
+replace: return Double(x / width)
+
+name: the recognizer that can send audio to Apple is back
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/SpeechOnDeviceTests
+find: private static var languages: [Locale]?
+replace: private static var languages: [Locale]? = SFSpeechRecognizer.supportedLocales().map { $0 }

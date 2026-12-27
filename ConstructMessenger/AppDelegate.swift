@@ -109,7 +109,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // reconcileModels(). This recovers downloaded models that would otherwise look
         // "missing" after an app update (stale absolute paths in UserDefaults, changed
         // container layout, etc.).
-        _ = VoiceTranscriptionService.shared.isAvailable
+        Task { await VoiceTranscriptionService.shared.prepare() }
 
         // NOTE: NetworkReachabilityManager and MessageQueueManager will be initialized
         // lazily when first accessed. This avoids potential circular dependencies

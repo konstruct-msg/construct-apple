@@ -1241,7 +1241,7 @@
 "stt_language_auto" = "Auto-detect";
 "stt_models_on_disk" = "Models on disk";
 "stt_no_models" = "None";
-"stt_footer" = "On-device transcription via WhisperKit. No audio leaves your device.";
+"stt_footer" = "Transcription runs on this device. No audio leaves it.";
 "stt_download" = "Download";
 "stt_delete_model" = "Delete model";
 "stt_delete_confirm_title" = "Delete this model?";
@@ -1399,6 +1399,8 @@
 "backup_restore_required_message" = "Close and reopen Konstruct to finish restoring this backup.";
 "stt_error_no_model" = "No transcription model is downloaded yet.";
 "stt_error_unavailable" = "Transcription isn’t available on this device.";
+"stt_error_nothing_heard" = "No speech was heard in this message.";
+"stt_model_downloading" = "The system is downloading the speech model for this language. The transcript appears when it is done.";
 "call_status_calling" = "Calling…";
 "call_status_connected" = "Connected";
 "mic_denied_title" = "Microphone access denied";

@@ -42,6 +42,15 @@ struct STTSettingsSection: View {
         TranscriptionEngine(rawValue: engineRaw) ?? .auto
     }
 
+    /// Apple's engine came with iOS 26 and macOS 26; before it there is only Whisper.
+    private var hasAppleEngine: Bool {
+        if #available(iOS 26, macOS 26, *) { true } else { false }
+    }
+    /// Whisper's own rows, its models and translation, have something to act on.
+    private var usesWhisper: Bool {
+        WhisperModelManager.isBuiltIn && (selectedEngine != .apple || !hasAppleEngine)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CTSettingsSectionHeader(title: NSLocalizedString("stt_section_title", comment: ""))
@@ -62,53 +71,57 @@ struct STTSettingsSection: View {
 
                 ConstructRowDivider(indent: CTLayout.edgePad)
 
-                // Engine selection
-                HStack {
-                    Text(NSLocalizedString("stt_engine_label", comment: ""))
-                        .font(CTFont.body)
-                        .foregroundColor(SettingsLayout.rowLabel)
-                    Spacer()
-                    Menu(selectedEngine.displayName) {
-                        ForEach(TranscriptionEngine.allCases, id: \.self) { engine in
-                            Button(engine.displayName) {
-                                engineRaw = engine.rawValue
-                            }
-                        }
-                    }
-                    .font(CTFont.body)
-                    .foregroundColor(Color.CT.accent)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
-
-                ConstructRowDivider(indent: CTLayout.edgePad)
-                
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(NSLocalizedString("stt_translate_toggle", comment: ""))
+                // The Mac app has no Whisper: nothing to choose.
+                if WhisperModelManager.isBuiltIn, hasAppleEngine {
+                    HStack {
+                        Text(NSLocalizedString("stt_engine_label", comment: ""))
                             .font(CTFont.body)
                             .foregroundColor(SettingsLayout.rowLabel)
-                        Text(NSLocalizedString("stt_translate_footer", comment: ""))
-                            .font(CTFont.caption)
-                            .foregroundColor(Color.CT.textDim.opacity(0.6))
+                        Spacer()
+                        Menu(selectedEngine.displayName) {
+                            ForEach(TranscriptionEngine.allCases, id: \.self) { engine in
+                                Button(engine.displayName) {
+                                    engineRaw = engine.rawValue
+                                }
+                            }
+                        }
+                        .font(CTFont.body)
+                        .foregroundColor(Color.CT.accent)
                     }
-                    Spacer()
-                    Toggle("", isOn: $translateEnabled)
-                        .labelsHidden()
-                        .tint(Color.CT.accent)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
 
-                ConstructRowDivider(indent: CTLayout.edgePad)
+                    ConstructRowDivider(indent: CTLayout.edgePad)
+                }
+
+                // Only Whisper translates.
+                if usesWhisper {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(NSLocalizedString("stt_translate_toggle", comment: ""))
+                                .font(CTFont.body)
+                                .foregroundColor(SettingsLayout.rowLabel)
+                            Text(NSLocalizedString("stt_translate_footer", comment: ""))
+                                .font(CTFont.caption)
+                                .foregroundColor(Color.CT.textDim.opacity(0.6))
+                        }
+                        Spacer()
+                        Toggle("", isOn: $translateEnabled)
+                            .labelsHidden()
+                            .tint(Color.CT.accent)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
+
+                    ConstructRowDivider(indent: CTLayout.edgePad)
+                }
 
                 // Language picker row
                 languageRow
 
-                ConstructRowDivider(indent: CTLayout.edgePad)
+                if usesWhisper {
+                    ConstructRowDivider(indent: CTLayout.edgePad)
 
-                if selectedEngine != .apple {
-                    // Whisper-specific model management (hidden for pure Apple engine)
                     // Total size on disk
                     let totalSize = modelManager.totalSizeOnDisk()
                     CTSettingsRow(

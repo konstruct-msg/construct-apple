@@ -1113,7 +1113,7 @@
 "stt_language_auto" = "自動検出";
 "stt_models_on_disk" = "保存済みモデル";
 "stt_no_models" = "なし";
-"stt_footer" = "WhisperKitによるオンデバイス文字起こし。音声はデバイス外に送信されません。";
+"stt_footer" = "文字起こしはこの端末内で行われます。音声が端末を離れることはありません。";
 "stt_download" = "ダウンロード";
 "stt_delete_model" = "モデルを削除";
 "stt_delete_confirm_title" = "このモデルを削除しますか？";
@@ -1400,6 +1400,8 @@
 "backup_restore_required_message" = "復元を終えるには、Konstructを閉じて開き直してください。";
 "stt_error_no_model" = "文字起こしのモデルがまだダウンロードされていません。";
 "stt_error_unavailable" = "この端末では文字起こしを利用できません。";
+"stt_error_nothing_heard" = "このメッセージには音声が聞き取れませんでした。";
+"stt_model_downloading" = "システムがこの言語の音声モデルをダウンロードしています。完了すると文字起こしが表示されます。";
 "call_status_calling" = "発信中…";
 "call_status_connected" = "通話中";
 "mic_denied_title" = "マイクへのアクセスが拒否されました";

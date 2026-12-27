@@ -31,7 +31,8 @@ public enum TranscriptionEngine: String, CaseIterable {
 
 /// On-device voice message transcription.
 /// Audio never leaves the device after E2EE decryption.
-/// Backed by WhisperKit (with fallback to system engines in future).
+/// Apple's dictation model does it, or Whisper: chosen, or where the system has no model for the
+/// language. The Mac app has no Whisper.
 @MainActor
 public final class VoiceTranscriptionService {
 
@@ -49,26 +50,19 @@ public final class VoiceTranscriptionService {
         return TranscriptionEngine(rawValue: raw) ?? .auto
     }
 
-    /// Current active provider based on user preference + availability.
+    /// The engine chosen; "auto" is Apple's where the system has it, Whisper elsewhere.
     private var provider: TranscriptionProvider {
-        let engine = selectedEngine
-
-        #if canImport(Speech) && canImport(AVFoundation)
-        if #available(iOS 26, macOS 15, *) {
+        if selectedEngine != .whisper || !WhisperModelManager.isBuiltIn, #available(iOS 26, macOS 26, *) {
             let apple = AppleSpeechProvider()
-            if apple.isAvailable && (engine == .apple || engine == .auto) {
-                return apple
-            }
+            if apple.isAvailable { return apple }
         }
-        #endif
-
-        // Whisper or fallback
-        if engine == .whisper || engine == .auto {
-            return WhisperProvider(service: self)
-        }
-
-        // If Apple explicitly chosen but unavailable, fall back to Whisper
         return WhisperProvider(service: self)
+    }
+
+    /// Once at launch: which languages the system's engine has, and the Whisper models on disk.
+    func prepare() async {
+        modelManager.reconcileModels()
+        if #available(iOS 26, macOS 26, *) { await AppleSpeechProvider.loadLanguages() }
     }
 
     private init() {}
@@ -83,6 +77,7 @@ public final class VoiceTranscriptionService {
     @discardableResult
     func transcribe(audioData: Data, messageId: String) async throws -> String {
         let result = try await provider.transcribe(audioData: audioData)
+        guard !result.text.isEmpty else { throw TranscriptionError.nothingHeard }
         try LocalRepositories.messages.setTranscript(
             messageId, text: result.text, language: result.language, generatedAt: Date()
         )
@@ -107,8 +102,7 @@ public final class VoiceTranscriptionService {
 
 // MARK: - Current (WhisperKit) implementation of the provider protocol
 
-/// Thin adapter so the rest of the code talks to TranscriptionProvider instead of
-/// concrete WhisperKit details. This is the starting point for multi-backend support.
+/// Whisper, as one of the engines.
 private struct WhisperProvider: TranscriptionProvider {
     private weak var service: VoiceTranscriptionService?
 
@@ -129,8 +123,6 @@ private struct WhisperProvider: TranscriptionProvider {
 }
 
 extension VoiceTranscriptionService {
-    /// Extracted old transcribeData logic so the provider adapter can call it.
-    /// (Temporary during the abstraction rollout — will be cleaned when Apple provider lands.)
     fileprivate func performWhisperTranscription(audioData: Data) async throws -> STTResult {
         #if canImport(WhisperKit)
         let model = resolveModel()
@@ -172,16 +164,17 @@ extension VoiceTranscriptionService {
 
 // MARK: - Errors
 
-public enum TranscriptionError: LocalizedError {
+enum TranscriptionError: UserFacingError {
     case noModelAvailable
     case engineUnavailable
+    /// No speech in the recording.
+    case nothingHeard
 
-    public var errorDescription: String? {
+    var userText: UserText {
         switch self {
-        case .noModelAvailable:
-            return NSLocalizedString("stt_error_no_model", comment: "")
-        case .engineUnavailable:
-            return NSLocalizedString("stt_error_unavailable", comment: "")
+        case .noModelAvailable: return UserText("stt_error_no_model")
+        case .engineUnavailable: return UserText("stt_error_unavailable")
+        case .nothingHeard: return UserText("stt_error_nothing_heard")
         }
     }
 }

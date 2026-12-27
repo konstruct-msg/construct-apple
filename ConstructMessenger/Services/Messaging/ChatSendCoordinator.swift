@@ -860,6 +860,8 @@ final class ChatSendCoordinator {
             chatId: conversation.chatId,
             in: viewContext
         )
+        pendingUploads.store(.init(
+            voice: .init(url: url, duration: duration, waveform: waveform), replyTo: replyTo), for: placeholderId)
         pendingUploads.run(placeholderId) {
             try await MediaManager.shared.uploadAudio(url, duration: duration, waveform: waveform, for: recipientId)
         } send: { [self] voiceContent in
@@ -881,7 +883,7 @@ final class ChatSendCoordinator {
             )
         } failed: { [self] error in
             Log.error("Voice upload failed: \(error.localizedDescription)", category: "ChatViewModel")
-            // The placeholder shows the failure; no toast besides.
+            // The placeholder shows the failure and its retry; no toast besides.
             updateMessageStatus(messageId: placeholderId, status: .failed)
         } abandoned: {
             try? FileManager.default.removeItem(at: url)
@@ -1155,7 +1157,10 @@ final class ChatSendCoordinator {
         if DurablePhotoUploads.shared.retryIfPending(message.id) { return }
         if let payload = pendingUploads.take(message.id) {
             persistenceService.deleteMessage(id: message.id, in: viewContext)
-            if !payload.attachments.isEmpty {
+            if let voice = payload.voice {
+                sendVoiceMessage(
+                    url: voice.url, duration: voice.duration, waveform: voice.waveform, replyTo: payload.replyTo)
+            } else if !payload.attachments.isEmpty {
                 sendMediaMessage(attachments: payload.attachments, caption: payload.caption, replyTo: payload.replyTo)
             } else {
                 sendFileMessage(fileURLs: payload.fileURLs, caption: payload.caption, replyTo: payload.replyTo)

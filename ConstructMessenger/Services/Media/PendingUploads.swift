@@ -13,10 +13,18 @@ final class PendingUploads {
     static let shared = PendingUploads()
 
     struct Payload {
-        let attachments: [MediaAttachment]
-        let fileURLs: [URL]
-        let caption: String
+        var attachments: [MediaAttachment] = []
+        var fileURLs: [URL] = []
+        var voice: Voice?
+        var caption = ""
         let replyTo: TranscriptRow?
+    }
+
+    /// A recording. Its file is ours and goes when it is sent or its message is deleted.
+    struct Voice {
+        let url: URL
+        let duration: TimeInterval
+        let waveform: [Float]
     }
 
     private var payloads: [String: Payload] = [:]
@@ -100,7 +108,9 @@ final class PendingUploads {
     func stop(_ placeholderId: String) {
         DurablePhotoUploads.shared.stop(placeholderId)
         running.removeValue(forKey: placeholderId)?.cancel()
-        payloads[placeholderId] = nil
+        if let voice = payloads.removeValue(forKey: placeholderId)?.voice {
+            try? FileManager.default.removeItem(at: voice.url)
+        }
     }
 
     /// The person stopped the upload: its message goes.

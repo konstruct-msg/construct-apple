@@ -188,6 +188,7 @@ struct MessageBubbleRegularView: View {
                                         )
                                     } catch {
                                         Log.error("Transcription failed: \(error)", category: "MessageBubbleRegularView")
+                                        ErrorRouter.shared.report(error, context: "transcription")
                                     }
                                 }
                             },

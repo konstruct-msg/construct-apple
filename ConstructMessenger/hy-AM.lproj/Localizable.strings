@@ -1241,7 +1241,7 @@
 "stt_language_auto" = "Ավտոմատ հայտնաբերում";
 "stt_models_on_disk" = "Մոդելներ սկավառակի վրա";
 "stt_no_models" = "Չկան";
-"stt_footer" = "Սարքում տառադարձում WhisperKit-ով։ Աուդիոն չի լքում ձեր սարքը։";
+"stt_footer" = "Վերծանումը կատարվում է այս սարքում։ Ձայնը չի լքում այն։";
 "stt_download" = "Ներբեռնել";
 "stt_delete_model" = "Ջնջել մոդելը";
 "stt_delete_confirm_title" = "Ջնջե՞լ այս մոդելը։";
@@ -1399,6 +1399,8 @@
 "backup_restore_required_message" = "Փակեք և նորից բացեք Konstruct-ը՝ այս պահուստի վերականգնումը ավարտելու համար։";
 "stt_error_no_model" = "Տառադարձման մոդել դեռ ներբեռնված չէ։";
 "stt_error_unavailable" = "Տառադարձումը հասանելի չէ այս սարքում։";
+"stt_error_nothing_heard" = "Այս հաղորդագրության մեջ խոսք չի լսվում։";
+"stt_model_downloading" = "Համակարգը ներբեռնում է այս լեզվի խոսքի մոդելը։ Վերծանումը կհայտնվի, երբ ներբեռնումն ավարտվի։";
 "call_status_calling" = "Զանգ…";
 "call_status_connected" = "Միացված է";
 "mic_denied_title" = "Խոսափողի հասանելիությունը մերժված է";

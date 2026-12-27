@@ -1252,7 +1252,7 @@
 "stt_language_auto" = "Автоопределение";
 "stt_models_on_disk" = "Моделей на диске";
 "stt_no_models" = "Нет";
-"stt_footer" = "Транскрипция на устройстве через WhisperKit. Аудио не покидает устройство.";
+"stt_footer" = "Расшифровка идёт на этом устройстве. Звук его не покидает.";
 "stt_download" = "Загрузить";
 "stt_delete_model" = "Удалить модель";
 "stt_delete_confirm_title" = "Удалить эту модель?";
@@ -1410,6 +1410,8 @@
 "backup_restore_required_message" = "Закройте и снова откройте Konstruct, чтобы закончить восстановление.";
 "stt_error_no_model" = "Модель распознавания ещё не скачана.";
 "stt_error_unavailable" = "Распознавание на этом устройстве недоступно.";
+"stt_error_nothing_heard" = "В этом сообщении не слышно речи.";
+"stt_model_downloading" = "Система загружает модель речи для этого языка. Расшифровка появится, когда загрузка закончится.";
 "call_status_calling" = "Вызов…";
 "call_status_connected" = "На связи";
 "mic_denied_title" = "Нет доступа к микрофону";
