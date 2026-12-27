@@ -110,11 +110,7 @@ struct Construct_DesktopApp: App {
                         DesktopIncomingCallRinger.shared.start()
                     }
 
-                    // Touch STT early on Desktop too so WhisperModelManager runs reconcileModels()
-                    // (recovers models after app updates / reinstalls).
-                    #if canImport(WhisperKit)
-                    _ = VoiceTranscriptionService.shared.isAvailable
-                    #endif
+                    await VoiceTranscriptionService.shared.prepare()
                 }
         }
         // Native titlebar + unified toolbar (D1). Hidden titlebar was how the iOS

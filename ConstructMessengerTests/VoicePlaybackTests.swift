@@ -2,7 +2,7 @@
 //  VoicePlaybackTests.swift
 //  ConstructMessengerTests
 //
-//  The voice player as the bubble reads it (2026-10-09): a pause shows play, a seek moves the
+//  The voice player as the bubble and the banner read it (2026-10-09): a pause shows play, a seek moves the
 //  position, the speed cycles and is kept. Each test names the mutation that must redden it.
 //
 
@@ -90,12 +90,12 @@ final class VoicePlaybackTests: XCTestCase {
 
     /// Mutation: drop the clamp in `fraction(at:width:)` — a drag past the edge seeks past it.
     func testTheWaveformPointIsClampedToTheTrack() {
-        XCTAssertEqual(VoiceScrub.fraction(at: 50, width: 200), 0.25)
-        XCTAssertEqual(VoiceScrub.fraction(at: -10, width: 200), 0)
-        XCTAssertEqual(VoiceScrub.fraction(at: 260, width: 200), 1)
-        XCTAssertEqual(VoiceScrub.fraction(at: 10, width: 0), 0)
-        XCTAssertEqual(VoiceScrub.rateLabel(1), "1×")
-        XCTAssertEqual(VoiceScrub.rateLabel(1.25), "1.25×")
-        XCTAssertEqual(VoiceScrub.rateLabel(2), "2×")
+        XCTAssertEqual(PlaybackScrub.fraction(at: 50, width: 200), 0.25)
+        XCTAssertEqual(PlaybackScrub.fraction(at: -10, width: 200), 0)
+        XCTAssertEqual(PlaybackScrub.fraction(at: 260, width: 200), 1)
+        XCTAssertEqual(PlaybackScrub.fraction(at: 10, width: 0), 0)
+        XCTAssertEqual(PlaybackScrub.rateLabel(1), "1×")
+        XCTAssertEqual(PlaybackScrub.rateLabel(1.25), "1.25×")
+        XCTAssertEqual(PlaybackScrub.rateLabel(2), "2×")
     }
 }

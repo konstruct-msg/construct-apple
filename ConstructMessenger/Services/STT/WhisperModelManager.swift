@@ -50,6 +50,13 @@ public final class WhisperModelManager: ObservableObject {
 
     public static let shared = WhisperModelManager()
 
+    /// WhisperKit is linked into this app: iOS, not the Mac.
+    #if canImport(WhisperKit)
+    static let isBuiltIn = true
+    #else
+    static let isBuiltIn = false
+    #endif
+
     @Published public private(set) var modelStates: [WhisperModel: WhisperModelState] = {
         Dictionary(uniqueKeysWithValues: WhisperModel.allCases.map { ($0, .notDownloaded) })
     }()

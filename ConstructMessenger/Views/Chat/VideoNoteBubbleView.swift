@@ -162,6 +162,7 @@ struct VideoNoteBubbleView: View {
                 showsTranscript = true
             } catch {
                 Log.error("Video note transcription failed: \(error)", category: "VideoNoteBubbleView")
+                ErrorRouter.shared.report(error, context: "transcription")
             }
         }
     }
