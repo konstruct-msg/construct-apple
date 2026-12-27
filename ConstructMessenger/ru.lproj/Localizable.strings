@@ -1198,6 +1198,7 @@
 "history_sync_title_media_incomplete" = "Часть фото и файлов не дошла";
 "history_sync_body_media_retry_here" = "Их можно отправить позже: Связанные устройства → Перенос истории чатов → Только медиа.";
 "history_sync_body_media_retry_other" = "Их можно отправить позже с другого устройства.";
+"history_sync_body_chats_only" = "Фото и файлы с ними не пришли. Их можно отправить позже с другого устройства.";
 "history_sync_title_stopped" = "Перенос прервался";
 "history_sync_body_file" = "Историю можно перенести файлом.";
 "history_sync_footer_order" = "Сначала перенесём чаты, потом фото и файлы.";

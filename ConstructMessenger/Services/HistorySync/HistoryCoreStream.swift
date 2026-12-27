@@ -88,14 +88,15 @@ enum HistoryOutbound {
 
 // MARK: - Byte channels
 
-/// Where received bytes come from. `nil` is the end of the input: the socket closed or the file
-/// ended.
+/// Where received bytes come from. `nil` is the end of the input, which only a file has.
 /// Sendable: the stream reads it off the main actor (`HistoryImportSink` is an actor of its own).
 protocol HistoryByteSource: AnyObject, Sendable {
     func read(exactly count: Int) async throws -> Data?
 }
 
-/// A socket, over the nearby transport.
+/// A socket, over the nearby transport. The core stops asking once it has everything, so a socket
+/// that ends before that is a lost connection. Given to the core as the end of the input it read as
+/// "the data is corrupted" (2026-12-27).
 final class HistoryTransportSource: HistoryByteSource {
     private let transport: HistoryByteTransport
 
@@ -104,13 +105,7 @@ final class HistoryTransportSource: HistoryByteSource {
     }
 
     func read(exactly count: Int) async throws -> Data? {
-        do {
-            return try await transport.receiveExact(count)
-        } catch is HistoryByteTransportError {
-            return nil
-        } catch NearbyTransferError.connectionClosed {
-            return nil
-        }
+        try await transport.receiveExact(count)
     }
 }
 

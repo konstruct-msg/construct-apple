@@ -11,6 +11,7 @@
 
 import CoreData
 import Foundation
+import Network
 
 /// What `GetPreKeyBundles(own account, consumeOtpk: false)` says about one of our devices,
 /// reduced to the four things a history transfer needs. `hybridPublic` and the Kyber SPK are
@@ -149,7 +150,7 @@ enum HistoryChannel {
         }
 
         let fm = FileManager.default
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).cthf-part")
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(HistoryFiles.partExtension)")
         guard fm.createFile(atPath: tmp.path, contents: nil) else {
             throw HistoryError.Malformed(message: "malformed")
         }
@@ -173,7 +174,7 @@ enum HistoryChannel {
     }
 
     static func suggestedFileName(forSnapshot snapshotId: Data) -> String {
-        "konstruct-history-" + HistorySnapshotIdentity.tag(snapshotId) + ".cthf"
+        "konstruct-history-" + HistorySnapshotIdentity.tag(snapshotId) + "." + HistoryFiles.fileExtension
     }
 
     // MARK: - File: new device
@@ -259,6 +260,8 @@ enum HistoryTransferUserMessage {
             }
         case let e as NearbyTransferError:
             return e.errorDescription ?? NSLocalizedString("transfer_error_connection", comment: "")
+        case is NWError:
+            return NSLocalizedString("transfer_error_connection", comment: "")
         default:
             return error.userFacingMessage
         }

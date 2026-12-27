@@ -218,6 +218,19 @@ enum NetworkTiming {
         static let downloadRetryDelaysNs = mediaRetryDelaysMs(direction: .download).map { $0 * 1_000_000 }
     }
 
+    // MARK: - History over the local network
+
+    /// The same on Android (`HistoryNearby.kt`, `HistoryTransferRepository.kt`).
+    enum HistoryNearby {
+        /// How long the other device may say nothing on an open connection. It asks the server who we
+        /// are before it answers; longer than this it is gone.
+        static let silence = Duration.seconds(60)
+        /// How long the other device has for the second connection, once the chats are over.
+        static let comesBack = Duration.seconds(60)
+        static let connect = Duration.seconds(5)
+        static let retry = Duration.seconds(1)
+    }
+
     // MARK: - WebRTC
 
     enum WebRTC {

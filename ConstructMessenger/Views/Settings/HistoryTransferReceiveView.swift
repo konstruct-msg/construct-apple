@@ -82,12 +82,12 @@ struct HistoryTransferReceiveView: View {
     /// one (K18). A skip opening ends the offer. A drop in phase 2 keeps phase-1 rows and
     /// names the Settings retry.
     private func run() async {
-        defer { channel.cancel() }
         do {
             let local = try HistoryChannel.localKeys()
             var expectMedia = true
+            var limit: Duration?
             while expectMedia {
-                let outcome = try await channel.receive(local: local, coordinator: coordinator)
+                let outcome = try await channel.receive(local: local, coordinator: coordinator, within: limit)
                 switch outcome {
                 case .skipped:
                     expectMedia = false
@@ -96,6 +96,7 @@ struct HistoryTransferReceiveView: View {
                     case 1:
                         coordinator.markChatsTransferred()
                         coordinator.markMedia()
+                        limit = NetworkTiming.HistoryNearby.comesBack
                     default:
                         coordinator.markComplete()
                         expectMedia = false
@@ -107,13 +108,13 @@ struct HistoryTransferReceiveView: View {
             dismiss()
         } catch is CancellationError {
             // Sheet dismissed.
+        } catch NearbyTransferError.peerDidNotReturn {
+            // Sent as "Chats" from Settings, or the other device left: nothing here tells the two
+            // apart, and the chats have arrived either way.
+            coordinator.markChatsOnly()
         } catch {
             Log.error("history_receive_failed phase=\(coordinator.phase) error=\(error)", category: "HistorySync")
-            if coordinator.phase == .media {
-                coordinator.markMediaIncomplete()
-            } else {
-                coordinator.markSaveFileInstead()
-            }
+            coordinator.markFailed()
             errorMessage = HistoryTransferUserMessage.text(for: error)
         }
     }

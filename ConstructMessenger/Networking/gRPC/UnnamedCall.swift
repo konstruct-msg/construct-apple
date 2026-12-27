@@ -11,8 +11,9 @@ import Foundation
 enum UnnamedCall {
     /// Times the path itself may fail one call.
     static let pathFailures = 2
-    /// All tries, those the app cut itself included.
-    static let tries = 3
+    /// All tries, those the app cut itself included: a path that dies, the route leaving it, the
+    /// front coming up, and the call on the front.
+    static let tries = 4
 
     /// Runs `call` on the connection `lease` hands out, again on a fresh one when it fails.
     ///

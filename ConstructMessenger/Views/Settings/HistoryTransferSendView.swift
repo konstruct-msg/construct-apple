@@ -150,7 +150,6 @@ struct HistoryTransferSendView: View {
     /// one phase. Skip is a CTT1 v2 opening of type 0x03 so the new device's receive screen
     /// finishes instead of waiting; a receiver that is not listening costs one short wait.
     private func run() async {
-        defer { channel.cancel() }
         if skip || kind == .skip {
             await sendSkip()
             dismiss()
@@ -167,7 +166,10 @@ struct HistoryTransferSendView: View {
             switch kind {
             case .nearby:
                 try await channel.offer(.transcript, peer: peer, local: local, coordinator: coordinator, context: background)
-                try await channel.offer(.media, peer: peer, local: local, coordinator: coordinator, context: background)
+                try await channel.offer(
+                    .media, peer: peer, local: local, coordinator: coordinator, context: background,
+                    within: NetworkTiming.HistoryNearby.comesBack
+                )
             case .chatsOnly:
                 try await channel.offer(.transcript, peer: peer, local: local, coordinator: coordinator, context: background)
                 coordinator.markComplete()
@@ -184,7 +186,7 @@ struct HistoryTransferSendView: View {
             // Sheet dismissed.
         } catch {
             Log.error("history_send_failed kind=\(kind) error=\(error)", category: "HistorySync")
-            if coordinator.phase != .mediaIncomplete { coordinator.markSaveFileInstead() }
+            coordinator.markFailed()
             errorMessage = HistoryTransferUserMessage.text(for: error)
         }
     }
@@ -206,25 +208,20 @@ struct HistoryTransferSendView: View {
         let channel = self.channel
         let coordinator = self.coordinator
         // Unstructured so the offer runs on the main actor (where `channel` lives) without a
-        // child task having to carry its non-Sendable arguments; the group only races the two.
+        // child task having to carry its non-Sendable arguments.
         let offer = Task { @MainActor in
             try? await channel.offer(.skip, peer: peer, local: local, coordinator: coordinator, context: background)
         }
-        let wait = Task { try? await Task.sleep(for: Self.skipWait) }
+        let limit = Task {
+            try await Task.sleep(for: Self.skipWait)
+            offer.cancel()
+        }
         await withTaskCancellationHandler {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await offer.value }
-                group.addTask { await wait.value }
-                await group.next()
-                group.cancelAll()
-            }
+            await offer.value
         } onCancel: {
             offer.cancel()
-            wait.cancel()
         }
-        offer.cancel()
-        wait.cancel()
-        channel.cancel()
+        limit.cancel()
         coordinator.markSkipped()
     }
 
@@ -245,11 +242,10 @@ struct HistoryTransferSendView: View {
                 pinnedIdentity: DeviceLinkPendingPin.peerIdentity(forDeviceId: peerDeviceId)
             )
             let background = PersistenceController.shared.container.newBackgroundContext()
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("konstruct-history-\(UUID().uuidString).cthf")
+            HistoryFiles.removeLeftovers()
+            let staging = HistoryFiles.temporary("konstruct-history-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
             let result = try await HistoryChannel.writeFile(to: staging, peer: peer, local: local, context: background)
-            let named = FileManager.default.temporaryDirectory
-                .appendingPathComponent(HistoryChannel.suggestedFileName(forSnapshot: result.snapshotId))
+            let named = HistoryFiles.temporary(HistoryChannel.suggestedFileName(forSnapshot: result.snapshotId))
             try? FileManager.default.removeItem(at: named)
             try FileManager.default.moveItem(at: staging, to: named)
             exportedFile = named

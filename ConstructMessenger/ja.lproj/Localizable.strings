@@ -1056,6 +1056,7 @@
 "history_sync_title_media_incomplete" = "一部の写真とファイルが届きませんでした";
 "history_sync_body_media_retry_here" = "あとで送信できます：連携済みデバイス → チャット履歴の転送 → メディアのみ。";
 "history_sync_body_media_retry_other" = "あとでもう一方のデバイスから送信できます。";
+"history_sync_body_chats_only" = "写真とファイルは届いていません。あとでもう一方のデバイスから送信できます。";
 "history_sync_title_stopped" = "転送が中断しました";
 "history_sync_body_file" = "代わりにファイルで履歴を移せます。";
 "history_sync_footer_order" = "まずチャット、次に写真とファイルを転送します。";

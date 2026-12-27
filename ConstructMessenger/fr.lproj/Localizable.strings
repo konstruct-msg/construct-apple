@@ -1128,6 +1128,7 @@
 "history_sync_title_media_incomplete" = "Certaines photos et certains fichiers ne sont pas arrivés";
 "history_sync_body_media_retry_here" = "Vous pourrez les envoyer plus tard : Appareils liés → Transférer l’historique → Médias uniquement.";
 "history_sync_body_media_retry_other" = "Ils pourront être envoyés plus tard depuis votre autre appareil.";
+"history_sync_body_chats_only" = "Les photos et les fichiers ne sont pas arrivés avec elles. Ils pourront être envoyés plus tard depuis votre autre appareil.";
 "history_sync_title_stopped" = "Le transfert s’est interrompu";
 "history_sync_body_file" = "Vous pouvez transférer l’historique avec un fichier.";
 "history_sync_footer_order" = "D’abord les discussions, puis les photos et fichiers.";

@@ -1187,6 +1187,7 @@
 "history_sync_title_media_incomplete" = "Some photos and files did not arrive";
 "history_sync_body_media_retry_here" = "You can send them later: Linked devices → Transfer chat history → Media only.";
 "history_sync_body_media_retry_other" = "They can be sent later from your other device.";
+"history_sync_body_chats_only" = "Photos and files did not come with them. They can be sent later from your other device.";
 "history_sync_title_stopped" = "The transfer stopped";
 "history_sync_body_file" = "You can move the history with a file instead.";
 "history_sync_footer_order" = "Chats go first, then photos and files.";

@@ -44,6 +44,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // What grows or moves at launch, off the main thread.
         DispatchQueue.global(qos: .utility).async {
             LegacyOutgoingPayloads.remove()
+            HistoryFiles.removeLeftovers()
 
             // A spend unit whose message was never retried is never asked for by id, so its
             // per-key expiry never runs. This is the only thing that bounds that keyspace. On the

@@ -23,11 +23,11 @@ struct DeviceLinkOutcome: Sendable, Equatable {
     let pendingDeviceId: String?
 }
 
-/// Post-link UI phase — drives history sync without intermediate alerts.
+/// Whether a device that has just been linked still waits for the history (`AppRoot`). The device
+/// that sends it keeps its screens and its own state.
 enum DeviceLinkPhase: Equatable {
     case idle
-    case historySyncReceive(pendingDeviceId: String)
-    case historySyncSend(pendingDeviceId: String)
+    case receivingHistory
 }
 
 // Linking and the history offer with it are in every build since 2026-11-03 (owner). Two

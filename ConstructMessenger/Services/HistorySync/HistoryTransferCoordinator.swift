@@ -18,6 +18,8 @@ enum HistoryTransferPhase: Equatable {
     case chatsTransferred
     case media
     case complete
+    /// The chats arrived and no media connection followed them.
+    case chatsOnly
     case mediaIncomplete
     case skipped
     case saveFileInstead
@@ -145,12 +147,17 @@ final class HistoryTransferCoordinator {
         phase = .media
     }
 
-    func markMediaIncomplete() {
-        phase = .mediaIncomplete
+    func markChatsOnly() {
+        phase = .chatsOnly
     }
 
-    func markSaveFileInstead() {
-        phase = .saveFileInstead
+    /// The transfer broke off. With the chats over, what is missing is the media, which has a way of
+    /// its own to be sent again; before that, everything.
+    func markFailed() {
+        switch phase {
+        case .chatsTransferred, .media, .mediaIncomplete: phase = .mediaIncomplete
+        default: phase = .saveFileInstead
+        }
     }
 
     func markLocalNetwork(denied: Bool) {
