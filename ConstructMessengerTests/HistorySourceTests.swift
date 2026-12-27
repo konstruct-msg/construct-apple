@@ -143,4 +143,17 @@ final class HistorySourceTests: XCTestCase {
         XCTAssertEqual(HistorySend.receiver(among: ["a"]), .only("a"))
         XCTAssertEqual(HistorySend.receiver(among: ["a", "b"]), .ask)
     }
+
+    /// …and can tell them apart: a device that has not described itself has no name of its own.
+    ///
+    /// Mutation: the name alone.
+    func testTwoDevicesWithoutANameAreToldApart() {
+        let names = ["a0fb523b00000000", "e590672d00000000"].map {
+            AuthServiceClient.LinkedDevice(
+                id: $0, name: "Device", platform: .ios, lastSeen: Date(), createdAt: Date(),
+                isCurrent: false, isPrimary: false, sealedMetadata: Data()
+            ).nameWithId
+        }
+        XCTAssertEqual(names, ["Device · a0fb523b", "Device · e590672d"])
+    }
 }

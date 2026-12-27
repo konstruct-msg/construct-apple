@@ -216,7 +216,7 @@ struct DevicesView: View {
             presenting: historyKindAwaitingDevice
         ) { kind in
             ForEach(devices.filter { !$0.isCurrent }) { device in
-                Button(device.name) { historySend = HistorySend(kind: kind, deviceId: device.id) }
+                Button(device.nameWithId) { historySend = HistorySend(kind: kind, deviceId: device.id) }
             }
             Button(LocalizedStringKey("cancel"), role: .cancel) {}
         }
@@ -234,7 +234,7 @@ struct DevicesView: View {
             }
             Button(LocalizedStringKey("cancel"), role: .cancel) {}
         } message: {
-            if let name = deviceToRevoke?.name {
+            if let name = deviceToRevoke?.displayName {
                 Text(String(format: NSLocalizedString("device_revoke_confirm_message", comment: ""), name))
             }
         }
@@ -334,7 +334,7 @@ struct DevicesView: View {
             do {
                 try await AuthServiceClient.shared.revokeDevice(deviceId: device.id)
             } catch {
-                stayed.append(device.name)
+                stayed.append(device.nameWithId)
                 Log.error("revokeDevice failed for \(device.id.prefix(8)): \(error)", category: "DevicesView")
             }
         }
@@ -386,7 +386,7 @@ private struct DeviceRow: View {
                       color: isCurrent ? Color.CT.accent : Color.CT.textDim)
 
             VStack(alignment: .leading, spacing: DevicesSettingsLayout.deviceMetaSpacing) {
-                Text(displayName)
+                Text(device.displayName)
                     #if os(macOS)
                     .font(CTFont.bodyEmphasis)
                     #else
@@ -404,7 +404,7 @@ private struct DeviceRow: View {
                 //
                 // It is also the string `DEVICE_SET` prints at every authenticated session, so the
                 // screen and the log are comparable without translating between them.
-                Text(device.id.prefix(8))
+                Text(device.shortId)
                     .font(CTFont.mono(DevicesSettingsLayout.deviceIdFontSize))
                     .foregroundStyle(Color.CT.textDim)
                     .textSelection(.enabled)
@@ -440,29 +440,11 @@ private struct DeviceRow: View {
         }
     }
 
-    /// The device's own description, opened from `sealed_metadata`, or `nil` when there is none
-    /// to open.
-    ///
-    /// `nil` is ordinary, not an error: a device that has not published yet, or published before
-    /// this device was linked and has not re-sealed since, leaves no copy we can open. The row
-    /// then shows what it showed before any of this existed — the short id, which identifies it
-    /// either way.
-    private var described: Shared_Proto_Services_V1_DeviceMetadata? {
-        guard !device.sealedMetadata.isEmpty else { return nil }
-        return DeviceMetadataService.open(device.sealedMetadata, openingWith: CryptoManager.shared.openSealedToDevice)
-    }
-
-    private var displayName: String {
-        // `device.name` is the localised placeholder: the server holds no name and never will.
-        if let name = described?.deviceName, !name.isEmpty { return name }
-        return device.name
-    }
-
     private var platformSFSymbol: String {
         // The sealed description first — `device.platform` is what the server sent, and the
         // server holds no platform either. It stays as the fallback for the day a federated peer
         // sends one.
-        switch described?.platform ?? device.platform {
+        switch device.described?.platform ?? device.platform {
         case .ios:     return "iphone"
         case .desktop: return "laptopcomputer"
         case .android: return "candybarphone"
@@ -479,6 +461,32 @@ private struct DeviceRow: View {
         }
         return Self.relativeLastSeenFormatter.localizedString(for: device.lastSeen, relativeTo: Date())
     }
+}
+
+extension AuthServiceClient.LinkedDevice {
+    /// The device's own description, opened from `sealed_metadata`, or `nil` when there is none
+    /// to open.
+    ///
+    /// `nil` is ordinary, not an error: a device that has not published yet, or published before
+    /// this device was linked and has not re-sealed since, leaves no copy we can open. The row
+    /// then shows what it showed before any of this existed — the short id, which identifies it
+    /// either way.
+    var described: Shared_Proto_Services_V1_DeviceMetadata? {
+        guard !sealedMetadata.isEmpty else { return nil }
+        return DeviceMetadataService.open(sealedMetadata, openingWith: CryptoManager.shared.openSealedToDevice)
+    }
+
+    var displayName: String {
+        // `name` is the localised placeholder: the server holds no name and never will.
+        if let name = described?.deviceName, !name.isEmpty { return name }
+        return name
+    }
+
+    var shortId: String { String(id.prefix(8)) }
+
+    /// Where a device is chosen or named with no row beside it: two that have not described
+    /// themselves have one name (2026-12-27: "Device" and "Device", and one was to get the history).
+    var nameWithId: String { "\(displayName) · \(shortId)" }
 }
 
 private extension View {

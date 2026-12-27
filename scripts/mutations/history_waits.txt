@@ -67,3 +67,9 @@ file: ConstructMessenger/Networking/gRPC/UnnamedCall.swift
 tests: ConstructMessengerTests/UnnamedCallTests
 find: static let tries = 4
 replace: static let tries = 3
+
+name: the device to send to is named without its id
+file: ConstructMessenger/Views/Settings/DevicesView.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: "\(displayName) · \(shortId)"
+replace: "\(displayName)"
