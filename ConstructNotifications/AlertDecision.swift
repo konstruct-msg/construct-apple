@@ -16,8 +16,26 @@ enum PendingFetchOutcome: Equatable {
     /// The fetch did not complete: network, an expired token, the time budget. Nothing is known.
     case failed
     /// The page the server returned. `hasMore` means it was not everything waiting; `unsealed`
-    /// counts deliveries with no `SealedInner`, which the peek cannot read.
+    /// counts deliveries the peek cannot read (`WaitingDelivery.unsealed`).
     case fetched(hasMore: Bool, unsealed: Int)
+}
+
+/// What one waiting delivery is to the extension, before any peek.
+enum WaitingDelivery: Equatable {
+    /// Carries a `SealedInner`: the peek says what is in it.
+    case sealed
+    /// From our own account: a copy of what we wrote on another device, or its read mark. The
+    /// server wakes the phone for one without an alert (`push_announces`), so no alert is about
+    /// it, and it says nothing about the delivery an alert is about.
+    case ownCopy
+    /// Anything else in the open. Not readable here, so it shows the alert.
+    case unsealed
+
+    static func of(senderId: String, sealedInner: Data, myUserId: String) -> WaitingDelivery {
+        if !sealedInner.isEmpty { return .sealed }
+        guard !senderId.isEmpty else { return .unsealed }
+        return senderId.caseInsensitiveCompare(myUserId) == .orderedSame ? .ownCopy : .unsealed
+    }
 }
 
 enum AlertDecision: Equatable {

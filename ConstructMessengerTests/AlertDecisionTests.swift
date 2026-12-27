@@ -50,6 +50,40 @@ final class AlertDecisionTests: XCTestCase {
         XCTAssertEqual(decide(.fetched(hasMore: false, unsealed: 1), [.control]), .show(reason: "1 not sealed"))
     }
 
+    // MARK: - What a waiting delivery is
+
+    private let me = "ffeeddc6-14f2-4d02-a66a-caf0d8dfeda8"
+
+    /// Written on the Desktop, answered with a receipt: the page holds the copy of our own message
+    /// beside the receipt. The copy raised no banner of its own, so the receipt decides.
+    func testAReceiptBesideOurOwnCopyHidesTheAlert() {
+        let page = [
+            WaitingDelivery.of(senderId: me, sealedInner: Data(), myUserId: me),
+            WaitingDelivery.of(senderId: "", sealedInner: Data([1]), myUserId: me),
+        ]
+        XCTAssertEqual(page, [.ownCopy, .sealed])
+        let fetch = PendingFetchOutcome.fetched(hasMore: false, unsealed: page.count { $0 == .unsealed })
+        XCTAssertEqual(decide(fetch, [.control]), .hide(controlFrames: 1))
+    }
+
+    /// The server compares the two ids as UUIDs, so their spelling does not matter here either.
+    func testAnOwnCopyIsKnownInAnySpelling() {
+        XCTAssertEqual(WaitingDelivery.of(senderId: me.uppercased(), sealedInner: Data(), myUserId: me), .ownCopy)
+    }
+
+    /// Anything else in the open may be a message for the person.
+    func testAnUnsealedDeliveryOfSomebodyElseIsNotAnOwnCopy() {
+        for sender in ["5e493b3c-e833-4039-9f6c-1211f860e6f6", ""] {
+            XCTAssertEqual(WaitingDelivery.of(senderId: sender, sealedInner: Data(), myUserId: me), .unsealed, sender)
+        }
+        XCTAssertEqual(WaitingDelivery.of(senderId: "", sealedInner: Data(), myUserId: ""), .unsealed)
+    }
+
+    /// Sealed goes to the peek whoever it claims to be from.
+    func testASealedDeliveryIsPeekedWhateverItsSender() {
+        XCTAssertEqual(WaitingDelivery.of(senderId: me, sealedInner: Data([1]), myUserId: me), .sealed)
+    }
+
     // MARK: - ServerEndpoint
 
     func testTheEndpointRoundTrips() {
