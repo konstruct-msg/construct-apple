@@ -1,0 +1,63 @@
+# Every wait of a history transfer ends, and a linked device receives its history (todo 462). Each
+# block is one mutation of the rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/history_waits.txt
+
+name: the first connection that says nothing ends the offer
+file: ConstructMessenger/Services/Transfer/HistoryNearbyChannel.swift
+tests: ConstructMessengerTests/HistoryNearbyChannelTests
+find: Log.info("history_opening a connection ended unanswered: \(error)", category: "HistorySync")
+replace: throw error
+
+name: a refused port is waited for
+file: ConstructMessenger/Services/Transfer/HistoryNearbyChannel.swift
+tests: ConstructMessengerTests/HistoryWaitsEndTests
+find: case .waiting(let error) where error == .posix(.ECONNREFUSED): ready.finish(throwing: error)
+replace: case .waiting(let error) where error == .posix(.ENOENT): ready.finish(throwing: error)
+
+name: a limit ends with the wrong reason
+file: ConstructMessenger/Services/Transfer/HistoryNearbyChannel.swift
+tests: ConstructMessengerTests/HistoryWaitsEndTests
+find: try await NearbyWait.within(limit, or: .peerDidNotReturn, connect)
+replace: try await NearbyWait.within(limit, connect)
+
+name: a closed screen reads as a broken transfer
+file: ConstructMessenger/Services/Transfer/HistoryNearbyChannel.swift
+tests: ConstructMessengerTests/HistoryWaitsEndTests
+find: for try await value in values { return value }\n        throw CancellationError()
+replace: for try await value in values { return value }\n        throw NearbyTransferError.connectionClosed
+
+name: what breaks off after the chats takes everything with it
+file: ConstructMessenger/Services/HistorySync/HistoryTransferCoordinator.swift
+tests: ConstructMessengerTests/HistoryWaitsEndTests
+find: case .chatsTransferred, .media, .mediaIncomplete: phase = .mediaIncomplete
+replace: case .media, .mediaIncomplete: phase = .mediaIncomplete
+
+name: a half-written file stays
+file: ConstructMessenger/Services/HistorySync/HistoryFiles.swift
+tests: ConstructMessengerTests/HistoryWaitsEndTests
+find: where [fileExtension, partExtension].contains(entry.pathExtension)
+replace: where [fileExtension].contains(entry.pathExtension)
+
+name: the sign-in is asked before the link
+file: ConstructMessenger/ViewModels/AppRoot.swift
+tests: ConstructMessengerTests/AppRootTests
+find: if linkPhase == .receivingHistory { return .receiveHistory }
+replace: if linkPhase == .receivingHistory, !isAuthenticated { return .receiveHistory }
+
+name: the link is asked before the store
+file: ConstructMessenger/ViewModels/AppRoot.swift
+tests: ConstructMessengerTests/AppRootTests
+find: if !storeOpen { return .storeUnreadable }
+replace: if !storeOpen, linkPhase == .idle { return .storeUnreadable }
+
+name: the unnamed connection is dropped only with the message one
+file: ConstructMessenger/Networking/gRPC/GRPCChannelManager.swift
+tests: ConstructMessengerTests/MediaConnectionTests
+find: dropMediaClients()\n        invalidateSealedPersistentClient()\n        var didInvalidate = false
+replace: dropMediaClients()\n        if _conn != nil { invalidateSealedPersistentClient() }\n        var didInvalidate = false
+
+name: a call has no try left for the front
+file: ConstructMessenger/Networking/gRPC/UnnamedCall.swift
+tests: ConstructMessengerTests/UnnamedCallTests
+find: static let tries = 4
+replace: static let tries = 3

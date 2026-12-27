@@ -36,6 +36,10 @@ struct ContentView: View {
         )
     }
 
+    private var root: AppRoot {
+        authViewModel.root(storeOpen: storeFailure == nil, orientationCompleted: orientationCompletedForCurrentUser)
+    }
+
     private func provisionRecoveryKey(promptIfNeeded: Bool) async {
         guard let userId = authViewModel.currentUserId ?? AuthSessionManager.shared.currentUserId else {
             return
@@ -47,47 +51,45 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if storeFailure != nil {
-                // Before anything else: no screen of the app runs on a store that is not open.
+            switch root {
+            case .storeUnreadable:
                 NavigationStack {
                     KeysRecoveryView(reason: .storeUnreadable) {
                         storeFailure = LocalRepositories.openAppStoreIfNeeded()
                     }
                 }
                 .environment(authViewModel)
-            } else if authViewModel.hasRegisteredDeviceKeys == nil {
-                // Auth state not yet resolved — show splash while Keychain is read.
-                // This happens on cold launch AND when coming to foreground with a locked
-                // device (SecurityGateView sits in ZStack so onAppear fires immediately).
+            case .receiveHistory:
+                // A screen of its own. As a cover over the linking screen it went with onboarding
+                // the moment the account was signed in, and the history had nobody to receive it.
+                NavigationStack {
+                    HistoryTransferOfferView(
+                        userId: authViewModel.currentUserId ?? "",
+                        localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
+                        onFinish: { authViewModel.clearDeviceLinkPhase() }
+                    )
+                }
+            case .splash:
+                // Cold launch, and coming to the foreground with a locked device (SecurityGateView
+                // sits in ZStack so onAppear fires immediately).
                 SplashView()
-            } else if authViewModel.deviceKeysUnavailable {
-                // Authenticated but crypto keys couldn't be loaded — show recovery screen.
+            case .keysUnavailable:
                 // Keys are NOT wiped; user can retry, recover via seed phrase, or register new.
                 // A screen of its own, so it brings the stack its title needs.
                 NavigationStack { KeysRecoveryView() }
                     .environment(authViewModel)
-            } else if authViewModel.deviceDeregistered {
-                // Server rejected this device as unregistered but the keys are still present.
+            case .deregistered:
                 // Same recovery screen (retry / seed / new account) — never a silent wipe.
                 NavigationStack { KeysRecoveryView(reason: .deviceDeregistered) }
                     .environment(authViewModel)
-            } else if authViewModel.isAuthenticated || authViewModel.hasRegisteredDeviceKeys == true {
-                // Authenticated OR definitively registered — main app or first-run orientation.
-                // Checking isAuthenticated here prevents a flash to OnboardingView when
-                // Keychain is temporarily unavailable (before the first unlock) but
-                // the user's session is still valid in memory.
-                //
-                // Orientation is product education (not identity init). Skip always available.
-                // Shown once per identity on this device (new registration always sees it).
-                if orientationCompletedForCurrentUser {
-                    MainTabView()
-                        .environment(authViewModel)
-                        .environment(chatsViewModel)
-                } else {
-                    OrientationView(openSynapsOnFinish: true)
-                }
-            } else {
-                // No device keys and not authenticated → new user or wiped account.
+            case .main:
+                MainTabView()
+                    .environment(authViewModel)
+                    .environment(chatsViewModel)
+            case .orientation:
+                // Product education (not identity init). Skip always available.
+                OrientationView(openSynapsOnFinish: true)
+            case .onboarding:
                 OnboardingView()
                     .onDisappear {
                         authViewModel.refreshDeviceKeyState()

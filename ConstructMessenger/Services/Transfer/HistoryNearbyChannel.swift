@@ -16,18 +16,54 @@ import Network
 
 // MARK: - NWConnection as a byte pipe
 
+/// The other device going silent ends a call after `silence`; the caller's cancellation, at once.
+/// Either way whoever holds the transport closes it.
 final class NWConnectionTransport: HistoryByteTransport, @unchecked Sendable {
     private let conn: NWConnection
+    private let silence: Duration
 
-    init(_ conn: NWConnection) {
+    init(_ conn: NWConnection, silence: Duration = NetworkTiming.HistoryNearby.silence) {
         self.conn = conn
+        self.silence = silence
+    }
+
+    /// Starts `conn` and waits until it carries bytes; one that does not is closed.
+    static func opening(
+        _ conn: NWConnection,
+        on queue: DispatchQueue,
+        within limit: Duration = NetworkTiming.HistoryNearby.connect
+    ) async throws -> NWConnectionTransport {
+        do {
+            try await NearbyWait.within(limit) {
+                try await NearbyWait.first { (ready: NearbyWait.Answer<Void>) in
+                    conn.stateUpdateHandler = { state in
+                        switch state {
+                        case .ready: ready.yield(())
+                        case .failed(let error): ready.finish(throwing: error)
+                        // Nobody listens there any more, and the system does not ask again: between
+                        // its two connections the other device takes a new port.
+                        case .waiting(let error) where error == .posix(.ECONNREFUSED): ready.finish(throwing: error)
+                        case .cancelled: ready.finish(throwing: NearbyTransferError.connectionClosed)
+                        default: break
+                        }
+                    }
+                    conn.start(queue: queue)
+                }
+            }
+        } catch {
+            conn.cancel()
+            throw error
+        }
+        return NWConnectionTransport(conn)
     }
 
     func send(_ data: Data) async throws {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.send(content: data, completion: .contentProcessed { error in
-                if let error { cont.resume(throwing: error) } else { cont.resume() }
-            })
+        try await NearbyWait.within(silence) { [conn] in
+            try await NearbyWait.first { (sent: NearbyWait.Answer<Void>) in
+                conn.send(content: data, completion: .contentProcessed { error in
+                    if let error { sent.finish(throwing: error) } else { sent.yield(()) }
+                })
+            }
         }
     }
 
@@ -36,20 +72,21 @@ final class NWConnectionTransport: HistoryByteTransport, @unchecked Sendable {
         buffer.reserveCapacity(count)
         while buffer.count < count {
             let remaining = count - buffer.count
-            let chunk = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
-                conn.receive(minimumIncompleteLength: 1, maximumLength: remaining) { data, _, isComplete, error in
-                    if let error {
-                        cont.resume(throwing: error)
-                    } else if let data, !data.isEmpty {
-                        cont.resume(returning: data)
-                    } else if isComplete {
-                        cont.resume(throwing: NearbyTransferError.connectionClosed)
-                    } else {
-                        cont.resume(returning: Data())
+            buffer.append(try await NearbyWait.within(silence) { [conn] in
+                try await NearbyWait.first { (received: NearbyWait.Answer<Data>) in
+                    conn.receive(minimumIncompleteLength: 1, maximumLength: remaining) { data, _, isComplete, error in
+                        if let error {
+                            received.finish(throwing: error)
+                        } else if let data, !data.isEmpty {
+                            received.yield(data)
+                        } else if isComplete {
+                            received.finish(throwing: NearbyTransferError.connectionClosed)
+                        } else {
+                            received.yield(Data())
+                        }
                     }
                 }
-            }
-            buffer.append(chunk)
+            })
         }
         return buffer
     }
@@ -65,6 +102,41 @@ final class NWConnectionTransport: HistoryByteTransport, @unchecked Sendable {
 /// anything before a connection: a refused Local Network permission, a VPN that keeps the
 /// devices apart, and a slow network all looked the same — two devices waiting in silence.
 enum NearbyWait {
+    typealias Answer<Value> = AsyncThrowingStream<Value, Error>.Continuation
+
+    /// The first thing `start` hands over. Network's callbacks know nothing of task cancellation, and
+    /// a continuation over them outlived the screen that waited: this ends with it.
+    static func first<Value: Sendable>(
+        isolation: isolated (any Actor)? = #isolation,
+        _ start: (Answer<Value>) -> Void
+    ) async throws -> Value {
+        try await next(of: AsyncThrowingStream(bufferingPolicy: .bufferingOldest(1), start))
+    }
+
+    /// The next one of `values`; the stream goes on for whoever asks after.
+    static func next<Value: Sendable>(of values: AsyncThrowingStream<Value, Error>) async throws -> Value {
+        for try await value in values { return value }
+        throw CancellationError()
+    }
+
+    /// `work`, ended with `error` once `limit` has passed. `work` has to answer to cancellation.
+    static func within<Value: Sendable>(
+        _ limit: Duration,
+        or error: NearbyTransferError = .connectionClosed,
+        _ work: @Sendable @escaping () async throws -> Value
+    ) async throws -> Value {
+        try await withThrowingTaskGroup(of: Value.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw error
+            }
+            guard let value = try await group.next() else { throw CancellationError() }
+            return value
+        }
+    }
+
     /// `kDNSServiceErr_PolicyDenied`: the system refuses this app the local network.
     static let policyDenied: DNSServiceErrorType = -65_570
 
@@ -121,18 +193,6 @@ final class HistoryNearbyChannel {
     static let peerKeysRetryDelay: Duration = .seconds(2)
 
     private let queue = DispatchQueue(label: "com.construct.history.transfer", qos: .userInitiated)
-    private var listener: NWListener?
-    private var browser: NWBrowser?
-    private var transport: NWConnectionTransport?
-
-    func cancel() {
-        listener?.cancel()
-        browser?.cancel()
-        transport?.close()
-        listener = nil
-        browser = nil
-        transport = nil
-    }
 
     // MARK: - Offering device
 
@@ -161,30 +221,49 @@ final class HistoryNearbyChannel {
         throw lastError
     }
 
-    /// Advertise, accept one connection, run the CTT1 v2 opening/reply, then stream one phase.
-    /// `context` is a background context; the encoder is driven on its queue.
+    /// Advertise, run the CTT1 v2 opening/reply with whoever answers, then stream one phase.
+    /// `context` is a background context; the encoder is driven on its queue. `limit` is how long to
+    /// wait for the other device, none while the person may still be walking over to it.
     func offer(
         _ kind: OfferKind,
         peer: HistoryPeer,
         local: HistoryLocalKeys,
         coordinator: HistoryTransferCoordinator,
-        context: NSManagedObjectContext
+        context: NSManagedObjectContext,
+        within limit: Duration? = nil
     ) async throws {
         let tag = historyDiscoveryTag(userIdDashed: local.userIdDashed, deviceIdHex: peer.deviceIdHex)
-        let instanceName = historyDiscoveryInstanceName(tag: tag)
-        let conn = try await acceptConnection(instanceName: instanceName) { denied in
+        let (listener, arrivals) = try listen(as: historyDiscoveryInstanceName(tag: tag)) { denied in
             coordinator.markLocalNetwork(denied: denied)
         }
-        let transport = NWConnectionTransport(conn)
-        self.transport = transport
-        defer { transport.close(); self.transport = nil }
-        try await Self.runOffer(kind, over: transport, peer: peer, local: local, coordinator: coordinator, context: context)
+        defer { listener.cancel() }
+        let queue = self.queue
+        let next: @Sendable () async throws -> HistoryByteTransport = {
+            while true {
+                let conn = try await NearbyWait.next(of: arrivals)
+                do {
+                    return try await NWConnectionTransport.opening(conn, on: queue)
+                } catch {
+                    try Task.checkCancellation()
+                    Log.info("history_listen a connection did not open: \(error)", category: "HistorySync")
+                }
+            }
+        }
+        try await Self.runOffer(
+            kind,
+            to: {
+                guard let limit else { return try await next() }
+                return try await NearbyWait.within(limit, or: .peerDidNotReturn, next)
+            },
+            peer: peer, local: local, coordinator: coordinator, context: context
+        )
     }
 
-    /// The offering side over any byte pipe — the in-process tests drive it over a duplex.
+    /// The offering side over any byte pipe — the in-process tests drive it over a duplex. `next` is
+    /// the next connection somebody opens to us.
     static func runOffer(
         _ kind: OfferKind,
-        over transport: HistoryByteTransport,
+        to next: () async throws -> HistoryByteTransport,
         peer: HistoryPeer,
         local: HistoryLocalKeys,
         coordinator: HistoryTransferCoordinator,
@@ -198,14 +277,19 @@ final class HistoryNearbyChannel {
             // reply is then checked against `peer`, so it is pinned too.
             pinnedReceiverIdentity: nil
         )
-        try await transport.send(sender.firstFrame())
-        Log.info("history_opening_sent kind=\(kind) snapshot=\(HistorySnapshotIdentity.tag(sender.snapshotId())) to=\(peer.deviceIdHex.prefix(8))…", category: "HistorySync")
+        let opening = sender.firstFrame()
         if kind == .skip {
+            let transport = try await next()
+            defer { transport.close() }
+            try await transport.send(opening)
+            Log.info("history_opening_sent kind=skip to=\(peer.deviceIdHex.prefix(8))…", category: "HistorySync")
             coordinator.markSkipped()
             return
         }
 
-        let reply = try await transport.receiveExact(Int(historyReplyLen()))
+        let (transport, reply) = try await answer(to: opening, from: next)
+        defer { transport.close() }
+        Log.info("history_opening_answered kind=\(kind) snapshot=\(HistorySnapshotIdentity.tag(sender.snapshotId())) to=\(peer.deviceIdHex.prefix(8))…", category: "HistorySync")
         do {
             try sender.acceptReply(reply: reply)
         } catch {
@@ -241,75 +325,88 @@ final class HistoryNearbyChannel {
         )
     }
 
-    private func acceptConnection(
-        instanceName: String,
-        onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
-    ) async throws -> NWConnection {
-        let params = NWParameters.tcp
-        params.includePeerToPeer = true
-        let listener = try NWListener(using: params)
-        listener.service = NWListener.Service(name: instanceName, type: NearbyTransferService.serviceType)
-        self.listener = listener
-        let conn = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<NWConnection, Error>) in
-            let flag = ResumeOnce()
-            listener.stateUpdateHandler = { state in
-                Log.info("history_listen state=\(NearbyWait.describe(state))", category: "HistorySync")
-                switch state {
-                case .waiting(let error):
-                    let denied = NearbyWait.isLocalNetworkDenied(error)
-                    Task { @MainActor in onLocalNetwork(denied) }
-                case .ready:
-                    Task { @MainActor in onLocalNetwork(false) }
-                case .failed(let error):
-                    guard !flag.done else { return }
-                    flag.done = true
-                    cont.resume(throwing: error)
-                case .cancelled:
-                    guard !flag.done else { return }
-                    flag.done = true
-                    cont.resume(throwing: CancellationError())
-                default:
-                    break
-                }
+    /// Whoever answers the opening. A device tries every address it was told at once and keeps the
+    /// first that opens, so a connection that ends unanswered was not the other device: the next one
+    /// gets the same opening (Android took such a connection for the media, 2026-12-27).
+    private static func answer(
+        to opening: Data,
+        from next: () async throws -> HistoryByteTransport
+    ) async throws -> (HistoryByteTransport, Data) {
+        while true {
+            let transport = try await next()
+            do {
+                try await transport.send(opening)
+                return (transport, try await transport.receiveExact(Int(historyReplyLen())))
+            } catch {
+                transport.close()
+                try Task.checkCancellation()
+                Log.info("history_opening a connection ended unanswered: \(error)", category: "HistorySync")
             }
-            // Whether the offer is on the network at all: the listener can be ready and still
-            // not advertised.
-            listener.serviceRegistrationUpdateHandler = { change in
-                switch change {
-                case .add: Log.info("history_listen advertised", category: "HistorySync")
-                case .remove: Log.info("history_listen withdrawn", category: "HistorySync")
-                @unknown default: break
-                }
-            }
-            listener.newConnectionHandler = { connection in
-                guard !flag.done else { connection.cancel(); return }
-                flag.done = true
-                cont.resume(returning: connection)
-            }
-            listener.start(queue: queue)
         }
-        listener.cancel()
-        self.listener = nil
-        conn.start(queue: queue)
-        try await waitForReady(conn)
-        return conn
+    }
+
+    /// The offer on the local network, and the connections opened to it.
+    private func listen(
+        as instanceName: String,
+        onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
+    ) throws -> (NWListener, AsyncThrowingStream<NWConnection, Error>) {
+        let listener = try NWListener(using: Self.parameters())
+        listener.service = NWListener.Service(name: instanceName, type: NearbyTransferService.serviceType)
+        let (arrivals, arrived) = AsyncThrowingStream<NWConnection, Error>.makeStream()
+        listener.stateUpdateHandler = { state in
+            Log.info("history_listen state=\(NearbyWait.describe(state))", category: "HistorySync")
+            switch state {
+            case .waiting(let error):
+                let denied = NearbyWait.isLocalNetworkDenied(error)
+                Task { @MainActor in onLocalNetwork(denied) }
+            case .ready:
+                Task { @MainActor in onLocalNetwork(false) }
+            case .failed(let error):
+                arrived.finish(throwing: error)
+            case .cancelled:
+                arrived.finish()
+            default:
+                break
+            }
+        }
+        // Whether the offer is on the network at all: the listener can be ready and still
+        // not advertised.
+        listener.serviceRegistrationUpdateHandler = { change in
+            switch change {
+            case .add: Log.info("history_listen advertised", category: "HistorySync")
+            case .remove: Log.info("history_listen withdrawn", category: "HistorySync")
+            @unknown default: break
+            }
+        }
+        listener.newConnectionHandler = { connection in
+            if case .terminated = arrived.yield(connection) { connection.cancel() }
+        }
+        listener.start(queue: queue)
+        return (listener, arrivals)
     }
 
     // MARK: - New device
 
-    /// Browse for the offering device, verify its opening, reply, import one phase.
+    /// Browse for the offering device, verify its opening, reply, import one phase. `limit` is how
+    /// long to look for it, none for the first connection.
     func receive(
         local: HistoryLocalKeys,
-        coordinator: HistoryTransferCoordinator
+        coordinator: HistoryTransferCoordinator,
+        within limit: Duration? = nil
     ) async throws -> ReceiveOutcome {
         let tag = historyDiscoveryTag(userIdDashed: local.userIdDashed, deviceIdHex: local.deviceIdHex)
         let instanceName = historyDiscoveryInstanceName(tag: tag)
-        let conn = try await connect(instanceName: instanceName) { denied in
-            coordinator.markLocalNetwork(denied: denied)
+        let connect: @Sendable () async throws -> NWConnectionTransport = {
+            try await self.connect(instanceName: instanceName) { denied in
+                coordinator.markLocalNetwork(denied: denied)
+            }
         }
-        let transport = NWConnectionTransport(conn)
-        self.transport = transport
-        defer { transport.close(); self.transport = nil }
+        let transport = if let limit {
+            try await NearbyWait.within(limit, or: .peerDidNotReturn, connect)
+        } else {
+            try await connect()
+        }
+        defer { transport.close() }
         return try await Self.runReceive(
             over: transport,
             local: local,
@@ -356,18 +453,32 @@ final class HistoryNearbyChannel {
         }
     }
 
+    /// The connection to whoever offers `instanceName`. A place that does not answer is looked up and
+    /// asked again: the network still remembers an offer that has ended.
     private func connect(
         instanceName: String,
         onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
-    ) async throws -> NWConnection {
-        let params = NWParameters.tcp
-        params.includePeerToPeer = true
-        let endpoint = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<NWEndpoint, Error>) in
-            let flag = ResumeOnce()
-            let browser = NWBrowser(for: .bonjour(type: NearbyTransferService.serviceType, domain: nil), using: params)
-            self.browser = browser
+    ) async throws -> NWConnectionTransport {
+        while true {
+            let endpoint = try await find(instanceName, onLocalNetwork: onLocalNetwork)
+            do {
+                return try await NWConnectionTransport.opening(NWConnection(to: endpoint, using: Self.parameters()), on: queue)
+            } catch {
+                try Task.checkCancellation()
+                Log.info("history_browse the place found did not answer: \(error)", category: "HistorySync")
+            }
+            try await Task.sleep(for: NetworkTiming.HistoryNearby.retry)
+        }
+    }
+
+    private func find(
+        _ instanceName: String,
+        onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
+    ) async throws -> NWEndpoint {
+        let browser = NWBrowser(for: .bonjour(type: NearbyTransferService.serviceType, domain: nil), using: Self.parameters())
+        defer { browser.cancel() }
+        return try await NearbyWait.first { (found: NearbyWait.Answer<NWEndpoint>) in
             browser.browseResultsChangedHandler = { results, _ in
-                guard !flag.done else { return }
                 let match = results.first(where: {
                     if case .service(let name, _, _, _) = $0.endpoint { return name == instanceName }
                     return false
@@ -375,13 +486,9 @@ final class HistoryNearbyChannel {
                 // Other devices' offers are counted, never named: an instance name is a tag of
                 // an account and a device.
                 Log.info("history_browse results=\(results.count) ours=\(match != nil)", category: "HistorySync")
-                if let match {
-                    flag.done = true
-                    cont.resume(returning: match.endpoint)
-                }
+                if let match { found.yield(match.endpoint) }
             }
             browser.stateUpdateHandler = { state in
-                guard !flag.done else { return }
                 Log.info("history_browse state=\(NearbyWait.describe(state))", category: "HistorySync")
                 switch state {
                 case .waiting(let error):
@@ -390,40 +497,18 @@ final class HistoryNearbyChannel {
                 case .ready:
                     Task { @MainActor in onLocalNetwork(false) }
                 case .failed(let error):
-                    flag.done = true
-                    cont.resume(throwing: error)
-                case .cancelled:
-                    flag.done = true
-                    cont.resume(throwing: CancellationError())
+                    found.finish(throwing: error)
                 default:
                     break
                 }
             }
             browser.start(queue: queue)
         }
-        browser?.cancel()
-        browser = nil
-        let conn = NWConnection(to: endpoint, using: params)
-        conn.start(queue: queue)
-        try await waitForReady(conn)
-        return conn
     }
 
-    private func waitForReady(_ conn: NWConnection) async throws {
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            let flag = ResumeOnce()
-            conn.stateUpdateHandler = { state in
-                guard !flag.done else { return }
-                switch state {
-                case .ready:
-                    flag.done = true; cont.resume()
-                case .failed(let error):
-                    flag.done = true; cont.resume(throwing: error)
-                case .cancelled:
-                    flag.done = true; cont.resume(throwing: CancellationError())
-                default: break
-                }
-            }
-        }
+    private static func parameters() -> NWParameters {
+        let params = NWParameters.tcp
+        params.includePeerToPeer = true
+        return params
     }
 }

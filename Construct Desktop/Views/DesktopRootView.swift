@@ -42,11 +42,13 @@ struct DesktopRootView: View {
     /// Read again when the recovery sheet closes: `AccountAddress` is not observable.
     @State private var hasAccountAddress = AccountAddress.own() != nil
     @State private var callManager = CallManager.shared
-    @State private var showReceiveHistorySync = false
     /// Why the store is not open, or nil (`LocalRepositories.storeFailure`): read at launch, after
     /// a retry, and whenever the store is replaced.
     @State private var storeFailure = LocalRepositories.storeFailure
-    @State private var historySyncPendingDeviceId: String? = nil
+
+    private var root: AppRoot {
+        authViewModel.root(storeOpen: storeFailure == nil, orientationCompleted: orientationCompletedForCurrentUser)
+    }
 
     private var orientationCompletedForCurrentUser: Bool {
         OrientationStore.isCompleted(
@@ -67,15 +69,15 @@ struct DesktopRootView: View {
 
     var body: some View {
         Group {
-            if storeFailure != nil {
-                // Before anything else: no screen of the app runs on a store that is not open.
+            switch root {
+            case .storeUnreadable:
                 NavigationStack {
                     KeysRecoveryView(reason: .storeUnreadable) {
                         storeFailure = LocalRepositories.openAppStoreIfNeeded()
                     }
                 }
                 .environment(authViewModel)
-            } else if showReceiveHistorySync {
+            case .receiveHistory:
                 // The whole window, not a banner over it: right after a link nothing else here is
                 // usable yet, and until 2026-10-25 the banner sat over the onboarding screen it
                 // had not replaced. Wi-Fi waits here; a file and Skip are the ways out.
@@ -86,28 +88,24 @@ struct DesktopRootView: View {
                         onFinish: {
                             authViewModel.clearDeviceLinkPhase()
                             authViewModel.refreshDeviceKeyState()
-                            historySyncPendingDeviceId = nil
-                            showReceiveHistorySync = false
                         }
                     )
                 }
-            } else if authViewModel.hasRegisteredDeviceKeys == nil {
+            case .splash:
                 SplashView()
-            } else if authViewModel.deviceKeysUnavailable {
+            case .keysUnavailable:
                 // A screen of its own, so it brings the stack its title needs.
                 NavigationStack { KeysRecoveryView() }
                     .environment(authViewModel)
-            } else if authViewModel.deviceDeregistered {
+            case .deregistered:
                 // Server rejected this device as unregistered — recover, don't wipe silently.
                 NavigationStack { KeysRecoveryView(reason: .deviceDeregistered) }
                     .environment(authViewModel)
-            } else if authViewModel.isAuthenticated || authViewModel.hasRegisteredDeviceKeys == true {
-                if orientationCompletedForCurrentUser {
-                    mainContent
-                } else {
-                    OrientationView(openSynapsOnFinish: true)
-                }
-            } else {
+            case .main:
+                mainContent
+            case .orientation:
+                OrientationView(openSynapsOnFinish: true)
+            case .onboarding:
                 OnboardingView()
                     .environment(authViewModel)
                     .onDisappear {
@@ -188,13 +186,6 @@ struct DesktopRootView: View {
         }
         .onChange(of: chatsViewModel.totalUnreadCount) { _, count in
             NSApplication.shared.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
-        }
-        .onChange(of: authViewModel.deviceLinkPhase) { _, phase in
-            Log.info("Desktop deviceLinkPhase → \(phase)", category: "DeviceLink")
-            if case .historySyncReceive(let pendingId) = phase {
-                historySyncPendingDeviceId = pendingId
-                showReceiveHistorySync = true
-            }
         }
     }
 

@@ -22,8 +22,6 @@ struct DeviceLinkShowQRView: View {
 
     @State private var vm = DeviceLinkViewModel()
     @State private var showError = false
-    @State private var showReceiveHistorySync = false
-    @State private var receiveUserId: String = ""
 
     var body: some View {
         content
@@ -51,31 +49,13 @@ struct DeviceLinkShowQRView: View {
             }
         }
         .onChange(of: vm.errorMessage) { _, msg in showError = msg != nil }
-        // Link handshake completed — this (new) device pulls credentials, then
-        // offers to receive message history, mirroring DeviceLinkScanView.
+        // Signed in, the app itself goes on to receive the history (`AppRoot`), and this goes.
         .onChange(of: vm.linkOutcome) { _, outcome in
             guard let outcome else { return }
             Task {
                 await authViewModel.completeDeviceLink(outcome)
-                receiveUserId = outcome.userId
-                showReceiveHistorySync = true
+                dismiss()
             }
-        }
-        .fullScreenCover(isPresented: $showReceiveHistorySync) {
-            HistoryTransferOfferView(
-                userId: receiveUserId,
-                localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-                onFinish: {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
-            )
-            .sheetNavigation(closes: false)
-            .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-                .onDisappear {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
         }
     }
 

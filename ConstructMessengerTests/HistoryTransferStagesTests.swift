@@ -14,7 +14,8 @@ final class HistoryTransferStagesTests: XCTestCase {
     private typealias Screen = HistoryTransferScreen
 
     private static let phases: [HistoryTransferPhase] = [
-        .idle, .transcript, .chatsTransferred, .media, .complete, .mediaIncomplete, .skipped, .saveFileInstead,
+        .idle, .transcript, .chatsTransferred, .media, .complete, .chatsOnly, .mediaIncomplete, .skipped,
+        .saveFileInstead,
     ]
 
     /// Every phase, written out: a new phase must be placed here by hand.
@@ -25,6 +26,7 @@ final class HistoryTransferStagesTests: XCTestCase {
             (.chatsTransferred, .moving, "history_sync_title_sending_media", "history_sync_title_receiving_media"),
             (.media, .moving, "history_sync_title_sending_media", "history_sync_title_receiving_media"),
             (.complete, .done, "history_sync_done", "history_sync_done"),
+            (.chatsOnly, .done, "history_sync_chats_done", "history_sync_chats_done"),
             (.mediaIncomplete, .incomplete, "history_sync_title_media_incomplete", "history_sync_title_media_incomplete"),
             (.saveFileInstead, .stopped, "history_sync_title_stopped", "history_sync_title_stopped"),
             (.skipped, .done, "history_sync_skip_sending", "history_sync_skip_sending"),

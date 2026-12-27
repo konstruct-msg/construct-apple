@@ -49,7 +49,7 @@ struct HistoryTransferOfferView: View {
         }
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [UTType(filenameExtension: "cthf") ?? .data]
+            allowedContentTypes: [UTType(filenameExtension: HistoryFiles.fileExtension) ?? .data]
         ) { result in
             switch result {
             case .success(let url):
@@ -85,7 +85,7 @@ struct HistoryTransferOfferView: View {
     // MARK: - File import
 
     /// Copy the picked file out of its security scope, verify + decapsulate + import on a
-    /// background context. Any refusal leaves the copy in place for a retry; success deletes it.
+    /// background context. The copy goes either way: a retry makes another from the picked file.
     private func importFile(from picked: URL) async {
         isImporting = true
         defer { isImporting = false }
@@ -95,14 +95,13 @@ struct HistoryTransferOfferView: View {
         let staging: URL
         do {
             local = try HistoryChannel.localKeys()
-            staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("konstruct-import-\(UUID().uuidString).cthf")
-            try? FileManager.default.removeItem(at: staging)
+            staging = HistoryFiles.temporary("konstruct-import-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
             try FileManager.default.copyItem(at: picked, to: staging)
         } catch {
             errorMessage = HistoryTransferUserMessage.text(for: error)
             return
         }
+        defer { try? FileManager.default.removeItem(at: staging) }
         do {
             let summary = try await HistoryChannel.importFile(
                 at: staging,

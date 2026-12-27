@@ -106,7 +106,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let store = PersistenceController(inMemory: true).container.viewContext
         let duplex = HistoryMemoryDuplex()
         async let offer: Void = HistoryNearbyChannel.runOffer(
-            kind, over: duplex.left, peer: peer, local: local, coordinator: HistoryTransferCoordinator(), context: store
+            kind, to: { duplex.left }, peer: peer, local: local, coordinator: HistoryTransferCoordinator(), context: store
         )
         let outcome = try await HistoryNearbyChannel.runReceive(
             over: duplex.right, local: local, finder: finder, coordinator: HistoryTransferCoordinator()
@@ -123,7 +123,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let receiver = HistoryTransferCoordinator()
 
         async let offer: Void = HistoryNearbyChannel.runOffer(
-            .transcript, over: duplex.left, peer: peer, local: local, coordinator: sender, context: offeringStore
+            .transcript, to: { duplex.left }, peer: peer, local: local, coordinator: sender, context: offeringStore
         )
         let outcome = try await HistoryNearbyChannel.runReceive(
             over: duplex.right,
@@ -138,6 +138,34 @@ final class HistoryNearbyChannelTests: XCTestCase {
         XCTAssertEqual(sender.phase, .chatsTransferred)
     }
 
+    /// A device tries every address it was told at once and drops all but one, so the first connection
+    /// may not be the one it goes on with. Mutation: end the offer with the first that says nothing.
+    func testAConnectionThatEndsUnansweredIsNotTheOtherDevice() async throws {
+        let (local, peer) = try keys()
+        let store = PersistenceController(inMemory: true).container.viewContext
+        let dropped = HistoryMemoryDuplex()
+        dropped.right.close()
+        let duplex = HistoryMemoryDuplex()
+        var arriving = [dropped.left, duplex.left]
+        let sender = HistoryTransferCoordinator()
+
+        let offer = Task {
+            // An offer that gave up says so to the reader, which would wait for it for ever.
+            defer { duplex.left.close() }
+            try await HistoryNearbyChannel.runOffer(
+                .transcript, to: { arriving.removeFirst() }, peer: peer, local: local, coordinator: sender, context: store
+            )
+        }
+        let outcome = try await HistoryNearbyChannel.runReceive(
+            over: duplex.right, local: local,
+            finder: finder(local, directory: peer, held: .pinned(fingerprint(peer))),
+            coordinator: HistoryTransferCoordinator()
+        )
+        try await offer.value
+        guard case .imported = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(sender.phase, .chatsTransferred)
+    }
+
     func testSkipOpeningEndsTheOffer() async throws {
         let (local, peer) = try keys()
         let store = PersistenceController(inMemory: true).container.viewContext
@@ -146,7 +174,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let receiver = HistoryTransferCoordinator()
 
         async let offer: Void = HistoryNearbyChannel.runOffer(
-            .skip, over: duplex.left, peer: peer, local: local, coordinator: sender, context: store
+            .skip, to: { duplex.left }, peer: peer, local: local, coordinator: sender, context: store
         )
         let outcome = try await HistoryNearbyChannel.runReceive(
             over: duplex.right, local: local, finder: finder(local, directory: peer, held: .bundleOnly), coordinator: receiver
@@ -166,7 +194,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
 
         let offerTask = Task { @MainActor in
             try await HistoryNearbyChannel.runOffer(
-                .transcript, over: duplex.left, peer: peer, local: local,
+                .transcript, to: { duplex.left }, peer: peer, local: local,
                 coordinator: HistoryTransferCoordinator(), context: store
             )
         }
@@ -200,7 +228,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let duplex = HistoryMemoryDuplex()
         let offerTask = Task { @MainActor in
             try await HistoryNearbyChannel.runOffer(
-                .transcript, over: duplex.left, peer: peer, local: local,
+                .transcript, to: { duplex.left }, peer: peer, local: local,
                 coordinator: HistoryTransferCoordinator(), context: store
             )
         }

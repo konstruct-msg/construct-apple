@@ -88,7 +88,10 @@ struct Construct_DesktopApp: App {
                 StickerService.shared.seedBundledPacks()
                     StorageMigrationService.shared.migrateIfNeeded(context: viewContext)
                     // Media from before 2026-09-30 lies in the clear in the container; seal it.
-                    Task.detached(priority: .utility) { MediaManager.sealClearFiles() }
+                    Task.detached(priority: .utility) {
+                        HistoryFiles.removeLeftovers()
+                        MediaManager.sealClearFiles()
+                    }
                     Log.debug("Desktop launch bootstrap — storage migration complete", category: "Desktop")
 
                     // Direct path: construct-core (UniFFI) + gRPC-Swift + VEIL from core.

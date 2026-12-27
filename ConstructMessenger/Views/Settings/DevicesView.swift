@@ -434,6 +434,8 @@ private struct DeviceRow: View {
                         .foregroundStyle(Color.CT.danger)
                 }
                 .buttonStyle(.plain)
+                // Without one the symbol is read out by its own name, "Close".
+                .accessibilityLabel(Text(LocalizedStringKey("device_revoke")))
             }
         }
     }

@@ -35,7 +35,6 @@ struct DeviceLinkScanView: View {
 
     @State private var vm = DeviceLinkViewModel()
     @State private var showError = false
-    @State private var showReceiveHistorySync = false
     @State private var showHistorySyncOffer = false
     @State private var activeHistorySyncSender: HistorySyncSenderSheet? = nil
 
@@ -97,7 +96,6 @@ struct DeviceLinkScanView: View {
                 if vm.approvedJoinPendingId != nil {
                     activeHistorySyncSender = .skip
                 } else {
-                    authViewModel.clearDeviceLinkPhase()
                     dismiss()
                 }
             }
@@ -117,7 +115,8 @@ struct DeviceLinkScanView: View {
 
                 switch outcome.role {
                 case .linkedNewDevice:
-                    showReceiveHistorySync = true
+                    // The app itself goes on to receive the history (`AppRoot`).
+                    dismiss()
                 case .approvedJoinRequest:
                     // Device linked. Offer to sync history to the new device — the user with
                     // the message history decides; no codes, no steps beyond a yes/no.
@@ -129,18 +128,6 @@ struct DeviceLinkScanView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showReceiveHistorySync) {
-            HistoryTransferOfferView(
-                userId: authViewModel.currentUserId ?? "",
-                localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-                onFinish: {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
-            )
-            .sheetNavigation(closes: false)
-            .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-        }
         .sheet(item: $activeHistorySyncSender) { sheet in
             HistoryTransferSendView(
                 skip: sheet.skip,
@@ -149,10 +136,7 @@ struct DeviceLinkScanView: View {
             )
                 .sheetNavigation()
                 .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-                .onDisappear {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
+                .onDisappear { dismiss() }
         }
     }
 

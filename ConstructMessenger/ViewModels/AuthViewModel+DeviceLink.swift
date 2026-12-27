@@ -17,6 +17,14 @@ extension AuthViewModel {
     func completeDeviceLink(_ outcome: DeviceLinkOutcome) async {
         Log.info("completeDeviceLink role=\(outcome.role) deviceId=\(outcome.deviceId.prefix(8))…", category: "DeviceLink")
 
+        enterLinkedAccount(outcome)
+        await refreshUserProfileFromServer(userId: outcome.userId)
+    }
+
+    /// In one go, with nothing awaited: the screen follows each of these, and an account that is
+    /// signed in before the phase says so shows the main screen for as long as the server takes.
+    /// The phase is last: signing in may empty the store the history goes into.
+    func enterLinkedAccount(_ outcome: DeviceLinkOutcome) {
         currentUserId = outcome.userId
         isAuthenticated = true
         hasRegisteredDeviceKeys = true
@@ -32,25 +40,8 @@ extension AuthViewModel {
             CryptoManager.shared.setLocalUserId(outcome.userId)
         }
 
-        await refreshUserProfileFromServer(userId: outcome.userId)
         finishAuthenticatedSession(userId: outcome.userId, reason: "device_link")
-
-        Log.info("Post-link history sync offered role=\(outcome.role)", category: "DeviceLink")
-        switch outcome.role {
-        case .linkedNewDevice:
-            #if os(macOS)
-            let pendingId = outcome.pendingDeviceId ?? outcome.deviceId
-            deviceLinkPhase = .historySyncReceive(pendingDeviceId: pendingId)
-            #else
-            deviceLinkPhase = .historySyncReceive(pendingDeviceId: outcome.deviceId)
-            #endif
-        case .approvedJoinRequest:
-            #if os(iOS)
-            if let pendingId = outcome.pendingDeviceId {
-                deviceLinkPhase = .historySyncSend(pendingDeviceId: pendingId)
-            }
-            #endif
-        }
+        if outcome.role == .linkedNewDevice { deviceLinkPhase = .receivingHistory }
     }
 
     func clearDeviceLinkPhase() {

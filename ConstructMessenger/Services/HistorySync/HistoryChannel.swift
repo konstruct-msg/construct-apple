@@ -149,7 +149,7 @@ enum HistoryChannel {
         }
 
         let fm = FileManager.default
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).cthf-part")
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(HistoryFiles.partExtension)")
         guard fm.createFile(atPath: tmp.path, contents: nil) else {
             throw HistoryError.Malformed(message: "malformed")
         }
@@ -173,7 +173,7 @@ enum HistoryChannel {
     }
 
     static func suggestedFileName(forSnapshot snapshotId: Data) -> String {
-        "konstruct-history-" + HistorySnapshotIdentity.tag(snapshotId) + ".cthf"
+        "konstruct-history-" + HistorySnapshotIdentity.tag(snapshotId) + "." + HistoryFiles.fileExtension
     }
 
     // MARK: - File: new device

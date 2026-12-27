@@ -116,6 +116,10 @@ struct HistoryTransferScreen: Equatable {
             )
         case .complete:
             return HistoryTransferScreen(picture: .done, titleKey: "history_sync_done")
+        case .chatsOnly:
+            return HistoryTransferScreen(
+                picture: .done, titleKey: "history_sync_chats_done", bodyKey: "history_sync_body_chats_only"
+            )
         // The media retry lives on the device that has the history.
         case .mediaIncomplete:
             return HistoryTransferScreen(
