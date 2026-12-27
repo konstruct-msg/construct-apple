@@ -29,3 +29,9 @@ file: ConstructMessenger/Views/Chat/NowPlayingBanner.swift
 tests: ConstructMessengerTests/VoicePlaybackTests
 find: return Double(min(max(x / width, 0), 1))
 replace: return Double(x / width)
+
+name: the recognizer that can send audio to Apple is back
+file: ConstructMessenger/Services/STT/TranscriptionProvider.swift
+tests: ConstructMessengerTests/SpeechOnDeviceTests
+find: private static var languages: [Locale]?
+replace: private static var languages: [Locale]? = SFSpeechRecognizer.supportedLocales().map { $0 }
