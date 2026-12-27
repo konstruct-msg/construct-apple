@@ -1908,40 +1908,31 @@ public func FfiConverterTypeFanoutRetryState_lower(_ value: FanoutRetryState) ->
 
 
 /**
- * One verified CTHF transcript import into an existing store. No media writes.
+ * One outgoing history transfer: call `next()` and do what it says until `Done`. An error stops
+ * it, and the other device sees a stream cut short; dropping it cancels.
  */
-public protocol HistoryFileImportProtocol: AnyObject, Sendable {
+public protocol HistoryExportProtocol: AnyObject, Sendable {
+    
+    func acceptReply(reply: Data) throws 
+    
+    func next() throws  -> HistoryExportStep
     
     /**
-     * After AwaitKeys: the requested device's public keys from the current account's directory.
+     * What is written so far, on a stopped export too.
      */
-    func acceptSource(known: HistoryKnownKeys) throws 
+    func summary()  -> HistoryExportSummary
     
     /**
-     * Call only at actual EOF. A truncated or otherwise failed file cannot finish successfully.
+     * The whole file in the clear; null when it is gone.
      */
-    func endOfInput() throws  -> HistoryFileImportSummary
-    
-    /**
-     * Apply verified batches. After Done, passing any trailing byte is an error.
-     */
-    func feed(data: Data) throws  -> HistoryStatus
-    
-    /**
-     * Read at most this many bytes. Zero while waiting for keys or after protocol EOF.
-     */
-    func need() throws  -> UInt32
-    
-    /**
-     * Counts for already committed batches, even on a stopped import.
-     */
-    func summary()  -> HistoryFileImportSummary
+    func supplyMedia(bytes: Data?) throws 
     
 }
 /**
- * One verified CTHF transcript import into an existing store. No media writes.
+ * One outgoing history transfer: call `next()` and do what it says until `Done`. An error stops
+ * it, and the other device sees a stream cut short; dropping it cancels.
  */
-open class HistoryFileImport: HistoryFileImportProtocol, @unchecked Sendable {
+open class HistoryExport: HistoryExportProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
     /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
@@ -1978,71 +1969,53 @@ open class HistoryFileImport: HistoryFileImportProtocol, @unchecked Sendable {
     @_documentation(visibility: private)
 #endif
     public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_construct_core_fn_clone_historyfileimport(self.handle, $0) }
+        return try! rustCall { uniffi_construct_core_fn_clone_historyexport(self.handle, $0) }
     }
     // No primary constructor declared for this class.
 
     deinit {
-        try! rustCall { uniffi_construct_core_fn_free_historyfileimport(handle, $0) }
+        try! rustCall { uniffi_construct_core_fn_free_historyexport(handle, $0) }
     }
 
     
 
     
-    /**
-     * After AwaitKeys: the requested device's public keys from the current account's directory.
-     */
-open func acceptSource(known: HistoryKnownKeys)throws   {try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
-    uniffi_construct_core_fn_method_historyfileimport_accept_source(
+open func acceptReply(reply: Data)throws   {try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_historyexport_accept_reply(
             self.uniffiCloneHandle(),
-        FfiConverterTypeHistoryKnownKeys_lower(known),$0
+        FfiConverterData.lower(reply),$0
     )
 }
 }
     
-    /**
-     * Call only at actual EOF. A truncated or otherwise failed file cannot finish successfully.
-     */
-open func endOfInput()throws  -> HistoryFileImportSummary  {
-    return try  FfiConverterTypeHistoryFileImportSummary_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
-    uniffi_construct_core_fn_method_historyfileimport_end_of_input(
+open func next()throws  -> HistoryExportStep  {
+    return try  FfiConverterTypeHistoryExportStep_lift(try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_historyexport_next(
             self.uniffiCloneHandle(),$0
     )
 })
 }
     
     /**
-     * Apply verified batches. After Done, passing any trailing byte is an error.
+     * What is written so far, on a stopped export too.
      */
-open func feed(data: Data)throws  -> HistoryStatus  {
-    return try  FfiConverterTypeHistoryStatus_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
-    uniffi_construct_core_fn_method_historyfileimport_feed(
+open func summary() -> HistoryExportSummary  {
+    return try!  FfiConverterTypeHistoryExportSummary_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_historyexport_summary(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The whole file in the clear; null when it is gone.
+     */
+open func supplyMedia(bytes: Data?)throws   {try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_historyexport_supply_media(
             self.uniffiCloneHandle(),
-        FfiConverterData.lower(data),$0
+        FfiConverterOptionData.lower(bytes),$0
     )
-})
 }
-    
-    /**
-     * Read at most this many bytes. Zero while waiting for keys or after protocol EOF.
-     */
-open func need()throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
-    uniffi_construct_core_fn_method_historyfileimport_need(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Counts for already committed batches, even on a stopped import.
-     */
-open func summary() -> HistoryFileImportSummary  {
-    return try!  FfiConverterTypeHistoryFileImportSummary_lift(try! rustCall() {
-    uniffi_construct_core_fn_method_historyfileimport_summary(
-            self.uniffiCloneHandle(),$0
-    )
-})
 }
     
 
@@ -2053,24 +2026,24 @@ open func summary() -> HistoryFileImportSummary  {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeHistoryFileImport: FfiConverter {
+public struct FfiConverterTypeHistoryExport: FfiConverter {
     typealias FfiType = UInt64
-    typealias SwiftType = HistoryFileImport
+    typealias SwiftType = HistoryExport
 
-    public static func lift(_ handle: UInt64) throws -> HistoryFileImport {
-        return HistoryFileImport(unsafeFromHandle: handle)
+    public static func lift(_ handle: UInt64) throws -> HistoryExport {
+        return HistoryExport(unsafeFromHandle: handle)
     }
 
-    public static func lower(_ value: HistoryFileImport) -> UInt64 {
+    public static func lower(_ value: HistoryExport) -> UInt64 {
         return value.uniffiCloneHandle()
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImport {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryExport {
         let handle: UInt64 = try readInt(&buf)
         return try lift(handle)
     }
 
-    public static func write(_ value: HistoryFileImport, into buf: inout [UInt8]) {
+    public static func write(_ value: HistoryExport, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -2079,15 +2052,216 @@ public struct FfiConverterTypeHistoryFileImport: FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImport_lift(_ handle: UInt64) throws -> HistoryFileImport {
-    return try FfiConverterTypeHistoryFileImport.lift(handle)
+public func FfiConverterTypeHistoryExport_lift(_ handle: UInt64) throws -> HistoryExport {
+    return try FfiConverterTypeHistoryExport.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImport_lower(_ value: HistoryFileImport) -> UInt64 {
-    return FfiConverterTypeHistoryFileImport.lower(value)
+public func FfiConverterTypeHistoryExport_lower(_ value: HistoryExport) -> UInt64 {
+    return FfiConverterTypeHistoryExport.lower(value)
+}
+
+
+
+
+
+
+/**
+ * One incoming history transfer. Read `need()` bytes, `feed` them, act on the status. The import
+ * only adds: nothing held is replaced, and the stream cursor and unread counts stay.
+ */
+public protocol HistoryImportProtocol: AnyObject, Sendable {
+    
+    /**
+     * After `AwaitKeys`: every device the directory lists for our account, certificates included
+     * (fetched without consuming one-time prekeys). The core believes the device the QR pinned,
+     * or one a certificate leads to from it or from this device. Returns the reply to write back
+     * over the network; nothing for a file or a skip.
+     */
+    func acceptSender(account: [OfferedPeerDevice]) throws  -> Data?
+    
+    /**
+     * After `Done` or `Skipped`, at the actual end of the input. A transfer cut short is an error;
+     * call it when the person cancels too: it drops the half of a file in progress.
+     */
+    func endOfInput() throws  -> HistoryImportSummary
+    
+    /**
+     * Writes what the block completed. An error stops the import; what earlier blocks wrote stays,
+     * and a new import of the same transfer adds the rest.
+     */
+    func feed(data: Data) throws  -> HistoryStatus
+    
+    /**
+     * Read at most this many bytes. Zero while waiting for the sender and after the end.
+     */
+    func need() throws  -> UInt32
+    
+    /**
+     * What is written so far, on a stopped import too.
+     */
+    func summary()  -> HistoryImportSummary
+    
+}
+/**
+ * One incoming history transfer. Read `need()` bytes, `feed` them, act on the status. The import
+ * only adds: nothing held is replaced, and the stream cursor and unread counts stay.
+ */
+open class HistoryImport: HistoryImportProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_historyimport(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_historyimport(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * After `AwaitKeys`: every device the directory lists for our account, certificates included
+     * (fetched without consuming one-time prekeys). The core believes the device the QR pinned,
+     * or one a certificate leads to from it or from this device. Returns the reply to write back
+     * over the network; nothing for a file or a skip.
+     */
+open func acceptSender(account: [OfferedPeerDevice])throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_historyimport_accept_sender(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeOfferedPeerDevice.lower(account),$0
+    )
+})
+}
+    
+    /**
+     * After `Done` or `Skipped`, at the actual end of the input. A transfer cut short is an error;
+     * call it when the person cancels too: it drops the half of a file in progress.
+     */
+open func endOfInput()throws  -> HistoryImportSummary  {
+    return try  FfiConverterTypeHistoryImportSummary_lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_historyimport_end_of_input(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * Writes what the block completed. An error stops the import; what earlier blocks wrote stays,
+     * and a new import of the same transfer adds the rest.
+     */
+open func feed(data: Data)throws  -> HistoryStatus  {
+    return try  FfiConverterTypeHistoryStatus_lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_historyimport_feed(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(data),$0
+    )
+})
+}
+    
+    /**
+     * Read at most this many bytes. Zero while waiting for the sender and after the end.
+     */
+open func need()throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_historyimport_need(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * What is written so far, on a stopped import too.
+     */
+open func summary() -> HistoryImportSummary  {
+    return try!  FfiConverterTypeHistoryImportSummary_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_historyimport_summary(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryImport: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = HistoryImport
+
+    public static func lift(_ handle: UInt64) throws -> HistoryImport {
+        return HistoryImport(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: HistoryImport) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryImport {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: HistoryImport, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryImport_lift(_ handle: UInt64) throws -> HistoryImport {
+    return try FfiConverterTypeHistoryImport.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryImport_lower(_ value: HistoryImport) -> UInt64 {
+    return FfiConverterTypeHistoryImport.lower(value)
 }
 
 
@@ -2101,10 +2275,10 @@ public func FfiConverterTypeHistoryFileImport_lower(_ value: HistoryFileImport) 
 public protocol HistoryReceiverProtocol: AnyObject, Sendable {
     
     /**
-     * After `AwaitKeys`: the directory's keys for that device and the QR pin. Returns the reply
+     * After `AwaitKeys`: the directory's keys for that device and `pins`, as in `history_import`. Returns the reply
      * to write back (nearby), or nothing (file, or a verified skip).
      */
-    func accept(known: HistoryKnownKeys, pin: HistoryPin) throws  -> Data?
+    func accept(known: HistoryKnownKeys, pins: Data?) throws  -> Data?
     
     /**
      * The socket closed or the file ended: `Truncated` unless the stream finished.
@@ -2174,15 +2348,15 @@ open class HistoryReceiver: HistoryReceiverProtocol, @unchecked Sendable {
 
     
     /**
-     * After `AwaitKeys`: the directory's keys for that device and the QR pin. Returns the reply
+     * After `AwaitKeys`: the directory's keys for that device and `pins`, as in `history_import`. Returns the reply
      * to write back (nearby), or nothing (file, or a verified skip).
      */
-open func accept(known: HistoryKnownKeys, pin: HistoryPin)throws  -> Data?  {
+open func accept(known: HistoryKnownKeys, pins: Data?)throws  -> Data?  {
     return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeHistoryError_lift) {
     uniffi_construct_core_fn_method_historyreceiver_accept(
             self.uniffiCloneHandle(),
         FfiConverterTypeHistoryKnownKeys_lower(known),
-        FfiConverterTypeHistoryPin_lower(pin),$0
+        FfiConverterOptionData.lower(pins),$0
     )
 })
 }
@@ -5004,14 +5178,29 @@ public func FfiConverterTypeMailboxGapState_lower(_ value: MailboxGapState) -> U
 public protocol MlsStoreProtocol: AnyObject, Sendable {
     
     /**
-     * Add a member by their published KeyPackage. The commit is merged
-     * locally — call only when about to SubmitCommit.
+     * Accept an invite: a KeyPackage good for this group and this invite only
+     * (both ids are the 16 bytes of a UUID). Persist before sending the answer.
+     * It can be used for 84 days; the person is asked again after that.
      */
-    func addMember(groupId: Data, keyPackage: Data) throws  -> MemberAddition
+    func acceptInvite(groupId: Data, inviteId: Data) throws  -> InviteAcceptance
+    
+    /**
+     * Add the devices that accepted, in one commit. The commit is not applied:
+     * persist, SubmitCommit with `epoch()`, then `confirm_commit` or
+     * `discard_commit`. `NoConsent` if an answer is for another group or
+     * invite; `CommitPending` while an earlier commit waits.
+     */
+    func addMembers(groupId: Data, devices: [InvitedDevice]) throws  -> MemberAddition
+    
+    /**
+     * The server took our commit made from `epoch`: move to the next one.
+     */
+    func confirmCommit(groupId: Data, epoch: UInt64) throws 
     
     /**
      * Create a new group with this device as the sole member.
-     * Returns the group id — the handle for every other group call.
+     * Returns the group id — the handle for every other group call, and the
+     * 16 bytes of the UUID the server knows the group by.
      */
     func createGroup() throws  -> Data
     
@@ -5019,6 +5208,13 @@ public protocol MlsStoreProtocol: AnyObject, Sendable {
      * Decrypt an application message from another member.
      */
     func decrypt(groupId: Data, ciphertext: Data) throws  -> Data
+    
+    /**
+     * The server refused our commit made from `epoch`: forget it and stay.
+     * Only on a refusal. With no answer, fetch the group's commits first and
+     * give them to `process_commit`: ours may be among them.
+     */
+    func discardCommit(groupId: Data, epoch: UInt64) throws 
     
     /**
      * Encrypt an application message to the group.
@@ -5043,7 +5239,8 @@ public protocol MlsStoreProtocol: AnyObject, Sendable {
     
     /**
      * Join a group from a Welcome message addressed to a KeyPackage
-     * generated by this store. Returns the joined group's id.
+     * made by this store with `accept_invite`. `NoConsent` if it leads into
+     * another group than the one accepted. Returns the joined group's id.
      */
     func joinFromWelcome(welcome: Data) throws  -> Data
     
@@ -5059,12 +5256,16 @@ public protocol MlsStoreProtocol: AnyObject, Sendable {
     func memberCount(groupId: Data) throws  -> UInt32
     
     /**
-     * Process and merge a commit produced by another member.
+     * Apply the next commit of the group in the server's order. Another
+     * member's commit replaces ours if one was waiting; ours, handed back, is
+     * applied as if confirmed. `NoConsent` if it adds somebody who did not
+     * agree to this group: this device then stays in the epoch it is in.
      */
     func processCommit(groupId: Data, commit: Data) throws 
     
     /**
-     * Remove a member by leaf index. Commit is merged locally.
+     * Remove a member by leaf index. Not applied until confirmed, as with
+     * `add_members`.
      */
     func removeMember(groupId: Data, leafIndex: UInt32) throws  -> Data
     
@@ -5129,22 +5330,52 @@ open class MlsStore: MlsStoreProtocol, @unchecked Sendable {
 
     
     /**
-     * Add a member by their published KeyPackage. The commit is merged
-     * locally — call only when about to SubmitCommit.
+     * Accept an invite: a KeyPackage good for this group and this invite only
+     * (both ids are the 16 bytes of a UUID). Persist before sending the answer.
+     * It can be used for 84 days; the person is asked again after that.
      */
-open func addMember(groupId: Data, keyPackage: Data)throws  -> MemberAddition  {
-    return try  FfiConverterTypeMemberAddition_lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
-    uniffi_construct_core_fn_method_mlsstore_add_member(
+open func acceptInvite(groupId: Data, inviteId: Data)throws  -> InviteAcceptance  {
+    return try  FfiConverterTypeInviteAcceptance_lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
+    uniffi_construct_core_fn_method_mlsstore_accept_invite(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(groupId),
-        FfiConverterData.lower(keyPackage),$0
+        FfiConverterData.lower(inviteId),$0
     )
 })
 }
     
     /**
+     * Add the devices that accepted, in one commit. The commit is not applied:
+     * persist, SubmitCommit with `epoch()`, then `confirm_commit` or
+     * `discard_commit`. `NoConsent` if an answer is for another group or
+     * invite; `CommitPending` while an earlier commit waits.
+     */
+open func addMembers(groupId: Data, devices: [InvitedDevice])throws  -> MemberAddition  {
+    return try  FfiConverterTypeMemberAddition_lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
+    uniffi_construct_core_fn_method_mlsstore_add_members(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(groupId),
+        FfiConverterSequenceTypeInvitedDevice.lower(devices),$0
+    )
+})
+}
+    
+    /**
+     * The server took our commit made from `epoch`: move to the next one.
+     */
+open func confirmCommit(groupId: Data, epoch: UInt64)throws   {try rustCallWithError(FfiConverterTypeMlsError_lift) {
+    uniffi_construct_core_fn_method_mlsstore_confirm_commit(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(groupId),
+        FfiConverterUInt64.lower(epoch),$0
+    )
+}
+}
+    
+    /**
      * Create a new group with this device as the sole member.
-     * Returns the group id — the handle for every other group call.
+     * Returns the group id — the handle for every other group call, and the
+     * 16 bytes of the UUID the server knows the group by.
      */
 open func createGroup()throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
@@ -5165,6 +5396,20 @@ open func decrypt(groupId: Data, ciphertext: Data)throws  -> Data  {
         FfiConverterData.lower(ciphertext),$0
     )
 })
+}
+    
+    /**
+     * The server refused our commit made from `epoch`: forget it and stay.
+     * Only on a refusal. With no answer, fetch the group's commits first and
+     * give them to `process_commit`: ours may be among them.
+     */
+open func discardCommit(groupId: Data, epoch: UInt64)throws   {try rustCallWithError(FfiConverterTypeMlsError_lift) {
+    uniffi_construct_core_fn_method_mlsstore_discard_commit(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(groupId),
+        FfiConverterUInt64.lower(epoch),$0
+    )
+}
 }
     
     /**
@@ -5217,7 +5462,8 @@ open func generateKeyPackage()throws  -> Data  {
     
     /**
      * Join a group from a Welcome message addressed to a KeyPackage
-     * generated by this store. Returns the joined group's id.
+     * made by this store with `accept_invite`. `NoConsent` if it leads into
+     * another group than the one accepted. Returns the joined group's id.
      */
 open func joinFromWelcome(welcome: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
@@ -5254,7 +5500,10 @@ open func memberCount(groupId: Data)throws  -> UInt32  {
 }
     
     /**
-     * Process and merge a commit produced by another member.
+     * Apply the next commit of the group in the server's order. Another
+     * member's commit replaces ours if one was waiting; ours, handed back, is
+     * applied as if confirmed. `NoConsent` if it adds somebody who did not
+     * agree to this group: this device then stays in the epoch it is in.
      */
 open func processCommit(groupId: Data, commit: Data)throws   {try rustCallWithError(FfiConverterTypeMlsError_lift) {
     uniffi_construct_core_fn_method_mlsstore_process_commit(
@@ -5266,7 +5515,8 @@ open func processCommit(groupId: Data, commit: Data)throws   {try rustCallWithEr
 }
     
     /**
-     * Remove a member by leaf index. Commit is merged locally.
+     * Remove a member by leaf index. Not applied until confirmed, as with
+     * `add_members`.
      */
 open func removeMember(groupId: Data, leafIndex: UInt32)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
@@ -5501,6 +5751,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func buildX3dhSignMessage(suiteId: UInt8, publicKey: Data)  -> Data
     
     /**
+     * The person scanned the code another device of theirs shows. `account`: every device the
+     * directory lists for our account, as in `HistoryTarget`; `pins`: as in `history_import`.
+     */
+    func checkOwnDevice(code: DeviceCheckCode, account: [OfferedPeerDevice], pins: Data?) throws  -> DeviceCheck
+    
+    /**
      * The server confirmed the upload. Returns false if nothing was pending.
      */
     func commitKyberSpkRotation()  -> Bool
@@ -5520,6 +5776,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * Decrypt a whole wire payload on the states held with a device.
      */
     func decryptWirePayload(contactId: String, wirePayload: Data) throws  -> DecryptedMessageResult
+    
+    /**
+     * The code this device shows so that another device of its account knows its keys. Public: it
+     * lets nobody in. LocalKeysUnavailable before it holds a hybrid key.
+     */
+    func deviceCheckQr() throws  -> String
     
     /**
      * `device_copy_tag` with our identity key.
@@ -5601,6 +5863,16 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func hasSession(contactId: String)  -> Bool
     
     /**
+     * Send `store`'s history to `target`, one of our account's devices: over the local network, or
+     * as a CTHF file only it can open. Nothing is sent to a device neither a code nor a
+     * certificate vouches for (`QrPinAbsent`, `QrPinMismatch`): the directory's word is not enough. The media are read from `media/<id>`
+     * beside the store's file, then from `blob_cache`, Android's `filesDir/media` with the blobs as
+     * the server served them. `elsewhere` lists the files in neither that the platform can read
+     * itself.
+     */
+    func historyExport(store: LocalStore, userId: Data, toFile: Bool, contents: HistoryContents, target: HistoryTarget, mediaKey: Data, blobCache: String?, elsewhere: [HistoryMediaElsewhere]) throws  -> HistoryExport
+    
+    /**
      * The history-file (CTHF) channel key on the receiving side: HKDF-SHA256 over
      * X25519(identity, sender_eph) ‖ the ML-KEM decapsulation of `kem_ciphertext` under Kyber
      * prekey `kem_key_id`, salt "construct_history_file_v1", info `snapshot_id`. The channel key,
@@ -5609,10 +5881,15 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func historyFileChannelKey(senderEphPub: Data, kemKeyId: UInt32, kemCiphertext: Data, snapshotId: Data) throws  -> Data
     
     /**
-     * Apply a file only after Flow A. A missing QR fingerprint is an error, not a directory-only
-     * fallback. `store` must be the current account's already opened local store.
+     * Receive history into `store`, the current account's open store: transcript, calls and
+     * media, over the local network or from a file. `pins` is
+     * what this device keeps of the devices it was shown: null when no code named one, empty after a
+     * link where this device showed the QR (the directory is believed until the first transfer),
+     * else the fingerprint the link QR named, or what `check_own_device` and the last import left.
+     * `media_key` seals the media, `media/<id>` beside the store's file (`open_local_media` reads
+     * them); `blob_cache` is Android's `filesDir/media`, null elsewhere: nothing is written there.
      */
-    func historyImportFile(store: LocalStore, userId: Data, qrFingerprint: Data?, nowMs: Int64) throws  -> HistoryFileImport
+    func historyImport(store: LocalStore, userId: Data, fromFile: Bool, pins: Data?, mediaKey: Data, blobCache: String?, nowMs: Int64) throws  -> HistoryImport
     
     /**
      * Offer history as a CTHF file for `peer`: write `first_frame()`, then stream.
@@ -5909,6 +6186,21 @@ open func buildX3dhSignMessage(suiteId: UInt8, publicKey: Data) -> Data  {
 }
     
     /**
+     * The person scanned the code another device of theirs shows. `account`: every device the
+     * directory lists for our account, as in `HistoryTarget`; `pins`: as in `history_import`.
+     */
+open func checkOwnDevice(code: DeviceCheckCode, account: [OfferedPeerDevice], pins: Data?)throws  -> DeviceCheck  {
+    return try  FfiConverterTypeDeviceCheck_lift(try rustCallWithError(FfiConverterTypeHistoryError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_check_own_device(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeDeviceCheckCode_lower(code),
+        FfiConverterSequenceTypeOfferedPeerDevice.lower(account),
+        FfiConverterOptionData.lower(pins),$0
+    )
+})
+}
+    
+    /**
      * The server confirmed the upload. Returns false if nothing was pending.
      */
 open func commitKyberSpkRotation() -> Bool  {
@@ -5953,6 +6245,18 @@ open func decryptWirePayload(contactId: String, wirePayload: Data)throws  -> Dec
             self.uniffiCloneHandle(),
         FfiConverterString.lower(contactId),
         FfiConverterData.lower(wirePayload),$0
+    )
+})
+}
+    
+    /**
+     * The code this device shows so that another device of its account knows its keys. Public: it
+     * lets nobody in. LocalKeysUnavailable before it holds a hybrid key.
+     */
+open func deviceCheckQr()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeHistoryError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_device_check_qr(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -6167,6 +6471,30 @@ open func hasSession(contactId: String) -> Bool  {
 }
     
     /**
+     * Send `store`'s history to `target`, one of our account's devices: over the local network, or
+     * as a CTHF file only it can open. Nothing is sent to a device neither a code nor a
+     * certificate vouches for (`QrPinAbsent`, `QrPinMismatch`): the directory's word is not enough. The media are read from `media/<id>`
+     * beside the store's file, then from `blob_cache`, Android's `filesDir/media` with the blobs as
+     * the server served them. `elsewhere` lists the files in neither that the platform can read
+     * itself.
+     */
+open func historyExport(store: LocalStore, userId: Data, toFile: Bool, contents: HistoryContents, target: HistoryTarget, mediaKey: Data, blobCache: String?, elsewhere: [HistoryMediaElsewhere])throws  -> HistoryExport  {
+    return try  FfiConverterTypeHistoryExport_lift(try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_history_export(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),
+        FfiConverterData.lower(userId),
+        FfiConverterBool.lower(toFile),
+        FfiConverterTypeHistoryContents_lower(contents),
+        FfiConverterTypeHistoryTarget_lower(target),
+        FfiConverterData.lower(mediaKey),
+        FfiConverterOptionString.lower(blobCache),
+        FfiConverterSequenceTypeHistoryMediaElsewhere.lower(elsewhere),$0
+    )
+})
+}
+    
+    /**
      * The history-file (CTHF) channel key on the receiving side: HKDF-SHA256 over
      * X25519(identity, sender_eph) ‖ the ML-KEM decapsulation of `kem_ciphertext` under Kyber
      * prekey `kem_key_id`, salt "construct_history_file_v1", info `snapshot_id`. The channel key,
@@ -6185,16 +6513,24 @@ open func historyFileChannelKey(senderEphPub: Data, kemKeyId: UInt32, kemCiphert
 }
     
     /**
-     * Apply a file only after Flow A. A missing QR fingerprint is an error, not a directory-only
-     * fallback. `store` must be the current account's already opened local store.
+     * Receive history into `store`, the current account's open store: transcript, calls and
+     * media, over the local network or from a file. `pins` is
+     * what this device keeps of the devices it was shown: null when no code named one, empty after a
+     * link where this device showed the QR (the directory is believed until the first transfer),
+     * else the fingerprint the link QR named, or what `check_own_device` and the last import left.
+     * `media_key` seals the media, `media/<id>` beside the store's file (`open_local_media` reads
+     * them); `blob_cache` is Android's `filesDir/media`, null elsewhere: nothing is written there.
      */
-open func historyImportFile(store: LocalStore, userId: Data, qrFingerprint: Data?, nowMs: Int64)throws  -> HistoryFileImport  {
-    return try  FfiConverterTypeHistoryFileImport_lift(try rustCallWithError(FfiConverterTypeHistoryFileImportError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_history_import_file(
+open func historyImport(store: LocalStore, userId: Data, fromFile: Bool, pins: Data?, mediaKey: Data, blobCache: String?, nowMs: Int64)throws  -> HistoryImport  {
+    return try  FfiConverterTypeHistoryImport_lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_history_import(
             self.uniffiCloneHandle(),
         FfiConverterTypeLocalStore_lower(store),
         FfiConverterData.lower(userId),
-        FfiConverterOptionData.lower(qrFingerprint),
+        FfiConverterBool.lower(fromFile),
+        FfiConverterOptionData.lower(pins),
+        FfiConverterData.lower(mediaKey),
+        FfiConverterOptionString.lower(blobCache),
         FfiConverterInt64.lower(nowMs),$0
     )
 })
@@ -9421,6 +9757,61 @@ public func FfiConverterTypeDeviceCertKeys_lower(_ value: DeviceCertKeys) -> Rus
 
 
 /**
+ * A device of the account as the code it shows names it (`device_check_qr`).
+ */
+public struct DeviceCheckCode: Equatable, Hashable {
+    public var deviceId: String
+    public var fingerprint: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: String, fingerprint: Data) {
+        self.deviceId = deviceId
+        self.fingerprint = fingerprint
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceCheckCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceCheckCode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceCheckCode {
+        return
+            try DeviceCheckCode(
+                deviceId: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceCheckCode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterData.write(value.fingerprint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceCheckCode_lift(_ buf: RustBuffer) throws -> DeviceCheckCode {
+    return try FfiConverterTypeDeviceCheckCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceCheckCode_lower(_ value: DeviceCheckCode) -> RustBuffer {
+    return FfiConverterTypeDeviceCheckCode.lower(value)
+}
+
+
+/**
  * What the envelope of an incoming message said and its plaintext does not. Given with the message,
  * handed back with what it became — at once, after it waited for a session, or on a later launch.
  */
@@ -9950,7 +10341,125 @@ public func FfiConverterTypeHistoryChatImport_lower(_ value: HistoryChatImport) 
 }
 
 
-public struct HistoryFileImportSummary: Equatable, Hashable {
+public struct HistoryExportSummary: Equatable, Hashable {
+    public var messages: UInt64
+    public var reactions: UInt64
+    public var calls: UInt64
+    public var media: UInt64
+    /**
+     * Our own messages nobody has received yet: they stay with this device, which sends them.
+     */
+    public var messagesUnsent: UInt64
+    /**
+     * Messages this device never read, and rows from before CTM1.
+     */
+    public var messagesUnreadable: UInt64
+    /**
+     * Rows with an account or a value no import takes.
+     */
+    public var rowsInvalid: UInt64
+    /**
+     * Files a message names that this device does not hold, or cannot open.
+     */
+    public var mediaMissing: UInt64
+    /**
+     * Files over `history_max_blob_bytes()`.
+     */
+    public var mediaTooLarge: UInt64
+    public var mediaBytesTotal: UInt64
+    public var mediaBytesSent: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messages: UInt64, reactions: UInt64, calls: UInt64, media: UInt64, 
+        /**
+         * Our own messages nobody has received yet: they stay with this device, which sends them.
+         */messagesUnsent: UInt64, 
+        /**
+         * Messages this device never read, and rows from before CTM1.
+         */messagesUnreadable: UInt64, 
+        /**
+         * Rows with an account or a value no import takes.
+         */rowsInvalid: UInt64, 
+        /**
+         * Files a message names that this device does not hold, or cannot open.
+         */mediaMissing: UInt64, 
+        /**
+         * Files over `history_max_blob_bytes()`.
+         */mediaTooLarge: UInt64, mediaBytesTotal: UInt64, mediaBytesSent: UInt64) {
+        self.messages = messages
+        self.reactions = reactions
+        self.calls = calls
+        self.media = media
+        self.messagesUnsent = messagesUnsent
+        self.messagesUnreadable = messagesUnreadable
+        self.rowsInvalid = rowsInvalid
+        self.mediaMissing = mediaMissing
+        self.mediaTooLarge = mediaTooLarge
+        self.mediaBytesTotal = mediaBytesTotal
+        self.mediaBytesSent = mediaBytesSent
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryExportSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryExportSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryExportSummary {
+        return
+            try HistoryExportSummary(
+                messages: FfiConverterUInt64.read(from: &buf), 
+                reactions: FfiConverterUInt64.read(from: &buf), 
+                calls: FfiConverterUInt64.read(from: &buf), 
+                media: FfiConverterUInt64.read(from: &buf), 
+                messagesUnsent: FfiConverterUInt64.read(from: &buf), 
+                messagesUnreadable: FfiConverterUInt64.read(from: &buf), 
+                rowsInvalid: FfiConverterUInt64.read(from: &buf), 
+                mediaMissing: FfiConverterUInt64.read(from: &buf), 
+                mediaTooLarge: FfiConverterUInt64.read(from: &buf), 
+                mediaBytesTotal: FfiConverterUInt64.read(from: &buf), 
+                mediaBytesSent: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryExportSummary, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.messages, into: &buf)
+        FfiConverterUInt64.write(value.reactions, into: &buf)
+        FfiConverterUInt64.write(value.calls, into: &buf)
+        FfiConverterUInt64.write(value.media, into: &buf)
+        FfiConverterUInt64.write(value.messagesUnsent, into: &buf)
+        FfiConverterUInt64.write(value.messagesUnreadable, into: &buf)
+        FfiConverterUInt64.write(value.rowsInvalid, into: &buf)
+        FfiConverterUInt64.write(value.mediaMissing, into: &buf)
+        FfiConverterUInt64.write(value.mediaTooLarge, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytesTotal, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytesSent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryExportSummary_lift(_ buf: RustBuffer) throws -> HistoryExportSummary {
+    return try FfiConverterTypeHistoryExportSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryExportSummary_lower(_ value: HistoryExportSummary) -> RustBuffer {
+    return FfiConverterTypeHistoryExportSummary.lower(value)
+}
+
+
+public struct HistoryImportSummary: Equatable, Hashable {
     public var messagesAdded: UInt64
     public var messagesKept: UInt64
     public var recordsSkipped: UInt64
@@ -9959,13 +10468,38 @@ public struct HistoryFileImportSummary: Equatable, Hashable {
     public var reactionsMissingMessage: UInt64
     public var callsAdded: UInt64
     public var callsKept: UInt64
-    public var deviceHintsMatched: UInt64
-    public var deviceHintsUnmatched: UInt64
-    public var deviceHintsInvalid: UInt64
+    public var mediaAdded: UInt64
+    public var mediaKept: UInt64
+    public var mediaRefused: UInt64
+    public var mediaBytesTotal: UInt64
+    public var mediaBytesReceived: UInt64
+    /**
+     * This transfer is the transcript alone: keep listening, its media come in the next one.
+     */
+    public var mediaFollows: Bool
+    /**
+     * The chats that got a message or a call. Set the preview of each from its last message, and
+     * index the media (`unindexed_media_messages`), on a stopped import too.
+     */
+    public var chats: [String]
+    /**
+     * Set by `end_of_input`: keep them as this device's pins; null leaves what it keeps.
+     */
+    public var pins: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(messagesAdded: UInt64, messagesKept: UInt64, recordsSkipped: UInt64, reactionsAdded: UInt64, reactionsKept: UInt64, reactionsMissingMessage: UInt64, callsAdded: UInt64, callsKept: UInt64, deviceHintsMatched: UInt64, deviceHintsUnmatched: UInt64, deviceHintsInvalid: UInt64) {
+    public init(messagesAdded: UInt64, messagesKept: UInt64, recordsSkipped: UInt64, reactionsAdded: UInt64, reactionsKept: UInt64, reactionsMissingMessage: UInt64, callsAdded: UInt64, callsKept: UInt64, mediaAdded: UInt64, mediaKept: UInt64, mediaRefused: UInt64, mediaBytesTotal: UInt64, mediaBytesReceived: UInt64, 
+        /**
+         * This transfer is the transcript alone: keep listening, its media come in the next one.
+         */mediaFollows: Bool, 
+        /**
+         * The chats that got a message or a call. Set the preview of each from its last message, and
+         * index the media (`unindexed_media_messages`), on a stopped import too.
+         */chats: [String], 
+        /**
+         * Set by `end_of_input`: keep them as this device's pins; null leaves what it keeps.
+         */pins: Data?) {
         self.messagesAdded = messagesAdded
         self.messagesKept = messagesKept
         self.recordsSkipped = recordsSkipped
@@ -9974,25 +10508,30 @@ public struct HistoryFileImportSummary: Equatable, Hashable {
         self.reactionsMissingMessage = reactionsMissingMessage
         self.callsAdded = callsAdded
         self.callsKept = callsKept
-        self.deviceHintsMatched = deviceHintsMatched
-        self.deviceHintsUnmatched = deviceHintsUnmatched
-        self.deviceHintsInvalid = deviceHintsInvalid
+        self.mediaAdded = mediaAdded
+        self.mediaKept = mediaKept
+        self.mediaRefused = mediaRefused
+        self.mediaBytesTotal = mediaBytesTotal
+        self.mediaBytesReceived = mediaBytesReceived
+        self.mediaFollows = mediaFollows
+        self.chats = chats
+        self.pins = pins
     }
 
     
 }
 
 #if compiler(>=6)
-extension HistoryFileImportSummary: Sendable {}
+extension HistoryImportSummary: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeHistoryFileImportSummary: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImportSummary {
+public struct FfiConverterTypeHistoryImportSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryImportSummary {
         return
-            try HistoryFileImportSummary(
+            try HistoryImportSummary(
                 messagesAdded: FfiConverterUInt64.read(from: &buf), 
                 messagesKept: FfiConverterUInt64.read(from: &buf), 
                 recordsSkipped: FfiConverterUInt64.read(from: &buf), 
@@ -10001,13 +10540,18 @@ public struct FfiConverterTypeHistoryFileImportSummary: FfiConverterRustBuffer {
                 reactionsMissingMessage: FfiConverterUInt64.read(from: &buf), 
                 callsAdded: FfiConverterUInt64.read(from: &buf), 
                 callsKept: FfiConverterUInt64.read(from: &buf), 
-                deviceHintsMatched: FfiConverterUInt64.read(from: &buf), 
-                deviceHintsUnmatched: FfiConverterUInt64.read(from: &buf), 
-                deviceHintsInvalid: FfiConverterUInt64.read(from: &buf)
+                mediaAdded: FfiConverterUInt64.read(from: &buf), 
+                mediaKept: FfiConverterUInt64.read(from: &buf), 
+                mediaRefused: FfiConverterUInt64.read(from: &buf), 
+                mediaBytesTotal: FfiConverterUInt64.read(from: &buf), 
+                mediaBytesReceived: FfiConverterUInt64.read(from: &buf), 
+                mediaFollows: FfiConverterBool.read(from: &buf), 
+                chats: FfiConverterSequenceString.read(from: &buf), 
+                pins: FfiConverterOptionData.read(from: &buf)
         )
     }
 
-    public static func write(_ value: HistoryFileImportSummary, into buf: inout [UInt8]) {
+    public static func write(_ value: HistoryImportSummary, into buf: inout [UInt8]) {
         FfiConverterUInt64.write(value.messagesAdded, into: &buf)
         FfiConverterUInt64.write(value.messagesKept, into: &buf)
         FfiConverterUInt64.write(value.recordsSkipped, into: &buf)
@@ -10016,9 +10560,14 @@ public struct FfiConverterTypeHistoryFileImportSummary: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.reactionsMissingMessage, into: &buf)
         FfiConverterUInt64.write(value.callsAdded, into: &buf)
         FfiConverterUInt64.write(value.callsKept, into: &buf)
-        FfiConverterUInt64.write(value.deviceHintsMatched, into: &buf)
-        FfiConverterUInt64.write(value.deviceHintsUnmatched, into: &buf)
-        FfiConverterUInt64.write(value.deviceHintsInvalid, into: &buf)
+        FfiConverterUInt64.write(value.mediaAdded, into: &buf)
+        FfiConverterUInt64.write(value.mediaKept, into: &buf)
+        FfiConverterUInt64.write(value.mediaRefused, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytesTotal, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytesReceived, into: &buf)
+        FfiConverterBool.write(value.mediaFollows, into: &buf)
+        FfiConverterSequenceString.write(value.chats, into: &buf)
+        FfiConverterOptionData.write(value.pins, into: &buf)
     }
 }
 
@@ -10026,15 +10575,15 @@ public struct FfiConverterTypeHistoryFileImportSummary: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImportSummary_lift(_ buf: RustBuffer) throws -> HistoryFileImportSummary {
-    return try FfiConverterTypeHistoryFileImportSummary.lift(buf)
+public func FfiConverterTypeHistoryImportSummary_lift(_ buf: RustBuffer) throws -> HistoryImportSummary {
+    return try FfiConverterTypeHistoryImportSummary.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImportSummary_lower(_ value: HistoryFileImportSummary) -> RustBuffer {
-    return FfiConverterTypeHistoryFileImportSummary.lower(value)
+public func FfiConverterTypeHistoryImportSummary_lower(_ value: HistoryImportSummary) -> RustBuffer {
+    return FfiConverterTypeHistoryImportSummary.lower(value)
 }
 
 
@@ -10091,6 +10640,61 @@ public func FfiConverterTypeHistoryKnownKeys_lift(_ buf: RustBuffer) throws -> H
 #endif
 public func FfiConverterTypeHistoryKnownKeys_lower(_ value: HistoryKnownKeys) -> RustBuffer {
     return FfiConverterTypeHistoryKnownKeys.lower(value)
+}
+
+
+/**
+ * A media file that only the platform can read, and its size.
+ */
+public struct HistoryMediaElsewhere: Equatable, Hashable {
+    public var mediaId: String
+    public var byteLen: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mediaId: String, byteLen: UInt64) {
+        self.mediaId = mediaId
+        self.byteLen = byteLen
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryMediaElsewhere: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryMediaElsewhere: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryMediaElsewhere {
+        return
+            try HistoryMediaElsewhere(
+                mediaId: FfiConverterString.read(from: &buf), 
+                byteLen: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryMediaElsewhere, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.mediaId, into: &buf)
+        FfiConverterUInt64.write(value.byteLen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryMediaElsewhere_lift(_ buf: RustBuffer) throws -> HistoryMediaElsewhere {
+    return try FfiConverterTypeHistoryMediaElsewhere.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryMediaElsewhere_lower(_ value: HistoryMediaElsewhere) -> RustBuffer {
+    return FfiConverterTypeHistoryMediaElsewhere.lower(value)
 }
 
 
@@ -10316,6 +10920,101 @@ public func FfiConverterTypeHistoryStep_lift(_ buf: RustBuffer) throws -> Histor
 #endif
 public func FfiConverterTypeHistoryStep_lower(_ value: HistoryStep) -> RustBuffer {
     return FfiConverterTypeHistoryStep.lower(value)
+}
+
+
+/**
+ * The device the history is for.
+ */
+public struct HistoryTarget: Equatable, Hashable {
+    public var deviceId: String
+    /**
+     * Every device the directory lists for our account, certificates included (fetched without
+     * consuming one-time prekeys).
+     */
+    public var account: [OfferedPeerDevice]
+    /**
+     * As in `history_import`.
+     */
+    public var pins: Data?
+    /**
+     * The device's Kyber signed prekey from its bundle; the signature is checked.
+     */
+    public var kyberPrekeyId: UInt32
+    public var kyberPrekeyPublic: Data
+    public var kyberPrekeyCreatedAt: UInt64
+    public var kyberPrekeyHybridSignature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: String, 
+        /**
+         * Every device the directory lists for our account, certificates included (fetched without
+         * consuming one-time prekeys).
+         */account: [OfferedPeerDevice], 
+        /**
+         * As in `history_import`.
+         */pins: Data?, 
+        /**
+         * The device's Kyber signed prekey from its bundle; the signature is checked.
+         */kyberPrekeyId: UInt32, kyberPrekeyPublic: Data, kyberPrekeyCreatedAt: UInt64, kyberPrekeyHybridSignature: Data) {
+        self.deviceId = deviceId
+        self.account = account
+        self.pins = pins
+        self.kyberPrekeyId = kyberPrekeyId
+        self.kyberPrekeyPublic = kyberPrekeyPublic
+        self.kyberPrekeyCreatedAt = kyberPrekeyCreatedAt
+        self.kyberPrekeyHybridSignature = kyberPrekeyHybridSignature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryTarget {
+        return
+            try HistoryTarget(
+                deviceId: FfiConverterString.read(from: &buf), 
+                account: FfiConverterSequenceTypeOfferedPeerDevice.read(from: &buf), 
+                pins: FfiConverterOptionData.read(from: &buf), 
+                kyberPrekeyId: FfiConverterUInt32.read(from: &buf), 
+                kyberPrekeyPublic: FfiConverterData.read(from: &buf), 
+                kyberPrekeyCreatedAt: FfiConverterUInt64.read(from: &buf), 
+                kyberPrekeyHybridSignature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryTarget, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterSequenceTypeOfferedPeerDevice.write(value.account, into: &buf)
+        FfiConverterOptionData.write(value.pins, into: &buf)
+        FfiConverterUInt32.write(value.kyberPrekeyId, into: &buf)
+        FfiConverterData.write(value.kyberPrekeyPublic, into: &buf)
+        FfiConverterUInt64.write(value.kyberPrekeyCreatedAt, into: &buf)
+        FfiConverterData.write(value.kyberPrekeyHybridSignature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryTarget_lift(_ buf: RustBuffer) throws -> HistoryTarget {
+    return try FfiConverterTypeHistoryTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryTarget_lower(_ value: HistoryTarget) -> RustBuffer {
+    return FfiConverterTypeHistoryTarget.lower(value)
 }
 
 
@@ -10675,6 +11374,122 @@ public func FfiConverterTypeInvite_lift(_ buf: RustBuffer) throws -> Invite {
 #endif
 public func FfiConverterTypeInvite_lower(_ value: Invite) -> RustBuffer {
     return FfiConverterTypeInvite.lower(value)
+}
+
+
+/**
+ * What a device answers a group invite with, through the private chat.
+ * `consent_signature` is for the server (`AddedDevice.consent_signature`).
+ */
+public struct InviteAcceptance: Equatable, Hashable {
+    public var keyPackage: Data
+    public var consentSignature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keyPackage: Data, consentSignature: Data) {
+        self.keyPackage = keyPackage
+        self.consentSignature = consentSignature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension InviteAcceptance: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInviteAcceptance: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InviteAcceptance {
+        return
+            try InviteAcceptance(
+                keyPackage: FfiConverterData.read(from: &buf), 
+                consentSignature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InviteAcceptance, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.keyPackage, into: &buf)
+        FfiConverterData.write(value.consentSignature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteAcceptance_lift(_ buf: RustBuffer) throws -> InviteAcceptance {
+    return try FfiConverterTypeInviteAcceptance.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInviteAcceptance_lower(_ value: InviteAcceptance) -> RustBuffer {
+    return FfiConverterTypeInviteAcceptance.lower(value)
+}
+
+
+/**
+ * A device that accepted. `invite_id` (16 bytes) comes from the inviter's own
+ * record of what this person was sent, not from their answer.
+ */
+public struct InvitedDevice: Equatable, Hashable {
+    public var inviteId: Data
+    public var keyPackage: Data
+    public var consentSignature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(inviteId: Data, keyPackage: Data, consentSignature: Data) {
+        self.inviteId = inviteId
+        self.keyPackage = keyPackage
+        self.consentSignature = consentSignature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension InvitedDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInvitedDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InvitedDevice {
+        return
+            try InvitedDevice(
+                inviteId: FfiConverterData.read(from: &buf), 
+                keyPackage: FfiConverterData.read(from: &buf), 
+                consentSignature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InvitedDevice, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.inviteId, into: &buf)
+        FfiConverterData.write(value.keyPackage, into: &buf)
+        FfiConverterData.write(value.consentSignature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInvitedDevice_lift(_ buf: RustBuffer) throws -> InvitedDevice {
+    return try FfiConverterTypeInvitedDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInvitedDevice_lower(_ value: InvitedDevice) -> RustBuffer {
+    return FfiConverterTypeInvitedDevice.lower(value)
 }
 
 
@@ -12726,21 +13541,21 @@ public func FfiConverterTypeMailboxGapInterval_lower(_ value: MailboxGapInterval
 
 
 /**
- * Result of adding a member to an MLS group.
- * `commit` is broadcast to current members (SubmitCommit); `welcome` is
- * delivered to the new member (InviteToGroup).
+ * What SubmitCommit takes to add members: one commit for those already in the
+ * group, one Welcome for all the new ones, and `AddedDevice.key_package_ref`
+ * in the order the devices were given.
  */
 public struct MemberAddition: Equatable, Hashable {
     public var commit: Data
     public var welcome: Data
-    public var memberCount: UInt32
+    public var keyPackageRefs: [Data]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(commit: Data, welcome: Data, memberCount: UInt32) {
+    public init(commit: Data, welcome: Data, keyPackageRefs: [Data]) {
         self.commit = commit
         self.welcome = welcome
-        self.memberCount = memberCount
+        self.keyPackageRefs = keyPackageRefs
     }
 
     
@@ -12759,14 +13574,14 @@ public struct FfiConverterTypeMemberAddition: FfiConverterRustBuffer {
             try MemberAddition(
                 commit: FfiConverterData.read(from: &buf), 
                 welcome: FfiConverterData.read(from: &buf), 
-                memberCount: FfiConverterUInt32.read(from: &buf)
+                keyPackageRefs: FfiConverterSequenceData.read(from: &buf)
         )
     }
 
     public static func write(_ value: MemberAddition, into buf: inout [UInt8]) {
         FfiConverterData.write(value.commit, into: &buf)
         FfiConverterData.write(value.welcome, into: &buf)
-        FfiConverterUInt32.write(value.memberCount, into: &buf)
+        FfiConverterSequenceData.write(value.keyPackageRefs, into: &buf)
     }
 }
 
@@ -18540,6 +19355,104 @@ public func FfiConverterTypeDeviceCertError_lower(_ value: DeviceCertError) -> R
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * What a scanned check code comes to.
+ */
+
+public enum DeviceCheck: Equatable, Hashable {
+    
+    /**
+     * Our account's device: keep `pins`, and it is believed from now on.
+     */
+    case known(pins: Data
+    )
+    /**
+     * This device's own code.
+     */
+    case thisDevice
+    /**
+     * The directory lists no such device for our account, or not its keys yet.
+     */
+    case notListed
+    /**
+     * The directory lists other keys for this device than it showed. Tell the person: somebody
+     * answers for their device.
+     */
+    case otherKeys
+
+
+
+}
+
+#if compiler(>=6)
+extension DeviceCheck: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceCheck: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceCheck
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceCheck {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .known(pins: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .thisDevice
+        
+        case 3: return .notListed
+        
+        case 4: return .otherKeys
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DeviceCheck, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .known(pins):
+            writeInt(&buf, Int32(1))
+            FfiConverterData.write(pins, into: &buf)
+            
+        
+        case .thisDevice:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notListed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .otherKeys:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceCheck_lift(_ buf: RustBuffer) throws -> DeviceCheck {
+    return try FfiConverterTypeDeviceCheck.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceCheck_lower(_ value: DeviceCheck) -> RustBuffer {
+    return FfiConverterTypeDeviceCheck.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * How the wait ended without the device signed in.
  */
 
@@ -19642,6 +20555,97 @@ public func FfiConverterTypeFrontTicket_lower(_ value: FrontTicket) -> RustBuffe
 }
 
 
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum HistoryContents: Equatable, Hashable {
+    
+    /**
+     * Contacts, chats, calls, messages and reactions.
+     */
+    case transcript
+    /**
+     * The files alone, for the messages an earlier transfer brought.
+     */
+    case media
+    /**
+     * The transcript, then the files: what a file is made of.
+     */
+    case all
+    /**
+     * A signed answer that this device sends no history. Over the network only.
+     */
+    case skip
+
+
+
+}
+
+#if compiler(>=6)
+extension HistoryContents: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryContents: FfiConverterRustBuffer {
+    typealias SwiftType = HistoryContents
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryContents {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .transcript
+        
+        case 2: return .media
+        
+        case 3: return .all
+        
+        case 4: return .skip
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HistoryContents, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .transcript:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .media:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .all:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .skip:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryContents_lift(_ buf: RustBuffer) throws -> HistoryContents {
+    return try FfiConverterTypeHistoryContents.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryContents_lower(_ value: HistoryContents) -> RustBuffer {
+    return FfiConverterTypeHistoryContents.lower(value)
+}
+
+
 
 /**
  * Why a transfer was refused. Each case's message is the spec's name for it (`record_order`,
@@ -19957,16 +20961,20 @@ public func FfiConverterTypeHistoryEvent_lower(_ value: HistoryEvent) -> RustBuf
 
 
 
-public enum HistoryFileImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+public enum HistoryExportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
     case Protocol(reason: HistoryError
     )
-    case MediaUnsupported
-    case UnsupportedRecord(recordType: UInt8
-    )
+    /**
+     * Our account lists no such device.
+     */
+    case UnknownReceiver
     case StoreClosed
+    /**
+     * The store or a media file could not be read.
+     */
     case Storage
     case Stopped
 
@@ -19980,16 +20988,16 @@ public enum HistoryFileImportError: Swift.Error, Equatable, Hashable, Foundation
 }
 
 #if compiler(>=6)
-extension HistoryFileImportError: Sendable {}
+extension HistoryExportError: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeHistoryFileImportError: FfiConverterRustBuffer {
-    typealias SwiftType = HistoryFileImportError
+public struct FfiConverterTypeHistoryExportError: FfiConverterRustBuffer {
+    typealias SwiftType = HistoryExportError
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryFileImportError {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryExportError {
         let variant: Int32 = try readInt(&buf)
         switch variant {
 
@@ -19999,19 +21007,16 @@ public struct FfiConverterTypeHistoryFileImportError: FfiConverterRustBuffer {
         case 1: return .Protocol(
             reason: try FfiConverterTypeHistoryError.read(from: &buf)
             )
-        case 2: return .MediaUnsupported
-        case 3: return .UnsupportedRecord(
-            recordType: try FfiConverterUInt8.read(from: &buf)
-            )
-        case 4: return .StoreClosed
-        case 5: return .Storage
-        case 6: return .Stopped
+        case 2: return .UnknownReceiver
+        case 3: return .StoreClosed
+        case 4: return .Storage
+        case 5: return .Stopped
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
 
-    public static func write(_ value: HistoryFileImportError, into buf: inout [UInt8]) {
+    public static func write(_ value: HistoryExportError, into buf: inout [UInt8]) {
         switch value {
 
         
@@ -20023,25 +21028,20 @@ public struct FfiConverterTypeHistoryFileImportError: FfiConverterRustBuffer {
             FfiConverterTypeHistoryError.write(reason, into: &buf)
             
         
-        case .MediaUnsupported:
+        case .UnknownReceiver:
             writeInt(&buf, Int32(2))
         
         
-        case let .UnsupportedRecord(recordType):
-            writeInt(&buf, Int32(3))
-            FfiConverterUInt8.write(recordType, into: &buf)
-            
-        
         case .StoreClosed:
-            writeInt(&buf, Int32(4))
+            writeInt(&buf, Int32(3))
         
         
         case .Storage:
-            writeInt(&buf, Int32(5))
+            writeInt(&buf, Int32(4))
         
         
         case .Stopped:
-            writeInt(&buf, Int32(6))
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -20051,15 +21051,214 @@ public struct FfiConverterTypeHistoryFileImportError: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImportError_lift(_ buf: RustBuffer) throws -> HistoryFileImportError {
-    return try FfiConverterTypeHistoryFileImportError.lift(buf)
+public func FfiConverterTypeHistoryExportError_lift(_ buf: RustBuffer) throws -> HistoryExportError {
+    return try FfiConverterTypeHistoryExportError.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeHistoryFileImportError_lower(_ value: HistoryFileImportError) -> RustBuffer {
-    return FfiConverterTypeHistoryFileImportError.lower(value)
+public func FfiConverterTypeHistoryExportError_lower(_ value: HistoryExportError) -> RustBuffer {
+    return FfiConverterTypeHistoryExportError.lower(value)
+}
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum HistoryExportStep: Equatable, Hashable {
+    
+    /**
+     * Write these bytes, possibly none, and ask again.
+     */
+    case write(data: Data
+    )
+    /**
+     * Read `history_reply_len()` bytes and pass them to `accept_reply`.
+     */
+    case awaitReply
+    /**
+     * Pass this file, one of `elsewhere`, to `supply_media`.
+     */
+    case needMedia(mediaId: String
+    )
+    /**
+     * Everything is written.
+     */
+    case done
+
+
+
+}
+
+#if compiler(>=6)
+extension HistoryExportStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryExportStep: FfiConverterRustBuffer {
+    typealias SwiftType = HistoryExportStep
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryExportStep {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .write(data: try FfiConverterData.read(from: &buf)
+        )
+        
+        case 2: return .awaitReply
+        
+        case 3: return .needMedia(mediaId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .done
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HistoryExportStep, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .write(data):
+            writeInt(&buf, Int32(1))
+            FfiConverterData.write(data, into: &buf)
+            
+        
+        case .awaitReply:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .needMedia(mediaId):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(mediaId, into: &buf)
+            
+        
+        case .done:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryExportStep_lift(_ buf: RustBuffer) throws -> HistoryExportStep {
+    return try FfiConverterTypeHistoryExportStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryExportStep_lower(_ value: HistoryExportStep) -> RustBuffer {
+    return FfiConverterTypeHistoryExportStep.lower(value)
+}
+
+
+
+public enum HistoryImportError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Protocol(reason: HistoryError
+    )
+    /**
+     * Our account lists no device with the id the transfer names.
+     */
+    case UnknownSender
+    case StoreClosed
+    /**
+     * The store or a media file could not be written: most likely the disk is full.
+     */
+    case Storage
+    case Stopped
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension HistoryImportError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryImportError: FfiConverterRustBuffer {
+    typealias SwiftType = HistoryImportError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryImportError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Protocol(
+            reason: try FfiConverterTypeHistoryError.read(from: &buf)
+            )
+        case 2: return .UnknownSender
+        case 3: return .StoreClosed
+        case 4: return .Storage
+        case 5: return .Stopped
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: HistoryImportError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Protocol(reason):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeHistoryError.write(reason, into: &buf)
+            
+        
+        case .UnknownSender:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .StoreClosed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .Storage:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .Stopped:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryImportError_lift(_ buf: RustBuffer) throws -> HistoryImportError {
+    return try FfiConverterTypeHistoryImportError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryImportError_lower(_ value: HistoryImportError) -> RustBuffer {
+    return FfiConverterTypeHistoryImportError.lower(value)
 }
 
 // Note that we don't yet support `indirect` for enums.
@@ -20304,93 +21503,6 @@ public func FfiConverterTypeHistoryMessageImport_lift(_ buf: RustBuffer) throws 
 #endif
 public func FfiConverterTypeHistoryMessageImport_lower(_ value: HistoryMessageImport) -> RustBuffer {
     return FfiConverterTypeHistoryMessageImport.lower(value)
-}
-
-
-// Note that we don't yet support `indirect` for enums.
-// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
-/**
- * What the link QR pinned for the other device.
- */
-
-public enum HistoryPin: Equatable, Hashable {
-    
-    /**
-     * Flow A: SHA256(identity ‖ hybrid) of the offering device (`history_qr_fingerprint`).
-     */
-    case fingerprint(fingerprint: Data
-    )
-    /**
-     * Flow B, or a file outside the link session: the directory is the only pin.
-     */
-    case bundleOnly
-    /**
-     * Nothing pins the other device: refused.
-     */
-    case absent
-
-
-
-}
-
-#if compiler(>=6)
-extension HistoryPin: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeHistoryPin: FfiConverterRustBuffer {
-    typealias SwiftType = HistoryPin
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryPin {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .fingerprint(fingerprint: try FfiConverterData.read(from: &buf)
-        )
-        
-        case 2: return .bundleOnly
-        
-        case 3: return .absent
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: HistoryPin, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case let .fingerprint(fingerprint):
-            writeInt(&buf, Int32(1))
-            FfiConverterData.write(fingerprint, into: &buf)
-            
-        
-        case .bundleOnly:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .absent:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHistoryPin_lift(_ buf: RustBuffer) throws -> HistoryPin {
-    return try FfiConverterTypeHistoryPin.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHistoryPin_lower(_ value: HistoryPin) -> RustBuffer {
-    return FfiConverterTypeHistoryPin.lower(value)
 }
 
 
@@ -21823,6 +22935,10 @@ public enum MlsError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErro
     
     case CommitError(message: String)
     
+    case NoConsent(message: String)
+    
+    case CommitPending(message: String)
+    
     case EncryptionError(message: String)
     
 
@@ -21876,7 +22992,15 @@ public struct FfiConverterTypeMlsError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 7: return .EncryptionError(
+        case 7: return .NoConsent(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 8: return .CommitPending(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 9: return .EncryptionError(
             message: try FfiConverterString.read(from: &buf)
         )
         
@@ -21903,8 +23027,12 @@ public struct FfiConverterTypeMlsError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(5))
         case .CommitError(_ /* message is ignored*/):
             writeInt(&buf, Int32(6))
-        case .EncryptionError(_ /* message is ignored*/):
+        case .NoConsent(_ /* message is ignored*/):
             writeInt(&buf, Int32(7))
+        case .CommitPending(_ /* message is ignored*/):
+            writeInt(&buf, Int32(8))
+        case .EncryptionError(_ /* message is ignored*/):
+            writeInt(&buf, Int32(9))
 
         
         }
@@ -26386,6 +27514,30 @@ fileprivate struct FfiConverterOptionTypeContactCard: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeDeviceCheckCode: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceCheckCode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeDeviceCheckCode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeDeviceCheckCode.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFrontHeldPin: FfiConverterRustBuffer {
     typealias SwiftType = FrontHeldPin?
 
@@ -27693,6 +28845,31 @@ fileprivate struct FfiConverterSequenceTypeHeldFront: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHistoryMediaElsewhere: FfiConverterRustBuffer {
+    typealias SwiftType = [HistoryMediaElsewhere]
+
+    public static func write(_ value: [HistoryMediaElsewhere], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHistoryMediaElsewhere.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HistoryMediaElsewhere] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HistoryMediaElsewhere]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHistoryMediaElsewhere.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeHistoryMediaRef: FfiConverterRustBuffer {
     typealias SwiftType = [HistoryMediaRef]
 
@@ -27760,6 +28937,31 @@ fileprivate struct FfiConverterSequenceTypeIntakeCard: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeIntakeCard.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInvitedDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [InvitedDevice]
+
+    public static func write(_ value: [InvitedDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInvitedDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InvitedDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InvitedDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInvitedDevice.read(from: &buf))
         }
         return seq
     }
@@ -30104,6 +31306,17 @@ public func readBoundaryIsLater(a: ReadBoundary, b: ReadBoundary) -> Bool  {
 })
 }
 /**
+ * The check code in a scanned text (`device_check_qr`); null when it is not one. Then fetch our
+ * account's devices and call `check_own_device`.
+ */
+public func readDeviceCheckQr(text: String) -> DeviceCheckCode?  {
+    return try!  FfiConverterOptionTypeDeviceCheckCode.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_read_device_check_qr(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * The link code in a scanned or opened text; null when it is not one.
  */
 public func readDeviceLinkQr(text: String) -> DeviceLinkQr?  {
@@ -30937,6 +32150,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_read_boundary_is_later() != 63601) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_read_device_check_qr() != 52717) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_read_device_link_qr() != 11830) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31177,22 +32393,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_fanoutretrystate_to_bytes() != 21926) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyfileimport_accept_source() != 6302) {
+    if (uniffi_construct_core_checksum_method_historyexport_accept_reply() != 45541) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyfileimport_end_of_input() != 27834) {
+    if (uniffi_construct_core_checksum_method_historyexport_next() != 16136) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyfileimport_feed() != 6410) {
+    if (uniffi_construct_core_checksum_method_historyexport_summary() != 39952) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyfileimport_need() != 52351) {
+    if (uniffi_construct_core_checksum_method_historyexport_supply_media() != 38238) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyfileimport_summary() != 29486) {
+    if (uniffi_construct_core_checksum_method_historyimport_accept_sender() != 15149) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_historyreceiver_accept() != 5082) {
+    if (uniffi_construct_core_checksum_method_historyimport_end_of_input() != 43321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyimport_feed() != 60504) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyimport_need() != 51829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyimport_summary() != 58417) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyreceiver_accept() != 64003) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_historyreceiver_end_of_input() != 37985) {
@@ -31621,13 +32849,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_mailboxgapstate_to_bytes() != 48255) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_mlsstore_add_member() != 60309) {
+    if (uniffi_construct_core_checksum_method_mlsstore_accept_invite() != 55288) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_mlsstore_add_members() != 56897) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_mlsstore_confirm_commit() != 65258) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_mlsstore_create_group() != 43416) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_mlsstore_decrypt() != 56358) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_mlsstore_discard_commit() != 31252) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_mlsstore_encrypt() != 50553) {
@@ -31675,6 +32912,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_build_x3dh_sign_message() != 28178) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_check_own_device() != 11241) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_commit_kyber_spk_rotation() != 27935) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31685,6 +32925,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_decrypt_wire_payload() != 22393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_device_check_qr() != 55678) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_device_copy_tag() != 16396) {
@@ -31744,10 +32987,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_has_session() != 45817) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_history_export() != 26850) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_history_file_channel_key() != 35330) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_history_import_file() != 21898) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_history_import() != 45949) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_history_offer_file() != 50870) {
