@@ -131,6 +131,11 @@ struct HistoryTransferScreen: Equatable {
             return HistoryTransferScreen(
                 picture: .stopped, titleKey: "history_sync_title_stopped", bodyKey: "history_sync_body_file"
             )
+        case .notVerified:
+            return HistoryTransferScreen(
+                picture: .incomplete, titleKey: "history_sync_title_not_verified",
+                bodyKey: "history_sync_body_not_verified"
+            )
         case .skipped:
             return HistoryTransferScreen(picture: .done, titleKey: "history_sync_skip_sending")
         }

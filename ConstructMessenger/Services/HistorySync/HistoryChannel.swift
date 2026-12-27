@@ -186,7 +186,7 @@ enum HistoryChannel {
     static func importFile(
         at url: URL,
         local: HistoryLocalKeys
-    ) async throws -> HistoryImportSummary {
+    ) async throws -> HistoryAppliedSummary {
         let finder = await HistorySourceFinder(local: local)
         let receiver = try CryptoManager.shared.historyCore().historyReceive(userId: local.userIdRaw, fromFile: true)
         let sink = HistoryImportSink(expectedUserId: local.userIdDashed)
@@ -238,12 +238,21 @@ enum HistoryChannel {
 /// One place that turns a refusal into the sentence the user sees. Every named reason from
 /// the spec's observability table has its own line; anything else is "corrupted, try again".
 enum HistoryTransferUserMessage {
+    /// The receiving side did not believe the other device's keys: its code settles that
+    /// (`DeviceCodeCheck`), another try does not.
+    static func asksForTheCode(_ error: Error) -> Bool {
+        switch error as? HistoryError {
+        case .QrPinMismatch, .QrPinAbsent: return true
+        default: return false
+        }
+    }
+
     static func text(for error: Error) -> String {
         switch error {
         case let e as HistoryError:
             switch e {
             case .QrPinMismatch: return NSLocalizedString("history_sync_qr_pin_mismatch", comment: "")
-            case .QrPinAbsent: return NSLocalizedString("history_sync_qr_pin_absent", comment: "")
+            case .QrPinAbsent: return NSLocalizedString("history_sync_body_not_verified", comment: "")
             case .KemKeyIdMismatch: return NSLocalizedString("history_sync_kem_key_id_mismatch", comment: "")
             case .NoHybridKey: return NSLocalizedString("history_sync_no_hybrid_key", comment: "")
             case .V1RefusedForHistory: return NSLocalizedString("transfer_error_history_v1_refused", comment: "")

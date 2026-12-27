@@ -184,7 +184,7 @@ final class HistoryNearbyChannel {
         /// The offering device sent type 0x03: continue without history.
         case skipped
         /// One phase imported; `manifestPhase` says whether media follows on a second connection.
-        case imported(HistoryImportSummary, manifestPhase: UInt32)
+        case imported(HistoryAppliedSummary, manifestPhase: UInt32)
     }
 
     /// Spec §6 race after ConfirmDeviceLink: the directory may not list the new device's keys

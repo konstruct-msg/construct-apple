@@ -25,6 +25,13 @@ struct HistorySource: Equatable {
     }
 }
 
+private extension Data {
+    /// The fingerprints of a list of pins.
+    var fingerprints: [Data] {
+        stride(from: startIndex, to: endIndex, by: 32).map { Data(self[$0..<Swift.min($0 + 32, endIndex)]) }
+    }
+}
+
 extension HistorySource {
     typealias Judge = (_ trusted: [String], _ offered: [OfferedPeerDevice]) -> [PeerDeviceVerdict]?
 
@@ -48,7 +55,7 @@ extension HistorySource {
         let source = HistorySource(known: known, pin: held)
 
         var anchors: Set<Data> = [ownFingerprint]
-        if case .pinned(let fingerprint) = held { anchors.insert(fingerprint) }
+        if case .pinned(let pins) = held { anchors.formUnion(pins.fingerprints) }
         let trusted = account.filter { device in
             anchors.contains(historyQrFingerprint(
                 identityPublic: device.bundle.identityPublic,

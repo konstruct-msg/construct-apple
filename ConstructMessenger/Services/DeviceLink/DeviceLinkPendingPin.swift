@@ -13,7 +13,8 @@ import Foundation
 
 /// What the receiving side of a history transfer may hold against the offering device.
 enum HistoryQRPin: Equatable {
-    /// Flow A: `fp` = SHA256(identity ‖ hybrid) of the offering device from the link QR.
+    /// The devices this one was shown, by the link QR or by a code scanned later
+    /// (`DeviceCodeCheck`): SHA256(identity ‖ hybrid) of each, 32 bytes, one after another.
     case pinned(Data)
     /// Flow B: this device showed the QR, so the offering device is known from the
     /// directory only. Logged as `bundle_only`; accepted (spec K16 residual, v1.1 closes it).
@@ -69,6 +70,12 @@ enum DeviceLinkPendingPin {
     static func settle(_ fp: Data, forUserId userId: String) {
         guard trust(forUserId: userId) == .bundleOnly, fp.count == 32 else { return }
         UserDefaults.standard.set(fp, forKey: userPrefix + userId)
+    }
+
+    /// The core's list after a code was checked (`DeviceCheck.known`): it carries what was held.
+    static func keep(_ pins: Data, forUserId userId: String) {
+        guard !pins.isEmpty, pins.count.isMultiple(of: 32), !userId.isEmpty else { return }
+        UserDefaults.standard.set(pins, forKey: userPrefix + userId)
     }
 
     // MARK: Flow B — offering device holds the new device's X25519 identity

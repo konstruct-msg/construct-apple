@@ -66,6 +66,26 @@ extension CryptoManager {
         return try core.issueDeviceCertificate(subject: subject, evidence: evidence)
     }
 
+    /// This device's code: what another device of the account scans to know it.
+    func deviceCheckQR() throws -> String {
+        // The code names both identity keys, and the core shows only keys it holds.
+        _ = try ensureHybridIdentityPublicKey()
+        coreLock.lock()
+        defer { coreLock.unlock() }
+        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
+        return try core.deviceCheckQr()
+    }
+
+    /// `code`, read off another device's screen, against `account`, the devices the server lists for
+    /// ours. `pins` is what this device holds already.
+    func checkOwnDevice(code: DeviceCheckCode, account: [OfferedPeerDevice], pins: Data?) throws -> DeviceCheck {
+        _ = try ensureHybridIdentityPublicKey()
+        coreLock.lock()
+        defer { coreLock.unlock() }
+        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
+        return try core.checkOwnDevice(code: code, account: account, pins: pins)
+    }
+
     /// The core's verdict on each device the server lists for one account, given the devices of
     /// that account this client already trusts. nil before the core is up — nothing is judged then,
     /// and nothing is alarmed.

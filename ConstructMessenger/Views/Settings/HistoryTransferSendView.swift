@@ -27,6 +27,7 @@ struct HistoryTransferSendView: View {
     @State private var coordinator = HistoryTransferCoordinator()
     @State private var channel = HistoryNearbyChannel()
     @State private var errorMessage: String?
+    @State private var showsCode = false
     @State private var isWritingFile = false
     @State private var exportedFile: URL?
 
@@ -79,12 +80,22 @@ struct HistoryTransferSendView: View {
                     if coordinator.localNetworkDenied, coordinator.phase == .idle {
                         HistoryLocalNetworkSettingsButton()
                     }
+                    if coordinator.phase == .idle {
+                        // The other device asks for it when it does not know this one.
+                        CTSectionGroup {
+                            ConstructButtonRow(
+                                systemImage: "qrcode",
+                                title: LocalizedStringKey("device_check_show")
+                            ) { showsCode = true }
+                        }
+                    }
                     fileSection
                 }
             }
         }
         .screenTitle(NSLocalizedString(isSkip ? "history_sync_skip_title" : "history_sync_send_title", comment: ""))
         .task { await run() }
+        .sheet(isPresented: $showsCode) { DeviceCodeShowView().sheetNavigation() }
         .task {
             try? await Task.sleep(for: Self.notSeenAfter)
             if coordinator.phase == .idle { peerNotSeen = true }

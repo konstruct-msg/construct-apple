@@ -15,7 +15,7 @@ final class HistoryTransferStagesTests: XCTestCase {
 
     private static let phases: [HistoryTransferPhase] = [
         .idle, .transcript, .chatsTransferred, .media, .complete, .chatsOnly, .mediaIncomplete, .skipped,
-        .saveFileInstead,
+        .saveFileInstead, .notVerified,
     ]
 
     /// Every phase, written out: a new phase must be placed here by hand.
@@ -29,6 +29,7 @@ final class HistoryTransferStagesTests: XCTestCase {
             (.chatsOnly, .done, "history_sync_chats_done", "history_sync_chats_done"),
             (.mediaIncomplete, .incomplete, "history_sync_title_media_incomplete", "history_sync_title_media_incomplete"),
             (.saveFileInstead, .stopped, "history_sync_title_stopped", "history_sync_title_stopped"),
+            (.notVerified, .incomplete, "history_sync_title_not_verified", "history_sync_title_not_verified"),
             (.skipped, .done, "history_sync_skip_sending", "history_sync_skip_sending"),
         ]
         for (phase, picture, sending, receiving) in expected {
@@ -112,6 +113,26 @@ final class HistoryTransferStagesTests: XCTestCase {
         XCTAssertTrue(NearbyWait.isLocalNetworkDenied(.dns(-65_570)))
         XCTAssertFalse(NearbyWait.isLocalNetworkDenied(.dns(-65_537)), "an unknown DNS-SD error")
         XCTAssertFalse(NearbyWait.isLocalNetworkDenied(.posix(.ENETDOWN)))
+    }
+
+    /// Receiving ends in a request for the code only when it was the other device that this one did not
+    /// know: a broken connection is not cured by a scan, nor an unknown device by another try.
+    ///
+    /// Mutations: ask for the code after any error; after none.
+    @MainActor
+    func testOnlyAnUnknownDeviceIsAskedForItsCode() {
+        for unknown in [HistoryError.QrPinMismatch(message: ""), .QrPinAbsent(message: "")] {
+            let coordinator = HistoryTransferCoordinator()
+            coordinator.markReceiveFailed(unknown)
+            XCTAssertEqual(coordinator.phase, .notVerified)
+            coordinator.markWaiting()
+            XCTAssertEqual(coordinator.phase, .idle)
+        }
+        for other: Error in [HistoryError.SignatureInvalid(message: ""), NearbyTransferError.connectionClosed] {
+            let coordinator = HistoryTransferCoordinator()
+            coordinator.markReceiveFailed(other)
+            XCTAssertEqual(coordinator.phase, .saveFileInstead)
+        }
     }
 
     /// Every line resolves in English, and none names the kind of device at the other end:

@@ -23,6 +23,8 @@ enum HistoryTransferPhase: Equatable {
     case mediaIncomplete
     case skipped
     case saveFileInstead
+    /// Receiving: nothing this device knows vouches for the one that offers. Its code does.
+    case notVerified
 }
 
 /// How much of the media phase has moved. The total is the manifest's `mediaByteCount`, so both
@@ -158,6 +160,18 @@ final class HistoryTransferCoordinator {
         case .chatsTransferred, .media, .mediaIncomplete: phase = .mediaIncomplete
         default: phase = .saveFileInstead
         }
+    }
+
+    /// Receiving broke off. When it was this device that did not know the offering one, the other
+    /// side keeps offering, and the transfer goes on once its code has been read.
+    func markReceiveFailed(_ error: Error) {
+        if HistoryTransferUserMessage.asksForTheCode(error) { phase = .notVerified } else { markFailed() }
+    }
+
+    /// Waiting again, after the code was read.
+    func markWaiting() {
+        phase = .idle
+        progress = nil
     }
 
     func markLocalNetwork(denied: Bool) {

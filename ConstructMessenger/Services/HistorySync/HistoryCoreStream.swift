@@ -222,7 +222,7 @@ enum HistoryCoreStream {
     }
 
     enum Outcome: Equatable {
-        case imported(HistoryImportSummary, manifestPhase: UInt32)
+        case imported(HistoryAppliedSummary, manifestPhase: UInt32)
         case skipped
     }
 
@@ -282,7 +282,7 @@ enum HistoryCoreStream {
                 if case .bundleOnly = source.pin {
                     Log.info("history_trust root=bundle_only (Flow B residual)", category: "HistorySync")
                 }
-                if let answer = try receiver.accept(known: source.known, pin: source.pin.core) {
+                if let answer = try receiver.accept(known: source.known, pins: source.pin.core) {
                     try await reply?(answer)
                 }
             case .skipped:
@@ -319,11 +319,13 @@ extension HistoryCoreStream {
 }
 
 extension HistoryQRPin {
-    var core: HistoryPin {
+    /// As the core reads it: no pins at all, or none yet with the directory believed until the first
+    /// transfer.
+    var core: Data? {
         switch self {
-        case .pinned(let fp): return .fingerprint(fingerprint: fp)
-        case .bundleOnly: return .bundleOnly
-        case .absent: return .absent
+        case .pinned(let pins): return pins
+        case .bundleOnly: return Data()
+        case .absent: return nil
         }
     }
 }
@@ -338,7 +340,7 @@ actor HistoryImportSink {
     private let importer: HistorySnapshotImporter
     private let ownAccountId: String
     private let media = HistoryMediaSink()
-    private var mediaSummary = HistoryImportSummary()
+    private var mediaSummary = HistoryAppliedSummary()
     private var manifestPhase: UInt32 = 0
 
     init(expectedUserId: String) {

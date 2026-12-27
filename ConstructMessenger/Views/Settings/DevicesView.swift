@@ -47,6 +47,7 @@ struct DevicesView: View {
     @State private var historySend: HistorySend? = nil
     @State private var historyKindAwaitingDevice: HistoryTransferSendView.Kind? = nil
     @State private var showHistoryReceive = false
+    @State private var showsCode = false
 
     var body: some View {
         let otherDevices = devices.filter { !$0.isCurrent }
@@ -143,6 +144,13 @@ struct DevicesView: View {
                             ) {
                                 showHistoryReceive = true
                             }
+                            ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
+                            ConstructButtonRow(
+                                systemImage: "qrcode",
+                                title: LocalizedStringKey("device_check_show")
+                            ) {
+                                showsCode = true
+                            }
                         }
                         Text(LocalizedStringKey("history_sync_settings_hint"))
                             .font(CTFont.secondary)
@@ -205,6 +213,7 @@ struct DevicesView: View {
             .sheetNavigation()
             .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
         }
+        .sheet(isPresented: $showsCode) { DeviceCodeShowView().sheetNavigation() }
         .sheet(isPresented: $showingQRSheet) { DeviceLinkQRSheet().sheetNavigation() }
         .confirmationDialog(
             LocalizedStringKey("history_sync_choose_device"),
@@ -268,7 +277,7 @@ struct DevicesView: View {
     }
 
     #if os(macOS)
-    /// The three ways to move history, as buttons under what they are for: a row each, as on the
+    /// The ways to move history, as buttons under what they are for: a row each, as on the
     /// phone, was a third of the pane.
     private var historyButtons: some View {
         CTSectionGroup {
@@ -286,6 +295,9 @@ struct DevicesView: View {
                     }
                     Button { showHistoryReceive = true } label: {
                         Label("history_sync_receive_wifi", systemImage: "wifi")
+                    }
+                    Button { showsCode = true } label: {
+                        Label("device_check_show", systemImage: "qrcode")
                     }
                 }
                 .controlSize(.regular)

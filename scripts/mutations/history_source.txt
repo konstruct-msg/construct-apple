@@ -5,7 +5,7 @@
 name: the pinned device vouches for nobody
 file: ConstructMessenger/Services/HistorySync/HistorySource.swift
 tests: ConstructMessengerTests/HistorySourceTests
-find: if case .pinned(let fingerprint) = held { anchors.insert(fingerprint) }
+find: if case .pinned(let pins) = held { anchors.formUnion(pins.fingerprints) }
 replace: _ = anchors.insert(ownFingerprint)
 
 name: this device vouches for nobody

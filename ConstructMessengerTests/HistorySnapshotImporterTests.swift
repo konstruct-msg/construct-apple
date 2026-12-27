@@ -266,7 +266,7 @@ class HistorySnapshotImporterTests: XCTestCase {
         .transcript(type: type, proto: proto)
     }
 
-    fileprivate func importAll(_ records: [HistoryRecord]) throws -> HistoryImportSummary {
+    fileprivate func importAll(_ records: [HistoryRecord]) throws -> HistoryAppliedSummary {
         try HistorySnapshotImporter(expectedUserId: local).importRecords(records)
     }
 
