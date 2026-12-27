@@ -288,9 +288,11 @@ final class GRPCChannelManager: Sendable {
     /// Graceful shutdown signals "no new RPCs"; the runConnections() task exits naturally
     /// once all existing streams drain (typically <100 ms for unary calls).
     func invalidatePersistentClient() {
-        // Media in lockstep, held or not: after a suspension or a network change its socket is as
-        // dead as this one's. A transfer under way keeps its connection and finishes.
+        // The others in lockstep, whether this one is held or not: after a suspension or a network
+        // change their sockets are as dead as this one's. What is under way on an open connection
+        // finishes; what still waits for one goes again on the new way.
         dropMediaClients()
+        invalidateSealedPersistentClient()
         var didInvalidate = false
         _connLock.lock()
         // Guard against multiple concurrent RPC failures all calling this simultaneously.
@@ -306,7 +308,6 @@ final class GRPCChannelManager: Sendable {
         _connLock.unlock()
         guard didInvalidate else { return }
         Log.debug("Persistent gRPC connection invalidated (gen=\(_connGeneration))", category: "GRPCChannel")
-        invalidateSealedPersistentClient()
         // engine-QUIC is only valid on the direct path — a routing change that kills H2 kills it too.
 #if canImport(Network)
 #endif
@@ -317,7 +318,6 @@ final class GRPCChannelManager: Sendable {
     /// closed by the core, which the router tells the new route.
     func dropDirectPath() {
         invalidatePersistentClient()
-        invalidateSealedPersistentClient()
         #if os(iOS)
         forceInvalidateEngineQuicConnection()
         #endif

@@ -112,6 +112,20 @@ final class UnnamedCallTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty)
     }
 
+    /// What Auto does with a direct path that dies: the call fails there, the route leaves it, the
+    /// front comes up. The call lands on the front. Mutation: `tries` 3 — this reddens.
+    func testACallOutlivesAPathThatDiesAndItsReplacement() async throws {
+        let value = try await run { tries, _ in
+            switch tries {
+            case 1: throw dropped
+            case 2, 3: channel.drop(); throw dropped
+            default: return tries
+            }
+        }
+        XCTAssertEqual(value, 4)
+        XCTAssertEqual(failures, [.transportUnknown])
+    }
+
     /// Cut every time, it ends. Mutation: no limit on the tries — this never returns.
     func testACallCutAgainAndAgainEnds() async throws {
         do {

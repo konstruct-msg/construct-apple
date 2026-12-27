@@ -93,6 +93,18 @@ final class MediaConnectionTests: XCTestCase {
         XCTAssertFalse(try channels.leaseMedia(signedIn: false).client === down)
     }
 
+    /// The unnamed connection too. On 2026-12-27 the route left a dead direct path while the message
+    /// connection was already gone, the front came up in 2 s, and the request for a device's keys
+    /// stood on the direct connection for 10 s more. Mutation: drop it after the `didInvalidate`
+    /// guard — this reddens.
+    func testTheUnnamedConnectionIsDroppedWithTheMessageConnectionHeldOrNot() throws {
+        try XCTSkipIf(channels.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        channels.invalidatePersistentClient()
+        let before = try channels.acquireSealedPersistentClient()
+        channels.invalidatePersistentClient()
+        XCTAssertFalse(try channels.acquireSealedPersistentClient() === before)
+    }
+
     /// VEIL `on` and no tunnel: a media connection opened directly before is not used again.
     /// Mutation: drop the check in `leaseMedia` — this reddens.
     func testUnderVeilOnNoMediaGoesDirect() throws {
