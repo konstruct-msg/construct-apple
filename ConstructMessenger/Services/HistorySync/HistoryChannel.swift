@@ -11,6 +11,7 @@
 
 import CoreData
 import Foundation
+import Network
 
 /// What `GetPreKeyBundles(own account, consumeOtpk: false)` says about one of our devices,
 /// reduced to the four things a history transfer needs. `hybridPublic` and the Kyber SPK are
@@ -259,6 +260,8 @@ enum HistoryTransferUserMessage {
             }
         case let e as NearbyTransferError:
             return e.errorDescription ?? NSLocalizedString("transfer_error_connection", comment: "")
+        case is NWError:
+            return NSLocalizedString("transfer_error_connection", comment: "")
         default:
             return error.userFacingMessage
         }

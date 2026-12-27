@@ -362,7 +362,9 @@ class HistoryCoreStreamTests: XCTestCase {
         }
         _ = await sendTask.result
         phase2.right.close()
-        _ = await receiveTask.result
+        // Mutation: hand the core the end of the input when the socket ends — "corrupted" again.
+        guard case .failure(let failure) = await receiveTask.result else { return XCTFail("a cut stream must fail") }
+        XCTAssertTrue(failure is HistoryByteTransportError, "\(failure)")
 
         XCTAssertEqual(sending.phase, .mediaIncomplete)
         XCTAssertEqual(try peopleCount(), 40, "phase-1 rows survive a phase-2 drop")

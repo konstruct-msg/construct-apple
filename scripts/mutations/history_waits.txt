@@ -32,6 +32,12 @@ tests: ConstructMessengerTests/HistoryWaitsEndTests
 find: case .chatsTransferred, .media, .mediaIncomplete: phase = .mediaIncomplete
 replace: case .media, .mediaIncomplete: phase = .mediaIncomplete
 
+name: a lost connection reads as corrupted data
+file: ConstructMessenger/Services/HistorySync/HistoryCoreStream.swift
+tests: ConstructMessengerTests/HistoryCoreStreamTests
+find: try await transport.receiveExact(count)
+replace: try? await transport.receiveExact(count)
+
 name: a half-written file stays
 file: ConstructMessenger/Services/HistorySync/HistoryFiles.swift
 tests: ConstructMessengerTests/HistoryWaitsEndTests

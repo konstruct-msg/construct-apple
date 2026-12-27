@@ -126,6 +126,13 @@ final class HistoryWaitsEndTests: XCTestCase {
         XCTAssertTrue(failure is CancellationError, "\(String(describing: failure))")
     }
 
+    /// Mutation: leave Network's errors to the general text.
+    func testALostConnectionIsCalledThat() {
+        let lost = NearbyTransferError.connectionClosed.errorDescription
+        XCTAssertEqual(HistoryTransferUserMessage.text(for: NWError.posix(.ECONNRESET)), lost)
+        XCTAssertEqual(HistoryTransferUserMessage.text(for: NearbyTransferError.connectionClosed), lost)
+    }
+
     /// What broke off after the chats is the media; before that, everything.
     /// Mutation: `.chatsTransferred` counted with the phases before it.
     func testAFailureAfterTheChatsLeavesOnlyTheMedia() {
