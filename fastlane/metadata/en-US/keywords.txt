@@ -1,1 +1,1 @@
-encrypted,e2ee,secure messaging,anonymous,no sim,qr code,end to end,confidential
+encrypted,e2ee,secure messaging,privacy,no sim,qr code,end to end,confidential

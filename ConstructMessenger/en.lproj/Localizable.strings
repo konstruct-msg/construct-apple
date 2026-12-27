@@ -1564,6 +1564,10 @@
 "legal_report_section" = "If someone breaks the rules";
 "legal_report_how" = "Open the person's profile and choose “%@”. We learn which account it is, and you no longer get messages or calls from it. Your messages are not sent to us.";
 "legal_report_write" = "If the matter is serious, write to us:";
+"licenses_section" = "Open source";
+"licenses_title" = "Open-source licenses";
+"licenses_intro" = "Konstruct is open source and is built with the projects below. Tap one to read its license.";
+"licenses_source" = "Konstruct source code";
 "onboarding_legal" = "By continuing, you agree to the rules and the privacy policy";
 
 "chat_continue_section" = "Chat";

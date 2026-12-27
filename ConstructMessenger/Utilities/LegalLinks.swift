@@ -30,5 +30,8 @@ enum LegalLinks {
         return root.appendingPathComponent(page.rawValue)
     }
 
+    /// Where the app's own source is: the MPL asks that whoever gets the app is told.
+    static let sourceCode = URL(string: "https://github.com/konstruct-msg")!
+
     static var supportMail: URL { URL(string: "mailto:\(supportEmail)")! }
 }

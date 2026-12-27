@@ -35,6 +35,7 @@ CHECKS=(
   "agents-md|-|./scripts/check_agents_md.sh"
   "desktop-sources|python3|python3 -I scripts/check_desktop_sources.py self-test && python3 -I scripts/check_desktop_sources.py"
   "build-conditions|python3|python3 -I scripts/check_build_conditions.py"
+  "licenses|python3|python3 -I scripts/third_party_licenses.py self-test && python3 -I scripts/third_party_licenses.py check"
   "privacy-manifest|plutil|./scripts/check_privacy_manifest.sh"
   "core-pin|python3|python3 -I scripts/check_core_pin.py self-test && python3 -I scripts/check_core_pin.py check"
 )

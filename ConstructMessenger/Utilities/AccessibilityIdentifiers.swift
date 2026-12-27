@@ -160,6 +160,8 @@ enum A11y {
         static let devices = "settings.devices"
         /// Opens `LegalView`.
         static let legal = "settings.legal"
+        /// Opens `LicensesView`, from `LegalView`.
+        static let licenses = "settings.licenses"
         /// Security → whether this device sends delivery receipts.
         static let deliveryReceiptsToggle = "settings.deliveryReceipts"
     }
