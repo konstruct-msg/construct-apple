@@ -1,5 +1,6 @@
 import Foundation
 import CoreData
+import GRPCCore
 
 @MainActor
 @Observable
@@ -29,6 +30,8 @@ final class ContactRequestsViewModel {
         case searching
         case found(Shared_Proto_Services_V1_UserProfile)
         case notFound
+        /// The server did not say whether they exist: the hourly limit, or no connection.
+        case failed(UserText)
     }
 
     var remoteState: RemoteSearchState = .idle
@@ -45,9 +48,17 @@ final class ContactRequestsViewModel {
 
     private let userServiceClient = UserServiceClient.shared
     private let viewContext: NSManagedObjectContext
+    private let lookUp: (String) async throws -> Shared_Proto_Services_V1_UserProfile
 
-    init(viewContext: NSManagedObjectContext) {
+    init(
+        viewContext: NSManagedObjectContext,
+        lookUp: @escaping (String) async throws -> Shared_Proto_Services_V1_UserProfile = { username in
+            let userId = try await UserServiceClient.shared.findUser(username: username)
+            return try await UserServiceClient.shared.getUserProfile(userId: userId)
+        }
+    ) {
         self.viewContext = viewContext
+        self.lookUp = lookUp
     }
 
     // MARK: - Load
@@ -118,20 +129,40 @@ final class ContactRequestsViewModel {
         remoteState = .idle
     }
 
-    /// Looks `username` up on the server; skipped when a local contact already matches.
-    func search(username: String, localMatchesExist: Bool) async {
+    /// Looks the typed name up on the server; skipped when a local contact already matches.
+    ///
+    /// Called when the person asks for it, never while they type: the server allows a few lookups
+    /// an hour per account and counts every one, so a name typed with pauses spent them all on its
+    /// first letters, and the refusal read as "not found" (stand, 2026-12-27).
+    func search(username typed: String, localMatchesExist: Bool) async {
         guard !localMatchesExist else { return }
+        let username = ContactName.handle(typed)
+        // Nobody can have such a name, and the server counts the lookup before it checks.
+        guard username.isValidUsername else {
+            remoteState = .notFound
+            return
+        }
         remoteState = .searching
 
+        let answer: RemoteSearchState
         do {
-            guard let userId = try await userServiceClient.findUser(username: username) else {
-                remoteState = .notFound
-                return
-            }
-            let profile = try await userServiceClient.getUserProfile(userId: userId)
-            remoteState = .found(profile)
+            answer = .found(try await lookUp(username))
         } catch {
-            remoteState = .notFound
+            answer = Self.answer(to: error)
+        }
+        // The text has changed since: this answer is about a name no longer on the screen.
+        guard !Task.isCancelled else { return }
+        remoteState = answer
+    }
+
+    /// Only the server's NOT_FOUND says that nobody has this name.
+    private static func answer(to error: Error) -> RemoteSearchState {
+        switch (error as? RPCError)?.code {
+        case .notFound:          return .notFound
+        case .resourceExhausted: return .failed(UserText("synapses_search_limit"))
+        default:
+            Log.error("Username lookup failed: \(error)", category: "ContactRequest")
+            return .failed(AppError.from(error).userText)
         }
     }
 

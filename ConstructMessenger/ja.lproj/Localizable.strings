@@ -882,6 +882,8 @@
 "synapses_remote_result_header" = "Konstructで見つかりました";
 "synapses_searching" = "検索中...";
 "synapses_not_found" = "見つかりませんでした";
+"synapses_find_username" = "@%@ を検索";
+"synapses_search_limit" = "検索回数が多すぎます。1時間後にもう一度お試しください。";
 
 // Contact Requests
 "contact_requests_section" = "リクエスト";

@@ -987,6 +987,8 @@
 "synapses_remote_result_header" = "found on Konstruct";
 "synapses_searching" = "searching...";
 "synapses_not_found" = "not found";
+"synapses_find_username" = "Find @%@";
+"synapses_search_limit" = "Too many searches. Try again in an hour.";
 
 // Contact Requests
 "contact_requests_section" = "requests";
