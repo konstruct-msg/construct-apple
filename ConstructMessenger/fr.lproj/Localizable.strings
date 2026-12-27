@@ -1320,6 +1320,7 @@
 "stt_error_no_model" = "Aucun modèle de transcription n’est téléchargé.";
 "stt_error_unavailable" = "La transcription n’est pas disponible sur cet appareil.";
 "stt_error_nothing_heard" = "Aucune parole détectée dans ce message.";
+"stt_model_downloading" = "Le système télécharge le modèle vocal de cette langue. La transcription apparaîtra une fois terminé.";
 "call_status_calling" = "Appel…";
 "call_status_connected" = "Connecté";
 "mic_denied_title" = "Accès au micro refusé";

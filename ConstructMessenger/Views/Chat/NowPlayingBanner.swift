@@ -143,7 +143,7 @@ private struct PlaybackScrubber: View {
         GeometryReader { geo in
             let x = geo.size.width * (dragged ?? progress)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.CT.noise).frame(height: Self.line)
+                Capsule().fill(Color.CT.textDim.opacity(0.35)).frame(height: Self.line)
                 Capsule().fill(Color.CT.accent).frame(width: x, height: Self.line)
                 Circle()
                     .fill(Color.CT.accent)

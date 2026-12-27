@@ -1401,6 +1401,7 @@
 "stt_error_no_model" = "文字起こしのモデルがまだダウンロードされていません。";
 "stt_error_unavailable" = "この端末では文字起こしを利用できません。";
 "stt_error_nothing_heard" = "このメッセージには音声が聞き取れませんでした。";
+"stt_model_downloading" = "システムがこの言語の音声モデルをダウンロードしています。完了すると文字起こしが表示されます。";
 "call_status_calling" = "発信中…";
 "call_status_connected" = "通話中";
 "mic_denied_title" = "マイクへのアクセスが拒否されました";

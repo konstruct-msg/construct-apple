@@ -1400,6 +1400,7 @@
 "stt_error_no_model" = "No transcription model is downloaded yet.";
 "stt_error_unavailable" = "Transcription isn’t available on this device.";
 "stt_error_nothing_heard" = "No speech was heard in this message.";
+"stt_model_downloading" = "The system is downloading the speech model for this language. The transcript appears when it is done.";
 "call_status_calling" = "Calling…";
 "call_status_connected" = "Connected";
 "mic_denied_title" = "Microphone access denied";

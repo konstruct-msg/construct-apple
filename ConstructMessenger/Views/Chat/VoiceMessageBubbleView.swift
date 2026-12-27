@@ -321,7 +321,7 @@ struct VoiceMessageBubbleView: View {
 
     // MARK: - Duration
 
-    private var durationLabel: String { VoiceUIDurationFormatter.string(voiceContent.duration) }
+    private var durationLabel: String { formatMediaDuration(voiceContent.duration) }
 
     // MARK: - Download
 

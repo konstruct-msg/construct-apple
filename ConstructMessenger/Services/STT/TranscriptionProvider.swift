@@ -72,8 +72,15 @@ struct AppleSpeechProvider: TranscriptionProvider {
 
         let transcriber = DictationTranscriber(locale: locale, preset: .longDictation)
         if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            // Hundreds of megabytes, once, unless the system's own dictation has it already.
             Log.info("speech model download locale=\(locale.identifier)", category: "STT")
+            ErrorRouter.shared.report(.notice(
+                message: NSLocalizedString("stt_model_downloading", comment: ""), actionTitle: nil))
             try await download.downloadAndInstall()
+        }
+        // An installed model may still take no audio: the iOS simulator's takes none.
+        guard await !transcriber.availableCompatibleAudioFormats.isEmpty else {
+            throw TranscriptionError.engineUnavailable
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         // Read while it speaks: the results end when the analysis does.
