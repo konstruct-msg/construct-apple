@@ -247,4 +247,56 @@ final class QueuedSendVisibilityTests: XCTestCase {
         reopened.retryMessage(row)
         XCTAssertNil(uploads.take(placeholderId), "the retry did not take the stored upload")
     }
+
+    // MARK: - A voice message that did not go
+
+    /// Its retry sends the recording again (2026-12-27: the button was there and the recording was
+    /// kept nowhere, so the tap only failed the message once more).
+    /// Mutation: no `pendingUploads.store` in `sendVoiceMessage`.
+    func testTheRetryOfAVoiceMessageSendsTheRecording() async throws {
+        let savedUserId = AuthSessionManager.shared.currentUserId
+        AuthSessionManager.shared.restoreUserIdForTesting(me)
+        defer { AuthSessionManager.shared.restoreUserIdForTesting(savedUserId) }
+        let uploads = PendingUploads()
+        let (_, chat) = makeCoordinator()
+        let coordinator = ChatSendCoordinator(
+            conversation: Conversation(chatId: chat.id, peerId: peer),
+            viewContext: context,
+            sessionManager: ChatSessionManager(peerId: peer),
+            pendingUploads: uploads
+        )
+        // No such file: the upload fails before it reaches the network.
+        let recording = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+        coordinator.sendVoiceMessage(url: recording, duration: 3, waveform: [0.1, 0.5])
+        let first = try await failedRow(in: chat, besides: nil)
+
+        coordinator.retryMessage(TranscriptRow(first, revision: 0))
+        let second = try await failedRow(in: chat, besides: first.id)
+        XCTAssertNil(try LocalRepositories.messages.message(first.id), "the failed one gives way")
+        let voice = try XCTUnwrap(uploads.take(second.id)?.voice, "kept for the next retry")
+        XCTAssertEqual(voice.url, recording)
+        XCTAssertEqual(voice.duration, 3)
+        XCTAssertEqual(voice.waveform, [0.1, 0.5])
+    }
+
+    /// Mutation: `stop` forgets the recording and leaves its file.
+    func testARecordingGoesWithItsMessage() throws {
+        let uploads = PendingUploads()
+        let recording = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+        try Data([1]).write(to: recording)
+        uploads.store(.init(voice: .init(url: recording, duration: 1, waveform: []), replyTo: nil), for: "p")
+        uploads.stop("p")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recording.path))
+    }
+
+    private func failedRow(in chat: Chat, besides other: String?) async throws -> MessageRecord {
+        for _ in 0..<200 {
+            for row in rows(in: chat) where row.id != other && row.deliveryStatus == .failed {
+                return try XCTUnwrap(try LocalRepositories.messages.message(row.id))
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("no failed message in the chat")
+        throw CancellationError()
+    }
 }
