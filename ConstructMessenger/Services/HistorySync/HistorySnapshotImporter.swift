@@ -34,7 +34,7 @@ enum HistoryApplyResult: Equatable {
     case ignored
 }
 
-struct HistoryImportSummary: Equatable {
+struct HistoryAppliedSummary: Equatable {
     var applied: Int = 0
     var conflictKeepExisting: Int = 0
     var skipped: [HistorySkipReason: Int] = [:]
@@ -48,7 +48,7 @@ struct HistoryImportSummary: Equatable {
         }
     }
 
-    mutating func merge(_ other: HistoryImportSummary) {
+    mutating func merge(_ other: HistoryAppliedSummary) {
         applied += other.applied
         conflictKeepExisting += other.conflictKeepExisting
         for (reason, count) in other.skipped {
@@ -73,7 +73,7 @@ final class HistorySnapshotImporter {
     private let calls: any CallStore
     /// The calls already logged here, read at the first call record of the stream.
     private var knownCallIds: Set<String>?
-    private(set) var summary = HistoryImportSummary()
+    private(set) var summary = HistoryAppliedSummary()
     private var pending: [(message: MessageRecord, searchText: String?)] = []
     /// Chat ids by peer, opened this stream.
     private var chatIds: [String: String] = [:]
@@ -116,7 +116,7 @@ final class HistorySnapshotImporter {
     }
 
     /// Apply a whole decoded stream and flush; this stream's summary.
-    func importRecords(_ records: [HistoryRecord]) throws -> HistoryImportSummary {
+    func importRecords(_ records: [HistoryRecord]) throws -> HistoryAppliedSummary {
         for record in records { try apply(record) }
         try flush()
         return summary

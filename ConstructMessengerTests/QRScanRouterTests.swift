@@ -36,6 +36,12 @@ final class QRScanRouterTests: XCTestCase {
 
     // MARK: - What must keep working
 
+    /// Mutation: the router does not know the code.
+    func testTheCodeOfADeviceIsDelivered() {
+        let uri = "konstruct://check?id=0123&fp=4567"
+        XCTAssertEqual(QRScanRouter.route(uri), .deliver(uri))
+    }
+
     func testDeviceLinkIsStillDelivered() {
         let uri = "konstruct://link?token=abc"
         XCTAssertEqual(QRScanRouter.route(uri), .deliver(uri))

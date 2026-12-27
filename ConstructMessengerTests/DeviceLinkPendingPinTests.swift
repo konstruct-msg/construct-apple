@@ -57,6 +57,19 @@ final class DeviceLinkPendingPinTests: XCTestCase {
         XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .pinned(first))
     }
 
+    /// The core's list after a check replaces what was held, and only a list of whole fingerprints is one.
+    ///
+    /// Mutation: keep whatever comes.
+    func testACheckedListIsKept() {
+        let two = Data(repeating: 1, count: 32) + Data(repeating: 2, count: 32)
+        DeviceLinkPendingPin.keep(two, forUserId: userId)
+        XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .pinned(two))
+        for broken in [Data(), Data(repeating: 3, count: 31)] {
+            DeviceLinkPendingPin.keep(broken, forUserId: userId)
+            XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .pinned(two))
+        }
+    }
+
     func testTransferSourcesDoNotCallGetSigningKeyBytes() throws {
         let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

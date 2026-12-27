@@ -12,7 +12,7 @@ import XCTest
 @MainActor
 final class HistorySourceTests: XCTestCase {
 
-    private struct Device {
+    struct Device {
         let core: OrchestratorCore
         let id: String
         var entry: DeviceBundleData
@@ -48,11 +48,11 @@ final class HistorySourceTests: XCTestCase {
         )
     }
 
-    private func device() throws -> Device {
+    static func device() throws -> Device {
         let (core, id) = try makeTestDevice()
         let fields = try core.getRegistrationBundleFields()
         let hybrid = try core.ensureHybridSignatureKey()
-        var bundle = Self.bundle(
+        var bundle = bundle(
             identityPublic: fields.identityPublic, verifyingKey: fields.verifyingKey,
             signedPrekey: fields.signedPrekeyPublic, signature: fields.signature, suiteId: fields.suiteId
         )
@@ -66,6 +66,8 @@ final class HistorySourceTests: XCTestCase {
             entry: DeviceBundleData(deviceId: id, bundle: bundle, platform: .unspecified, hybridIdentityKey: hybrid)
         )
     }
+
+    private func device() throws -> Device { try Self.device() }
 
     /// `device`, linked by `signer`: its entry carries the certificate.
     private func linked(by signer: Device) throws -> Device {
@@ -125,6 +127,21 @@ final class HistorySourceTests: XCTestCase {
         }
         // Not even when the directory leaves out everyone who could be asked.
         XCTAssertEqual(try pin(planted, account: [planted], held: .absent, me: me), .absent)
+    }
+
+    /// Each device of the list vouches, not the first alone: this one was linked by the phone and has
+    /// read the laptop's code since, and the laptop linked the tablet.
+    ///
+    /// Mutation: the first fingerprint only.
+    func testEveryPinnedDeviceVouches() throws {
+        let phone = try device()
+        let me = try linked(by: phone)
+        let laptop = try device()
+        let tablet = try linked(by: laptop)
+        let account = [phone, me, laptop, tablet]
+        XCTAssertEqual(try pin(tablet, account: account, held: .pinned(phone.fingerprint), me: me), .pinned(phone.fingerprint))
+        let both = HistoryQRPin.pinned(phone.fingerprint + laptop.fingerprint)
+        XCTAssertEqual(try pin(tablet, account: account, held: both, me: me), .pinned(tablet.fingerprint))
     }
 
     func testADeviceOutsideTheAccountIsRefused() throws {

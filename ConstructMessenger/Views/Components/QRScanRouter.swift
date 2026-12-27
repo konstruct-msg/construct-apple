@@ -77,7 +77,9 @@ enum QRScanRouter {
            lower.hasPrefix("https://web.konstruct.cc/add") ||
            lower.hasPrefix(InviteConfig.qrCodePrefixScheme) ||
            // Device link flows (Settings → Link Replica, onboarding join-request from Desktop)
-           lower.hasPrefix("konstruct://link") {
+           lower.hasPrefix("konstruct://link") ||
+           // Another device of the account, shown to be known by this one (`DeviceCodeCheck`)
+           lower.hasPrefix("konstruct://check?") {
             return .deliver(normalized)
         }
         if isBase64Like(normalized) {

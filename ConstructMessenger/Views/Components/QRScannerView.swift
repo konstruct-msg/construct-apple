@@ -18,7 +18,8 @@ struct QRScannerView: View {
     let acceptsImages: Bool
     let onCodeScanned: (String) -> Void
 
-    init(acceptsImages: Bool = true, onCodeScanned: @escaping (String) -> Void) {
+    /// `imageHint` is the Mac's, which has no camera to point.
+    init(acceptsImages: Bool = true, imageHint: LocalizedStringKey? = nil, onCodeScanned: @escaping (String) -> Void) {
         self.acceptsImages = acceptsImages
         self.onCodeScanned = onCodeScanned
     }
@@ -564,10 +565,13 @@ import UniformTypeIdentifiers
 struct QRScannerView: View {
     /// Kept for the iOS signature; a Mac has only the file path.
     let acceptsImages: Bool
+    /// Where the picture comes from, when it is not an invite.
+    let imageHint: LocalizedStringKey
     let onCodeScanned: (String) -> Void
 
-    init(acceptsImages: Bool = true, onCodeScanned: @escaping (String) -> Void) {
+    init(acceptsImages: Bool = true, imageHint: LocalizedStringKey? = nil, onCodeScanned: @escaping (String) -> Void) {
         self.acceptsImages = acceptsImages
+        self.imageHint = imageHint ?? "qr_scanning_unavailable_mac_hint"
         self.onCodeScanned = onCodeScanned
     }
 
@@ -582,7 +586,7 @@ struct QRScannerView: View {
             Text(LocalizedStringKey("qr_scanning_unavailable_mac"))
                 .font(CTFont.ui(17, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text(LocalizedStringKey("qr_scanning_unavailable_mac_hint"))
+            Text(imageHint)
                 .font(CTFont.ui(15))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

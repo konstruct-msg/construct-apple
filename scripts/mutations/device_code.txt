@@ -1,0 +1,57 @@
+# A device of the account known by the code it shows (todo 465). Each block is one mutation of the
+# rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/device_code.txt
+
+name: a checked device is not kept
+file: ConstructMessenger/Services/DeviceLink/DeviceCodeCheck.swift
+tests: ConstructMessengerTests/DeviceCodeCheckTests
+find:                 DeviceLinkPendingPin.keep(pins, forUserId: userId)
+replace:                 _ = pins
+
+name: the core is not told what is held
+file: ConstructMessenger/Services/DeviceLink/DeviceCodeCheck.swift
+tests: ConstructMessengerTests/DeviceCodeCheckTests
+find: DeviceLinkPendingPin.trust(forUserId: userId).core)
+replace: nil)
+
+name: replaced keys read as a device that is not there
+file: ConstructMessenger/Services/DeviceLink/DeviceCodeCheck.swift
+tests: ConstructMessengerTests/DeviceCodeCheckTests
+find: state = .refused(NSLocalizedString("device_check_other_keys", comment: ""))
+replace: state = .refused(NSLocalizedString("device_check_not_listed", comment: ""))
+
+name: whatever comes is kept as pins
+file: ConstructMessenger/Services/DeviceLink/DeviceLinkPendingPin.swift
+tests: ConstructMessengerTests/DeviceLinkPendingPinTests
+find: guard !pins.isEmpty, pins.count.isMultiple(of: 32), !userId.isEmpty else { return }
+replace: guard !userId.isEmpty else { return }
+
+name: only the first pinned device vouches
+file: ConstructMessenger/Services/HistorySync/HistorySource.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: anchors.formUnion(pins.fingerprints)
+replace: anchors.formUnion(pins.fingerprints.prefix(1))
+
+name: any failure asks for the code
+file: ConstructMessenger/Services/HistorySync/HistoryTransferCoordinator.swift
+tests: ConstructMessengerTests/HistoryTransferStagesTests
+find: if HistoryTransferUserMessage.asksForTheCode(error) { phase = .notVerified } else { markFailed() }
+replace: phase = .notVerified
+
+name: an unknown device is a broken transfer
+file: ConstructMessenger/Services/HistorySync/HistoryTransferCoordinator.swift
+tests: ConstructMessengerTests/HistoryTransferStagesTests
+find: if HistoryTransferUserMessage.asksForTheCode(error) { phase = .notVerified } else { markFailed() }
+replace: markFailed()
+
+name: the scanner does not know the code
+file: ConstructMessenger/Views/Components/QRScanRouter.swift
+tests: ConstructMessengerTests/QRScanRouterTests
+find: lower.hasPrefix("konstruct://check?")
+replace: false
+
+name: no pins and none yet read the same
+file: ConstructMessenger/Services/HistorySync/HistoryCoreStream.swift
+tests: ConstructMessengerTests/HistoryNearbyChannelTests
+find: case .bundleOnly: return Data()
+replace: case .bundleOnly: return nil

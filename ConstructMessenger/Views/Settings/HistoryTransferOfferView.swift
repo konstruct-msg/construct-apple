@@ -21,7 +21,11 @@ struct HistoryTransferOfferView: View {
     @State private var showImporter = false
     @State private var isImporting = false
     @State private var errorMessage: String?
-    @State private var importedSummary: HistoryImportSummary?
+    @State private var importedSummary: HistoryAppliedSummary?
+    /// The file whose source this device does not know, and the same one while its code is being
+    /// read: it is imported again after that.
+    @State private var unknownSource: URL?
+    @State private var awaitingCode: URL?
 
     /// No question here: the device that has the history decides whether to send it
     /// (2026-09-30). This one listens straight away and keeps a file and Skip as ways out.
@@ -66,6 +70,20 @@ struct HistoryTransferOfferView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+        .alert(NSLocalizedString("history_sync_title_not_verified", comment: ""), isPresented: Binding(
+            get: { unknownSource != nil },
+            set: { if !$0 { unknownSource = nil } }
+        ), presenting: unknownSource) { file in
+            Button(NSLocalizedString("device_check_scan", comment: "")) { awaitingCode = file }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        } message: { _ in
+            Text(NSLocalizedString("history_sync_body_not_verified", comment: ""))
+        }
+        .sheet(isPresented: Binding(get: { awaitingCode != nil }, set: { if !$0 { awaitingCode = nil } })) {
+            if let file = awaitingCode {
+                DeviceCodeScanView(userId: userId) { Task { await importFile(from: file) } }
+            }
+        }
         .alert(NSLocalizedString("history_sync_done", comment: ""), isPresented: Binding(
             get: { importedSummary != nil },
             set: { if !$0 { importedSummary = nil } }
@@ -109,7 +127,11 @@ struct HistoryTransferOfferView: View {
             )
             importedSummary = summary
         } catch {
-            errorMessage = HistoryTransferUserMessage.text(for: error)
+            if HistoryTransferUserMessage.asksForTheCode(error) {
+                unknownSource = picked
+            } else {
+                errorMessage = HistoryTransferUserMessage.text(for: error)
+            }
         }
     }
 }
