@@ -1156,6 +1156,8 @@
 "history_sync_settings_chats" = "Զրույցներ";
 "history_sync_settings_media" = "Միայն մեդիա";
 "history_sync_settings_hint" = "Ուղարկեք զրույցներ կամ մնացած լուսանկարներ ու ֆայլեր արդեն կապված սարքին։";
+"history_sync_choose_device" = "Ո՞ր սարքին ուղարկել";
+"history_sync_no_other_device" = "Նախ կապեք մեկ այլ սարք։";
 "history_sync_composer_connecting" = "Այս սարքը դեռ միանում է այս մարդուն։";
 "history_sync_importing" = "Պատմության ներմուծում…";
 "history_sync_qr_pin_absent" = "Կապի կոդը մատնահետք չէր կրում։ Թարմացրեք մյուս սարքը և կապեք նորից։";
@@ -1447,7 +1449,6 @@
 "validation_self_send" = "Ինքներդ ձեզ համար գրեք Կարգավորումների «Նշումներ» բաժնում։";
 "invite_error_invalid" = "Այս հրավերը վավեր չէ։ Խնդրեք նորը։";
 "invite_error_verification_failed" = "Չհաջողվեց ստուգել այս հրավերը։ Ստուգեք կապը և փորձեք նորից։";
-"backup_error_wrong_password" = "Սխալ գաղտնաբառ, կամ պահուստը վնասված է։";
 "device_link_error_keys" = "Չհաջողվեց ստեղծել այս սարքի բանալիները։ Փորձեք նորից։";
 "device_link_error_invalid_qr" = "Սա Konstruct-ի սարքի կոդ չէ։";
 "device_link_error_rejected" = "Ձեր մյուս սարքը մերժեց հարցումը։";

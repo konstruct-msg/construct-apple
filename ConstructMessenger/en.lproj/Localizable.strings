@@ -1156,6 +1156,8 @@
 "history_sync_settings_chats" = "Chats";
 "history_sync_settings_media" = "Media only";
 "history_sync_settings_hint" = "Send chats or leftover photos and files to a device you already linked.";
+"history_sync_choose_device" = "Send to which device?";
+"history_sync_no_other_device" = "Link another device first.";
 "history_sync_composer_connecting" = "This device is still connecting to this person.";
 "history_sync_importing" = "Importing history…";
 "history_sync_qr_pin_absent" = "The link code carried no fingerprint. Update the other device and link again.";
@@ -1447,7 +1449,6 @@
 "validation_self_send" = "To write to yourself, use Notes in Settings.";
 "invite_error_invalid" = "This invite isn’t valid. Ask for a new one.";
 "invite_error_verification_failed" = "Couldn’t verify this invite. Check the connection and try again.";
-"backup_error_wrong_password" = "Wrong password, or the backup is damaged.";
 "device_link_error_keys" = "Couldn’t create keys for this device. Try again.";
 "device_link_error_invalid_qr" = "This isn’t a Konstruct device code.";
 "device_link_error_rejected" = "Your other device declined the request.";

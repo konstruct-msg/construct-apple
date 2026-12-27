@@ -1097,6 +1097,8 @@
 "history_sync_settings_chats" = "Discussions";
 "history_sync_settings_media" = "Médias uniquement";
 "history_sync_settings_hint" = "Envoyez discussions ou photos et fichiers restants vers un appareil déjà lié.";
+"history_sync_choose_device" = "Vers quel appareil envoyer ?";
+"history_sync_no_other_device" = "Liez d’abord un autre appareil.";
 "history_sync_composer_connecting" = "Cet appareil est encore en train de se connecter à cette personne.";
 "history_sync_importing" = "Importation de l’historique…";
 "history_sync_qr_pin_absent" = "Le code de liaison ne contenait pas d’empreinte. Mettez à jour l’autre appareil et recommencez la liaison.";
@@ -1367,7 +1369,6 @@
 "validation_self_send" = "Pour écrire à vous-même, utilisez Notes dans les Paramètres.";
 "invite_error_invalid" = "Cette invitation n’est pas valide. Demandez-en une nouvelle.";
 "invite_error_verification_failed" = "Impossible de vérifier cette invitation. Vérifiez la connexion et réessayez.";
-"backup_error_wrong_password" = "Mot de passe incorrect, ou la sauvegarde est endommagée.";
 "device_link_error_keys" = "Impossible de créer les clés de cet appareil. Réessayez.";
 "device_link_error_invalid_qr" = "Ce n’est pas un code d’appareil Konstruct.";
 "device_link_error_rejected" = "Votre autre appareil a refusé la demande.";

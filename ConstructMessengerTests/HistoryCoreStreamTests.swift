@@ -152,10 +152,9 @@ class HistoryCoreStreamTests: XCTestCase {
             from: try HistoryFileSource(url: url),
             into: new.core.historyReceive(userId: userRaw, fromFile: true),
             sink: sink,
-            pin: .bundleOnly,
             resolve: { hex in
                 XCTAssertEqual(hex, old.deviceId, "the receiver asks the directory for the device the header named")
-                return old.known
+                return HistorySource(known: old.known, pin: .bundleOnly)
             },
             reply: nil
         )
@@ -314,9 +313,8 @@ class HistoryCoreStreamTests: XCTestCase {
         try await coordinator.receive(
             from: HistoryTransportSource(transport),
             into: new.core.historyReceive(userId: userRaw, fromFile: false),
-            pin: .bundleOnly,
             expectedUserId: userId,
-            resolve: { _ in old.known },
+            resolve: { _ in HistorySource(known: old.known, pin: .bundleOnly) },
             reply: { try await transport.send($0) }
         )
     }

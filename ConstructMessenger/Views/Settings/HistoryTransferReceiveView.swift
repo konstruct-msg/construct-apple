@@ -15,8 +15,10 @@ struct HistoryTransferReceiveView: View {
     var localDeviceId: String
     /// Called once the offer has ended — imported, skipped, or left with Back.
     var onDone: () -> Void = {}
-    /// Post-link only: the phone chose to save a file, or never answers.
-    var onImportFile: (() -> Void)?
+    /// The other device chose to save a file, or never answers.
+    let onImportFile: () -> Void
+    /// Right after a link the person may go on without history. From Settings there is nothing to skip.
+    var offersSkip = true
 
     @Environment(\.dismiss) private var dismiss
     @State private var coordinator = HistoryTransferCoordinator()
@@ -32,24 +34,28 @@ struct HistoryTransferReceiveView: View {
             if coordinator.localNetworkDenied, isWaiting {
                 HistoryLocalNetworkSettingsButton()
             }
-            if let onImportFile, isWaiting || coordinator.phase == .saveFileInstead {
+            if isWaiting || coordinator.phase == .saveFileInstead {
                 CTSectionGroup {
                     ConstructButtonRow(
                         systemImage: "folder",
                         title: LocalizedStringKey("history_sync_import_file"),
                         action: onImportFile
                     )
-                    ConstructRowDivider(indent: CTLayout.edgePad)
-                    ConstructButtonRow(
-                        systemImage: "forward",
-                        title: LocalizedStringKey("history_sync_offer_skip")
-                    ) { onDone(); dismiss() }
+                    if offersSkip {
+                        ConstructRowDivider(indent: CTLayout.edgePad)
+                        ConstructButtonRow(
+                            systemImage: "forward",
+                            title: LocalizedStringKey("history_sync_offer_skip")
+                        ) { onDone(); dismiss() }
+                    }
                 }
-                Text(NSLocalizedString("history_sync_empty_explanation", comment: ""))
-                    .font(CTFont.secondary)
-                    .foregroundStyle(Color.CT.textDim)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
+                if offersSkip {
+                    Text(NSLocalizedString("history_sync_empty_explanation", comment: ""))
+                        .font(CTFont.secondary)
+                        .foregroundStyle(Color.CT.textDim)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
         .screenTitle(NSLocalizedString("history_sync_receive_title", comment: ""))
@@ -79,10 +85,9 @@ struct HistoryTransferReceiveView: View {
         defer { channel.cancel() }
         do {
             let local = try HistoryChannel.localKeys()
-            let pin = DeviceLinkPendingPin.trust(forUserId: userId)
             var expectMedia = true
             while expectMedia {
-                let outcome = try await channel.receive(local: local, pin: pin, coordinator: coordinator)
+                let outcome = try await channel.receive(local: local, coordinator: coordinator)
                 switch outcome {
                 case .skipped:
                     expectMedia = false
@@ -97,7 +102,6 @@ struct HistoryTransferReceiveView: View {
                     }
                 }
             }
-            DeviceLinkPendingPin.clear(forUserId: userId)
             try await Task.sleep(for: HistoryTransferCoordinator.resultHold)
             onDone()
             dismiss()

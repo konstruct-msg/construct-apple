@@ -2,7 +2,8 @@
 //  HistoryTransferOfferView.swift
 //  Construct Messenger
 //
-//  New-device post-link receive: waits for the other device; a file or Skip as ways out. No PIN.
+//  Receive history: waits for the other device; a file is the way out, and right after a link so is
+//  Skip. No PIN.
 //
 
 import CoreData
@@ -14,6 +15,7 @@ struct HistoryTransferOfferView: View {
     var localDeviceId: String
     /// Called when the offer is over — skipped, or imported. The caller clears the link phase.
     var onFinish: () -> Void
+    var offersSkip = true
 
     @Environment(\.dismiss) private var dismiss
     @State private var showImporter = false
@@ -29,7 +31,8 @@ struct HistoryTransferOfferView: View {
             localDeviceId: localDeviceId,
             // The receive screen dismisses itself; `onFinish` only clears the link phase.
             onDone: onFinish,
-            onImportFile: { showImporter = true }
+            onImportFile: { showImporter = true },
+            offersSkip: offersSkip
         )
         .overlay {
             if isImporting {
@@ -103,10 +106,8 @@ struct HistoryTransferOfferView: View {
         do {
             let summary = try await HistoryChannel.importFile(
                 at: staging,
-                local: local,
-                pin: DeviceLinkPendingPin.trust(forUserId: userId)
+                local: local
             )
-            DeviceLinkPendingPin.clear(forUserId: userId)
             importedSummary = summary
         } catch {
             errorMessage = HistoryTransferUserMessage.text(for: error)

@@ -238,8 +238,7 @@ enum HistoryCoreStream {
         from source: HistoryByteSource,
         into receiver: HistoryReceiver,
         sink: HistoryImportSink,
-        pin: HistoryQRPin,
-        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistoryKnownKeys,
+        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistorySource,
         reply: (@Sendable (Data) async throws -> Void)?,
         progress: HistoryProgressReport? = nil
     ) async throws -> Outcome {
@@ -248,7 +247,7 @@ enum HistoryCoreStream {
             // the core lets one through only against the ids named here or by a message ahead of
             // it in the stream.
             receiver.expectMedia(mediaIds: try await sink.heldMediaIds())
-            return try await receiveLoop(from: source, into: receiver, sink: sink, pin: pin, resolve: resolve, reply: reply, progress: progress)
+            return try await receiveLoop(from: source, into: receiver, sink: sink, resolve: resolve, reply: reply, progress: progress)
         } catch {
             await sink.abandonMedia()
             throw error
@@ -259,8 +258,7 @@ enum HistoryCoreStream {
         from source: HistoryByteSource,
         into receiver: HistoryReceiver,
         sink: HistoryImportSink,
-        pin: HistoryQRPin,
-        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistoryKnownKeys,
+        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistorySource,
         reply: (@Sendable (Data) async throws -> Void)?,
         progress: HistoryProgressReport?
     ) async throws -> Outcome {
@@ -285,11 +283,11 @@ enum HistoryCoreStream {
             case .needMore:
                 continue
             case .awaitKeys(let senderDeviceId):
-                let known = try await resolve(senderDeviceId)
-                if case .bundleOnly = pin {
+                let source = try await resolve(senderDeviceId)
+                if case .bundleOnly = source.pin {
                     Log.info("history_trust root=bundle_only (Flow B residual)", category: "HistorySync")
                 }
-                if let answer = try receiver.accept(known: known, pin: pin.core) {
+                if let answer = try receiver.accept(known: source.known, pin: source.pin.core) {
                     try await reply?(answer)
                 }
             case .skipped:

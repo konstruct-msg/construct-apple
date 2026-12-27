@@ -297,19 +297,9 @@ final class HistoryNearbyChannel {
 
     // MARK: - New device
 
-    /// How the new device learns the offering device's keys: the directory, by default.
-    typealias PeerResolver = @MainActor @Sendable (_ deviceIdHex: String) async throws -> HistoryPeer
-
-    static func directoryResolver(ownUserId: String) -> PeerResolver {
-        { deviceIdHex in
-            try await HistoryChannel.fetchPeerKeys(ownUserId: ownUserId, peerDeviceId: deviceIdHex, pinnedIdentity: nil)
-        }
-    }
-
     /// Browse for the offering device, verify its opening, reply, import one phase.
     func receive(
         local: HistoryLocalKeys,
-        pin: HistoryQRPin,
         coordinator: HistoryTransferCoordinator
     ) async throws -> ReceiveOutcome {
         let tag = historyDiscoveryTag(userIdDashed: local.userIdDashed, deviceIdHex: local.deviceIdHex)
@@ -323,9 +313,8 @@ final class HistoryNearbyChannel {
         return try await Self.runReceive(
             over: transport,
             local: local,
-            pin: pin,
-            coordinator: coordinator,
-            resolvePeer: Self.directoryResolver(ownUserId: local.userIdDashed)
+            finder: HistorySourceFinder(local: local),
+            coordinator: coordinator
         )
     }
 
@@ -333,9 +322,8 @@ final class HistoryNearbyChannel {
     static func runReceive(
         over transport: HistoryByteTransport,
         local: HistoryLocalKeys,
-        pin: HistoryQRPin,
-        coordinator: HistoryTransferCoordinator,
-        resolvePeer: PeerResolver
+        finder: HistorySourceFinder,
+        coordinator: HistoryTransferCoordinator
     ) async throws -> ReceiveOutcome {
         let receiver = try CryptoManager.shared.historyCore().historyReceive(userId: local.userIdRaw, fromFile: false)
         let outcome: HistoryCoreStream.Outcome
@@ -343,17 +331,17 @@ final class HistoryNearbyChannel {
             outcome = try await coordinator.receive(
                 from: HistoryTransportSource(transport),
                 into: receiver,
-                pin: pin,
                 expectedUserId: local.userIdDashed,
                 // The frame names the offering device; its keys come from our own account's
                 // directory entry, never from the frame.
-                resolve: { deviceIdHex in try await resolvePeer(deviceIdHex).knownKeys },
+                resolve: { try await finder.find($0) },
                 reply: { try await transport.send($0) }
             )
         } catch {
             Log.error("history_receive_refused reason=\(error.localizedDescription)", category: "HistorySync")
             throw error
         }
+        finder.settle()
         switch outcome {
         case .skipped:
             coordinator.markSkipped()

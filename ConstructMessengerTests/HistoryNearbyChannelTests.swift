@@ -45,6 +45,76 @@ final class HistoryNearbyChannelTests: XCTestCase {
         return (local, peer)
     }
 
+    private func fingerprint(_ peer: HistoryPeer) -> Data {
+        historyQrFingerprint(identityPublic: peer.identityPublic, hybridPublic: peer.hybridPublic)
+    }
+
+    /// The receiving side's lookup, with `directory` as the account's one entry and `held` as what
+    /// the link left behind. Nobody is vouched for here; `HistorySourceTests` has the certificates.
+    private func finder(_ local: HistoryLocalKeys, directory: HistoryPeer, held: HistoryQRPin) -> HistorySourceFinder {
+        DeviceLinkPendingPin.forget(userId)
+        switch held {
+        case .pinned(let fp):
+            DeviceLinkPendingPin.store(fp, forToken: userId)
+            DeviceLinkPendingPin.bindToAccount(userId: userId, fromToken: userId)
+        case .bundleOnly:
+            DeviceLinkPendingPin.markBundleOnly(userId: userId)
+        case .absent:
+            break
+        }
+        return nextFinder(local, directory: directory)
+    }
+
+    /// A later transfer's lookup: nothing is linked again in between.
+    private func nextFinder(_ local: HistoryLocalKeys, directory: HistoryPeer) -> HistorySourceFinder {
+        let entry = HistorySourceTests.entry(directory)
+        return HistorySourceFinder(
+            local: local,
+            fetchAccount: { [entry] },
+            ownFingerprint: { Data(repeating: 0, count: 32) },
+            judge: { _, _ in nil }
+        )
+    }
+
+    override func tearDown() {
+        DeviceLinkPendingPin.forget(userId)
+        super.tearDown()
+    }
+
+    /// TODO 460: whoever skipped the history, or took it once, could never receive it from Settings.
+    /// Both ways to link, and the second transfer is held to the device of the first.
+    ///
+    /// Mutations: forget the pin when an offer ends; do not settle a Flow B link.
+    func testHistoryCanBeReceivedAgainAfterASkip() async throws {
+        let (local, peer) = try keys()
+        for held in [HistoryQRPin.pinned(fingerprint(peer)), .bundleOnly] {
+            let skipped = try await transfer(.skip, local: local, peer: peer, finder: finder(local, directory: peer, held: held))
+            XCTAssertEqual(skipped, .skipped)
+            XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .pinned(fingerprint(peer)))
+
+            let again = try await transfer(.transcript, local: local, peer: peer, finder: nextFinder(local, directory: peer))
+            guard case .imported = again else { return XCTFail("\(again)") }
+        }
+    }
+
+    private func transfer(
+        _ kind: HistoryNearbyChannel.OfferKind,
+        local: HistoryLocalKeys,
+        peer: HistoryPeer,
+        finder: HistorySourceFinder
+    ) async throws -> HistoryNearbyChannel.ReceiveOutcome {
+        let store = PersistenceController(inMemory: true).container.viewContext
+        let duplex = HistoryMemoryDuplex()
+        async let offer: Void = HistoryNearbyChannel.runOffer(
+            kind, over: duplex.left, peer: peer, local: local, coordinator: HistoryTransferCoordinator(), context: store
+        )
+        let outcome = try await HistoryNearbyChannel.runReceive(
+            over: duplex.right, local: local, finder: finder, coordinator: HistoryTransferCoordinator()
+        )
+        try await offer
+        return outcome
+    }
+
     func testTranscriptPhaseRoundTripsThroughTheHandshake() async throws {
         let (local, peer) = try keys()
         let offeringStore = PersistenceController(inMemory: true).container.viewContext
@@ -58,12 +128,8 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let outcome = try await HistoryNearbyChannel.runReceive(
             over: duplex.right,
             local: local,
-            pin: .pinned(historyQrFingerprint(identityPublic: peer.identityPublic, hybridPublic: peer.hybridPublic)),
-            coordinator: receiver,
-            resolvePeer: { hex in
-                XCTAssertEqual(hex, peer.deviceIdHex, "the receiver asks the directory for the device the frame named")
-                return peer
-            }
+            finder: finder(local, directory: peer, held: .pinned(fingerprint(peer))),
+            coordinator: receiver
         )
         try await offer
 
@@ -83,8 +149,7 @@ final class HistoryNearbyChannelTests: XCTestCase {
             .skip, over: duplex.left, peer: peer, local: local, coordinator: sender, context: store
         )
         let outcome = try await HistoryNearbyChannel.runReceive(
-            over: duplex.right, local: local, pin: .bundleOnly, coordinator: receiver,
-            resolvePeer: { _ in peer }
+            over: duplex.right, local: local, finder: finder(local, directory: peer, held: .bundleOnly), coordinator: receiver
         )
         try await offer
         XCTAssertEqual(outcome, .skipped)
@@ -107,8 +172,8 @@ final class HistoryNearbyChannelTests: XCTestCase {
         }
         do {
             _ = try await HistoryNearbyChannel.runReceive(
-                over: duplex.right, local: local, pin: .absent, coordinator: HistoryTransferCoordinator(),
-                resolvePeer: { _ in peer }
+                over: duplex.right, local: local, finder: finder(local, directory: peer, held: .absent),
+                coordinator: HistoryTransferCoordinator()
             )
             XCTFail("absent pin must refuse")
         } catch {
@@ -141,8 +206,8 @@ final class HistoryNearbyChannelTests: XCTestCase {
         }
         do {
             _ = try await HistoryNearbyChannel.runReceive(
-                over: duplex.right, local: local, pin: .bundleOnly, coordinator: HistoryTransferCoordinator(),
-                resolvePeer: { _ in other }
+                over: duplex.right, local: local, finder: finder(local, directory: other, held: .bundleOnly),
+                coordinator: HistoryTransferCoordinator()
             )
             XCTFail("a directory key that is not the frame's must refuse")
         } catch {

@@ -12,6 +12,24 @@ import SwiftUI
 import UIKit
 #endif
 
+/// History on its way to one device of the account.
+struct HistorySend: Identifiable {
+    enum Receiver: Equatable {
+        case only(String)
+        case ask
+        case nobody
+    }
+
+    let kind: HistoryTransferSendView.Kind
+    let deviceId: String
+    var id: String { kind.id + deviceId }
+
+    static func receiver(among others: [String]) -> Receiver {
+        guard let first = others.first else { return .nobody }
+        return others.count == 1 ? .only(first) : .ask
+    }
+}
+
 struct DevicesView: View {
 
     var showNavBar: Bool = true
@@ -26,7 +44,8 @@ struct DevicesView: View {
     @State private var showRevokeConfirm = false
     @State private var showSignOut = false
     @State private var showSignOutOthersConfirm = false
-    @State private var historyRetryKind: HistoryTransferSendView.Kind? = nil
+    @State private var historySend: HistorySend? = nil
+    @State private var historyKindAwaitingDevice: HistoryTransferSendView.Kind? = nil
     @State private var showHistoryReceive = false
 
     var body: some View {
@@ -106,14 +125,14 @@ struct DevicesView: View {
                                 systemImage: "bubble.left.and.bubble.right",
                                 title: LocalizedStringKey("history_sync_settings_chats")
                             ) {
-                                historyRetryKind = .chatsOnly
+                                sendHistory(.chatsOnly)
                             }
                             ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
                             ConstructButtonRow(
                                 systemImage: "photo.on.rectangle",
                                 title: LocalizedStringKey("history_sync_settings_media")
                             ) {
-                                historyRetryKind = .mediaOnly
+                                sendHistory(.mediaOnly)
                             }
                             ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
                             // The other half of a retry: the device that is to receive
@@ -169,22 +188,38 @@ struct DevicesView: View {
 
         // MARK: Sheets
         .sheet(isPresented: $showHistoryReceive) {
-            HistoryTransferReceiveView(
+            HistoryTransferOfferView(
                 userId: KeychainManager.shared.loadUserID() ?? "",
-                localDeviceId: KeychainManager.shared.loadDeviceID() ?? ""
+                localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
+                onFinish: {},
+                offersSkip: false
             )
             .sheetNavigation(closes: false)
         }
-        .sheet(item: $historyRetryKind) { kind in
+        .sheet(item: $historySend) { send in
             HistoryTransferSendView(
-                kind: kind,
+                kind: send.kind,
                 userId: KeychainManager.shared.loadUserID() ?? "",
-                peerDeviceId: devices.first(where: { !$0.isCurrent })?.id ?? ""
+                peerDeviceId: send.deviceId
             )
             .sheetNavigation()
             .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
         }
         .sheet(isPresented: $showingQRSheet) { DeviceLinkQRSheet().sheetNavigation() }
+        .confirmationDialog(
+            LocalizedStringKey("history_sync_choose_device"),
+            isPresented: Binding(
+                get: { historyKindAwaitingDevice != nil },
+                set: { if !$0 { historyKindAwaitingDevice = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: historyKindAwaitingDevice
+        ) { kind in
+            ForEach(devices.filter { !$0.isCurrent }) { device in
+                Button(device.name) { historySend = HistorySend(kind: kind, deviceId: device.id) }
+            }
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+        }
 
         // MARK: Confirmations — revoke device
         .confirmationDialog(
@@ -243,10 +278,10 @@ struct DevicesView: View {
                     .foregroundStyle(Color.CT.textDim)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: CTSpace.s) {
-                    Button { historyRetryKind = .chatsOnly } label: {
+                    Button { sendHistory(.chatsOnly) } label: {
                         Label("history_sync_settings_chats", systemImage: "bubble.left.and.bubble.right")
                     }
-                    Button { historyRetryKind = .mediaOnly } label: {
+                    Button { sendHistory(.mediaOnly) } label: {
                         Label("history_sync_settings_media", systemImage: "photo.on.rectangle")
                     }
                     Button { showHistoryReceive = true } label: {
@@ -260,6 +295,18 @@ struct DevicesView: View {
         }
     }
     #endif
+
+    // MARK: - History
+
+    /// Who gets the history is the person's to say. Until 2026-12-27 it went to the first other
+    /// device in the list, whichever one was waiting (TODO 460).
+    private func sendHistory(_ kind: HistoryTransferSendView.Kind) {
+        switch HistorySend.receiver(among: devices.filter { !$0.isCurrent }.map(\.id)) {
+        case .only(let deviceId): historySend = HistorySend(kind: kind, deviceId: deviceId)
+        case .ask: historyKindAwaitingDevice = kind
+        case .nobody: errorMessage = NSLocalizedString("history_sync_no_other_device", comment: "")
+        }
+    }
 
     // MARK: - Network
 

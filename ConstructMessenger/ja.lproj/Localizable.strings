@@ -1025,6 +1025,8 @@
 "history_sync_settings_chats" = "チャット";
 "history_sync_settings_media" = "メディアのみ";
 "history_sync_settings_hint" = "すでにリンクした端末にチャット、または残りの写真とファイルを送ります。";
+"history_sync_choose_device" = "どの端末に送りますか？";
+"history_sync_no_other_device" = "先に別の端末をリンクしてください。";
 "history_sync_composer_connecting" = "この端末はまだこの相手に接続しています。";
 "history_sync_importing" = "履歴をインポート中…";
 "history_sync_qr_pin_absent" = "リンクコードに指紋が含まれていません。もう一方の端末を更新して、再度リンクしてください。";
@@ -1447,7 +1449,6 @@
 "validation_self_send" = "自分へのメモは設定の「メモ」に保存してください。";
 "invite_error_invalid" = "この招待は無効です。新しいものをもらってください。";
 "invite_error_verification_failed" = "この招待を確認できませんでした。接続を確認して、もう一度お試しください。";
-"backup_error_wrong_password" = "パスワードが違うか、バックアップが破損しています。";
 "device_link_error_keys" = "このデバイスの鍵を作成できませんでした。もう一度お試しください。";
 "device_link_error_invalid_qr" = "これはKonstructのデバイスコードではありません。";
 "device_link_error_rejected" = "もう一方のデバイスがリクエストを拒否しました。";

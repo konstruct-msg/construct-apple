@@ -112,9 +112,8 @@ final class HistoryTransferCoordinator {
     func receive(
         from source: HistoryByteSource,
         into receiver: HistoryReceiver,
-        pin: HistoryQRPin,
         expectedUserId: String,
-        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistoryKnownKeys,
+        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistorySource,
         reply: (@Sendable (Data) async throws -> Void)?
     ) async throws -> HistoryCoreStream.Outcome {
         let sink = HistoryImportSink(expectedUserId: expectedUserId)
@@ -122,7 +121,6 @@ final class HistoryTransferCoordinator {
             from: source,
             into: receiver,
             sink: sink,
-            pin: pin,
             resolve: resolve,
             reply: reply,
             progress: reportProgress
