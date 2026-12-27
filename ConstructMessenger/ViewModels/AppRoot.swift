@@ -41,6 +41,12 @@ enum AppRoot: Equatable {
         guard isAuthenticated || hasDeviceKeys else { return .onboarding }
         return orientationCompleted ? .main : .orientation
     }
+
+    /// Whether the recovery setup may open by itself: right after the guide, and only there. An
+    /// account that came by a link or its phrase has no guide, and its screens are not the moment.
+    static func mayOfferRecoverySetup(from old: AppRoot, to new: AppRoot) -> Bool {
+        old == .orientation && new == .main
+    }
 }
 
 extension AuthViewModel {

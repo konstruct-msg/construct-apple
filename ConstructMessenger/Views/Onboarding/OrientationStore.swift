@@ -33,19 +33,21 @@ enum OrientationStore {
 
     // MARK: - Mutate
 
-    /// Mark orientation finished for this identity. Updates `rawList` for `@AppStorage` binding.
-    static func markCompleted(userId: String, rawList: inout String) {
+    /// Finished, skipped, or not needed: an account that came by a link or its phrase is not new,
+    /// and the guide would stand between the person and their chats. Views that hold the list in
+    /// `@AppStorage` follow by themselves.
+    static func markCompleted(userId: String) {
         guard !userId.isEmpty else { return }
-        var ids = parse(rawList)
-        // Prefer freshest UserDefaults in case another writer migrated first.
-        if let stored = UserDefaults.standard.string(forKey: completedUserIdsKey) {
-            ids.formUnion(parse(stored))
-        }
+        var ids = parse(UserDefaults.standard.string(forKey: completedUserIdsKey) ?? "")
         ids.insert(userId)
-        let serialized = serialize(ids)
-        rawList = serialized
-        UserDefaults.standard.set(serialized, forKey: completedUserIdsKey)
+        UserDefaults.standard.set(serialize(ids), forKey: completedUserIdsKey)
         UserDefaults.standard.removeObject(forKey: legacyCompletedKey)
+    }
+
+    /// After a link: the device that joined has no guide to see. The one that approved it does not
+    /// change, whatever it has seen itself.
+    static func linked(_ outcome: DeviceLinkOutcome) {
+        if outcome.role == .linkedNewDevice { markCompleted(userId: outcome.userId) }
     }
 
     /// Call on full local sign-out / wipe. Does **not** need to clear per-user history

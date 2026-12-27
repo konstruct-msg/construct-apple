@@ -469,6 +469,7 @@ final class AccountRecoveryViewModel {
             // account's recovery key — and therefore its address. A recovered Ed25519 account is
             // hybrid now: the server kept the claim's ML-DSA half.
             AccountAddress.rememberOwn(claim.address)
+            OrientationStore.markCompleted(userId: response.userId)
 
             // The keys peers need (SPK, Kyber, one-time keys, the hybrid identity) are published
             // by the post-auth maintenance `AuthViewModel.completeAccountRecovery` starts. They
