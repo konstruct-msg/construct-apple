@@ -157,6 +157,7 @@ struct SettingsView: View {
                 .environment(viewModel)
         } label: {
             label()
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -391,6 +392,7 @@ struct SettingsView: View {
                     .font(CTIcon.font(CTIcon.caption, weight: .regular))
                     .foregroundColor(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("close")))
         }
         .padding(SettingsRootLayout.recoveryBannerPadding)
         .background(Color.CT.danger.opacity(0.06))

@@ -315,6 +315,7 @@ struct MediaGalleryViewer: View {
                         .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("close")))
 
                 Spacer()
 
@@ -336,6 +337,7 @@ struct MediaGalleryViewer: View {
                         .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("share")))
             }
             .padding(.horizontal, CTLayout.sectionGap)
             // Below the status bar by the safe area, not by a guessed 56.

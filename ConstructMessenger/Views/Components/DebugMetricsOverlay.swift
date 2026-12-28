@@ -54,6 +54,7 @@ struct DebugMetricsOverlay: View {
             Button(action: { isPresented = false }) {
                 Image(systemName: "xmark.circle.fill").foregroundColor(Color.CT.debug)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("close")))
         }
         .padding(10)
     }

@@ -235,6 +235,7 @@ struct MessageInputTextBar: View {
                     .help(NSLocalizedString(sendOnReturn ? "send_on_enter_help" : "send_action", comment: ""))
                     #endif
             }
+            .accessibilityLabel(Text(LocalizedStringKey("send_action")))
             .buttonStyle(.plain)
             .accessibilityIdentifier(A11y.Chat.send)
             .transition(.scale.combined(with: .opacity))
@@ -257,6 +258,7 @@ struct MessageInputTextBar: View {
                     .frame(width: Self.controlSize, height: Self.controlSize)
                     .contentShape(Circle())
             }
+            .accessibilityLabel(Text(LocalizedStringKey("voice_message")))
             .buttonStyle(.plain)
             .accessibilityIdentifier(A11y.Chat.voice)
             .transition(.scale.combined(with: .opacity))

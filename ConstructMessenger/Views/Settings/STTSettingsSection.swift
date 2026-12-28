@@ -62,7 +62,7 @@ struct STTSettingsSection: View {
                         .font(CTFont.body)
                         .foregroundColor(SettingsLayout.rowLabel)
                     Spacer()
-                    Toggle("", isOn: $autoTranscribe)
+                    Toggle("stt_auto_transcribe", isOn: $autoTranscribe)
                         .labelsHidden()
                         .tint(Color.CT.accent)
                 }
@@ -106,7 +106,7 @@ struct STTSettingsSection: View {
                                 .foregroundColor(Color.CT.textDim.opacity(0.6))
                         }
                         Spacer()
-                        Toggle("", isOn: $translateEnabled)
+                        Toggle("stt_translate_toggle", isOn: $translateEnabled)
                             .labelsHidden()
                             .tint(Color.CT.accent)
                     }
@@ -202,6 +202,7 @@ struct STTSettingsSection: View {
                         Image(systemName: "checkmark").foregroundColor(Color.CT.accent)
                     }
                 }
+                .contentShape(Rectangle())
             }
             .foregroundColor(Color.CT.text)
             ForEach(sttSupportedLanguages, id: \.code) { lang in
@@ -215,6 +216,7 @@ struct STTSettingsSection: View {
                             Image(systemName: "checkmark").foregroundColor(Color.CT.accent)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .foregroundColor(Color.CT.text)
             }
@@ -232,6 +234,7 @@ struct STTSettingsSection: View {
             Text(model.displayName)
                 .font(CTFont.body)
                 .foregroundColor(preferredModel == model ? Color.CT.accent : Color.CT.text)
+                .accessibilityAddTraits(preferredModel == model ? [.isButton, .isSelected] : .isButton)
                 .padding(.horizontal, CTLayout.edgePad)
                 .padding(.vertical, ConstructRowMetrics.actionVerticalPadding)
 
@@ -305,6 +308,7 @@ struct STTSettingsSection: View {
                         .font(CTIcon.font(CTIcon.caption, weight: .regular))
                         .foregroundColor(Color.CT.textDim)
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("delete")))
                 .buttonStyle(.plain)
             }
 

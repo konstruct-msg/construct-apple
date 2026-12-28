@@ -148,6 +148,7 @@ struct FileAttachmentBubbleView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 180)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // Over the button, not in its label: a button inside another is not reliably tapped.
@@ -198,6 +199,7 @@ struct FileAttachmentBubbleView: View {
                         .foregroundColor(isSentByMe ? Color.CT.outMsgText.opacity(0.8) : Color.CT.accent)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {

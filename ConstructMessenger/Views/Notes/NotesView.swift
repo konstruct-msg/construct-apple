@@ -115,6 +115,7 @@ private struct NoteListRow: View {
             }
         }
         .padding(.vertical, CTSpace.xs)
+        .contentShape(Rectangle())
     }
 
     /// A picture's own tile — the album bubble's — or a symbol of what else it holds.

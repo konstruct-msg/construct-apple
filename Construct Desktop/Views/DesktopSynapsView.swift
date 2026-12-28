@@ -255,6 +255,7 @@ struct DesktopSynapsView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 

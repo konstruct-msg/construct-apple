@@ -53,6 +53,9 @@ struct MessagePhotoPreviewBar: View {
                             ))
                             .contentShape(CTShape.card())
                             .onTapGesture { onOpen?(index) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(LocalizedStringKey(attachment.kind == .video ? "video" : "photo")))
+                            .accessibilityAddTraits(onOpen == nil ? [] : .isButton)
 
                         removeButton { onRemove(index) }
                             .offset(x: 6, y: -6)

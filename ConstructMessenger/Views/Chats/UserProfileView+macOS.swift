@@ -47,6 +47,7 @@ extension UserProfileView {
                             } label: {
                                 Image(systemName: "doc.on.doc")
                             }
+                            .accessibilityLabel(Text(LocalizedStringKey("identity_fingerprint_copy_hint")))
                             .buttonStyle(.borderless)
                             .help(NSLocalizedString("identity_fingerprint_copy_hint", comment: ""))
                         }
@@ -170,6 +171,11 @@ extension UserProfileView {
             )
             .contentShape(Rectangle())
             .onTapGesture { if avatarImage != nil { showAvatarViewer = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
+            .accessibilityAddTraits(.isButton)
+            // Drawn from the account's id there is nothing to open, and the name follows below.
+            .accessibilityHidden(avatarImage == nil)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.resolvedDisplayName)
@@ -193,12 +199,15 @@ extension UserProfileView {
                 switch action {
                 case .message:
                     Button { onOpenChat?(); dismiss() } label: { Image(systemName: "message") }
+                        .accessibilityLabel(Text(LocalizedStringKey("message")))
                         .help(NSLocalizedString("message", comment: ""))
                 case .call:
                     Button { startCall(hasVideo: false) } label: { Image(systemName: "phone") }
+                        .accessibilityLabel(Text(LocalizedStringKey("chat_action_call")))
                         .help(NSLocalizedString("chat_action_call", comment: ""))
                 case .video:
                     Button { startCall(hasVideo: true) } label: { Image(systemName: "video") }
+                        .accessibilityLabel(Text(LocalizedStringKey("chat_action_video")))
                         .help(NSLocalizedString("chat_action_video", comment: ""))
                 }
             }
