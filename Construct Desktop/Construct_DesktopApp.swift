@@ -188,6 +188,7 @@ struct Construct_DesktopApp: App {
             DesktopSettingsView()
                 .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
                 .environment(authViewModel)
+                .environment(chatsViewModel)
                 .environment(securityViewModel)
                 .environment(recoveryViewModel)
                 .desktopTheme()

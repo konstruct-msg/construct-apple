@@ -32,6 +32,7 @@ struct MessageBubbleRegularView: View {
     let onTapSticker: ((StickerReference) -> Void)?
     let onEdit: ((TranscriptRow) -> Void)?
     let onReplyWithQuote: ((TranscriptRow, String) -> Void)?
+    let onQuoteSelection: ((TranscriptRow, String) -> Void)?
     /// Tap on the in-bubble reply strip — parent jump + soft focus.
     let onJumpToReply: ((TranscriptRow) -> Void)?
     let onReact: ((TranscriptRow, String) -> Void)?
@@ -215,12 +216,21 @@ struct MessageBubbleRegularView: View {
                                     .foregroundColor(Color.CT.textDim)
                                     .italic()
                             } else {
-                                LinkDetectingText(
-                                    text,
-                                    color: message.isSentByMe ? Color.CT.outMsgText : Color.CT.text
+                                let color = message.isSentByMe ? Color.CT.outMsgText : Color.CT.text
+                                #if os(macOS)
+                                SelectableMessageText(
+                                    text: text,
+                                    color: color,
+                                    onQuote: onQuoteSelection.map { quote in { quote(message, $0) } }
                                 )
-                                .messageFont()
                                 .fixedSize(horizontal: false, vertical: true)
+                                // Choosing messages: a click anywhere on one is the row's.
+                                .allowsHitTesting(!isEditMode)
+                                #else
+                                LinkDetectingText(text, color: color)
+                                    .messageFont()
+                                    .fixedSize(horizontal: false, vertical: true)
+                                #endif
                             }
                         }
                         .padding(.horizontal, ChatUIConstants.Bubble.horizontalPadding)

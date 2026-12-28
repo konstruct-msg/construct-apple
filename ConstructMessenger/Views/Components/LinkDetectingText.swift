@@ -37,9 +37,7 @@ struct LinkDetectingText: View {
     }
     
     var body: some View {
-        let attributedString = marked(makeAttributedString())
-        
-        Text(attributedString)
+        Text(styled(highlight: highlight))
             .typesetting(asScriptOf: text)
             .environment(\.openURL, OpenURLAction { url in
                 handleLink(url)
@@ -47,7 +45,7 @@ struct LinkDetectingText: View {
             })
     }
     
-    private func handleLink(_ url: URL) {
+    func handleLink(_ url: URL) {
         let urlString = url.absoluteString
         
         // Check if it's a konstruct link (deep link or invite)
@@ -78,10 +76,10 @@ struct LinkDetectingText: View {
         }
     }
     
-    private func marked(_ text: AttributedString) -> AttributedString {
-        guard let highlight else { return text }
-        var text = text
-        highlight.mark(&text)
+    /// The text as it is drawn: links, inline Markdown, a search's words marked.
+    func styled(highlight: TranscriptHighlight?) -> AttributedString {
+        var text = makeAttributedString()
+        highlight?.mark(&text)
         return text
     }
 

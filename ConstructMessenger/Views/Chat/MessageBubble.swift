@@ -27,6 +27,8 @@ struct MessageBubble: View {
     let onEdit: ((TranscriptRow) -> Void)?
     /// Called when the user chooses "Quote & Reply" — provides the message and the selected quote text.
     let onReplyWithQuote: ((TranscriptRow, String) -> Void)?
+    /// Part of the text selected in the bubble itself and answered (macOS, `SelectableMessageText`).
+    let onQuoteSelection: ((TranscriptRow, String) -> Void)?
     /// Tap on the in-bubble reply strip — jump to the parent message and soft-focus the pair.
     let onJumpToReply: ((TranscriptRow) -> Void)?
     /// Double-tap like / badge tap. Second argument is the emoji (the core's `reactionLike()` on double-tap).
@@ -52,6 +54,7 @@ struct MessageBubble: View {
         onTapSticker: ((StickerReference) -> Void)? = nil,
         onEdit: ((TranscriptRow) -> Void)? = nil,
         onReplyWithQuote: ((TranscriptRow, String) -> Void)? = nil,
+        onQuoteSelection: ((TranscriptRow, String) -> Void)? = nil,
         onJumpToReply: ((TranscriptRow) -> Void)? = nil,
         onReact: ((TranscriptRow, String) -> Void)? = nil,
         onForward: ((TranscriptRow) -> Void)? = nil,
@@ -73,6 +76,7 @@ struct MessageBubble: View {
         self.onTapSticker = onTapSticker
         self.onEdit = answerable ? onEdit : nil
         self.onReplyWithQuote = answerable ? onReplyWithQuote : nil
+        self.onQuoteSelection = answerable ? onQuoteSelection : nil
         self.onJumpToReply = onJumpToReply
         self.onReact = answerable ? onReact : nil
         self.onForward = onForward
