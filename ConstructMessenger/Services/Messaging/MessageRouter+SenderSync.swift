@@ -104,7 +104,8 @@ extension MessageRouter {
 
     /// A control frame from another device of ours — opened by a session with that device
     /// (`SenderSyncOrigin`), so it is about us: our read markers, our intake key, our profile.
-    func handleOwnControlFrame(_ control: ControlType, body: Data, messageId: String, myUserId: String) {
+    func handleOwnControlFrame(_ control: ControlType, body: Data, in envelope: OpenedEnvelope) {
+        let myUserId = envelope.account
         switch control {
         case .readSync:
             applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: true)
@@ -122,13 +123,15 @@ extension MessageRouter {
             } else {
                 Log.error("SENDER_SYNC: own profile did not decode", category: "MessageRouter")
             }
-        case .accountKey, .accountKeyRequest:
-            Log.info("SENDER_SYNC: the account's key, not held by this version — dropped", category: "MessageRouter")
+        case .accountKey:
+            AccountKeyService.shared.receiveKey(body, from: envelope.device, account: myUserId)
+        case .accountKeyRequest:
+            AccountKeyService.shared.receiveRequest(body, from: envelope.device, account: myUserId)
         case .chatJoins:
-            // Taken only from a device the account key vouches for, and this version holds no key.
+            // Taken only from a device the account key vouches for, which this version does not check.
             Log.info("SENDER_SYNC: joined chats, not taken by this version — dropped", category: "MessageRouter")
         case .deliveryReceipt, .heartbeat, .sessionPing, .sessionReady, .unknown:
-            Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame \(control) has no handler — dropped", category: "MessageRouter")
+            Log.error("SENDER_SYNC: \(envelope.messageId.prefix(8))… control frame \(control) has no handler — dropped", category: "MessageRouter")
         }
     }
 

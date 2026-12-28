@@ -48,6 +48,10 @@ struct DevicesView: View {
     @State private var historyKindAwaitingDevice: HistoryTransferSendView.Kind? = nil
     @State private var showHistoryReceive = false
     @State private var showsCode = false
+    @State private var scansCode = false
+
+    /// What the account's key says of the devices listed (`AccountKeyService`).
+    private var accountKey: AccountKeyService.State? { AccountKeyService.shared.state }
 
     var body: some View {
         let otherDevices = devices.filter { !$0.isCurrent }
@@ -61,6 +65,20 @@ struct DevicesView: View {
                         HStack { Spacer(); ProgressView(); Spacer() }.padding()
                     }
                 } else {
+                    if accountKey?.standing == .disputed {
+                        CTSectionGroup {
+                            HStack(alignment: .firstTextBaseline, spacing: DevicesSettingsLayout.rowContentSpacing) {
+                                CTStatusBadge(status: .error)
+                                Text(LocalizedStringKey("account_key_disputed"))
+                                    .font(CTFont.secondary)
+                                    .foregroundStyle(Color.CT.text)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .deviceRowInsets()
+                        }
+                    }
+
                     // MARK: - This Device (always first)
                     if let current = devices.first(where: { $0.isCurrent }) {
                         VStack(alignment: .leading, spacing: 0) {
@@ -83,6 +101,8 @@ struct DevicesView: View {
                                         DeviceRow(
                                             device: device,
                                             isCurrent: false,
+                                            concern: DeviceConcern.of(device.id, in: accountKey),
+                                            onVerify: { scansCode = true },
                                             onRevoke: removesOthers ? {
                                                 deviceToRevoke = device
                                                 showRevokeConfirm = true
@@ -91,6 +111,12 @@ struct DevicesView: View {
                                         .deviceRowInsets()
                                     }
                                 }
+                            }
+                            ForEach(DeviceConcern.among(otherDevices.map(\.id), in: accountKey), id: \.self) { concern in
+                                Text(LocalizedStringKey(concern.hint))
+                                    .font(CTFont.secondary)
+                                    .foregroundStyle(Color.CT.textDim)
+                                    .settingsSectionHintInsets()
                             }
                             if removesOthers && otherDevices.count > 1 {
                                 Text(LocalizedStringKey("other_devices_hint"))
@@ -193,6 +219,7 @@ struct DevicesView: View {
         #endif
         .refreshable { await loadDevices() }
         .task { await loadDevices() }
+        .task { AccountKeyService.shared.refresh() }
 
         // MARK: Sheets
         .sheet(isPresented: $showHistoryReceive) {
@@ -214,6 +241,10 @@ struct DevicesView: View {
             .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
         }
         .sheet(isPresented: $showsCode) { DeviceCodeShowView().sheetNavigation() }
+        .sheet(isPresented: $scansCode) {
+            // The device it knew by the code is told to `AccountKeyService` by the check itself.
+            DeviceCodeScanView(userId: KeychainManager.shared.loadUserID() ?? "") {}
+        }
         .sheet(isPresented: $showingQRSheet) { DeviceLinkQRSheet().sheetNavigation() }
         .confirmationDialog(
             LocalizedStringKey("history_sync_choose_device"),
@@ -370,6 +401,42 @@ struct DevicesView: View {
     }
 }
 
+// MARK: - What is to be done about a device
+
+/// Why a device in the list needs the person.
+enum DeviceConcern: Hashable, CaseIterable {
+    /// Nothing says it is ours.
+    case unverified
+    /// Its app is from before the account's key.
+    case outdated
+
+    static func of(_ deviceId: String, in state: AccountKeyService.State?) -> Self? {
+        guard let state else { return nil }
+        if state.unknown.contains(deviceId) { return .unverified }
+        return state.outdated.contains(deviceId) ? .outdated : nil
+    }
+
+    /// Each once, however many devices it is about.
+    static func among(_ devices: [String], in state: AccountKeyService.State?) -> [Self] {
+        let found = Set(devices.compactMap { of($0, in: state) })
+        return allCases.filter(found.contains)
+    }
+
+    var label: String {
+        switch self {
+        case .unverified: return "device_unverified"
+        case .outdated: return "device_outdated"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .unverified: return "device_unverified_hint"
+        case .outdated: return "device_outdated_hint"
+        }
+    }
+}
+
 // MARK: - Device Row
 
 private struct DeviceRow: View {
@@ -388,6 +455,8 @@ private struct DeviceRow: View {
 
     let device: AuthServiceClient.LinkedDevice
     let isCurrent: Bool
+    var concern: DeviceConcern? = nil
+    var onVerify: () -> Void = {}
     /// `nil` where this device may not take that one out: it is this device, or this device is not
     /// the primary.
     let onRevoke: (() -> Void)?
@@ -434,6 +503,20 @@ private struct DeviceRow: View {
                     Text(lastSeenText)
                         .font(CTFont.secondary)
                         .foregroundStyle(Color.CT.textDim)
+                }
+
+                if let concern {
+                    HStack(spacing: DevicesSettingsLayout.currentStatusSpacing) {
+                        CTStatusBadge(status: .warning, size: DevicesSettingsLayout.concernBadgeSize)
+                        Text(LocalizedStringKey(concern.label))
+                            .font(CTFont.secondary)
+                            .foregroundStyle(Color.CT.text)
+                    }
+                    if concern == .unverified {
+                        Button(LocalizedStringKey("device_verify"), action: onVerify)
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    }
                 }
             }
 

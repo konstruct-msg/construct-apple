@@ -1122,6 +1122,12 @@
 "device_check_other_keys" = "Le serveur indique pour cet appareil d’autres clés que son code. Elles ont pu être remplacées : n’acceptez pas son historique.";
 "device_check_scan_again" = "Scanner à nouveau";
 "device_check_mac_hint" = "Ouvrez « Code de cet appareil » sur l’autre appareil, faites une capture d’écran et ouvrez-la ici.";
+"device_unverified" = "Cet appareil n’est pas vérifié";
+"device_verify" = "Vérifier le code";
+"device_outdated" = "Ancienne version de l’app";
+"device_unverified_hint" = "Si l’appareil est à vous, ouvrez-y « Code de cet appareil » et scannez-le ici. Retirez un appareil inconnu.";
+"device_outdated_hint" = "Mettez Konstruct à jour sur l’appareil qui a l’ancienne version : d’ici là, vos contacts ne peuvent pas être sûrs qu’il est à vous.";
+"account_key_disputed" = "Le serveur indique pour le compte une autre clé que celle de cet appareil, et votre phrase ne la confirme pas. Vérifiez la liste et retirez les appareils inconnus.";
 "history_sync_local_keys_unavailable" = "Cet appareil n’est pas encore prêt. Réessayez dans un instant.";
 "history_sync_peer_not_found" = "Votre autre appareil ne fait plus partie de ce compte.";
 "history_sync_file_ready" = "Fichier prêt. Partagez-le vers votre autre appareil et importez-le maintenant : il expire sous une semaine.";

@@ -195,6 +195,7 @@ enum DevicesSettingsLayout {
     static let deviceIdFontSize: CGFloat = 11
     static let currentStatusSpacing: CGFloat = 4
     static let currentStatusDotSize: CGFloat = 7
+    static let concernBadgeSize: CGFloat = 12
     static let dividerIndent: CGFloat = 52
 }
 

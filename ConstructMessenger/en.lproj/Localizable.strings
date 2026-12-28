@@ -1181,6 +1181,12 @@
 "device_check_other_keys" = "The server names other keys for this device than its code does. The keys may have been replaced: do not take history from it.";
 "device_check_scan_again" = "Scan Again";
 "device_check_mac_hint" = "Open “Code of This Device” on the other device, take a screenshot and open it here.";
+"device_unverified" = "This device is not verified";
+"device_verify" = "Verify Code";
+"device_outdated" = "Old version of the app";
+"device_unverified_hint" = "If the device is yours, open “Code of This Device” on it and scan it here. Remove a device you do not know.";
+"device_outdated_hint" = "Update Konstruct on the device with the old version: until then your contacts cannot be sure it is yours.";
+"account_key_disputed" = "The server names another key for the account than this device holds, and your phrase does not confirm it. Check the list and remove devices you do not know.";
 "history_sync_local_keys_unavailable" = "This device is not ready yet. Try again in a moment.";
 "history_sync_peer_not_found" = "Your other device is no longer in this account.";
 "history_sync_file_ready" = "File ready. Share it to your other device and import it there now — it expires within a week.";

@@ -385,6 +385,26 @@ final class KeychainManager: Sendable {
         delete(forKey: "crypto_kyber_prekeys")
     }
 
+    // MARK: - Account key
+
+    /// What the core keeps of the account's key (`AccountKeyring`, CFE), by account: a record left by
+    /// another account this device was signed in to is never read as this one's.
+    /// `cryptoKeyAccessible`: another device's request for the key comes with a background push.
+    func saveAccountKeyring(_ keyring: Data, forAccount accountId: String) -> Bool {
+        save(keyring, forKey: Self.accountKeyringPrefix + accountId.lowercased(), accessible: Self.cryptoKeyAccessible)
+    }
+
+    /// `read`, not `load`: "absent" makes a new key, "could not read" must not.
+    func readAccountKeyring(forAccount accountId: String) -> KeychainRead {
+        read(forKey: Self.accountKeyringPrefix + accountId.lowercased())
+    }
+
+    func deleteAccountKeyrings() {
+        deleteItems(withAccountPrefix: Self.accountKeyringPrefix)
+    }
+
+    private static let accountKeyringPrefix = "construct.accountKeyring."
+
     // MARK: - MLS group store persistence
 
     /// Save the whole-device MLS store snapshot (CFE binary, msg_type 0x44).
@@ -454,6 +474,7 @@ final class KeychainManager: Sendable {
         // Written by builds before the key record; nothing reads it, and only the accessibility
         // migration named it, so an old install kept it through every wipe (todo/281).
         delete(forKey: APIConstants.privateKeyKey)
+        deleteAccountKeyrings()
         deleteAllSessions()
         Log.info("All cryptographic keys and sessions deleted", category: "Keychain")
     }

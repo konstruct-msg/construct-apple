@@ -91,11 +91,22 @@ final class KeyServiceClient: Sendable {
         deviceIds: [String] = [],
         consumeOneTimePrekey: Bool
     ) async throws -> [DeviceBundleData] {
+        try await getAccountBundles(
+            userId: userId, deviceIds: deviceIds, consumeOneTimePrekey: consumeOneTimePrekey
+        ).devices
+    }
+
+    /// The devices, and the generation of the account key the server names with them; nil: none.
+    func getAccountBundles(
+        userId: String,
+        deviceIds: [String] = [],
+        consumeOneTimePrekey: Bool
+    ) async throws -> (devices: [DeviceBundleData], accountKeyGeneration: UInt32?) {
         // Over the sealed channel, so the server/gateway does not learn who is fetching whose
         // bundle — the fetch right before a first sealed send would otherwise name the pair the
         // send hides. Bundles are public keys, and key-service reads no caller identity here
         // beyond the rate bucket (per IP when unnamed), so the unauthenticated fetch is safe.
-        let (bundles, activeDevices) = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+        let (bundles, activeDevices, keyGeneration) = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_GetPreKeyBundlesRequest()
@@ -136,7 +147,7 @@ final class KeyServiceClient: Sendable {
             // hybrid-PQ verification), and `active_devices` is the server's own answer about which
             // devices exist. Merging the two would destroy the only distinction that makes
             // pruning safe. See `SessionAddressing.reconcileDevices`.
-            return (accepted, response.activeDevices)
+            return (accepted, response.activeDevices, response.hasAccountKey ? response.accountKey.generation : nil)
         }
         // Recorded here rather than at each call site: a registry every caller has to remember to
         // update is stale for whichever path was added last, and the staleness is invisible —
@@ -155,7 +166,18 @@ final class KeyServiceClient: Sendable {
             activeSet: activeDevices,
             isFullAnswer: deviceIds.isEmpty
         )
-        return bundles
+        return (bundles, keyGeneration)
+    }
+
+    /// The account's key and what its devices say of each other. An account without a key is an
+    /// answer. Over the sealed channel for the reason the bundles are.
+    func getAccountKey(userId: String) async throws -> Shared_Proto_Services_V1_GetAccountKeyResponse {
+        try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+            let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_GetAccountKeyRequest()
+            request.userID = userId
+            return try await keyClient.getAccountKey(request: .init(message: request))
+        }
     }
 
     // MARK: - Get Pre-Key Bundle (replaces CryptoAPI.getPublicKey)

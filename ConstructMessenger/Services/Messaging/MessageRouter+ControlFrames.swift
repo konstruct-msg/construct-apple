@@ -17,7 +17,7 @@ extension MessageRouter {
     /// were dropped before this (`reasonToDrop`). Inside a SENDER_SYNC the frame is about us.
     func receiveControlFrame(_ control: ControlType, body: Data, in envelope: OpenedEnvelope) {
         if envelope.isOwnCopy {
-            handleOwnControlFrame(control, body: body, messageId: envelope.messageId, myUserId: envelope.account)
+            handleOwnControlFrame(control, body: body, in: envelope)
         } else {
             handleControlFrame(control, body: body, from: envelope.account)
         }
