@@ -135,13 +135,8 @@ struct SynapsView: View {
                 }
             }
             #endif
-            .onAppear {
-                readLeftAccounts()
-                rebuildContactMetrics()
-            }
-            .task {
-                for await _ in LocalRepositories.chats.changes() { readLeftAccounts() }
-            }
+            .onAppear { rebuildContactMetrics() }
+            .readsLeftAccounts(into: $leftAccounts)
             .onChange(of: searchText) { _, newValue in
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                     canvasOffset = .zero
@@ -288,15 +283,6 @@ struct SynapsView: View {
             // The lens keeps every contact inside the visible area at 1:1, so the cloud opens
             // there rather than fitted (which, under the lens, shrank everyone twice).
             canvasScale = 1
-        }
-    }
-
-    private func readLeftAccounts() {
-        do {
-            let left = try ChatContinuation.leftAccounts()
-            if left != leftAccounts { leftAccounts = left }
-        } catch {
-            Log.error("Synapses: past accounts not read: \(error)", category: "SynapsView")
         }
     }
 
