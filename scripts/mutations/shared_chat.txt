@@ -187,3 +187,15 @@ file: ConstructMessenger/Services/Storage/LegacyBodyUpgrade.swift
 tests: ConstructMessengerTests/LegacyBodyUpgradeTests
 find: decode(body), !data.isEmpty,
 replace: decode(body),
+
+name: an old account with a chat of its own stays hidden
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: .subtracting(all.map(\.peerId))
+replace:
+
+name: a blocked old account cannot be unblocked
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: people.filter { $0.isBlocked || !left
+replace: people.filter { !left

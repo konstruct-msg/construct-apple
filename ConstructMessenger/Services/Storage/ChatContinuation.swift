@@ -98,6 +98,18 @@ enum ChatContinuation {
         return rows + offer.past.map(Row.separate)
     }
 
+    /// Accounts that have no chat of their own any more: it went on with the person's new one.
+    static func leftAccounts(chats: any ChatStore = LocalRepositories.chats) throws -> Set<String> {
+        let all = try chats.chats()
+        return Set(try all.flatMap { try chats.continuations($0.id).map(\.accountId) }).subtracting(all.map(\.peerId))
+    }
+
+    /// `people` with each person once: an old account is on the card of the new one, which can
+    /// separate it. A blocked one stays, to be unblocked.
+    static func eachOnce(_ people: [ContactRecord], left: Set<String>) -> [ContactRecord] {
+        people.filter { $0.isBlocked || !left.contains($0.id) }
+    }
+
     /// Who the chat with `accountId` can go on with: contacts already added the usual way, by their
     /// QR code. Not somebody blocked.
     static func candidates(insteadOf accountId: String, among contacts: [ContactRecord]) -> [ContactRecord] {

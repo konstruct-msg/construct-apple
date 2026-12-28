@@ -89,6 +89,20 @@ final class ChatContinuationTests: XCTestCase {
         XCTAssertEqual(try ChatContinuation.offer(for: "old", chats: chats)?.past.map(\.accountId), ["old"])
     }
 
+    /// One person is shown once, and again once the old account has a chat of its own.
+    /// Mutations: keep an account that has its own chat; hide a blocked one.
+    func testAnOldAccountIsLeftUntilItHasAChatAgain() throws {
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), [])
+        try moveOn()
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), ["old"])
+        var people = try contacts.contacts()
+        XCTAssertEqual(ChatContinuation.eachOnce(people, left: ["old"]).map(\.id), ["new"])
+        for i in people.indices { people[i].isBlocked = true }
+        XCTAssertEqual(Set(ChatContinuation.eachOnce(people, left: ["old"]).map(\.id)), ["new", "old"])
+        XCTAssertTrue(try chats.insert(ChatRecord(id: "again", peerId: "old", lastMessageText: nil, lastMessageTime: nil, isPinned: false, unreadCount: 0)))
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), [])
+    }
+
     /// Mutation: leave either condition out.
     func testAChatGoesOnWithAnotherContactNotBlocked() {
         var blocked = ContactRecord.new(id: "blocked", isContact: true, addedAt: nil)
