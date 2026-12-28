@@ -163,6 +163,14 @@ final class SharedChatTests: XCTestCase {
         ))
     }
 
+    /// What the camera of `giver` reads, by the scanner's own way to the screen.
+    private func scan(_ code: String, with giver: SharedChatViewModel) {
+        giver.isScanning = true
+        guard case .deliver(let text) = QRScanRouter.resolve(scanned: code) else { return XCTFail("the scanner refuses \(code)") }
+        giver.read(text)
+        XCTAssertFalse(giver.isScanning, "the camera stays open")
+    }
+
     private func until(
         _ what: String, _ screen: SharedChatViewModel, file: StaticString = #filePath, line: UInt = #line,
         _ wanted: (SharedChatViewModel.Step) -> Bool
@@ -188,7 +196,7 @@ final class SharedChatTests: XCTestCase {
         giver.start()
         await until("measured", giver) { if case .ready = $0 { true } else { false } }
         giver.withMedia = withMedia
-        giver.read(try XCTUnwrap(taker.code))
+        scan(try XCTUnwrap(taker.code), with: giver)
         await until("asked", taker, isAsked)
         return (giver, taker)
     }
@@ -298,9 +306,9 @@ final class SharedChatTests: XCTestCase {
         let giver = screen(annas, giving: true, contact: Self.borya)
         giver.start()
         await until("measured", giver) { if case .ready = $0 { true } else { false } }
-        giver.read("konstruct://check?id=0")
+        scan("konstruct://check?id=0", with: giver)
         XCTAssertTrue(giver.isNotACode)
-        giver.read(try Phone(account: Self.other).device.core.takeChatQr())
+        scan(try Phone(account: Self.other).device.core.takeChatQr(), with: giver)
         XCTAssertFalse(giver.isNotACode)
         await until("refused", giver, isOver)
         XCTAssertEqual(giver.step, .failed(.notTheirCode, partly: false))
@@ -320,7 +328,7 @@ final class SharedChatTests: XCTestCase {
         let giver = screen(annas, giving: true, contact: Self.borya)
         giver.start()
         await until("measured", giver) { if case .ready = $0 { true } else { false } }
-        giver.read(code)
+        scan(code, with: giver)
         await until("refused", giver, isOver)
         XCTAssertEqual(giver.step, .failed(.otherKeys, partly: false))
         XCTAssertEqual(wifi.offers, 0)
@@ -335,7 +343,7 @@ final class SharedChatTests: XCTestCase {
         let giver = screen(annas, giving: true, contact: Self.borya)
         giver.start()
         await until("measured", giver) { if case .ready = $0 { true } else { false } }
-        giver.read(try XCTUnwrap(taker.code))
+        scan(try XCTUnwrap(taker.code), with: giver)
         await until("refused", taker, isOver)
         XCTAssertEqual(taker.step, .failed(.notFromThem, partly: false))
         giver.leave()

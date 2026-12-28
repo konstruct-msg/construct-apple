@@ -66,6 +66,8 @@ final class SharedChatViewModel {
     private(set) var isNotACode = false
     private(set) var localNetworkDenied = false
     var withMedia = false
+    /// The camera is open.
+    var isScanning = false
 
     @ObservationIgnored private let world: World
     @ObservationIgnored private var size: SharedChatSize?
@@ -90,6 +92,7 @@ final class SharedChatViewModel {
 
     /// What the camera read.
     func read(_ text: String) {
+        isScanning = false
         guard case .ready = step else { return }
         theirs = readTakeChatQr(text: text)
         isNotACode = theirs == nil

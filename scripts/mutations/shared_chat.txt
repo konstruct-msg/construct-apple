@@ -151,3 +151,15 @@ file: ConstructMessenger/ViewModels/DeviceLinkViewModel.swift
 tests: ConstructMessengerTests/DeviceLinkScanTests
 find: fingerprint: fingerprint, secret: secret,
 replace: fingerprint: fingerprint, secret: nil,
+
+name: the scanner does not know the code
+file: ConstructMessenger/Views/Components/QRScanRouter.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: konstruct://take-chat?
+replace: konstruct://take-nothing?
+
+name: the camera stays open over the transfer
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: isScanning = false\n        guard case .ready
+replace: guard case .ready

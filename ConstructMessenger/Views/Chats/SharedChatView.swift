@@ -17,10 +17,9 @@ struct SharedChatView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    @State private var isScanning = false
 
     var body: some View {
-        SharedChatScreen(model: model, name: ContactsLive.shared.name(of: model.contact), scan: { isScanning = true }, close: { dismiss() })
+        SharedChatScreen(model: model, name: ContactsLive.shared.name(of: model.contact), scan: { model.isScanning = true }, close: { dismiss() })
             .screenTitle(NSLocalizedString(model.isGiving ? "shared_chat_give_action" : "shared_chat_take_action", comment: ""))
             .sheetNavigation()
             .onAppear { model.start() }
@@ -28,8 +27,8 @@ struct SharedChatView: View {
             .onChange(of: model.step) { _, step in if step == .refused { dismiss() } }
             // A swipe is easily made; the close button is meant.
             .interactiveDismissDisabled(model.step == .running)
-            .sheet(isPresented: $isScanning) {
-                QRScannerView(acceptsImages: false) { model.read($0) }
+            .sheet(isPresented: $model.isScanning) {
+                QRScannerView(acceptsImages: false, acceptsPaste: false) { model.read($0) }
             }
             #if os(iOS)
             .keepsScreenOn()

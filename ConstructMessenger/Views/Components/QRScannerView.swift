@@ -16,11 +16,18 @@ struct QRScannerView: View {
     /// Offers "from photo" beside the camera. Off for the device-link scanner until vault
     /// todo 248 decides whether linking may start from a picture.
     let acceptsImages: Bool
+    /// Offers "paste" beside the camera. Off where the code must come from a screen the person
+    /// stands in front of.
+    let acceptsPaste: Bool
     let onCodeScanned: (String) -> Void
 
     /// `imageHint` is the Mac's, which has no camera to point.
-    init(acceptsImages: Bool = true, imageHint: LocalizedStringKey? = nil, onCodeScanned: @escaping (String) -> Void) {
+    init(
+        acceptsImages: Bool = true, acceptsPaste: Bool = true, imageHint: LocalizedStringKey? = nil,
+        onCodeScanned: @escaping (String) -> Void
+    ) {
         self.acceptsImages = acceptsImages
+        self.acceptsPaste = acceptsPaste
         self.onCodeScanned = onCodeScanned
     }
 
@@ -147,11 +154,14 @@ struct QRScannerView: View {
         .padding(.horizontal)
     }
 
+    @ViewBuilder
     private var pasteButton: some View {
-        Button { handleClipboardPaste() } label: {
-            Label("paste_invite_link", systemImage: "doc.on.clipboard").scannerCapsule()
+        if acceptsPaste {
+            Button { handleClipboardPaste() } label: {
+                Label("paste_invite_link", systemImage: "doc.on.clipboard").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.paste)
         }
-        .accessibilityIdentifier(A11y.QRScanner.paste)
     }
 
     @ViewBuilder
@@ -569,7 +579,10 @@ struct QRScannerView: View {
     let imageHint: LocalizedStringKey
     let onCodeScanned: (String) -> Void
 
-    init(acceptsImages: Bool = true, imageHint: LocalizedStringKey? = nil, onCodeScanned: @escaping (String) -> Void) {
+    init(
+        acceptsImages: Bool = true, acceptsPaste: Bool = true, imageHint: LocalizedStringKey? = nil,
+        onCodeScanned: @escaping (String) -> Void
+    ) {
         self.acceptsImages = acceptsImages
         self.imageHint = imageHint ?? "qr_scanning_unavailable_mac_hint"
         self.onCodeScanned = onCodeScanned
