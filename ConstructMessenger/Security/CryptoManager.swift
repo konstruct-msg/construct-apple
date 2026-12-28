@@ -90,6 +90,10 @@ class CryptoManager: @unchecked Sendable {
     // (e.g. encrypt/decrypt → saveSessionToKeychain).
     let coreLock = NSRecursiveLock()
 
+    /// The core that has read its account's key, and whose (`CryptoManager+AccountKey`). Under `coreLock`.
+    weak var accountKeyringCore: OrchestratorCore?
+    var accountKeyringAccount: String?
+
     /// Set to true when the orchestrator is initialized fresh (no CFE state found).
     /// In this case next_otpk_id resets to 1,000,000, so any OTPKs the server holds
     /// from a previous session have different key material for overlapping IDs.
@@ -384,6 +388,8 @@ class CryptoManager: @unchecked Sendable {
         KeychainManager.shared.deleteOtpks()
         // Kyber prekeys belong to the identity being replaced, like the classic OTPKs above.
         KeychainManager.shared.deleteKyberPrekeys()
+        // The account's key was handed to the device this one was; the new one asks for it.
+        KeychainManager.shared.deleteAccountKeyrings()
         // The new identity hasn't published a hybrid PQ key yet — drop the previous identity's
         // published flag so SPK rotation doesn't attach a hybrid signature the server can't verify.
         HybridIdentityService.resetPublishState()

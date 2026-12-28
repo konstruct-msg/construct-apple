@@ -36,6 +36,8 @@ extension AuthViewModel {
             await HybridIdentityService.publishIfNeeded(deviceId: deviceId)
             await PreKeyRotationService.shared.rotateIfNeeded(deviceId: deviceId)
             await Self.logOwnDeviceSet(userId: userId, thisDeviceId: deviceId)
+            // Last: the server lists this device with its hybrid key by now, and the transport is up.
+            AccountKeyService.shared.refresh()
         }
         Task { [weak self] in
             guard self != nil else { return }

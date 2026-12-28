@@ -845,6 +845,37 @@ final class MultiDeviceSendCoordinator {
         }
     }
 
+    /// The account's key, or a request for it, to the devices of ours named in `devices` and to no
+    /// other. In the envelope every copy between our devices goes in: the relay cannot tell it from
+    /// a sent message. True when each of them got it.
+    func sendAccountKeyFrame(
+        _ type: Shared_Proto_Core_V1_ContentType, body: Data, to devices: Set<String>, account: String
+    ) async -> Bool {
+        guard let me = AuthSessionManager.shared.currentDeviceId, !me.isEmpty, !devices.isEmpty else { return false }
+        do {
+            var targets = try await fetchOwnOtherDevices(myUserId: account, myDeviceId: me)
+                .filter { devices.contains($0.deviceId) }
+            if targets.count < devices.count {
+                targets = try await fetchOwnOtherDevices(myUserId: account, myDeviceId: me, fresh: true)
+                    .filter { devices.contains($0.deviceId) }
+            }
+            guard targets.count == devices.count else { return false }
+            let id = UUID()
+            let plan = ChunkedMessageSender.shared.buildPlan(
+                plaintext: body, messageId: id, contentType: UInt8(type.rawValue)
+            )
+            guard !plan.payloads.isEmpty else { return false }
+            return await sendToOwnDevices(
+                plan: plan, messageId: id.uuidString.lowercased(), otherDevices: targets,
+                senderUserId: account, senderDeviceId: me,
+                timestamp: UInt64(Date().timeIntervalSince1970)
+            )
+        } catch {
+            Log.info("ACCOUNT_KEY: own-device fetch failed: \(error)", category: "MultiDevice")
+            return false
+        }
+    }
+
     // MARK: - Private helpers
 
     /// One device did not get its copy — count it and say why.

@@ -131,6 +131,8 @@ final class DeviceCertificateIssuer {
             do {
                 try await AuthServiceClient.shared.publishDeviceCertificate(subjectDeviceId: deviceId, certificate: certificate)
                 Log.info("device_cert device=\(deviceId.prefix(8))… vouched", category: "DeviceLink")
+                // It is ours from here on: signed with the account's key, and handed it if it asked.
+                AccountKeyService.shared.refresh()
                 return
             } catch {
                 Log.debug("device_cert publish \(deviceId.prefix(8))…: \(error)", category: "DeviceLink")

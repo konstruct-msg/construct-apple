@@ -84,7 +84,7 @@ extension CryptoManager {
     }
 
     /// The core, once this device holds a published hybrid key.
-    private func withHybridCore<T>(_ body: (OrchestratorCore) throws -> T) throws -> T {
+    func withHybridCore<T>(_ body: (OrchestratorCore) throws -> T) throws -> T {
         _ = try ensureHybridIdentityPublicKey()
         coreLock.lock()
         defer { coreLock.unlock() }

@@ -289,6 +289,18 @@ final class AuthServiceClient: Sendable {
         }
     }
 
+    /// The account's first key, or more of what belongs to the one it has.
+    func publishAccountKey(_ upload: Shared_Proto_Services_V1_AccountKeyUpload) async throws {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.revokeDevice) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_PublishAccountKeyRequest()
+            request.upload = upload
+            _ = try await deviceClient.publishAccountKey(request: .init(message: request)) {
+                try $0.message
+            }
+        }
+    }
+
     // MARK: - Device Linking (Device B: new device, no JWT required)
 
     struct ConfirmLinkResult {

@@ -228,7 +228,11 @@ struct SettingsView: View {
     private var mainSettingsSection: some View {
         CTSectionGroup {
             NavigationLink(destination: DevicesView()) {
-                CTSettingsRow(label: NSLocalizedString("linked_devices", comment: ""), icon: "laptopcomputer", disclosure: true)
+                CTSettingsRow(
+                    label: NSLocalizedString("linked_devices", comment: ""),
+                    status: AccountKeyService.shared.state?.needsPerson == true ? .warning : nil,
+                    icon: "laptopcomputer", disclosure: true
+                )
             }
             .buttonStyle(.plain)
             // On the link, not on the row inside it: an identifier applied within `CTSettingsRow`

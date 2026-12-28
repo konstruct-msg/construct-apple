@@ -8,7 +8,8 @@
 //
 //  Where each copy comes from, and why none comes from the server:
 //  - our own: derived from the recovery phrase on this device — at setup, at recovery, or when the
-//    phrase is entered to confirm it. A key the server handed us could name another account, and
+//    phrase is entered to confirm it — or handed over with the account's key by a device of ours
+//    that the core believes (`AccountKeyService`). A key the server handed us could name another account, and
 //    every contact we invite would then write to it and lose the message without a word (an
 //    unknown address is accepted and dropped by design).
 //  - a peer's: from their signed invite (`Invite.addr`), verified against their device.
@@ -27,8 +28,8 @@ enum AccountAddress {
     // MARK: - Our own
 
     /// This account's address as this device knows it, or nil when the device has never seen
-    /// the recovery phrase — a linked device, or an account that set up recovery before the
-    /// address existed. Nil means the device cannot mint or redeem invites until the phrase is
+    /// the recovery phrase and no other device of ours has handed it over — or an account that set
+    /// up recovery before the address existed. Nil means the device cannot mint or redeem invites until the phrase is
     /// entered (`RecoveryGate`).
     static func own() -> Data? {
         guard let key = KeychainManager.shared.loadOwnAccountAddress(), key.count == length else {
@@ -65,7 +66,8 @@ enum AccountAddress {
         }
     }
 
-    /// Keep our address. Only ever called with a key derived from the phrase on this device.
+    /// Keep our address: derived from the phrase on this device, or taken by the core from a device
+    /// of ours. Never one the server named.
     static func rememberOwn(_ recoveryPublicKey: Data) {
         guard recoveryPublicKey.count == length else { return }
         KeychainManager.shared.saveOwnAccountAddress(recoveryPublicKey)

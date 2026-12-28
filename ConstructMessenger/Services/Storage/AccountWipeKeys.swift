@@ -245,6 +245,9 @@ enum AccountWipeKeys {
         // behind would read a device as trusted for the next person on this phone.
         "construct.peerDeviceJudged.",
         "construct.outgoingWirePayload.",
+        // Keychain: the account's key (`KeychainManager.deleteAllKeys`). It signs the account's
+        // devices, so it leaves this one with the account.
+        "construct.accountKeyring.",
         // Intake keys a peer handed us. Wiped: they are the peers' secrets, held only so our
         // envelopes to them owe no token, and an account that is gone has no envelopes to send.
         // Keeping them would leave one person's contact graph readable in the next person's

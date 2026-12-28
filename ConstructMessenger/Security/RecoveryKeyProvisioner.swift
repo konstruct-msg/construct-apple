@@ -56,6 +56,8 @@ final class RecoveryKeyProvisioner {
         /// True when the server refused because another key is set.
         var isOtherKeySet: (Error) -> Bool
         var rememberAddress: (Data) -> Void
+        /// The phrase over the account's key, while the words are at hand.
+        var signAccountKey: @MainActor (_ phrase: String) -> Void = { _ in }
         /// Notes that the key was made without a screen, so the copy is owed (`RecoveryBackupMarks`).
         var markSilent: (_ userId: String) -> Void
         var store: RecoveryPhraseStore
@@ -123,6 +125,7 @@ final class RecoveryKeyProvisioner {
         }
 
         d.rememberAddress(address)
+        d.signAccountKey(phrase)
         d.markSilent(userId)
         if !d.store.promotePending(account: userId) {
             // The key is set and the address known, but the phrase could not move behind
@@ -147,6 +150,7 @@ extension RecoveryKeyProvisioner.Dependencies {
             },
             isOtherKeySet: { ($0 as? RPCError)?.code == .alreadyExists },
             rememberAddress: { AccountAddress.rememberOwn($0) },
+            signAccountKey: { AccountKeyService.shared.sign(withPhrase: $0) },
             markSilent: { RecoveryBackupMarks().markSilent(account: $0) },
             store: RecoveryPhraseVault.shared
         )

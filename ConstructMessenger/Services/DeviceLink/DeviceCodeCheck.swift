@@ -53,6 +53,7 @@ final class DeviceCodeCheck {
             switch answer {
             case .known(let pins):
                 DeviceLinkPendingPin.keep(pins, forUserId: userId)
+                AccountKeyService.shared.refresh()
                 state = .known
             case .thisDevice:
                 state = .refused(NSLocalizedString("device_check_this_device", comment: ""))

@@ -313,6 +313,7 @@ final class AccountRecoveryViewModel {
                     logFailure("upgrade", error)
                 }
             }
+            AccountKeyService.shared.sign(withPhrase: mnemonic.joined(separator: " "))
             phraseStore.forgetHeld()
             marks.markCopied()
             refreshBackupPending()
@@ -333,6 +334,7 @@ final class AccountRecoveryViewModel {
             isHybrid = true
             fingerprint = result.fingerprint
             AccountAddress.rememberOwn(signed.address)
+            AccountKeyService.shared.sign(withPhrase: mnemonic.joined(separator: " "))
             UserDefaults.standard.set(true, forKey: Self.udKeyIsSetup)
             setupStep = .done(fingerprint: result.fingerprint)
             mnemonic = []   // clear sensitive data after switching away from display view
@@ -518,6 +520,7 @@ final class AccountRecoveryViewModel {
             if !status.isHybrid, let userId = AuthSessionManager.shared.currentUserId {
                 try await upgrade(phrase: phrase, userId: userId)
             }
+            AccountKeyService.shared.sign(withPhrase: phrase)
             confirmPhrase = ""
             confirmStep = .done
         } catch {

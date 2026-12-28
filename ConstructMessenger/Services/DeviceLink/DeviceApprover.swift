@@ -35,6 +35,7 @@ struct DeviceApprover: Sendable {
             }
             DeviceLinkPendingPin.keep(pins, forUserId: userId)
             Log.info("device_approver known", category: "DeviceLink")
+            await AccountKeyService.shared.refresh()
         } catch {
             Log.error("device_approver not checked: \(error)", category: "DeviceLink")
         }
