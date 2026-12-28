@@ -51,7 +51,7 @@ enum SharedChat {
     /// What there is to hand over to `peer`; nil for nothing.
     @concurrent
     static func size(for peer: String, on device: Device) async throws -> SharedChatSize? {
-        guard let chat = try LocalStoreChatStore(session: device.session).chat(withPeer: peer) else { return nil }
+        guard let chat = try chat(with: peer, on: device) else { return nil }
         let size = try sharedChatSize(
             store: device.session.store, userId: device.accountBytes(), chatId: chat.id,
             mediaKey: device.mediaKey, blobCache: nil, elsewhere: []
@@ -64,7 +64,7 @@ enum SharedChat {
     static func export(
         for peer: String, withMedia: Bool, code: TakeChatCode, listed: [DeviceBundleData], on device: Device
     ) async throws -> HistoryExport {
-        guard let chat = try LocalStoreChatStore(session: device.session).chat(withPeer: peer) else {
+        guard let chat = try chat(with: peer, on: device) else {
             throw HistoryExportError.NothingToShare
         }
         return try device.core.historyShareChat(
@@ -72,6 +72,17 @@ enum SharedChat {
             target: target(of: code, among: listed), codeSecret: code.secret,
             mediaKey: device.mediaKey, blobCache: nil, elsewhere: []
         )
+    }
+
+    /// The chat with `peer`, its past messages in the form the core reads: it passes over the rest
+    /// without a word, and that is every text we sent.
+    private static func chat(with peer: String, on device: Device) throws -> ChatRecord? {
+        guard let chat = try LocalStoreChatStore(session: device.session).chat(withPeer: peer) else { return nil }
+        let converted = try LegacyBodyUpgrade.convertPastTexts(
+            inChat: chat.id, messages: LocalStoreMessageStore(session: device.session)
+        )
+        if converted > 0 { Log.info("shared_chat texts converted=\(converted)", category: "HistorySync") }
+        return chat
     }
 
     /// The directory's answer about the device that showed `code`, as the core takes it.

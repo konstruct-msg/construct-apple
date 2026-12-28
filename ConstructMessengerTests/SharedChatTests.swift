@@ -97,7 +97,8 @@ final class SharedChatTests: XCTestCase {
                 id: id, chatId: chat, fromUserId: mine ? device.account : peer, toUserId: mine ? peer : device.account,
                 isSentByMe: mine, timestamp: Date(unixMs: n),
                 orderKey: try XCTUnwrap(ServerMessageOrder.key(serverTimestampMilliseconds: n, sequence: 0)),
-                body: body ?? LocalMessagePayload.encodeText("text \(id)"), contentType: body == nil ? .regular : .media,
+                // What we send is stored as its bare text, what we receive as CTM1 (`saveMessage`).
+                body: body ?? (mine ? Data("text \(id)".utf8) : LocalMessagePayload.encodeText("text \(id)")), contentType: body == nil ? .regular : .media,
                 deliveryStatus: .delivered, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
                 replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
             ), searchText: nil))
@@ -228,6 +229,7 @@ final class SharedChatTests: XCTestCase {
         let rows = try boryas.shown(with: Self.anna)
         XCTAssertEqual(rows.map(\.id), ["his", "hers", "photo", "since"])
         XCTAssertEqual(rows.map(\.isSentByMe), [true, false, true, true])
+        XCTAssertEqual(rows[1].payload.plainText, "text hers")
         XCTAssertEqual(rows.map(\.copiedFrom), [Self.anna, Self.anna, Self.anna, nil])
         XCTAssertEqual(rows.map { TranscriptRow($0, revision: 0).isClosed }, [true, true, true, false])
         XCTAssertEqual(

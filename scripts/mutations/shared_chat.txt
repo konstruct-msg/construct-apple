@@ -163,3 +163,27 @@ file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
 tests: ConstructMessengerTests/SharedChatTests
 find: isScanning = false\n        guard case .ready
 replace: guard case .ready
+
+name: the texts we sent stay behind
+file: ConstructMessenger/Services/HistorySync/SharedChat.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: inChat: chat.id, messages: LocalStoreMessageStore
+replace: inChat: "", messages: LocalStoreMessageStore
+
+name: only the newest page is converted
+file: ConstructMessenger/Services/Storage/LegacyBodyUpgrade.swift
+tests: ConstructMessengerTests/LegacyBodyUpgradeTests
+find: before = (first.orderKey, first.id)
+replace: return converted
+
+name: what is said to the new account is converted too
+file: ConstructMessenger/Services/Storage/LegacyBodyUpgrade.swift
+tests: ConstructMessengerTests/LegacyBodyUpgradeTests
+find: for row in rows where row.pastAccount != nil {
+replace: for row in rows {
+
+name: a message never read becomes an empty one
+file: ConstructMessenger/Services/Storage/LegacyBodyUpgrade.swift
+tests: ConstructMessengerTests/LegacyBodyUpgradeTests
+find: decode(body), !data.isEmpty,
+replace: decode(body),
