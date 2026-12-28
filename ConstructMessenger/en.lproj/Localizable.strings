@@ -125,10 +125,10 @@
 "lock_delay" = "Lock After";
 "lock_now" = "Lock Now";
 "lock_delay_immediate" = "Immediately";
-"lock_delay_30s" = "30 seconds";
-"lock_delay_1m" = "1 minute";
-"lock_delay_5m" = "5 minutes";
-"lock_delay_10m" = "10 minutes";
+"lock_delay_30s" = "30 Seconds";
+"lock_delay_1m" = "1 Minute";
+"lock_delay_5m" = "5 Minutes";
+"lock_delay_10m" = "10 Minutes";
 "face_id" = "Face ID";
 "touch_id" = "Touch ID";
 "biometric" = "Biometrics";
@@ -585,9 +585,9 @@
 "storage_auto_clear" = "Keep Media For";
 "storage_auto_clear_footer" = "Media older than the selected period is removed each time the app launches.";
 "storage_keep_forever" = "Forever";
-"storage_keep_7_days" = "7 days";
-"storage_keep_30_days" = "30 days";
-"storage_keep_90_days" = "90 days";
+"storage_keep_7_days" = "7 Days";
+"storage_keep_30_days" = "30 Days";
+"storage_keep_90_days" = "90 Days";
 
 // Message editing
 "edit_message" = "Edit";
@@ -736,7 +736,7 @@
 "diagnostics_server_token_warning" = "Token is not registered on Konstruct. Return to chats — registration will retry automatically when the app becomes active.";
 "diagnostics_log_collection" = "Log Collection";
 "diagnostics_status_off" = "Off";
-"diagnostics_record_days" = "3 days";
+"diagnostics_record_days" = "3 Days";
 "diagnostics_record_open" = "Until I Turn It Off";
 "diagnostics_record_hint" = "While this is off, nothing is written to the device: the latest lines are kept in memory and go when the app closes. Turn it on, repeat what went wrong, then share the log.";
 "diagnostics_record_until" = "Recording until %@. The log is deleted then, or when you turn recording off.";
