@@ -1,0 +1,32 @@
+# The scanner's camera goes off by itself, and a recording that cannot be sent has no arrow (todo 466).
+# python3 -I scripts/mutation_battery.py scripts/mutations/scanner_rest.txt
+
+name: the camera stays on and is said to be off
+file: ConstructMessenger/Views/Components/QRScannerView.swift
+tests: ConstructMessengerTests/CameraWatchTests
+find: isResting = true\n            stop()
+replace: isResting = true
+
+name: the camera goes off without a word
+file: ConstructMessenger/Views/Components/QRScannerView.swift
+tests: ConstructMessengerTests/CameraWatchTests
+find: isResting = true\n            stop()
+replace: stop()
+
+name: a code read in time leaves the timer running
+file: ConstructMessenger/Views/Components/QRScannerView.swift
+tests: ConstructMessengerTests/CameraWatchTests
+find: timer?.cancel()\n        timer = nil
+replace: timer = nil
+
+name: a camera on again is still said to be off
+file: ConstructMessenger/Views/Components/QRScannerView.swift
+tests: ConstructMessengerTests/CameraWatchTests
+find: timer = nil\n        isResting = false
+replace: timer = nil
+
+name: a recording that goes to nobody asks to be sent
+file: ConstructMessenger/Views/Chat/VoiceMessageBubbleView.swift
+tests: ConstructMessengerTests/ChatContinuationTests
+find: canRetry ? "arrow.clockwise" : "exclamationmark.circle"
+replace: canRetry ? "arrow.clockwise" : "arrow.clockwise"

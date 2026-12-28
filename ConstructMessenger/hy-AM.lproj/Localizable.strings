@@ -78,6 +78,7 @@
 
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "Տեղադրեք QR կոդը շրջանակի մեջ";
+"scanner_camera_resting" = "Տեսախցիկն անջատված է, որպեսզի հեռախոսը չտաքանա։";
 "camera_access_required" = "Անհրաժեշտ է տեսախցիկի հասանելիություն";
 "open_settings" = "Բացել կարգավորումները";
 "allow_camera_access_for_qr" = "Թույլատրեք տեսախցիկի հասանելիությունը Կարգավորումներում՝ QR կոդեր սկանավորելու համար";

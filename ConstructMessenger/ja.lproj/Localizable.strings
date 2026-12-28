@@ -70,6 +70,7 @@
     
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "枠内にQRコードを合わせてください";
+"scanner_camera_resting" = "本体が熱くならないよう、カメラをオフにしました。";
 "camera_access_required" = "カメラへのアクセスが必要です";
 "open_settings" = "設定を開く";
 "allow_camera_access_for_qr" = "QRコードをスキャンするために、設定からカメラへのアクセスを許可してください";
