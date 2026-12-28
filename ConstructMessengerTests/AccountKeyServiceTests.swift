@@ -44,7 +44,7 @@ final class AccountKeyServiceTests: XCTestCase {
             if let said = upload.membership { signatures[device, default: (nil, nil)].overAccount = said }
         }
 
-        enum Answer { case lost(taken: Bool), refused(RPCError.Code) }
+        enum Answer { case lost(taken: Bool), refused(RPCError.Code), saidButNotDone }
         /// What becomes of the next replacements, in turn; those after them are answered.
         var answers: [Answer] = []
         var replacements: [AccountKeyUpload] = []
@@ -57,6 +57,7 @@ final class AccountKeyServiceTests: XCTestCase {
             switch answer {
             case .refused(let code): throw RPCError(code: code, message: "refused in a test")
             case .lost(taken: false): throw RPCError(code: .unavailable, message: "not there in a test")
+            case .saidButNotDone: return
             case .lost(taken: true), nil: break
             }
             if key?.publicKey != upload.publicKey {
@@ -446,6 +447,20 @@ final class AccountKeyServiceTests: XCTestCase {
         XCTAssertEqual(second.standing, .held)
     }
 
+    /// The server says yes and goes on listing the old key: nobody is told the lost device is off.
+    ///
+    /// Mutation: the answer is taken for the effect.
+    func testTheListingSaysItIsDoneAndNotTheAnswer() async throws {
+        let (phrase, _, second, third) = try await threeDevices()
+        server.answers = Array(repeating: .saidButNotDone, count: 4)
+        do {
+            try await second.service.replace(withPhrase: phrase, staying: [second.id, third.id])
+            XCTFail("the old key is still listed")
+        } catch {}
+        XCTAssertEqual(server.listed.count, 3)
+        XCTAssertEqual(Set(server.replacements.map(\.publicKey)).count, 1)
+    }
+
     /// The upload may be there still, so the same one goes out again, in this attempt and in the one
     /// the person makes after it.
     ///
@@ -544,6 +559,24 @@ final class AccountKeyServiceTests: XCTestCase {
         XCTAssertEqual(server.key?.generation, 2)
         await new.refresh()
         XCTAssertEqual(server.replacements.count, 1, "once")
+    }
+
+    /// Once the key is replaced the words are gone: a later key of another device is not replaced by them.
+    ///
+    /// Mutation: the words are kept after they did their work.
+    func testTheWordsOfARecoveryWorkOnce() async throws {
+        let phrase = try generateMnemonic(wordCount: 12)
+        let new = try add()
+        new.address = try RecoveryKey.address(phrase: phrase)
+        new.service.recovered(Self.accountId, withPhrase: phrase)
+        await new.refresh()
+        XCTAssertEqual(server.replacements.count, 1)
+
+        let other = try HistorySourceTests.device()
+        server.key = OfferedAccountKey(generation: 2, publicKey: other.entry.hybridIdentityKey, root: nil)
+        await new.refresh()
+        XCTAssertEqual(new.standing, .disputed)
+        XCTAssertEqual(server.replacements.count, 1)
     }
 
     /// An account that had no key yet gets its first one signed by the words.
