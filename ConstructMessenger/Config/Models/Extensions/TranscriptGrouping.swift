@@ -86,8 +86,8 @@ extension TranscriptRow {
         }
     }
 
-    /// A call and a system notice are drawn without the line (`MessageBubble.body`).
+    /// A call, a restored account and a system notice are drawn without the line (`MessageBubble.body`).
     private var hasStatusLine: Bool {
-        contentType != .call && fromUserId != "SYSTEM"
+        contentType != .call && contentType != .accountRestored && fromUserId != "SYSTEM"
     }
 }

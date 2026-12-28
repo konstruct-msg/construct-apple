@@ -136,32 +136,16 @@ final class DeviceCertificateLinkTests: XCTestCase {
     /// own (not vouched): the alarm names the server's device and only it.
     func testOnlyTheDeviceNobodyVouchedForRaisesTheAlarm() throws {
         let (phone, mac, rogue, me) = (try makeDevice(), try makeDevice(), try makeDevice(), try makeDevice())
-        let bundles = [
+        let listing = AccountKeyListing(bundles: [
             withCertificate(phone, nil),
             withCertificate(mac, try vouch(phone, for: mac)),
             withCertificate(rogue, nil),
-        ]
-        let offered = PeerDeviceVetting.offered(bundles)
-        let verdicts = me.core.judgePeerDevices(trustedDeviceIds: [phone.id], offered: offered)
-        XCTAssertEqual(PeerDeviceVetting.unvouched(trusted: [phone.id], offered: offered, verdicts: verdicts), [rogue.id])
-    }
-
-    /// The first time an account is seen there is nothing to compare against: no alarm.
-    func testAnAccountSeenForTheFirstTimeRaisesNothing() throws {
-        let (phone, other, me) = (try makeDevice(), try makeDevice(), try makeDevice())
-        let offered = PeerDeviceVetting.offered([withCertificate(phone, nil), withCertificate(other, nil)])
-        let verdicts = me.core.judgePeerDevices(trustedDeviceIds: [], offered: offered)
-        XCTAssertEqual(PeerDeviceVetting.unvouched(trusted: [], offered: offered, verdicts: verdicts), [])
-    }
-
-    /// A device already pinned here is not alarmed about again, even if nobody vouched for it.
-    func testADeviceAlreadyTrustedIsNotAlarmedAgain() {
-        let offered = [OfferedPeerDevice(
-            deviceId: "aa", keys: DeviceCertKeys(identityPublic: Data(), verifyingKey: Data(), hybridPublic: Data(), hybridBinding: Data()),
-            certificate: nil
-        )]
-        XCTAssertEqual(PeerDeviceVetting.unvouched(trusted: ["aa"], offered: offered, verdicts: [.unvouched]), [])
-        XCTAssertEqual(PeerDeviceVetting.unvouched(trusted: [], offered: offered, verdicts: [.unvouched]), ["aa"])
+        ], answer: .init())
+        let judgement = try me.core.judgeContactAccount(contact: ContactAccountListing(
+            accountId: "e7a4e3d2-0000-4000-8000-0000000000aa", address: nil, key: nil, devices: listing.judgedDevices,
+            trustedDeviceIds: [phone.id], known: nil
+        ))
+        XCTAssertEqual(judgement.alarms, [.device(deviceId: rogue.id)])
     }
 
     /// A bundle without the hybrid key cannot open a session with anyone, so it is not judged.
@@ -195,6 +179,18 @@ final class DeviceCertificateLinkTests: XCTestCase {
         func entries(withPrefix prefix: String) throws -> [(key: String, value: Data)] { [] }
     }
 
+    private func seams(_ core: OrchestratorCore, alarms: Alarms, coreUp: Bool = true) -> PeerDeviceVetting.Seams {
+        PeerDeviceVetting.Seams(
+            judge: { coreUp ? try core.judgeContactAccount(contact: $0) : nil },
+            accountKey: { _ in throw CancellationError() },
+            raise: { _, _ in
+                alarms.raised += 1
+                return alarms.contactExists
+            },
+            restored: { _, _ in }
+        )
+    }
+
     /// The production order, on the real core: read what is trusted, record, judge, mark.
     private func answer(
         _ bundles: [DeviceBundleData], of peer: String, me: Device, alarms: Alarms, coreUp: Bool = true
@@ -205,12 +201,9 @@ final class DeviceCertificateLinkTests: XCTestCase {
             bundles: bundles,
             activeSet: bundles.map(\.deviceId),
             isFullAnswer: true,
-            judge: { coreUp ? core.judgePeerDevices(trustedDeviceIds: $0, offered: $1) : nil },
-            raiseAlarm: { _ in
-                alarms.raised += 1
-                return alarms.contactExists
-            }
-        )
+            accountKey: nil,
+            seams: seams(core, alarms: alarms, coreUp: coreUp)
+        )?.value
     }
 
     private func pin(_ d: Device, of peer: String) {
@@ -303,9 +296,8 @@ final class DeviceCertificateLinkTests: XCTestCase {
             let core = me.core
             await PeerDeviceVetting.recordAnswer(
                 ofPeer: peer, bundles: [rogue.entry], activeSet: [phone.id, rogue.id], isFullAnswer: false,
-                judge: { core.judgePeerDevices(trustedDeviceIds: $0, offered: $1) },
-                raiseAlarm: { _ in alarms.raised += 1; return true }
-            )
+                accountKey: nil, seams: seams(core, alarms: alarms)
+            )?.value
             XCTAssertEqual(alarms.raised, 0)
             await answer([phone.entry, rogue.entry], of: peer, me: me, alarms: alarms)
             XCTAssertEqual(alarms.raised, 1)
@@ -481,15 +473,10 @@ final class DeviceCertificateLinkTests: XCTestCase {
     }
 
     func testKeyChangedAndInvalidSettleNothing() {
-        let device = { (id: String) in OfferedPeerDevice(
-            deviceId: id,
-            keys: DeviceCertKeys(identityPublic: Data(), verifyingKey: Data(), hybridPublic: Data(), hybridBinding: Data()),
-            certificate: nil
-        ) }
-        let offered = ["a", "b", "c", "d", "e", "f"].map(device)
+        let ids = ["a", "b", "c", "d", "e", "f"]
         let verdicts: [PeerDeviceVerdict] = [.pinned, .firstOfAccount, .vouched(by: "a"), .unvouched, .keyChanged, .invalid]
-        XCTAssertEqual(PeerDeviceVetting.judged(offered: offered, verdicts: verdicts, alarmNotRaised: []), ["a", "b", "c", "d"])
-        XCTAssertEqual(PeerDeviceVetting.judged(offered: offered, verdicts: verdicts, alarmNotRaised: ["d"]), ["a", "b", "c"])
+        XCTAssertEqual(PeerDeviceVetting.judged(deviceIds: ids, verdicts: verdicts, alarmsShown: true), ["a", "b", "c", "d"])
+        XCTAssertEqual(PeerDeviceVetting.judged(deviceIds: ids, verdicts: verdicts, alarmsShown: false), ["a", "b", "c"])
     }
 
     /// The marks say who a contact's devices are, so they leave with the account.

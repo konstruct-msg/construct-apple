@@ -107,4 +107,12 @@ extension CryptoManager {
         guard let core = orchestratorCore else { return nil }
         return core.judgePeerDevices(trustedDeviceIds: trustedDeviceIds, offered: offered)
     }
+
+    /// The core's verdict on a contact's account key and devices. nil before the core is up. Throws
+    /// when the record of what was known does not read.
+    func judgeContactAccount(_ contact: ContactAccountListing) throws -> ContactJudgement? {
+        coreLock.lock()
+        defer { coreLock.unlock() }
+        return try orchestratorCore?.judgeContactAccount(contact: contact)
+    }
 }

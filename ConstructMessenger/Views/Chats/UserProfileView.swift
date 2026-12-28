@@ -83,11 +83,7 @@ struct UserProfileView: View {
             Text(shareAlertMessage)
         }
         .sheet(isPresented: $showingSafetyNumbers) {
-            // Empty when no device is pinned yet: the view says the number is unavailable.
-            SafetyNumberView(
-                theirDeviceIds: KeyChangeUX.safetyDeviceIds(ofContact: userId),
-                theirDisplayName: user.resolvedDisplayName
-            )
+            SafetyNumberView(contactId: userId, theirDisplayName: user.resolvedDisplayName)
             .sheetNavigation()
         }
         .alert(LocalizedStringKey("local_name"), isPresented: $showingLocalNameEditor) {
@@ -450,8 +446,10 @@ struct UserProfileView: View {
                 CTButton(label: NSLocalizedString("key_change_verify", comment: ""), role: .destructive) {
                     showingSafetyNumbers = true
                 }
-                CTButton(label: NSLocalizedString("security_notice_acknowledge", comment: ""), role: .secondary) {
-                    _ = KeyChangeUX.acknowledgeKeyChange(userId: user.id)
+                if alert.canBeAcknowledged {
+                    CTButton(label: NSLocalizedString("security_notice_acknowledge", comment: ""), role: .secondary) {
+                        _ = KeyChangeUX.acknowledgeKeyChange(userId: user.id)
+                    }
                 }
             }
         }

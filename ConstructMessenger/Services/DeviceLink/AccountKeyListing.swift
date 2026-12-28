@@ -8,6 +8,21 @@
 
 import Foundation
 
+/// The account key an answer with devices names: enough to tell whether it is one already looked at.
+struct NamedAccountKey: Hashable, Sendable {
+    let generation: UInt32
+    let fingerprint: Data
+
+    init(generation: UInt32, fingerprint: Data) {
+        self.generation = generation
+        self.fingerprint = fingerprint
+    }
+
+    init(_ hint: Shared_Proto_Services_V1_AccountKeyHint) {
+        self.init(generation: hint.generation, fingerprint: hint.fingerprint)
+    }
+}
+
 struct AccountKeyListing: Sendable {
     let bundles: [DeviceBundleData]
     let key: OfferedAccountKey?
@@ -31,6 +46,12 @@ struct AccountKeyListing: Sendable {
         }
     }
 
+    /// The devices that can be judged as a contact's: one with no hybrid key can open no session
+    /// yet, and waits for the answer that brings it.
+    var judgedDevices: [OfferedAccountDevice] {
+        devices.filter { !$0.device.keys.hybridPublic.isEmpty }
+    }
+
     func own(accountId: String, address: Data?, pins: Data?) -> OwnAccountListing {
         OwnAccountListing(accountId: accountId, address: address, key: key, devices: devices, pins: pins)
     }
@@ -50,7 +71,7 @@ extension AccountKeyListing {
 
     enum FetchError: Error { case changesWhileRead }
 
-    typealias FetchBundles = @Sendable (String) async throws -> (devices: [DeviceBundleData], accountKeyGeneration: UInt32?)
+    typealias FetchBundles = @Sendable (String) async throws -> (devices: [DeviceBundleData], accountKey: NamedAccountKey?)
     typealias FetchKey = @Sendable (String) async throws -> Shared_Proto_Services_V1_GetAccountKeyResponse
 
     /// The devices and the key come in two answers. Devices listed with one key are not read beside
@@ -66,7 +87,7 @@ extension AccountKeyListing {
             async let bundles = fetchBundles(accountId)
             async let key = fetchKey(accountId)
             let (listed, answer) = try await (bundles, key)
-            if listed.accountKeyGeneration == (answer.hasKey ? answer.key.generation : nil) {
+            if listed.accountKey?.generation == (answer.hasKey ? answer.key.generation : nil) {
                 return Self(bundles: listed.devices, answer: answer)
             }
         }

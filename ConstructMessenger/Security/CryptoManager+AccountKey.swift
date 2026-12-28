@@ -63,6 +63,11 @@ extension CryptoManager {
         }
     }
 
+    /// The numbers a contact compares our key by; nil while this device holds none.
+    func ownAccountCode(of accountId: String) throws -> String? {
+        try withAccountKeyring(of: accountId) { $0.ownAccountCode(accountId: accountId) }
+    }
+
     /// The core once it has read this account's record. Read on first use and not when the core is
     /// built: that happens under a locked screen too, and nothing there needs the key.
     private func withAccountKeyring<T>(of accountId: String, _ body: (OrchestratorCore) throws -> T) throws -> T {

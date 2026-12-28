@@ -19,6 +19,8 @@ extension MessageBubble {
                 CallTranscriptRowView(message: message)
             } else if message.contentType == .unsupported {
                 MessageBubbleSystemView(content: UnsupportedMessageRow.label)
+            } else if message.contentType == .accountRestored {
+                MessageBubbleSystemView(content: AccountRestoredRow.label(peerId: message.fromUserId))
             } else if message.fromUserId == "SYSTEM" {
                 // A SYSTEM row with no resolvable text has nothing to show — render
                 // nothing instead of a literal "System message" placeholder. These

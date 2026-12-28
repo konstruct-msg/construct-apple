@@ -207,10 +207,7 @@ struct DesktopChatView: View {
                 Button(NSLocalizedString("ok", comment: ""), role: .cancel) {}
             }
             .sheet(isPresented: $showingSafetyNumbers) {
-                SafetyNumberView(
-                    theirDeviceIds: KeyChangeUX.safetyDeviceIds(ofContact: peerId),
-                    theirDisplayName: titleName
-                )
+                SafetyNumberView(contactId: peerId, theirDisplayName: titleName)
                 .sheetNavigation()
                 .frame(minWidth: 420, minHeight: 520)
             }
@@ -325,7 +322,8 @@ struct DesktopChatView: View {
             alert: contactTrustAlert,
             contactName: titleName,
             onVerify: { showingSafetyNumbers = true },
-            onAccept: { if KeyChangeUX.acknowledgeKeyChange(userId: peerId) { loadContactKTStatus() } }
+            onAccept: { if KeyChangeUX.acknowledgeKeyChange(userId: peerId) { loadContactKTStatus() } },
+            onHide: { KeyChangeUX.hideInChat(userId: peerId) }
         )
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: contactTrustAlert)
     }

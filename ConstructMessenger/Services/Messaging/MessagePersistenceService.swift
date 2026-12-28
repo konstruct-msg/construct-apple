@@ -429,6 +429,7 @@ class MessagePersistenceService {
         }
         let preview = CallTranscript.preview(of: newest)
             ?? UnsupportedMessageRow.preview(of: newest)
+            ?? AccountRestoredRow.preview(of: newest)
             ?? newest.payload.previewHint
         if let current = chat.lastMessageTime,
            abs(current.timeIntervalSince(newest.timestamp)) < 0.5,

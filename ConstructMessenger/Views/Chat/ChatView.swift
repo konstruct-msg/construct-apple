@@ -316,10 +316,7 @@ struct ChatView: View {
             Button(NSLocalizedString("ok", comment: ""), role: .cancel) {}
         }
         .sheet(isPresented: $showingSafetyNumbers) {
-            SafetyNumberView(
-                theirDeviceIds: KeyChangeUX.safetyDeviceIds(ofContact: peerId),
-                theirDisplayName: peerName
-            )
+            SafetyNumberView(contactId: peerId, theirDisplayName: peerName)
             .sheetNavigation()
         }
         .sheet(item: $quotingMessage) { msg in
@@ -417,7 +414,8 @@ struct ChatView: View {
             alert: contactTrustAlert,
             contactName: peerName,
             onVerify: { showingSafetyNumbers = true },
-            onAccept: { acknowledgeContactKeyChange() }
+            onAccept: { acknowledgeContactKeyChange() },
+            onHide: { KeyChangeUX.hideInChat(userId: peerId) }
         )
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: contactTrustAlert)
     }
