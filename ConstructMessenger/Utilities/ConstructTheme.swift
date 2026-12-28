@@ -292,6 +292,17 @@ enum CTFont {
         case .mono:   return ConstructFont.mono(base, weight: .regular, relativeTo: .body)
         }
     }
+
+    #if os(macOS)
+    /// `message(_:style:)` for text AppKit lays out (`SelectableMessageText`).
+    static func messagePlatformFont(_ size: CGFloat, style: ChatTextPreference.Style) -> NSFont {
+        let base = size * style.sizeMultiplier
+        switch style.face {
+        case .system: return .systemFont(ofSize: base)
+        case .mono:   return NSFont(name: "OpenMono-Regular", size: base) ?? .monospacedSystemFont(ofSize: base, weight: .regular)
+        }
+    }
+    #endif
 }
 
 /// What the reader chose for message text: which face, and how large.

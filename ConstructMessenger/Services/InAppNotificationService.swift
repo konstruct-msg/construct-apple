@@ -164,5 +164,15 @@ enum MacChatWindows {
 
     static func add(_ window: NSWindow) { windows.add(window) }
     static func contains(_ window: NSWindow) -> Bool { windows.contains(window) }
+
+    /// The window that shows chats, over the app's others. When it was closed, the app is opened
+    /// again, as a click in the Dock does, and makes one.
+    static func bringToFront() {
+        if let window = windows.allObjects.first(where: { $0.isVisible || $0.isMiniaturized }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+    }
 }
 #endif
