@@ -119,7 +119,6 @@ struct MainAvatarView: View {
     // MARK: Parameters
 
     let userId: String
-    var displayName: String = ""
     var image: PlatformImage? = nil
     var size: CGFloat = CTAvatarSize.row
     var isActive: Bool = false    // currently selected / foreground chat
@@ -171,6 +170,9 @@ struct MainAvatarView: View {
         }
         .clipShape(Circle())
         .contentShape(Circle())
+        // The name always stands beside it. Read out, it was the name twice, and for an account
+        // without one its whole identifier, letter by letter.
+        .accessibilityHidden(true)
     }
 
     // MARK: - Image layer
@@ -196,7 +198,6 @@ struct MainAvatarView: View {
         // Mac's bar and on a selected row (owner, 2026-12-22). The ring holds the shape.
         IdenticonView(seed: userId)
             .frame(width: size, height: size)
-            .accessibilityLabel(displayName.isEmpty ? Text(verbatim: userId) : Text(displayName))
     }
 
     // MARK: - Presence dot
@@ -221,7 +222,6 @@ struct MainAvatarView: View {
 /// live `User` object — chat rows already observe `User` and pass `image` directly.
 struct ContactMainAvatarView: View {
     let userId: String
-    var displayName: String = ""
     var size: CGFloat = CTAvatarSize.row
     var isActive: Bool = false
     var isOnline: Bool = false
@@ -229,14 +229,12 @@ struct ContactMainAvatarView: View {
 
     init(
         userId: String,
-        displayName: String = "",
         size: CGFloat = CTAvatarSize.row,
         isActive: Bool = false,
         isOnline: Bool = false,
         strokeWidth: CGFloat = 1.5
     ) {
         self.userId = userId
-        self.displayName = displayName
         self.size = size
         self.isActive = isActive
         self.isOnline = isOnline
@@ -246,12 +244,8 @@ struct ContactMainAvatarView: View {
     var body: some View {
         let user = ContactsLive.shared.contact(userId)
         let image: PlatformImage? = user?.avatar.flatMap { PlatformImage(data: $0) }
-        let resolvedName = displayName.isEmpty
-            ? (user?.resolvedDisplayName ?? "")
-            : displayName
         MainAvatarView(
             userId: userId,
-            displayName: resolvedName,
             image: image,
             size: size,
             isActive: isActive,
@@ -269,7 +263,6 @@ struct ContactMainAvatarView: View {
             // Image avatar
             MainAvatarView(
                 userId: "alice-123",
-                displayName: "Alice",
                 size: 52,
                 isActive: true,
                 isOnline: true
@@ -278,14 +271,12 @@ struct ContactMainAvatarView: View {
             // Initials, inactive
             MainAvatarView(
                 userId: "bob-456",
-                displayName: "Bob Smith",
                 size: 52
             )
 
             // Initials, online
             MainAvatarView(
                 userId: "carol-789",
-                displayName: "Carol",
                 size: 52,
                 isOnline: true
             )
@@ -293,7 +284,6 @@ struct ContactMainAvatarView: View {
             // Single word name
             MainAvatarView(
                 userId: "dave-000",
-                displayName: "Dave",
                 size: 52
             )
         }
@@ -303,7 +293,6 @@ struct ContactMainAvatarView: View {
             ForEach(["u1", "u2", "u3", "u4", "u5"], id: \.self) { id in
                 MainAvatarView(
                     userId: id,
-                    displayName: id.uppercased(),
                     size: 36
                 )
             }

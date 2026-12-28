@@ -225,7 +225,7 @@ private struct NewAccountPicker: View {
     private func row(_ contact: ContactRecord) -> some View {
         HStack(spacing: CTSpace.m) {
             MainAvatarView(
-                userId: contact.id, displayName: contact.resolvedDisplayName,
+                userId: contact.id,
                 image: contact.avatar.flatMap { PlatformImage(data: $0) },
                 size: CTAvatarSize.row, isActive: false
             )

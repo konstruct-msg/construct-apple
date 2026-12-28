@@ -34,7 +34,7 @@ struct IncomingVideoCallView: View {
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
             } else {
-                ContactMainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: Layout.avatarSize)
+                ContactMainAvatarView(userId: session.peerUserId, size: Layout.avatarSize)
             }
 
             VStack(spacing: 0) {

@@ -212,7 +212,6 @@ struct AccountSettingsView: View {
         VStack(spacing: AccountSettingsLayout.avatarSectionSpacing) {
             MainAvatarView(
                 userId: viewModel.userId,
-                displayName: viewModel.displayName,
                 image: viewModel.profileImage,
                 size: CTAvatarSize.hero,
                 isActive: false

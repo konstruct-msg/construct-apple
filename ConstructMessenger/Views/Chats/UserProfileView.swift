@@ -134,7 +134,6 @@ struct UserProfileView: View {
         return VStack(spacing: 14) {
             MainAvatarView(
                 userId: user.id,
-                displayName: user.resolvedDisplayName,
                 image: avatarImage,
                 size: CTAvatarSize.hero,
                 isActive: false

@@ -130,7 +130,7 @@ struct InCallView: View {
                 // Avatar + name
                 VStack(spacing: 16) {
                     ZStack {
-                        ContactMainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.hero)
+                        ContactMainAvatarView(userId: session.peerUserId, size: CTAvatarSize.hero)
                         // Pulse appears in two distinct UX moments:
                         // 1. While the call is dialling / ringing (connecting=true)
                         // 2. While ICE has transiently dropped (.reconnecting)

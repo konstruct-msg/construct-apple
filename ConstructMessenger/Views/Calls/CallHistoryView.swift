@@ -244,7 +244,6 @@ private struct CallHistoryRow: View {
 
                 ContactMainAvatarView(
                     userId: record.peerUserId,
-                    displayName: record.peerName,
                     size: CTAvatarSize.row
                 )
 

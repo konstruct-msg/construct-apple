@@ -16,6 +16,8 @@ had no name at all.
   switch  A Toggle, Picker, Slider, Stepper or field made with "" for a title. Give it the title and
           `.labelsHidden()`: that hides it from the eye and not from VoiceOver. A field may have a
           `prompt:` instead, which is read out.
+  id      A name made of an account's identifier. The avatar of a person without a name was read out
+          as 36 letters and digits before the name we give them.
 
 Usage:
   scripts/check_controls.py              check the app and the Mac app
@@ -38,6 +40,7 @@ TAKES_TAPS = re.compile(r"\.contentShape\(|\.background\(|\.background\s*\{|\.gl
 PICTURE = re.compile(r"\bImage\(")
 WORDS = re.compile(r"\bText\(|\bLabel\(")
 STACK = re.compile(r"\b(?:[HVZ]Stack|Lazy[HV]Stack|Grid|GridRow)\b\s*(?=[({])")
+SPOKEN_ID = re.compile(r"\.accessibility(?:Label|Value)\([^\n]*\bText\((?:verbatim:\s*)?(?:\w+\.)*(?:\w+Id|id)\)")
 NAMED = re.compile(r"\.accessibilityLabel\(|\.accessibilityHidden\(true\)")
 
 
@@ -266,6 +269,9 @@ class Sources:
                     continue
                 at = f"{path}:{text.count(chr(10), 0, m.start()) + 1}"
                 found[at, "switch"] = f"{at}: {m[1]} has no title — give it one and .labelsHidden()"
+            for m in SPOKEN_ID.finditer(text):
+                at = f"{path}:{text.count(chr(10), 0, m.start()) + 1}"
+                found[at, "id"] = f"{at}: VoiceOver would spell an identifier"
         return [found[k] for k in sorted(found)]
 
 
@@ -281,6 +287,7 @@ def self_test():
         "a background on a part": f'Button {{ go() }} label: {{ HStack {{ Text("1").background(Color.red) ; Spacer() }} }}',
         "a picture": 'Button { go() } label: { Image(systemName: "arrow.up") }.help("Send")',
         "a picture with action:": 'Button(action: go) { Image(systemName: "arrow.up") }',
+        "an identifier for a name": 'Avatar().accessibilityLabel(name.isEmpty ? Text(verbatim: userId) : Text(name))',
         "an untitled switch": 'Toggle("", isOn: $on).labelsHidden()',
     }
     quiet = {
@@ -292,6 +299,8 @@ def self_test():
         "a picture and words": 'Button { go() } label: { Image(systemName: "arrow.up"); Text("Send") }',
         "a helper of another type": "Button { go() } label: { line }",
         "a picture beside a helper's words": 'Button { go() } label: { row("a") { Image(systemName: "x") }.contentShape(Rectangle()) }\nfunc row(_ t: String) -> some View { Text(t) }',
+        "an identifier to look up by": 'Ring().accessibilityValue(Text(progress(for: messageId)))',
+        "a name for a name": 'Avatar().accessibilityLabel(Text(displayName))',
         "words alone": 'Button("Send") { go() }',
         "an action that draws nothing": 'Button("Send") { Image(systemName: "x") }',
         "a titled switch": 'Toggle(LocalizedStringKey("k"), isOn: $on).labelsHidden()',
