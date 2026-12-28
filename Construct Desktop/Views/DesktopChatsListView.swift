@@ -187,6 +187,11 @@ struct DesktopChatsListView: View {
 
     private func handleScannedContact(_ urlString: String) {
         Log.info("🔍 DesktopChatsListView: Handling scanned URL: \(Log.link(urlString))", category: "DesktopChatsListView")
+        if let outcome = VeilVoucherRedemption.messageIfVoucher(urlString) {
+            showErrorAfterDismiss(outcome)
+            showingQRScanner = false
+            return
+        }
         guard let url = URL(string: urlString) else {
             showErrorAfterDismiss(.said(UserText("invalid_qr_code_construct")))
             return

@@ -487,6 +487,13 @@
 "censorship_protection_footer_off" = "オフ。Konstructへ直接接続します。";
 "censorship_protection_footer_auto" = "遮断が検出されると自動で有効になります。設定はバックグラウンドで行われます。";
 "censorship_protection_footer_on" = "常にネットワーク遮断を回避します。設定はバックグラウンドで行われます。";
+"access_get" = "アクセスを取得";
+"access_getting" = "アクセスを取得中…";
+"access_get_failed" = "アクセスを取得できませんでした。接続を確認して、もう一度お試しください。";
+"access_quota" = "本日はすでに何度かアクセスを申請しています。時間をおいてお試しください。";
+"access_paste_link" = "アクセスリンクを貼り付け";
+"censorship_protection_footer_auto_no_access" = "アクセスがないと遮断を回避できません。接続できるうちに取得するか、アクセスリンクを開いてください。";
+"censorship_protection_footer_on_no_access" = "まだアクセスがないため、このモードではKonstructはオフラインのままです。アクセスリンクを貼り付けるか、「自動」を選んでアクセスを取得してください。";
 
 // VEIL mode (tri-state)
 "veil_mode_off" = "オフ";

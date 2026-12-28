@@ -513,6 +513,13 @@
 "censorship_protection_footer_off" = "Désactivé. Connexion directe à Konstruct.";
 "censorship_protection_footer_auto" = "S'active automatiquement en cas de blocage. La configuration se fait en arrière-plan.";
 "censorship_protection_footer_on" = "Contourne toujours les blocages réseau. La configuration se fait en arrière-plan.";
+"access_get" = "Obtenir un accès";
+"access_getting" = "Obtention de l'accès…";
+"access_get_failed" = "Impossible d'obtenir un accès. Vérifiez votre connexion et réessayez.";
+"access_quota" = "L'accès a déjà été demandé plusieurs fois aujourd'hui. Réessayez plus tard.";
+"access_paste_link" = "Coller un lien d'accès";
+"censorship_protection_footer_auto_no_access" = "Sans accès, le blocage ne peut pas être contourné. Obtenez-en un tant que la connexion fonctionne, ou ouvrez un lien d'accès.";
+"censorship_protection_footer_on_no_access" = "Il n'y a pas encore d'accès : dans ce mode, Konstruct reste hors ligne. Collez un lien d'accès ou choisissez « Automatique » pour en obtenir un.";
 
 // VEIL mode (tri-state)
 "veil_mode_off" = "Désactivé";

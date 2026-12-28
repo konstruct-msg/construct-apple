@@ -78,6 +78,9 @@ struct Construct_DesktopApp: App {
                 .environment(recoveryViewModel)
                 .environment(deepLinkHandler)
                 .environment(\.commandBridge, commandBridge)
+                // A link goes to the window that is open. Without this SwiftUI opens another main
+                // window for each one, and the start below runs again in it.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .task {
                     if PreviewDetector.isRunningInPreview { return }
                     let viewContext = PersistenceController.shared.container.viewContext
