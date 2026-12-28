@@ -301,6 +301,19 @@ final class AuthServiceClient: Sendable {
         }
     }
 
+    /// The account's next key, signed by its phrase. The server takes off every device it does not
+    /// name; the same one sent again is answered as the first time.
+    func replaceAccountKey(_ upload: Shared_Proto_Services_V1_AccountKeyUpload) async throws {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.revokeDevice) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_ReplaceAccountKeyRequest()
+            request.upload = upload
+            _ = try await deviceClient.replaceAccountKey(request: .init(message: request)) {
+                try $0.message
+            }
+        }
+    }
+
     // MARK: - Device Linking (Device B: new device, no JWT required)
 
     struct ConfirmLinkResult {

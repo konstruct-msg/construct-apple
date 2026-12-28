@@ -159,6 +159,27 @@ struct RecoveryGateView: View {
     }
 }
 
+// MARK: - The twelve words
+
+/// Where the phrase is typed or pasted whole.
+struct RecoveryPhraseField: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextField(NSLocalizedString("recovery_confirm_placeholder", comment: ""), text: $text, axis: .vertical)
+            .lineLimit(3...6)
+            .font(CTFont.mono(15))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .padding(CTLayout.edgePad)
+            .background(Color.CT.bgMsg)
+            .clipShape(CTShape.card())
+            .accessibilityLabel(NSLocalizedString("recovery_confirm_placeholder", comment: ""))
+    }
+}
+
 // MARK: - Confirm form
 
 /// The phrase entered on a device that does not know the account's address
@@ -175,21 +196,7 @@ struct RecoveryPhraseConfirmForm: View {
                 .foregroundColor(Color.CT.textDim)
                 .fixedSize(horizontal: false, vertical: true)
 
-            TextField(
-                NSLocalizedString("recovery_confirm_placeholder", comment: ""),
-                text: $vm.confirmPhrase,
-                axis: .vertical
-            )
-            .lineLimit(3...6)
-            .font(CTFont.mono(15))
-            .autocorrectionDisabled()
-            #if os(iOS)
-            .textInputAutocapitalization(.never)
-            #endif
-            .padding(CTLayout.edgePad)
-            .background(Color.CT.bgMsg)
-            .clipShape(CTShape.card())
-            .accessibilityLabel(NSLocalizedString("recovery_confirm_placeholder", comment: ""))
+            RecoveryPhraseField(text: $vm.confirmPhrase)
 
             if case .failed(let message) = vm.confirmStep {
                 Label(message, systemImage: "exclamationmark.triangle.fill")

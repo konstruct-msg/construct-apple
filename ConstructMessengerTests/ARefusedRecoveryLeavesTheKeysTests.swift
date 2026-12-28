@@ -76,6 +76,33 @@ final class ARefusedRecoveryLeavesTheKeysTests: XCTestCase {
         }
     }
 
+    /// The account's key left with the devices that held it: the words that brought the account back are
+    /// passed on for the next one, and only when it is back (todo/465).
+    func testTheWordsArePassedOnForTheNewKey() async throws {
+        let (user, address) = (AuthSessionManager.shared.currentUserId, KeychainManager.shared.loadOwnAccountAddress())
+        defer {
+            AuthSessionManager.shared.clearSession()
+            AuthSessionManager.shared.restoreUserIdForTesting(user)
+            KeychainManager.shared.deleteOwnAccountAddress()
+            if let address { KeychainManager.shared.saveOwnAccountAddress(address) }
+        }
+        var passedOn: [String] = []
+        let (refused, _) = try recovery(refusingWith: .permissionDenied)
+        refused.keepForNewKey = { passedOn += [$0, $1] }
+        await refused.submitRecover()
+        XCTAssertEqual(passedOn, [])
+
+        let (vm, _) = try recovery(refusingWith: .unavailable)
+        let phrase = vm.enteredMnemonic
+        vm.keepForNewKey = { passedOn += [$0, $1] }
+        vm.recoverRequest = { _, _, _, _ in
+            AuthResponse(userId: "e7a4e3d2-0000-4000-8000-0000000000ad", accessToken: "a", refreshToken: "r", expiresAt: nil, expiresIn: nil)
+        }
+        await vm.submitRecover()
+        guard case .done = vm.recoverStep else { return XCTFail("\(vm.recoverStep)") }
+        XCTAssertEqual(passedOn, ["e7a4e3d2-0000-4000-8000-0000000000ad", phrase])
+    }
+
     /// On a device with no keys yet, a refused recovery leaves none: the next launch is a first
     /// one, not "keys not found".
     func testARefusedRecoveryOnANewDeviceLeavesNoHalfIdentity() async throws {

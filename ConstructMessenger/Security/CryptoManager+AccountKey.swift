@@ -52,6 +52,17 @@ extension CryptoManager {
         }
     }
 
+    /// A new key by the twelve words, with the devices that stay; saved before it goes out.
+    func replaceAccountKey(
+        _ account: OwnAccountListing, withPhrase phrase: String, staying: [String]
+    ) throws -> AccountKeyUpload {
+        try withAccountKeyring(of: account.accountId) { core in
+            let new = try core.replaceAccountKey(account: account, mnemonic: phrase, stayingDeviceIds: staying)
+            try keep(new.keyring, of: account.accountId)
+            return new.upload
+        }
+    }
+
     /// The core once it has read this account's record. Read on first use and not when the core is
     /// built: that happens under a locked screen too, and nothing there needs the key.
     private func withAccountKeyring<T>(of accountId: String, _ body: (OrchestratorCore) throws -> T) throws -> T {
