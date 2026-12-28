@@ -241,22 +241,24 @@ final class SuspendedAccountTests: XCTestCase {
     }
 
     /// Mutation: offer the actions whatever the standing.
-    func testAMessageOffersNoReplyEditOrReactionMeanwhile() async throws {
+    func testAMessageOffersNoReplyEditReactionOrForwardMeanwhile() async throws {
         try LocalRepositories.contacts.insert(ContactRecord.new(id: "peer", isContact: true, addedAt: nil))
         let chat = try LocalRepositories.chats.openChat(withPeer: "peer").chat
         let id = UUID().uuidString
         try insert(id, .sent, chat: chat.id)
         let row = TranscriptRow(try XCTUnwrap(LocalRepositories.messages.message(id)), revision: 0)
         func bubble() -> MessageBubble {
-            MessageBubble(message: row, onRetry: { _ in }, onReply: { _ in }, onDelete: { _ in }, onEdit: { _ in }, onReact: { _, _ in })
+            MessageBubble(message: row, onRetry: { _ in }, onReply: { _ in }, onDelete: { _ in }, onEdit: { _ in }, onReact: { _, _ in }, onForward: { _ in })
         }
         XCTAssertNotNil(bubble().onReply)
+        XCTAssertNotNil(bubble().onForward)
         await suspend()
         let closed = bubble()
         XCTAssertNil(closed.onReply)
         XCTAssertNil(closed.onEdit)
         XCTAssertNil(closed.onReact)
         XCTAssertNil(closed.onRetry)
+        XCTAssertNil(closed.onForward)
         XCTAssertNotNil(closed.onDelete, "deleting here stays")
     }
 

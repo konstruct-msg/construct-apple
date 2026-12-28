@@ -109,6 +109,12 @@ tests: ConstructMessengerTests/SuspendedAccountTests
 find: !message.isClosed && !SuspendedAccount.shared.isSuspended
 replace: !message.isClosed
 
+name: a message is still forwarded
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: self.onForward = SuspendedAccount.shared.isSuspended ? nil : onForward
+replace: self.onForward = onForward
+
 name: the letter names nothing
 file: ConstructMessenger/Views/Chat/SuspendedAccountBar.swift
 tests: ConstructMessengerTests/SuspendedAccountTests

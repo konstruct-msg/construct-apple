@@ -459,7 +459,7 @@ struct ChatView: View {
             ChatSelectionBarView(
                 selectedCount: selectedMessages.count,
                 onDelete: deleteSelectedMessages,
-                onForward: forwardSelectedMessages
+                onForward: SuspendedAccount.shared.isSuspended ? nil : { forwardSelectedMessages() }
             )
         }
     }

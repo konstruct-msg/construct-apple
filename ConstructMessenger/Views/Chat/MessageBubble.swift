@@ -79,7 +79,8 @@ struct MessageBubble: View {
         self.onQuoteSelection = answerable ? onQuoteSelection : nil
         self.onJumpToReply = onJumpToReply
         self.onReact = answerable ? onReact : nil
-        self.onForward = onForward
+        // A closed message may still be passed on, to anybody; not by a suspended account.
+        self.onForward = SuspendedAccount.shared.isSuspended ? nil : onForward
         self.onSaveToNotes = onSaveToNotes
     }
 }

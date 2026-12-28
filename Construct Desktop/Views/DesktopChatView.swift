@@ -371,10 +371,12 @@ struct DesktopChatView: View {
                     .font(CTFont.secondary)
                     .foregroundStyle(Color.CT.textDim)
                 Spacer()
-                Button {
-                    startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
-                } label: {
-                    Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                if !SuspendedAccount.shared.isSuspended {
+                    Button {
+                        startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
+                    } label: {
+                        Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                    }
                 }
             }
             .padding()
