@@ -252,13 +252,11 @@ struct VoiceMessageBubbleView: View {
 
     private var failedBody: some View {
         HStack(spacing: ChatUIConstants.Voice.playerSpacing) {
-            Button { onRetry?() } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(CTIcon.font(CTIcon.row, weight: .regular))
-                    .foregroundColor(Color(hex: 0xE05555))
-                    .frame(width: ChatUIConstants.Voice.controlWidth)
+            if let onRetry {
+                Button(action: onRetry) { failedMark }.buttonStyle(.plain)
+            } else {
+                failedMark
             }
-            .buttonStyle(.plain)
 
             VoiceWaveformView(
                 samples: voiceContent.waveform,
@@ -284,6 +282,16 @@ struct VoiceMessageBubbleView: View {
         .clipShape(ChatUIConstants.Voice.shape)
         .overlay(ChatUIConstants.Voice.shape.stroke(Color(hex: 0xE05555).opacity(0.5), lineWidth: 1))
     }
+
+    private var failedMark: some View {
+        Image(systemName: Self.failedSymbol(canRetry: onRetry != nil))
+            .font(CTIcon.font(CTIcon.row, weight: .regular))
+            .foregroundColor(Color(hex: 0xE05555))
+            .frame(width: ChatUIConstants.Voice.controlWidth)
+    }
+
+    /// The arrow asks to be tapped. A recording a past account never got goes to nobody, and has none.
+    static func failedSymbol(canRetry: Bool) -> String { canRetry ? "arrow.clockwise" : "exclamationmark.circle" }
 
     // MARK: - Unavailable state
 

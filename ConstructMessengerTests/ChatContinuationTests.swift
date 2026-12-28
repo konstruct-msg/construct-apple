@@ -159,6 +159,12 @@ final class ChatContinuationTests: XCTestCase {
         XCTAssertFalse(TranscriptRow(after, revision: 0).canRetry)
     }
 
+    /// A recording that goes to nobody does not ask to be sent again. Mutation: always the arrow.
+    func testARecordingThatCannotGoOffersNoArrow() {
+        XCTAssertEqual(VoiceMessageBubbleView.failedSymbol(canRetry: true), "arrow.clockwise")
+        XCTAssertNotEqual(VoiceMessageBubbleView.failedSymbol(canRetry: false), "arrow.clockwise")
+    }
+
     /// An answer goes to the chat's peer with the quoted words: the past account's words are not
     /// quoted to the new one. Reading, copying, forwarding and deleting stay.
     /// Mutation: pass any of the five through.
