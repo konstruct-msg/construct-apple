@@ -11,9 +11,9 @@
 
 // MARK: - Loading Screen
 "app_loading_state" = "Инициализация защищённого состояния";
-"app_loading_stage_transport" = "прогрев транспортного контура";
-"app_loading_stage_identity" = "восстановление оболочки идентичности";
-"app_loading_stage_streams" = "подготовка защищённых чатов";
+"app_loading_stage_transport" = "Прогрев транспортного контура";
+"app_loading_stage_identity" = "Восстановление оболочки идентичности";
+"app_loading_stage_streams" = "Подготовка защищённых чатов";
 
 // MARK: - Main Tabs
 "chats" = "Чаты";
@@ -271,7 +271,7 @@
 "username_unavailable" = "Имя пользователя уже занято.";
 "username_check_failed" = "Не удалось проверить имя пользователя. Попробуйте ещё раз.";
 "username_hint" = "Ваш уникальный публичный идентификатор.";
-"username_length_error" = "username должен быть от 3 до 20 символов";
+"username_length_error" = "Username должен быть от 3 до 20 символов";
 "display_name_hint" = "Видно вашим контактам.";
 "new_messages" = "Новые сообщения";
 "scroll_to_bottom" = "К последнему";
@@ -301,17 +301,17 @@
 "onboarding_network_settings" = "Настройки сети";
 
 // First-run orientation (product education after identity init)
-"orientation_section_label" = "> знакомство";
+"orientation_section_label" = "> Знакомство";
 "orientation_skip" = "Пропустить";
 "orientation_next" = "Продолжить";
 "orientation_enter" = "Войти в Konstruct";
-"orientation_or" = "или";
+"orientation_or" = "Или";
 "orientation_page_a11y" = "Страница %d из %d";
 "orientation_settings_replay" = "Как устроен Konstruct";
 "orientation_page1_title" = "Идентичность";
 "orientation_page1_body" = "Без телефона, почты и настоящего имени. Идентичность создаётся с нуля на этом телефоне и не отсылает ни к чему вне себя. Кто вы здесь — решаете вы.";
 "orientation_page1_caption" = "Публичный @псевдоним необязателен. Ключи не покидают телефон.";
-"orientation_page1_visual_label" = "на этом устройстве";
+"orientation_page1_visual_label" = "На этом устройстве";
 "orientation_page2_title" = "Люди";
 "orientation_page2_body" = "Чтобы добавить собеседника, покажите QR-код или поделитесь ссылкой. Поиск по @псевдониму работает только если он включён в настройках безопасности.";
 "orientation_page2_caption" = "Никто не напишет вам без вашего согласия.";
@@ -341,9 +341,9 @@
 "reg_continue" = "Продолжить";
 "reg_try_again" = "Попробовать снова";
 "reg_cancel" = "Отмена";
-"reg_phase_entropy" = "случайность собрана";
-"reg_phase_nonce" = "антиспам-проверка";
-"reg_phase_solution" = "готово";
+"reg_phase_entropy" = "Случайность собрана";
+"reg_phase_nonce" = "Антиспам-проверка";
+"reg_phase_solution" = "Готово";
 
 // Delete Account
 "delete_account_footer" = "Навсегда удаляет идентичность и все связанные данные.";
@@ -592,7 +592,7 @@
 
 // Message editing
 "edit_message" = "Изменить";
-"edited" = "изменено";
+"edited" = "Изменено";
 "editing_message" = "Редактирование сообщения";
 "edit_message_failed" = "Не удалось изменить сообщение";
 "edit_message_limit_reached" = "Достигнут лимит правок (максимум 20)";
@@ -726,14 +726,14 @@
 "tls" = "TLS";
 "interval" = "Интервал";
 "preview" = "Предпросмотр";
-"settings_coming_soon" = "скоро";
+"settings_coming_soon" = "Скоро";
 "diagnostics_permission" = "Разрешение";
 "diagnostics_apns_token" = "APNs-токен";
-"diagnostics_apns_token_missing" = "отсутствует";
-"diagnostics_apns_token_received_format" = "получен (%@…)";
+"diagnostics_apns_token_missing" = "Отсутствует";
+"diagnostics_apns_token_received_format" = "Получен (%@…)";
 "diagnostics_registered_with_server" = "Зарегистрирован в Konstruct";
-"diagnostics_yes" = "да";
-"diagnostics_not_registered_with_server" = "нет — уведомления не будут приходить";
+"diagnostics_yes" = "Да";
+"diagnostics_not_registered_with_server" = "Нет — уведомления не будут приходить";
 "diagnostics_server_token_warning" = "Токен не зарегистрирован в Konstruct. Вернитесь в чаты — повторная регистрация выполнится автоматически при возврате приложения на передний план.";
 "diagnostics_log_collection" = "Сбор логов";
 "diagnostics_status_off" = "Выкл";
@@ -758,7 +758,7 @@
 "diagnostics_reset_local_data_keychain" = "Сбросить локальные данные и Keychain";
 "diagnostics_dev_tools_footer" = "Удаляет все ключи из Keychain, сессии и UserDefaults. Используйте для теста чистой инициализации без переустановки.";
 "diagnostics_recent_logs" = "Последние логи";
-"diagnostics_empty" = "пусто";
+"diagnostics_empty" = "Пусто";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Привязать существующую идентичность";
@@ -913,39 +913,39 @@
 "call_dismiss" = "Закрыть";
 "call_call_back" = "Перезвонить";
 "call_minimize" = "Свернуть";
-"call_minibar_in_call" = "звонок";
-"call_minibar_connecting" = "соединение";
-"call_reconnecting" = "переподключение…";
-"call_e2ee_badge" = "сквозное шифрование";
+"call_minibar_in_call" = "Звонок";
+"call_minibar_connecting" = "Соединение";
+"call_reconnecting" = "Переподключение…";
+"call_e2ee_badge" = "Сквозное шифрование";
 "edit_identity" = "Редактирование";
-"undo_abort_hint" = "нажмите чтобы отменить · %d с";
+"undo_abort_hint" = "Нажмите, чтобы отменить · %d с";
 
 // MARK: - Account / Identity Settings
 "change_photo" = "Изменить фото";
-"choose_photo" = "выбрать фото";
-"identity_section" = "идентичность";
-"account_section" = "аккаунт";
-"bio" = "био";
+"choose_photo" = "Выбрать фото";
+"identity_section" = "Идентичность";
+"account_section" = "Аккаунт";
+"bio" = "Био";
 "user_id" = "ID пользователя";
-"joined" = "присоединился";
+"joined" = "Присоединился";
 "changes_encrypted_footer" = "Изменения защищены сквозным шифрованием.";
 "delete_account_row" = "Удалить аккаунт";
-"add_action" = "добавить";
+"add_action" = "Добавить";
 
 // MARK: - Profile / User
-"call_voice" = "голосовой звонок";
-"call_video" = "видеозвонок";
-"call_audio_route" = "звук";
+"call_voice" = "Голосовой звонок";
+"call_video" = "Видеозвонок";
+"call_audio_route" = "Звук";
 
 // MARK: - QR / Invite
 "invite" = "Пригласить";
-"qr_caption_trust" = "этот код — приглашение связаться.";
-"qr_scan_hint" = "покажи кому-то рядом или сделай скриншот";
+"qr_caption_trust" = "Этот код — приглашение связаться.";
+"qr_scan_hint" = "Покажи кому-то рядом или сделай скриншот";
 
 // MARK: - Device Link QR
-"device_link_section" = "привязать устройство";
-"generating" = "генерация...";
-"device_link_scan_hint" = "отсканируйте другим устройством для привязки";
+"device_link_section" = "Привязать устройство";
+"generating" = "Генерация...";
+"device_link_scan_hint" = "Отсканируйте другим устройством для привязки";
 
 // MARK: - Settings rows
 "recovery_not_configured_title" = "Резервный ключ не настроен";
@@ -956,19 +956,19 @@
 "keys_recovery_title" = "Ключи устройства недоступны";
 "keys_recovery_warning_title" = "⚠ КРИПТОКЛЮЧИ НЕ НАЙДЕНЫ";
 "keys_recovery_warning_body" = "Криптографические ключи устройства не удалось загрузить из Keychain. Это может быть временная проблема системы или ключи утеряны безвозвратно.\n\nДоступ к сообщениям и сессиям невозможен до устранения проблемы.";
-"keys_recovery_section_retry" = "повторить попытку";
+"keys_recovery_section_retry" = "Повторить попытку";
 "keys_recovery_retry_hint" = "Ключи могут быть временно недоступны из-за системной проблемы. Попробуйте перечитать Keychain.";
-"keys_recovery_retry_action" = "перечитать keychain [→]";
-"keys_recovery_retry_failed" = "всё ещё недоступно";
-"keys_recovery_section_seed" = "восстановить по фразе";
+"keys_recovery_retry_action" = "Перечитать keychain";
+"keys_recovery_retry_failed" = "Всё ещё недоступно";
+"keys_recovery_section_seed" = "Восстановить по фразе";
 "keys_recovery_seed_hint" = "Если вы сохранили фразу восстановления из 12 слов, используйте её для восстановления доступа к своей идентичности.";
-"keys_recovery_seed_action" = "ввести фразу восстановления [→]";
-"keys_recovery_section_new" = "создать новый аккаунт";
+"keys_recovery_seed_action" = "Ввести фразу восстановления";
+"keys_recovery_section_new" = "Создать новый аккаунт";
 "keys_recovery_new_hint" = "Создать полностью новую идентичность. Существующий аккаунт и сообщения будут утеряны безвозвратно.";
-"keys_recovery_new_action" = "создать новый аккаунт [→]";
-"keys_recovery_wipe_confirm_title" = "создать новый аккаунт?";
+"keys_recovery_new_action" = "Создать новый аккаунт";
+"keys_recovery_wipe_confirm_title" = "Создать новый аккаунт?";
 "keys_recovery_wipe_confirm_body" = "Это действие безвозвратно удалит вашу текущую идентичность и все локальные данные. Отменить невозможно.";
-"keys_recovery_wipe_confirm_action" = "удалить и продолжить";
+"keys_recovery_wipe_confirm_action" = "Удалить и продолжить";
 
 // MARK: - Device Deregistered (Konstruct больше не знает эту реплику)
 "device_deregistered_warning_title" = "⚠ УСТРОЙСТВО НЕ ЗАРЕГИСТРИРОВАНО";
@@ -995,22 +995,22 @@
 "searchable_toggle_footer" = "Когда включено, любой, кто знает ваш точный username, может вас найти. Угадать или перебрать username невозможно — срабатывает только 100% совпадение. По умолчанию выключено.";
 "delivery_receipts_toggle_title" = "Сообщать о доставке";
 "delivery_receipts_toggle_footer" = "Отправитель видит, что сообщение дошло до этого устройства. Если выключить, он этого не увидит, и его телефон не будет просыпаться ради квитанции. Ваши сообщения по-прежнему отмечаются доставленными у тех, у кого это включено.";
-"searchable_confirm_title" = "включить поиск?";
+"searchable_confirm_title" = "Включить поиск?";
 "searchable_confirm_message" = "Ваш username станет доступен для поиска всем, кто введёт его точно. Отключить можно в любой момент в настройках безопасности.";
-"searchable_confirm_action" = "включить";
+"searchable_confirm_action" = "Включить";
 "searchable_no_username_hint" = "Сначала задайте имя пользователя, чтобы включить поиск.";
 "username_not_set" = "Имя пользователя не задано";
 "searchable_indicator" = "В поиске";
 "searchable_indicator_off" = "Не в поиске";
-"synapses_remote_result_header" = "найдено в Konstruct";
-"synapses_searching" = "поиск...";
-"synapses_not_found" = "не найдено";
+"synapses_remote_result_header" = "Найдено в Konstruct";
+"synapses_searching" = "Поиск...";
+"synapses_not_found" = "Не найдено";
 "synapses_find_username" = "Найти @%@";
 "synapses_search_limit" = "Слишком много поисков. Попробуйте через час.";
 
 // Contact Requests
-"contact_requests_section" = "запросы";
-"contact_request_from" = "от";
+"contact_requests_section" = "Запросы";
+"contact_request_from" = "От";
 "contact_request_confirm" = "Принять";
 "contact_request_decline_block" = "Отклонить и заблокировать";
 "contact_request_spam_block" = "Спам и заблокировать";
@@ -1021,21 +1021,21 @@
 "contact_request_received_body" = "Новый запрос на переписку в Synapses";
 "contact_request_received_body_plural" = "%d запросов на переписку в Synapses";
 "contact_request_sheet_title" = "Запрос на переписку";
-"contact_request_from_title" = "хочет начать переписку";
-"contact_request_empty_inbox" = "нет входящих запросов";
+"contact_request_from_title" = "Хочет начать переписку";
+"contact_request_empty_inbox" = "Нет входящих запросов";
 
 // Safety Numbers
 "safety_numbers" = "Защитные числа";
-"safety_numbers_verify_title" = "проверить личность";
+"safety_numbers_verify_title" = "Проверить личность";
 "safety_numbers_instruction" = "Сравните эти числа с %@ устно или при личной встрече. Если числа совпадают, ваш канал безопасен и не перехвачен.";
-"safety_numbers_copy" = "скопировать в буфер";
-"safety_numbers_copied" = "скопировано";
-"safety_numbers_mismatch_header" = "если числа не совпадают";
+"safety_numbers_copy" = "Скопировать в буфер";
+"safety_numbers_copied" = "Скопировано";
+"safety_numbers_mismatch_header" = "Если числа не совпадают";
 "safety_numbers_mismatch_body" = "Прекратите общение и проверьте соединение. Несовпадение может означать, что кто-то перехватывает ваши сообщения.";
-"safety_numbers_unavailable" = "недоступно — личность не инициализирована";
+"safety_numbers_unavailable" = "Недоступно — личность не инициализирована";
 
 // Stealth mode
-"stealth_section" = "стелс";
+"stealth_section" = "Стелс";
 "stealth_title" = "Анонимность отправителя";
 "stealth_always_on_hint" = "Konstruct никогда не узнаёт, кто отправил сообщение. Работает всегда — выключателя нет, и пополнять ничего не нужно.";
 "stealth_off_hint" = "Выключено — ваши отправки раскрывают серверу Konstruct, кто вы. Только для отладки.";
@@ -1068,9 +1068,9 @@
 "identity_fingerprint_copy_hint" = "Копирует отпечаток в буфер";
 "identity_fingerprint_copied" = "Скопировано";
 "kt_no_data" = "Нет данных";
-"kt_hint" = "каждый ключ идентификации постоянно записывается в append-only merkle-лог. подделка криптографически обнаруживаема.";
-"kt_failure_hint" = "проверка прозрачности ключей не прошла — возможна подделка.";
-"kt_last_failure_at" = "последний сбой: %@";
+"kt_hint" = "Каждый ключ идентификации постоянно записывается в append-only merkle-лог. Подделка криптографически обнаруживаема.";
+"kt_failure_hint" = "Проверка прозрачности ключей не прошла — возможна подделка.";
+"kt_last_failure_at" = "Последний сбой: %@";
 
 // Social Recovery (SLIP-39)
 "social_recovery_title" = "Социальное восстановление";
@@ -1081,8 +1081,8 @@
 "social_recovery_scheme_title" = "Схема восстановления";
 "social_recovery_2of3" = "2 из 3";
 "social_recovery_3of5" = "3 из 5";
-"social_recovery_2of3_hint" = "нужно 2 контакта для восстановления";
-"social_recovery_3of5_hint" = "нужно 3 контакта для восстановления";
+"social_recovery_2of3_hint" = "Нужно 2 контакта для восстановления";
+"social_recovery_3of5_hint" = "Нужно 3 контакта для восстановления";
 "social_recovery_generate" = "Создать части";
 "social_recovery_share_title" = "Часть %d из %d";
 "social_recovery_share_warning" = "Отправьте эти слова одному доверенному человеку. Не отдавайте одному человеку больше одной части.";
@@ -1097,7 +1097,7 @@
 
 
 // MARK: - Local Backup
-"backup_section" = "резервная копия";
+"backup_section" = "Резервная копия";
 "export_backup" = "Экспортировать копию";
 "import_backup" = "Восстановить из копии";
 
@@ -1115,7 +1115,7 @@
 "backup_export_step_subtitle" = "Сохраните файл .ctbackup в надёжном месте за пределами устройства (например, на зашифрованном USB-накопителе). Не храните его в незашифрованном облачном сервисе.";
 "backup_create_file" = "Создать файл .ctbackup";
 "backup_share_file" = "Поделиться файлом .ctbackup";
-"backup_export_generating" = "создание резервной копии…";
+"backup_export_generating" = "Создание резервной копии…";
 
 "backup_import_title" = "Восстановление";
 "backup_import_words_header" = "ФРАЗА ВОССТАНОВЛЕНИЯ";
@@ -1210,7 +1210,7 @@
 "history_sync_title_receiving_chats" = "Получаем чаты…";
 "history_sync_title_receiving_media" = "Получаем фото и файлы…";
 "history_sync_chats_done" = "Чаты перенесены";
-"history_sync_step_of" = "шаг %1$d из %2$d";
+"history_sync_step_of" = "Шаг %1$d из %2$d";
 "history_sync_amount" = "%1$@ из %2$@";
 "history_sync_eta_seconds" = "осталось около %d с";
 "history_sync_eta_minutes" = "осталось около %d мин";
@@ -1224,8 +1224,8 @@
 "history_sync_footer_order" = "Сначала перенесём чаты, потом фото и файлы.";
 "history_sync_footer_keep_open" = "Держите Konstruct открытым на обоих устройствах до конца переноса.";
 "history_sync_footer_file" = "Нет общей сети? Историю можно перенести файлом.";
-"history_sync_device_this" = "это";
-"history_sync_device_other" = "другое";
+"history_sync_device_this" = "Это";
+"history_sync_device_other" = "Другое";
 "history_sync_title_local_network" = "Нет доступа к локальной сети";
 "history_sync_body_local_network" = "История переносится по Wi‑Fi, а Konstruct не разрешено пользоваться локальной сетью. Включите «Локальная сеть» для Konstruct в Настройках.";
 "history_sync_body_local_network_mac" = "История переносится по Wi‑Fi, а Konstruct не разрешено пользоваться локальной сетью. Включите Konstruct в Системных настройках → Конфиденциальность и безопасность → Локальная сеть.";
@@ -1284,7 +1284,7 @@
 "stt_transcribing" = "Транскрипция…";
 "stt_show_transcript" = "Показать текст";
 "stt_hide_transcript" = "Скрыть текст";
-"stt_section_header" = "транскрипция";
+"stt_section_header" = "Транскрипция";
 "stt_section_footer" = "Голосовые сообщения можно расшифровать локально. Модели качаются один раз и не покидают телефон.";
 "stt_retry_download" = "Повторить";
 "stt_engine_label" = "Движок";
@@ -1334,7 +1334,7 @@
 "issued_invites_empty_fmt" = "С этого устройства за последние %@ ничего не выдано.";
 "issued_invite_link" = "Ссылка";
 "issued_invite_qr_fmt" = "QR-код · %d";
-"issued_invite_expires_fmt" = "ещё %@";
+"issued_invite_expires_fmt" = "Ещё %@";
 "revoke" = "Отозвать";
 "invite_revoked" = "Отозвано. Ссылка больше не работает.";
 "invite_already_used" = "Уже использовано — по этой ссылке кто-то перешёл.";
@@ -1640,7 +1640,7 @@
 "shared_chat_remove_confirm" = "Убрать";
 "shared_chat_copy_line" = "Из копии: %@";
 "shared_chat_copy_end" = "Конец копии";
-"shared_chat_copy_mark" = "копия";
+"shared_chat_copy_mark" = "Копия";
 "shared_chat_give_intro" = "%@ получит сообщения, которыми вы обменялись до нового аккаунта. Другие чаты и звонки не передаются.";
 "shared_chat_give_how" = "Встаньте рядом, в одной сети Wi‑Fi. На втором устройстве нужно открыть вашу карточку → Принять переписку. Отсканируйте код, который там появится.";
 "shared_chat_size" = "Сообщений: %1$d, %2$@ – %3$@";

@@ -12,9 +12,9 @@
 
 // MARK: - Loading Screen
 "app_loading_state" = "Initializing secure state";
-"app_loading_stage_transport" = "warming transport envelope";
-"app_loading_stage_identity" = "restoring identity envelope";
-"app_loading_stage_streams" = "preparing secure chats";
+"app_loading_stage_transport" = "Warming transport envelope";
+"app_loading_stage_identity" = "Restoring identity envelope";
+"app_loading_stage_streams" = "Preparing secure chats";
 
 // MARK: - Main Tabs
 "chats" = "Chats";
@@ -125,10 +125,10 @@
 "lock_delay" = "Lock after";
 "lock_now" = "Lock Now";
 "lock_delay_immediate" = "Immediately";
-"lock_delay_30s" = "30 Seconds";
-"lock_delay_1m" = "1 Minute";
-"lock_delay_5m" = "5 Minutes";
-"lock_delay_10m" = "10 Minutes";
+"lock_delay_30s" = "30 seconds";
+"lock_delay_1m" = "1 minute";
+"lock_delay_5m" = "5 minutes";
+"lock_delay_10m" = "10 minutes";
 "face_id" = "Face ID";
 "touch_id" = "Touch ID";
 "biometric" = "Biometrics";
@@ -311,7 +311,7 @@
 "username_unavailable" = "Username is already taken.";
 "username_check_failed" = "Could not verify username right now. Try again.";
 "username_hint" = "Your unique public identifier.";
-"username_length_error" = "username must be 3–20 characters";
+"username_length_error" = "Username must be 3–20 characters";
 "display_name_hint" = "Shown to your contacts.";
 "new_messages" = "New messages";
 "scroll_to_bottom" = "Back to Latest";
@@ -341,17 +341,17 @@
 "onboarding_network_settings" = "Network settings";
 
 // First-run orientation (product education after identity init)
-"orientation_section_label" = "> orientation";
+"orientation_section_label" = "> Orientation";
 "orientation_skip" = "Skip";
 "orientation_next" = "Continue";
 "orientation_enter" = "Enter Konstruct";
-"orientation_or" = "or";
+"orientation_or" = "Or";
 "orientation_page_a11y" = "Page %d of %d";
 "orientation_settings_replay" = "How Konstruct works";
 "orientation_page1_title" = "Identity";
 "orientation_page1_body" = "No phone number, no email, no real name. Your identity is created from scratch on this phone and refers to nothing outside itself. Who you are here is what you make.";
 "orientation_page1_caption" = "A public @alias is optional. Your keys never leave this phone.";
-"orientation_page1_visual_label" = "on this device";
+"orientation_page1_visual_label" = "On this device";
 "orientation_page2_title" = "People";
 "orientation_page2_body" = "To add someone, show a QR code or share a link. Search by @alias only works if they turned it on in Security — off by default.";
 "orientation_page2_caption" = "Nobody can message you without your consent.";
@@ -381,9 +381,9 @@
 "reg_continue" = "Continue";
 "reg_try_again" = "Try again";
 "reg_cancel" = "Cancel";
-"reg_phase_entropy" = "randomness collected";
-"reg_phase_nonce" = "anti-spam proof in progress";
-"reg_phase_solution" = "done";
+"reg_phase_entropy" = "Randomness collected";
+"reg_phase_nonce" = "Anti-spam proof in progress";
+"reg_phase_solution" = "Done";
 
 // Delete Account
 "delete_account_footer" = "Permanently deletes your identity and all associated data.";
@@ -591,7 +591,7 @@
 
 // Message editing
 "edit_message" = "Edit";
-"edited" = "edited";
+"edited" = "Edited";
 "editing_message" = "Editing message";
 "edit_message_failed" = "Couldn’t edit the message";
 "edit_message_limit_reached" = "Edit limit reached (20 edits max)";
@@ -725,14 +725,14 @@
 "tls" = "TLS";
 "interval" = "Interval";
 "preview" = "Preview";
-"settings_coming_soon" = "soon";
+"settings_coming_soon" = "Soon";
 "diagnostics_permission" = "Permission";
 "diagnostics_apns_token" = "APNs Token";
-"diagnostics_apns_token_missing" = "missing";
-"diagnostics_apns_token_received_format" = "received (%@…)";
+"diagnostics_apns_token_missing" = "Missing";
+"diagnostics_apns_token_received_format" = "Received (%@…)";
 "diagnostics_registered_with_server" = "Registered with Konstruct";
-"diagnostics_yes" = "yes";
-"diagnostics_not_registered_with_server" = "no — notifications won't arrive";
+"diagnostics_yes" = "Yes";
+"diagnostics_not_registered_with_server" = "No — notifications won't arrive";
 "diagnostics_server_token_warning" = "Token is not registered on Konstruct. Return to chats — registration will retry automatically when the app becomes active.";
 "diagnostics_log_collection" = "Log collection";
 "diagnostics_status_off" = "Off";
@@ -757,7 +757,7 @@
 "diagnostics_reset_local_data_keychain" = "Reset local data & Keychain";
 "diagnostics_dev_tools_footer" = "Clears all Keychain keys, sessions, and UserDefaults. Use to test fresh initialization without reinstalling.";
 "diagnostics_recent_logs" = "Recent Logs";
-"diagnostics_empty" = "empty";
+"diagnostics_empty" = "Empty";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Link Existing Identity";
@@ -911,54 +911,54 @@
 "call_dismiss" = "Dismiss";
 "call_call_back" = "Call back";
 "call_minimize" = "Minimize";
-"call_minibar_in_call" = "in call";
-"call_minibar_connecting" = "connecting";
-"call_reconnecting" = "reconnecting…";
-"call_e2ee_badge" = "end-to-end encrypted";
+"call_minibar_in_call" = "In call";
+"call_minibar_connecting" = "Connecting";
+"call_reconnecting" = "Reconnecting…";
+"call_e2ee_badge" = "End-to-end encrypted";
 "edit_identity" = "Edit identity";
-"undo_abort_hint" = "tap to abort · %ds";
+"undo_abort_hint" = "Tap to abort · %ds";
 "share" = "Share";
 "recovery_not_configured_title" = "Recovery not configured";
 "developer" = "Developer";
 "change_photo" = "Change photo";
-"choose_photo" = "choose photo";
-"identity_section" = "identity";
-"account_section" = "account";
-"bio" = "bio";
+"choose_photo" = "Choose photo";
+"identity_section" = "Identity";
+"account_section" = "Account";
+"bio" = "Bio";
 "user_id" = "User ID";
-"joined" = "joined";
+"joined" = "Joined";
 "changes_encrypted_footer" = "Changes are end-to-end encrypted.";
 "delete_account_row" = "Delete account";
-"add_action" = "add";
-"call_voice" = "voice call";
-"call_video" = "video call";
-"call_audio_route" = "audio";
+"add_action" = "Add";
+"call_voice" = "Voice call";
+"call_video" = "Video call";
+"call_audio_route" = "Audio";
 "invite" = "Invite";
-"qr_caption_trust" = "this code is an invitation to connect.";
-"qr_scan_hint" = "show to someone nearby or take a screenshot";
+"qr_caption_trust" = "This code is an invitation to connect.";
+"qr_scan_hint" = "Show to someone nearby or take a screenshot";
 
 // MARK: - Device Link QR
-"device_link_section" = "link device";
-"generating" = "generating...";
-"device_link_scan_hint" = "scan with another device to link";
+"device_link_section" = "Link device";
+"generating" = "Generating...";
+"device_link_scan_hint" = "Scan with another device to link";
 
 // MARK: - Keys Recovery
 "keys_recovery_title" = "Device keys unavailable";
 "keys_recovery_warning_title" = "⚠ CRYPTO KEYS NOT FOUND";
 "keys_recovery_warning_body" = "Your device crypto keys could not be loaded from Keychain. This may be a temporary system issue, or the keys may be permanently lost.\n\nYour messages and sessions cannot be accessed until this is resolved.";
-"keys_recovery_section_retry" = "retry";
+"keys_recovery_section_retry" = "Retry";
 "keys_recovery_retry_hint" = "Keys may be temporarily unavailable due to a system issue. Try reloading.";
-"keys_recovery_retry_action" = "retry keychain read";
-"keys_recovery_retry_failed" = "still unavailable";
-"keys_recovery_section_seed" = "restore from seed phrase";
+"keys_recovery_retry_action" = "Retry keychain read";
+"keys_recovery_retry_failed" = "Still unavailable";
+"keys_recovery_section_seed" = "Restore from seed phrase";
 "keys_recovery_seed_hint" = "If you saved your 12-word recovery phrase, use it to restore access to your existing identity.";
-"keys_recovery_seed_action" = "enter recovery phrase";
-"keys_recovery_section_new" = "create new account";
+"keys_recovery_seed_action" = "Enter recovery phrase";
+"keys_recovery_section_new" = "Create new account";
 "keys_recovery_new_hint" = "Create a completely new identity. Your existing account and messages will be permanently lost.";
-"keys_recovery_new_action" = "create new account";
-"keys_recovery_wipe_confirm_title" = "create new account?";
+"keys_recovery_new_action" = "Create new account";
+"keys_recovery_wipe_confirm_title" = "Create new account?";
 "keys_recovery_wipe_confirm_body" = "This will permanently delete your current identity and all local data. This cannot be undone.";
-"keys_recovery_wipe_confirm_action" = "delete and continue";
+"keys_recovery_wipe_confirm_action" = "Delete and continue";
 
 // MARK: - Device Deregistered (server no longer recognizes this device)
 "device_deregistered_warning_title" = "⚠ DEVICE NOT REGISTERED";
@@ -985,22 +985,22 @@
 "searchable_toggle_footer" = "When enabled, anyone who knows your exact username can find you. This cannot be used to guess or enumerate usernames — only 100% exact matches work. Off by default.";
 "delivery_receipts_toggle_title" = "Delivery receipts";
 "delivery_receipts_toggle_footer" = "Tell senders when their message reaches this device. When off, they won’t see it as delivered, and their phone isn’t woken up for it. Your own messages still show as delivered by anyone who keeps this on.";
-"searchable_confirm_title" = "enable search?";
+"searchable_confirm_title" = "Enable search?";
 "searchable_confirm_message" = "Your username will be findable by anyone who types it exactly. Disable at any time in Security settings.";
-"searchable_confirm_action" = "enable";
+"searchable_confirm_action" = "Enable";
 "searchable_no_username_hint" = "Set a username first to turn on search.";
 "username_not_set" = "No username";
 "searchable_indicator" = "Searchable";
 "searchable_indicator_off" = "Not searchable";
-"synapses_remote_result_header" = "found on Konstruct";
-"synapses_searching" = "searching...";
-"synapses_not_found" = "not found";
+"synapses_remote_result_header" = "Found on Konstruct";
+"synapses_searching" = "Searching...";
+"synapses_not_found" = "Not found";
 "synapses_find_username" = "Find @%@";
 "synapses_search_limit" = "Too many searches. Try again in an hour.";
 
 // Contact Requests
-"contact_requests_section" = "requests";
-"contact_request_from" = "from";
+"contact_requests_section" = "Requests";
+"contact_request_from" = "From";
 "contact_request_confirm" = "Accept";
 "contact_request_decline_block" = "Decline and block";
 "contact_request_spam_block" = "Report spam and block";
@@ -1011,21 +1011,21 @@
 "contact_request_received_body" = "New contact request waiting in Synapses";
 "contact_request_received_body_plural" = "%d contact requests waiting in Synapses";
 "contact_request_sheet_title" = "Contact request";
-"contact_request_from_title" = "wants to connect";
-"contact_request_empty_inbox" = "no pending requests";
+"contact_request_from_title" = "Wants to connect";
+"contact_request_empty_inbox" = "No pending requests";
 
 // Safety Numbers
 "safety_numbers" = "Safety numbers";
-"safety_numbers_verify_title" = "verify identity";
+"safety_numbers_verify_title" = "Verify identity";
 "safety_numbers_instruction" = "Compare these numbers with %@ verbally or in person. If the numbers match, your connection is secure and has not been intercepted.";
-"safety_numbers_copy" = "copy to clipboard";
-"safety_numbers_copied" = "copied";
-"safety_numbers_mismatch_header" = "if numbers don't match";
+"safety_numbers_copy" = "Copy to clipboard";
+"safety_numbers_copied" = "Copied";
+"safety_numbers_mismatch_header" = "If numbers don't match";
 "safety_numbers_mismatch_body" = "Stop communicating and verify your connection. A mismatch may indicate that someone is intercepting your messages.";
-"safety_numbers_unavailable" = "unavailable — identity not initialized";
+"safety_numbers_unavailable" = "Unavailable — identity not initialized";
 
 // Stealth mode
-"stealth_section" = "stealth";
+"stealth_section" = "Stealth";
 "stealth_title" = "Sender anonymity";
 "stealth_always_on_hint" = "Konstruct never learns who sent a message. Always on — there is no switch, and nothing to keep topped up.";
 "stealth_off_hint" = "Off — your sends disclose who you are to Konstruct. Debug override only.";
@@ -1058,8 +1058,8 @@
 "identity_fingerprint_copied" = "Copied";
 "kt_no_data" = "No data";
 "kt_hint" = "Public identity keys are recorded in an append-only log so tampering can be detected.";
-"kt_failure_hint" = "key transparency verification failed — possible tampering detected.";
-"kt_last_failure_at" = "last failure: %@";
+"kt_failure_hint" = "Key transparency verification failed — possible tampering detected.";
+"kt_last_failure_at" = "Last failure: %@";
 
 // Social Recovery (SLIP-39)
 "social_recovery_title" = "Social recovery";
@@ -1086,7 +1086,7 @@
 
 
 // MARK: - Local Backup
-"backup_section" = "backup";
+"backup_section" = "Backup";
 "export_backup" = "Export backup";
 "import_backup" = "Import backup";
 
@@ -1104,7 +1104,7 @@
 "backup_export_step_subtitle" = "Save the .ctbackup file to a secure location outside this device (e.g. an encrypted USB drive). Do not store it in an unencrypted cloud service.";
 "backup_create_file" = "Create .ctbackup file";
 "backup_share_file" = "Share .ctbackup file";
-"backup_export_generating" = "generating backup…";
+"backup_export_generating" = "Generating backup…";
 
 "backup_import_title" = "Import backup";
 "backup_import_words_header" = "RECOVERY PHRASE";
@@ -1199,7 +1199,7 @@
 "history_sync_title_receiving_chats" = "Receiving chats…";
 "history_sync_title_receiving_media" = "Receiving photos and files…";
 "history_sync_chats_done" = "Chats transferred";
-"history_sync_step_of" = "step %1$d of %2$d";
+"history_sync_step_of" = "Step %1$d of %2$d";
 "history_sync_amount" = "%1$@ of %2$@";
 "history_sync_eta_seconds" = "about %d s left";
 "history_sync_eta_minutes" = "about %d min left";
@@ -1213,8 +1213,8 @@
 "history_sync_footer_order" = "Chats go first, then photos and files.";
 "history_sync_footer_keep_open" = "Keep Konstruct open on both devices until the transfer ends.";
 "history_sync_footer_file" = "No shared network? You can move the history with a file.";
-"history_sync_device_this" = "this one";
-"history_sync_device_other" = "other";
+"history_sync_device_this" = "This one";
+"history_sync_device_other" = "Other";
 "history_sync_title_local_network" = "No access to the local network";
 "history_sync_body_local_network" = "History moves over Wi‑Fi, and Konstruct is not allowed to use the local network. Turn on Local Network for Konstruct in Settings.";
 "history_sync_body_local_network_mac" = "History moves over Wi‑Fi, and Konstruct is not allowed to use the local network. Turn Konstruct on in System Settings → Privacy & Security → Local Network.";
@@ -1273,7 +1273,7 @@
 "stt_transcribing" = "Transcribing…";
 "stt_show_transcript" = "Show transcript";
 "stt_hide_transcript" = "Hide transcript";
-"stt_section_header" = "transcription";
+"stt_section_header" = "Transcription";
 "stt_section_footer" = "Voice messages can be transcribed on-device. Models are downloaded once and never leave the phone.";
 "stt_retry_download" = "Retry";
 "stt_engine_label" = "Engine";
@@ -1629,7 +1629,7 @@
 "shared_chat_remove_confirm" = "Remove";
 "shared_chat_copy_line" = "Copy from %@";
 "shared_chat_copy_end" = "End of the copy";
-"shared_chat_copy_mark" = "copy";
+"shared_chat_copy_mark" = "Copy";
 "shared_chat_give_intro" = "%@ gets the messages you exchanged before the new account. Not your other chats, not calls.";
 "shared_chat_give_how" = "Be next to each other, on the same Wi‑Fi. On their device they open your card → Receive our chat. Scan the code it shows.";
 "shared_chat_size" = "Messages: %1$d, %2$@ – %3$@";

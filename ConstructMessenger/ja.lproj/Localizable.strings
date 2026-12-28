@@ -843,14 +843,14 @@
 "keys_recovery_warning_body" = "キーチェーンからデバイスの暗号化キーを読み込めませんでした。一時的なシステム問題か、キーが失われた可能性があります。\n\n解決するまで、メッセージやセッションにアクセスできません。";
 "keys_recovery_section_retry" = "再試行";
 "keys_recovery_retry_hint" = "システムの問題により、キーが一時的に利用できない場合があります。再読み込みをお試しください。";
-"keys_recovery_retry_action" = "キーチェーンの読み込みを再試行 [→]";
+"keys_recovery_retry_action" = "キーチェーンの読み込みを再試行";
 "keys_recovery_retry_failed" = "依然として利用不可";
 "keys_recovery_section_seed" = "シードフレーズから復元";
 "keys_recovery_seed_hint" = "12語の復旧フレーズを保存している場合は、それを使用して既存のアイデンティティへのアクセスを復元してください。";
-"keys_recovery_seed_action" = "復旧フレーズを入力 [→]";
+"keys_recovery_seed_action" = "復旧フレーズを入力";
 "keys_recovery_section_new" = "新しいアイデンティティを作成";
 "keys_recovery_new_hint" = "完全に新しいアイデンティティを作成します。既存のアイデンティティとメッセージは永久に失われます。";
-"keys_recovery_new_action" = "新しいアイデンティティを作成 [→]";
+"keys_recovery_new_action" = "新しいアイデンティティを作成";
 "keys_recovery_wipe_confirm_title" = "新しいアイデンティティを作成しますか？";
 "keys_recovery_wipe_confirm_body" = "これにより、現在のアイデンティティとすべてのローカルデータが永久に削除されます。この操作は取り消せません。";
 "keys_recovery_wipe_confirm_action" = "削除して続行";
