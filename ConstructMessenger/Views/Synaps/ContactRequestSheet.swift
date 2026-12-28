@@ -107,6 +107,7 @@ struct ContactRequestSheet: View {
                             .foregroundColor(isProcessing ? Color.CT.textDim : Color.CT.danger.opacity(0.9))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(isProcessing)

@@ -96,6 +96,7 @@ struct QRScannerView: View {
                         Image(systemName: showDebugInfo ? "info.circle.fill" : "info.circle")
                             .foregroundColor(Color.CT.onMedia)
                     }
+                    .accessibilityLabel(Text(LocalizedStringKey("diagnostics")))
                 }
                 #endif
             }

@@ -24,7 +24,8 @@ struct DesktopSecurityView: View {
                         format: NSLocalizedString("use_biometric", comment: ""),
                         securityViewModel.biometricDisplayName
                     )) {
-                        Toggle("", isOn: $securityViewModel.isBiometricEnabled)
+                        Toggle(String(format: NSLocalizedString("use_biometric", comment: ""), securityViewModel.biometricDisplayName),
+                               isOn: $securityViewModel.isBiometricEnabled)
                             .labelsHidden()
                             .tint(Color.CT.accent)
                     }
@@ -33,7 +34,7 @@ struct DesktopSecurityView: View {
                         ConstructRowDivider(indent: CTLayout.edgePad)
 
                         DesktopSettingsRow(label: NSLocalizedString("lock_delay", comment: "")) {
-                            Picker("", selection: $securityViewModel.lockDelay) {
+                            Picker("lock_delay", selection: $securityViewModel.lockDelay) {
                                 ForEach(LockDelay.allCases) { delay in
                                     Text(delay.localizedTitle).tag(delay)
                                 }

@@ -120,6 +120,7 @@ struct RecoveryEntryView: View {
                 .foregroundColor(.secondary)
                 .frame(width: 20, alignment: .trailing)
             TextField("", text: $vm.enteredWords[index])
+                .accessibilityLabel(Text(String(format: NSLocalizedString("recovery_word_a11y", comment: ""), index + 1)))
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)

@@ -42,6 +42,7 @@ struct FullScreenImageView: View {
                     .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel(Text(LocalizedStringKey("close")))
             .padding(.leading, 8)
             .padding(.top, 8)
         }

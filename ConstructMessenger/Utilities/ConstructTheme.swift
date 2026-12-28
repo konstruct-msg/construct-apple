@@ -778,6 +778,7 @@ struct CTSearchBar: View {
                         .font(.system(size: 13))
                         .foregroundColor(Color.CT.textDim)
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("local_name_clear")))
                 .buttonStyle(.plain)
             }
         }

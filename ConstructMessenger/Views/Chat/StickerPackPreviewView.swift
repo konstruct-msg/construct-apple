@@ -134,6 +134,7 @@ struct StickerPackPreviewView: View {
                 Text(LocalizedStringKey(action == .remove ? "sticker_pack_remove" : "sticker_pack_add"))
                     .font(CTFont.bodyEmphasis)
                     .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)

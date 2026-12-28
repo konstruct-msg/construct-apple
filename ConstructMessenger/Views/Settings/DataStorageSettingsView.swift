@@ -285,6 +285,7 @@ struct DataStorageSettingsView: View {
                                 }
                                 .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
                                 .padding(.vertical, DataStorageSettingsLayout.usageRowTopPadding)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -318,6 +319,7 @@ struct DataStorageSettingsView: View {
                                 }
                                 .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
                                 .padding(.vertical, DataStorageSettingsLayout.usageRowTopPadding)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }

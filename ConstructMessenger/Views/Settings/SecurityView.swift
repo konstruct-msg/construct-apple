@@ -110,7 +110,8 @@ struct SecurityView: View {
                                     .font(CTFont.body)
                                     .foregroundStyle(Color.CT.text)
                                 Spacer()
-                                Toggle("", isOn: $securityViewModel.isBiometricEnabled)
+                                Toggle(String(format: NSLocalizedString("use_biometric", comment: ""), securityViewModel.biometricDisplayName),
+                                       isOn: $securityViewModel.isBiometricEnabled)
                                     .labelsHidden()
                                     .tint(Color.CT.accent)
                             }
@@ -208,7 +209,7 @@ struct SecurityView: View {
                                 }
                             }
                             Spacer()
-                            Toggle("", isOn: Binding(
+                            Toggle("lockdown_mode", isOn: Binding(
                                 get: { lockdown.isActive },
                                 set: { enabled in
                                     if enabled {
@@ -265,7 +266,7 @@ struct SecurityView: View {
                                     .tint(Color.CT.accent)
                                     .scaleEffect(0.8)
                             } else {
-                                Toggle("", isOn: Binding(
+                                Toggle("searchable_toggle_title", isOn: Binding(
                                     get: { settingsViewModel.isDiscoverable },
                                     set: { newValue in
                                         if newValue {
@@ -299,7 +300,7 @@ struct SecurityView: View {
                                 .font(CTFont.body)
                                 .foregroundStyle(Color.CT.text)
                             Spacer()
-                            Toggle("", isOn: $sendsDeliveryReceipts)
+                            Toggle("delivery_receipts_toggle_title", isOn: $sendsDeliveryReceipts)
                                 .labelsHidden()
                                 .tint(Color.CT.accent)
                                 .accessibilityIdentifier(A11y.Settings.deliveryReceiptsToggle)

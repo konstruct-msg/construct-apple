@@ -86,6 +86,7 @@ struct DesktopMediaViewer: View {
     private var toolbar: some View {
         HStack(spacing: CTLayout.chromeGap) {
             Button { isPresented = false } label: { Image(systemName: "xmark") }
+                .accessibilityLabel(Text(LocalizedStringKey("close")))
                 .keyboardShortcut(.cancelAction)
                 .help(NSLocalizedString("close", comment: ""))
 
@@ -93,11 +94,13 @@ struct DesktopMediaViewer: View {
 
             if entries.count > 1, let index {
                 Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(Text(LocalizedStringKey("media_previous")))
                     .disabled(index == 0)
                 Text("\(index + 1) / \(entries.count)")
                     .font(CTFont.mono(13, weight: .medium))
                     .foregroundStyle(Color.CT.onMediaDim)
                 Button { step(1) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(Text(LocalizedStringKey("media_next")))
                     .disabled(index == entries.count - 1)
             }
 
@@ -107,9 +110,11 @@ struct DesktopMediaViewer: View {
                 Button { copyImage(current) } label: {
                     Image(systemName: status == .copied ? "checkmark" : "doc.on.doc")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("copy")))
                 .help(NSLocalizedString("copy", comment: ""))
             }
             Button { save() } label: { Image(systemName: saveIcon) }
+                .accessibilityLabel(Text(LocalizedStringKey("save_as")))
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(savableSource == nil)
                 .help(NSLocalizedString("save_as", comment: ""))

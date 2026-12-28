@@ -1248,6 +1248,9 @@
 "send_on_enter" = "Отправить по ⏎ (Shift+⏎ для новой строки)";
 "send_on_enter_help" = "Отправить (Return) · новая строка (Shift-Return)";
 "send_action" = "Отправить";
+"media_previous" = "Предыдущее";
+"media_next" = "Следующее";
+"recovery_word_a11y" = "Слово %d";
 "show_timestamps" = "Показывать время у каждого сообщения";
 "session_section" = "Сессия";
 "encryption_section" = "Шифрование";

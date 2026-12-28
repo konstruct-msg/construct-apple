@@ -527,6 +527,7 @@ struct DesktopChatView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("search_messages")))
                 .help(NSLocalizedString("search_messages", comment: ""))
             }
         }
@@ -542,6 +543,7 @@ struct DesktopChatView: View {
                 } label: {
                     Image(systemName: "checkmark")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("done")))
                 .help(NSLocalizedString("done", comment: ""))
             }
         } else if CallsFeature.isEnabled,

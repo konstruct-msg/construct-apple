@@ -70,6 +70,7 @@ struct DesktopAddContactView: View {
                         .font(.title3)
                         .foregroundStyle(Color.CT.textDim)
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("close")))
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)

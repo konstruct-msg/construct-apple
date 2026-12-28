@@ -253,6 +253,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(18, weight: .light))
                     .foregroundStyle(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("cancel")))
             .buttonStyle(.plain)
 
             Image(systemName: "waveform")
@@ -270,6 +271,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(20, weight: .regular))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("audio_stop")))
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
@@ -288,6 +290,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(18, weight: .light))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("delete")))
             .buttonStyle(.plain)
 
             Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60))
@@ -308,6 +311,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(20, weight: .regular))
                     .foregroundStyle(Color.CT.accent)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("send_action")))
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
@@ -325,6 +329,7 @@ struct DesktopMessageInputView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

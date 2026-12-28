@@ -1237,6 +1237,9 @@
 "send_on_enter" = "Ուղարկել ⏎-ով (Shift+⏎՝ նոր տող)";
 "send_on_enter_help" = "Ուղարկել (Return) · Նոր տող (Shift-Return)";
 "send_action" = "Ուղարկել";
+"media_previous" = "Նախորդը";
+"media_next" = "Հաջորդը";
+"recovery_word_a11y" = "Բառ %d";
 "show_timestamps" = "Ցույց տալ ժամանակը յուրաքանչյուր հաղորդագրության վրա";
 "session_section" = "Նիստ";
 "encryption_section" = "Գաղտնագրում";

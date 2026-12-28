@@ -225,6 +225,11 @@ struct GridCell: View {
                 onTap()
             }
         }
+        // One tile, one name: without it the picture, its glyph and "+3" were read apart or not at all.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(LocalizedStringKey(isMissingMedia ? "media_unavailable" : isVideo ? "video" : "photo")))
+        .accessibilityValue(extraCount > 0 ? Text("+\(extraCount)") : Text(verbatim: ""))
+        .accessibilityAddTraits(.isButton)
         .onAppear {
             if isVideo {
                 syncCachedVideoURL()

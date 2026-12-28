@@ -37,6 +37,7 @@ struct PinDotsView: View {
 
             // Hidden text field to capture keyboard
             TextField("", text: $pin)
+                .accessibilityLabel(Text("pin_code"))
                 #if canImport(UIKit)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)

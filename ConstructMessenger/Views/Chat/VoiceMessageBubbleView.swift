@@ -258,6 +258,7 @@ struct VoiceMessageBubbleView: View {
                     .foregroundColor(Color(hex: 0xE05555))
                     .frame(width: ChatUIConstants.Voice.controlWidth)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("retry")))
             .buttonStyle(.plain)
 
             VoiceWaveformView(

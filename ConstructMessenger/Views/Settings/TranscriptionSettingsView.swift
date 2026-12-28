@@ -29,7 +29,7 @@ struct TranscriptionSettingsView: View {
                             .font(CTFont.body)
                             .foregroundColor(Color.CT.textDim)
                         Spacer()
-                        Toggle("", isOn: $continuousVoicePlayback)
+                        Toggle("voice_continuous_playback", isOn: $continuousVoicePlayback)
                             .labelsHidden()
                             .tint(Color.CT.accent)
                     }
