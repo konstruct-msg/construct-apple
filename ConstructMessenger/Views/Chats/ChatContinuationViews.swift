@@ -259,3 +259,34 @@ private struct NewAccountPicker: View {
         ErrorRouter.shared.report(.said(UserText("chat_continue_failed")))
     }
 }
+
+// MARK: - One person once in Synapses
+
+extension View {
+    /// Keeps `accounts` at `ChatContinuation.leftAccounts()` while the view is on screen, for
+    /// `ChatContinuation.eachOnce`. The iPhone's and the Mac's Synapses both read it here.
+    func readsLeftAccounts(into accounts: Binding<Set<String>>) -> some View {
+        modifier(LeftAccountsReader(accounts: accounts))
+    }
+}
+
+private struct LeftAccountsReader: ViewModifier {
+    @Binding var accounts: Set<String>
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: read)
+            .task {
+                for await _ in LocalRepositories.chats.changes() { read() }
+            }
+    }
+
+    private func read() {
+        do {
+            let left = try ChatContinuation.leftAccounts()
+            if left != accounts { accounts = left }
+        } catch {
+            Log.error("Synapses: past accounts not read: \(error)", category: "SynapsView")
+        }
+    }
+}

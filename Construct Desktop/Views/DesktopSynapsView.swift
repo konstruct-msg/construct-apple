@@ -22,7 +22,10 @@ struct DesktopSynapsView: View {
     @Environment(ChatsViewModel.self)    private var chatsViewModel
 
     /// People marked as contacts, in the order shown (`ContactsLive.contacts`).
-    private var contacts: [ContactRecord] { ContactsLive.shared.contacts() }
+    private var contacts: [ContactRecord] {
+        ChatContinuation.eachOnce(ContactsLive.shared.contacts(), left: leftAccounts)
+    }
+    @State private var leftAccounts: Set<String> = []
 
     @State private var searchText      = ""
     @State private var pruneTarget:    ContactRecord? = nil
@@ -78,6 +81,7 @@ struct DesktopSynapsView: View {
         .modifier(DesktopWindowBar())
         .background(Color.CT.bg)
         .onAppear { rebuildMetrics() }
+        .readsLeftAccounts(into: $leftAccounts)
         .onChange(of: contacts.count) { _, _ in rebuildMetrics() }
         .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { note in
             if ContactMetrics.mayHaveChanged(by: note) { rebuildMetrics() }
