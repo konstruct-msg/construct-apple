@@ -184,7 +184,7 @@ struct ContactQRCodeView: View {
     private var refreshRow: some View {
         if previewPayload == nil, qrPayloadBytes != nil || generationError != nil {
             Button { regenerateQRCode() } label: {
-                Text(NSLocalizedString("qr_new_code", comment: "").lowercased())
+                Text(NSLocalizedString("qr_new_code", comment: ""))
                     .font(CTFont.body)
                     .foregroundStyle(Color.CT.accent)
                     .padding(.horizontal, ContactQRCodeLayout.refreshButtonHorizontalPadding)
