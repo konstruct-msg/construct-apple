@@ -285,6 +285,9 @@ enum HistoryCoreStream {
                 if let answer = try receiver.accept(known: source.known, pins: source.pin.core) {
                     try await reply?(answer)
                 }
+            case .awaitConsent:
+                // Only a contact's chat asks (`HistoryCoreTransfer`), and this is our own history.
+                throw HistoryError.Malformed(message: "malformed")
             case .skipped:
                 return .skipped
             case .done:

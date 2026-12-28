@@ -39,7 +39,7 @@ public nonisolated enum Shared_Proto_Sentinel_V1_TrustLevel: SwiftProtobuf.Enum,
   /// suspicious patterns detected: minimal limits + under review
   case flagged // = 5
 
-  /// device banned: no sends permitted
+  /// account banned: no sends permitted
   case banned // = 6
   case UNRECOGNIZED(Int)
 
@@ -415,6 +415,111 @@ public nonisolated struct Shared_Proto_Sentinel_V1_GetProtectionStatsResponse: S
   public var rateLimitViolations24H: Int64 = 0
 
   public var blocksCreated24H: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// from 0
+  public var page: Int32 = 0
+
+  /// 1 to 100
+  public var pageSize: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var devices: [Shared_Proto_Sentinel_V1_ReportedDevice] = []
+
+  public var hasMore_p: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Sentinel_V1_ReportedDevice: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deviceID: String = String()
+
+  /// Every stored report. A report on a contact request counts once for each device the reported
+  /// account had. Enough of them flag the device: that threshold counts the last 7 days and
+  /// restarts when the flag is lifted. Only the operator bans.
+  public var reports: Int64 = 0
+
+  /// different devices that reported it
+  public var reporters: Int64 = 0
+
+  /// most frequent first
+  public var categories: [Shared_Proto_Sentinel_V1_SpamCategoryCount] = []
+
+  /// absent: banned or flagged, never reported
+  public var lastReportedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_lastReportedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_lastReportedAt = newValue}
+  }
+  /// Returns true if `lastReportedAt` has been explicitly set.
+  public var hasLastReportedAt: Bool {self._lastReportedAt != nil}
+  /// Clears the value of `lastReportedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearLastReportedAt() {self._lastReportedAt = nil}
+
+  public var isFlagged: Bool = false
+
+  /// its account is banned, through this device or another
+  public var isBanned: Bool = false
+
+  /// Set only while it is banned.
+  public var bannedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_bannedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_bannedAt = newValue}
+  }
+  /// Returns true if `bannedAt` has been explicitly set.
+  public var hasBannedAt: Bool {self._bannedAt != nil}
+  /// Clears the value of `bannedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearBannedAt() {self._bannedAt = nil}
+
+  public var banReason: String {
+    get {_banReason ?? String()}
+    set {_banReason = newValue}
+  }
+  /// Returns true if `banReason` has been explicitly set.
+  public var hasBanReason: Bool {self._banReason != nil}
+  /// Clears the value of `banReason`. Subsequent reads from it will return its default value.
+  public mutating func clearBanReason() {self._banReason = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _lastReportedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _bannedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _banReason: String? = nil
+}
+
+public nonisolated struct Shared_Proto_Sentinel_V1_SpamCategoryCount: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var category: Shared_Proto_Sentinel_V1_SpamCategory = .unspecified
+
+  public var count: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -992,6 +1097,185 @@ nonisolated extension Shared_Proto_Sentinel_V1_GetProtectionStatsResponse: Swift
     if lhs.devicesBanned7D != rhs.devicesBanned7D {return false}
     if lhs.rateLimitViolations24H != rhs.rateLimitViolations24H {return false}
     if lhs.blocksCreated24H != rhs.blocksCreated24H {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AdminListReportedDevicesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}page\0\u{3}page_size\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.page) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.pageSize) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.page != 0 {
+      try visitor.visitSingularInt32Field(value: self.page, fieldNumber: 1)
+    }
+    if self.pageSize != 0 {
+      try visitor.visitSingularInt32Field(value: self.pageSize, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest, rhs: Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest) -> Bool {
+    if lhs.page != rhs.page {return false}
+    if lhs.pageSize != rhs.pageSize {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AdminListReportedDevicesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}devices\0\u{3}has_more\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.devices) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.hasMore_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.devices.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.devices, fieldNumber: 1)
+    }
+    if self.hasMore_p != false {
+      try visitor.visitSingularBoolField(value: self.hasMore_p, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse, rhs: Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse) -> Bool {
+    if lhs.devices != rhs.devices {return false}
+    if lhs.hasMore_p != rhs.hasMore_p {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Sentinel_V1_ReportedDevice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReportedDevice"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{1}reports\0\u{1}reporters\0\u{1}categories\0\u{3}last_reported_at\0\u{3}is_flagged\0\u{3}is_banned\0\u{3}banned_at\0\u{3}ban_reason\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.reports) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.reporters) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.categories) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._lastReportedAt) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.isFlagged) }()
+      case 7: try { try decoder.decodeSingularBoolField(value: &self.isBanned) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._bannedAt) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self._banReason) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 1)
+    }
+    if self.reports != 0 {
+      try visitor.visitSingularInt64Field(value: self.reports, fieldNumber: 2)
+    }
+    if self.reporters != 0 {
+      try visitor.visitSingularInt64Field(value: self.reporters, fieldNumber: 3)
+    }
+    if !self.categories.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.categories, fieldNumber: 4)
+    }
+    try { if let v = self._lastReportedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    if self.isFlagged != false {
+      try visitor.visitSingularBoolField(value: self.isFlagged, fieldNumber: 6)
+    }
+    if self.isBanned != false {
+      try visitor.visitSingularBoolField(value: self.isBanned, fieldNumber: 7)
+    }
+    try { if let v = self._bannedAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
+    try { if let v = self._banReason {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 9)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Sentinel_V1_ReportedDevice, rhs: Shared_Proto_Sentinel_V1_ReportedDevice) -> Bool {
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.reports != rhs.reports {return false}
+    if lhs.reporters != rhs.reporters {return false}
+    if lhs.categories != rhs.categories {return false}
+    if lhs._lastReportedAt != rhs._lastReportedAt {return false}
+    if lhs.isFlagged != rhs.isFlagged {return false}
+    if lhs.isBanned != rhs.isBanned {return false}
+    if lhs._bannedAt != rhs._bannedAt {return false}
+    if lhs._banReason != rhs._banReason {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Sentinel_V1_SpamCategoryCount: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SpamCategoryCount"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}category\0\u{1}count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.category) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.count) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.category != .unspecified {
+      try visitor.visitSingularEnumField(value: self.category, fieldNumber: 1)
+    }
+    if self.count != 0 {
+      try visitor.visitSingularInt64Field(value: self.count, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Sentinel_V1_SpamCategoryCount, rhs: Shared_Proto_Sentinel_V1_SpamCategoryCount) -> Bool {
+    if lhs.category != rhs.category {return false}
+    if lhs.count != rhs.count {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

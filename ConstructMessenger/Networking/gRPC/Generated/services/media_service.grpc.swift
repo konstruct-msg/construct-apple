@@ -6,7 +6,7 @@
 // Source: services/media_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -127,9 +127,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GenerateUploadTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GenerateUploadTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func generateUploadToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GenerateUploadTokenRequest>,
@@ -150,9 +150,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UploadMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UploadMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func uploadMedia<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_UploadMediaRequest>,
@@ -173,9 +173,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DownloadMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DownloadMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func downloadMedia<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DownloadMediaRequest>,
@@ -196,9 +196,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func deleteMedia<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteMediaRequest>,
@@ -219,9 +219,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetMediaMetadataRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetMediaMetadataResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getMediaMetadata<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetMediaMetadataRequest>,
@@ -264,9 +264,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GenerateUploadTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GenerateUploadTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func generateUploadToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GenerateUploadTokenRequest>,
@@ -298,9 +298,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UploadMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UploadMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func uploadMedia<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_UploadMediaRequest>,
@@ -332,9 +332,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DownloadMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DownloadMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func downloadMedia<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DownloadMediaRequest>,
@@ -364,9 +364,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteMediaRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteMediaResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func deleteMedia<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteMediaRequest>,
@@ -398,9 +398,9 @@ extension Shared_Proto_Services_V1_MediaService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetMediaMetadataRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetMediaMetadataResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getMediaMetadata<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetMediaMetadataRequest>,
@@ -435,9 +435,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GenerateUploadTokenRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func generateUploadToken<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GenerateUploadTokenRequest>,
@@ -464,9 +464,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - request: A streaming request producing `Shared_Proto_Services_V1_UploadMediaRequest` messages.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func uploadMedia<Result>(
         request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_UploadMediaRequest>,
@@ -493,9 +493,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DownloadMediaRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func downloadMedia<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DownloadMediaRequest>,
@@ -520,9 +520,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DeleteMediaRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteMedia<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteMediaRequest>,
@@ -549,9 +549,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetMediaMetadataRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getMediaMetadata<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetMediaMetadataRequest>,
@@ -583,9 +583,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func generateUploadToken<Result>(
         _ message: Shared_Proto_Services_V1_GenerateUploadTokenRequest,
@@ -615,11 +615,11 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     /// - Parameters:
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - producer: A closure producing request messages to send to the server. The request
-    ///       stream is closed when the closure returns.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - producer: A closure producing request messages to send to the server. Returning
+    ///       from the closure closes the request stream.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func uploadMedia<Result>(
         metadata: GRPCCore.Metadata = [:],
@@ -650,9 +650,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func downloadMedia<Result>(
         _ message: Shared_Proto_Services_V1_DownloadMediaRequest,
@@ -681,9 +681,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteMedia<Result>(
         _ message: Shared_Proto_Services_V1_DeleteMediaRequest,
@@ -714,9 +714,9 @@ extension Shared_Proto_Services_V1_MediaService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getMediaMetadata<Result>(
         _ message: Shared_Proto_Services_V1_GetMediaMetadataRequest,

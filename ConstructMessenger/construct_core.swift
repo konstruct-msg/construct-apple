@@ -1913,6 +1913,8 @@ public func FfiConverterTypeFanoutRetryState_lower(_ value: FanoutRetryState) ->
  */
 public protocol HistoryExportProtocol: AnyObject, Sendable {
     
+    func acceptConsent(consent: Data) throws 
+    
     func acceptReply(reply: Data) throws 
     
     func next() throws  -> HistoryExportStep
@@ -1979,6 +1981,14 @@ open class HistoryExport: HistoryExportProtocol, @unchecked Sendable {
 
     
 
+    
+open func acceptConsent(consent: Data)throws   {try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_historyexport_accept_consent(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(consent),$0
+    )
+}
+}
     
 open func acceptReply(reply: Data)throws   {try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
     uniffi_construct_core_fn_method_historyexport_accept_reply(
@@ -2083,6 +2093,11 @@ public protocol HistoryImportProtocol: AnyObject, Sendable {
     func acceptSender(account: [OfferedPeerDevice]) throws  -> Data?
     
     /**
+     * The person takes the chat: the bytes to write back. An error unless `AwaitConsent`.
+     */
+    func consent() throws  -> Data
+    
+    /**
      * After `Done` or `Skipped`, at the actual end of the input. A transfer cut short is an error;
      * call it when the person cancels too: it drops the half of a file in progress.
      */
@@ -2098,6 +2113,11 @@ public protocol HistoryImportProtocol: AnyObject, Sendable {
      * Read at most this many bytes. Zero while waiting for the sender and after the end.
      */
     func need() throws  -> UInt32
+    
+    /**
+     * What the contact hands over, from `AwaitConsent` on; null in any other import.
+     */
+    func offer()  -> SharedChatOffer?
     
     /**
      * What is written so far, on a stopped import too.
@@ -2173,6 +2193,17 @@ open func acceptSender(account: [OfferedPeerDevice])throws  -> Data?  {
 }
     
     /**
+     * The person takes the chat: the bytes to write back. An error unless `AwaitConsent`.
+     */
+open func consent()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_historyimport_consent(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
      * After `Done` or `Skipped`, at the actual end of the input. A transfer cut short is an error;
      * call it when the person cancels too: it drops the half of a file in progress.
      */
@@ -2203,6 +2234,17 @@ open func feed(data: Data)throws  -> HistoryStatus  {
 open func need()throws  -> UInt32  {
     return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
     uniffi_construct_core_fn_method_historyimport_need(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * What the contact hands over, from `AwaitConsent` on; null in any other import.
+     */
+open func offer() -> SharedChatOffer?  {
+    return try!  FfiConverterOptionTypeSharedChatOffer.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_historyimport_offer(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -2830,6 +2872,11 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
      */
     func chatContinuations(chatId: String) throws  -> [LocalChatContinuation]
     
+    /**
+     * Whose copies the chat holds (`LocalMessage.copied_from`), the earliest message first.
+     */
+    func chatCopies(chatId: String) throws  -> [LocalChatCopy]
+    
     func chatForPeer(peerId: String) throws  -> LocalChat?
     
     /**
@@ -3171,6 +3218,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func recordServerMessageId(serverId: String, localId: String, recordedAt: Int64) throws 
     
     func remove(key: String) throws 
+    
+    /**
+     * Takes the whole copy out again, reactions included. Then set the chat's preview from its last
+     * message.
+     */
+    func removeChatCopy(chatId: String, fromAccount: String) throws  -> LocalRemovedCopy
     
     /**
      * Every field of the row `contact.id` set to `contact`'s, for a merge already decided; false:
@@ -3525,6 +3578,18 @@ open func chatAutoSaveMedia(id: String)throws  -> Bool  {
 open func chatContinuations(chatId: String)throws  -> [LocalChatContinuation]  {
     return try  FfiConverterSequenceTypeLocalChatContinuation.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
     uniffi_construct_core_fn_method_localstore_chat_continuations(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),$0
+    )
+})
+}
+    
+    /**
+     * Whose copies the chat holds (`LocalMessage.copied_from`), the earliest message first.
+     */
+open func chatCopies(chatId: String)throws  -> [LocalChatCopy]  {
+    return try  FfiConverterSequenceTypeLocalChatCopy.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_chat_copies(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(chatId),$0
     )
@@ -4445,6 +4510,20 @@ open func remove(key: String)throws   {try rustCallWithError(FfiConverterTypeLoc
         FfiConverterString.lower(key),$0
     )
 }
+}
+    
+    /**
+     * Takes the whole copy out again, reactions included. Then set the chat's preview from its last
+     * message.
+     */
+open func removeChatCopy(chatId: String, fromAccount: String)throws  -> LocalRemovedCopy  {
+    return try  FfiConverterTypeLocalRemovedCopy_lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_remove_chat_copy(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(chatId),
+        FfiConverterString.lower(fromAccount),$0
+    )
+})
 }
     
     /**
@@ -5729,7 +5808,19 @@ public func FfiConverterTypeNotificationPeek_lower(_ value: NotificationPeek) ->
  */
 public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
+    /**
+     * What this device does about the account key now. At launch, after a link, after an upload the
+     * server took, and when our device list changes.
+     */
+    func accountKeyStep(account: OwnAccountListing) throws  -> AccountKeyStep
+    
     func admitServerDelegations(delegations: [Data])  -> UInt32
+    
+    /**
+     * A device asks for the key (`ControlType.AccountKeyRequest`). The body to send it as
+     * `AccountKey`; null: it is not answered.
+     */
+    func answerAccountKeyRequest(account: OwnAccountListing, toDeviceId: String, request: Data)  -> Data?
     
     /**
      * The Kyber SPK alone, for its first publish; later `begin_spk_rotation` changes both.
@@ -5795,7 +5886,8 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func deviceCopyTagMatches(tag: String, baseMessageId: String, peerIdentityPublic: Data)  -> Bool
     
     /**
-     * Flow A, on the new device: the answer to the secret in the old device's QR.
+     * The answer to the secret in the other device's link QR, over our keys: Flow A on the new
+     * device, Flow B on the one that lets it in.
      */
     func deviceLinkKeyProof(secret: Data) throws  -> Data
     
@@ -5909,7 +6001,29 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      */
     func historyReceive(userId: Data, fromFile: Bool)  -> HistoryReceiver
     
+    /**
+     * Hand over what the chat `chat_id` exchanged with past accounts of the person it is with now
+     * (`continue_chat`), over the local network. `target`: the device and the fingerprint of the
+     * code scanned from them, the latter as `pins`, and every device the directory lists for the
+     * chat's peer; `code_secret` is the code's. UnknownReceiver: the code is not theirs. The rest as
+     * in `history_export`.
+     */
+    func historyShareChat(store: LocalStore, userId: Data, chatId: String, withMedia: Bool, target: HistoryTarget, codeSecret: Data, mediaKey: Data, blobCache: String?, elsewhere: [HistoryMediaElsewhere]) throws  -> HistoryExport
+    
+    /**
+     * Take the chat the contact `from_account` had with a past account of ours, over the local
+     * network: they scanned `code`. `accept_sender` takes the devices the directory lists for them,
+     * and nothing is written before the person said yes (`AwaitConsent`). One import for one
+     * connection; the same code serves the next. The rest as in `history_import`.
+     */
+    func historyTakeChat(store: LocalStore, userId: Data, fromAccount: String, code: String, mediaKey: Data, blobCache: String?, nowMs: Int64) throws  -> HistoryImport
+    
     func hybridSignaturePublicKey()  -> Data?
+    
+    /**
+     * The keyring saved last, at launch.
+     */
+    func importAccountKeyring(keyring: Data) throws 
     
     func importHybridSignaturePrivateKey(privBytes: Data) throws 
     
@@ -5938,6 +6052,13 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * never signed.
      */
     func issueDeviceCertificate(subject: DeviceCertKeys, evidence: DeviceLinkEvidence) throws  -> Data
+    
+    /**
+     * Whom of a contact's devices to believe, by their account's key where there is one. Takes the
+     * place of `judge_peer_devices`. SerializationFailed: `known` is damaged; it is not judged as if
+     * nothing were known.
+     */
+    func judgeContactAccount(contact: ContactAccountListing) throws  -> ContactJudgement
     
     /**
      * One verdict per offered device, in order. `trusted_device_ids`: the devices of the same
@@ -6025,6 +6146,13 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     func reorderStats()  -> ReorderStats
     
     /**
+     * A new key by the twelve words: a device was lost or stolen. `staying_device_ids` and this one
+     * are the account's from then on, and the server takes the rest off with the same request.
+     * OperationFailed: other words, no `address` known, or a device nothing says is ours.
+     */
+    func replaceAccountKey(account: OwnAccountListing, mnemonic: String, stayingDeviceIds: [String]) throws  -> AccountKeyReplacement
+    
+    /**
      * The person reset the session with `contact_id`: the current state is retired locally and
      * the next send opens a new one. Nothing is sent. Execute the returned save.
      */
@@ -6061,6 +6189,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func setTrustedServerKeys(keys: [Data]) 
     
+    /**
+     * The words are at hand: the phrase over the key we hold. Null: the server has it, or lists
+     * another key than ours.
+     */
+    func signAccountKeyWithPhrase(account: OwnAccountListing, mnemonic: String) throws  -> AccountKeyUpload?
+    
     func signBundleData(bundleDataJson: Data) throws  -> Data
     
     func signHybrid(message: Data) throws  -> Data
@@ -6071,6 +6205,18 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      * Ed25519 over `message` with this device's signing key: device auth.
      */
     func signWithDeviceKey(message: Data) throws  -> Data
+    
+    /**
+     * A device of ours handed the key over (`ControlType.AccountKey`). Then `account_key_step`.
+     */
+    func takeAccountKey(account: OwnAccountListing, fromDeviceId: String, body: Data) throws  -> AccountKeyTaken
+    
+    /**
+     * The code this device shows a contact who kept the chat with our past account. A new secret in
+     * every one; keep the text while the code is on the screen, and give it to `history_take_chat`.
+     * It goes to nobody else, the server least of all. LocalKeysUnavailable before a hybrid key.
+     */
+    func takeChatQr() throws  -> String
     
     func verifyKtProofs(deviceId: String, identityKey: Data, identityProof: KtInclusionProof, hybridIdentityKey: Data?, hybridProof: KtInclusionProof?, treeHead: KtSignedTreeHead?)  -> KtVerdicts
     
@@ -6130,11 +6276,39 @@ open class OrchestratorCore: OrchestratorCoreProtocol, @unchecked Sendable {
     
 
     
+    /**
+     * What this device does about the account key now. At launch, after a link, after an upload the
+     * server took, and when our device list changes.
+     */
+open func accountKeyStep(account: OwnAccountListing)throws  -> AccountKeyStep  {
+    return try  FfiConverterTypeAccountKeyStep_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_account_key_step(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOwnAccountListing_lower(account),$0
+    )
+})
+}
+    
 open func admitServerDelegations(delegations: [Data]) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_construct_core_fn_method_orchestratorcore_admit_server_delegations(
             self.uniffiCloneHandle(),
         FfiConverterSequenceData.lower(delegations),$0
+    )
+})
+}
+    
+    /**
+     * A device asks for the key (`ControlType.AccountKeyRequest`). The body to send it as
+     * `AccountKey`; null: it is not answered.
+     */
+open func answerAccountKeyRequest(account: OwnAccountListing, toDeviceId: String, request: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_answer_account_key_request(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOwnAccountListing_lower(account),
+        FfiConverterString.lower(toDeviceId),
+        FfiConverterData.lower(request),$0
     )
 })
 }
@@ -6291,7 +6465,8 @@ open func deviceCopyTagMatches(tag: String, baseMessageId: String, peerIdentityP
 }
     
     /**
-     * Flow A, on the new device: the answer to the secret in the old device's QR.
+     * The answer to the secret in the other device's link QR, over our keys: Flow A on the new
+     * device, Flow B on the one that lets it in.
      */
 open func deviceLinkKeyProof(secret: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeDeviceCertError_lift) {
@@ -6580,12 +6755,68 @@ open func historyReceive(userId: Data, fromFile: Bool) -> HistoryReceiver  {
 })
 }
     
+    /**
+     * Hand over what the chat `chat_id` exchanged with past accounts of the person it is with now
+     * (`continue_chat`), over the local network. `target`: the device and the fingerprint of the
+     * code scanned from them, the latter as `pins`, and every device the directory lists for the
+     * chat's peer; `code_secret` is the code's. UnknownReceiver: the code is not theirs. The rest as
+     * in `history_export`.
+     */
+open func historyShareChat(store: LocalStore, userId: Data, chatId: String, withMedia: Bool, target: HistoryTarget, codeSecret: Data, mediaKey: Data, blobCache: String?, elsewhere: [HistoryMediaElsewhere])throws  -> HistoryExport  {
+    return try  FfiConverterTypeHistoryExport_lift(try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_history_share_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),
+        FfiConverterData.lower(userId),
+        FfiConverterString.lower(chatId),
+        FfiConverterBool.lower(withMedia),
+        FfiConverterTypeHistoryTarget_lower(target),
+        FfiConverterData.lower(codeSecret),
+        FfiConverterData.lower(mediaKey),
+        FfiConverterOptionString.lower(blobCache),
+        FfiConverterSequenceTypeHistoryMediaElsewhere.lower(elsewhere),$0
+    )
+})
+}
+    
+    /**
+     * Take the chat the contact `from_account` had with a past account of ours, over the local
+     * network: they scanned `code`. `accept_sender` takes the devices the directory lists for them,
+     * and nothing is written before the person said yes (`AwaitConsent`). One import for one
+     * connection; the same code serves the next. The rest as in `history_import`.
+     */
+open func historyTakeChat(store: LocalStore, userId: Data, fromAccount: String, code: String, mediaKey: Data, blobCache: String?, nowMs: Int64)throws  -> HistoryImport  {
+    return try  FfiConverterTypeHistoryImport_lift(try rustCallWithError(FfiConverterTypeHistoryImportError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_history_take_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),
+        FfiConverterData.lower(userId),
+        FfiConverterString.lower(fromAccount),
+        FfiConverterString.lower(code),
+        FfiConverterData.lower(mediaKey),
+        FfiConverterOptionString.lower(blobCache),
+        FfiConverterInt64.lower(nowMs),$0
+    )
+})
+}
+    
 open func hybridSignaturePublicKey() -> Data?  {
     return try!  FfiConverterOptionData.lift(try! rustCall() {
     uniffi_construct_core_fn_method_orchestratorcore_hybrid_signature_public_key(
             self.uniffiCloneHandle(),$0
     )
 })
+}
+    
+    /**
+     * The keyring saved last, at launch.
+     */
+open func importAccountKeyring(keyring: Data)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_import_account_keyring(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(keyring),$0
+    )
+}
 }
     
 open func importHybridSignaturePrivateKey(privBytes: Data)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
@@ -6667,6 +6898,20 @@ open func issueDeviceCertificate(subject: DeviceCertKeys, evidence: DeviceLinkEv
             self.uniffiCloneHandle(),
         FfiConverterTypeDeviceCertKeys_lower(subject),
         FfiConverterTypeDeviceLinkEvidence_lower(evidence),$0
+    )
+})
+}
+    
+    /**
+     * Whom of a contact's devices to believe, by their account's key where there is one. Takes the
+     * place of `judge_peer_devices`. SerializationFailed: `known` is damaged; it is not judged as if
+     * nothing were known.
+     */
+open func judgeContactAccount(contact: ContactAccountListing)throws  -> ContactJudgement  {
+    return try  FfiConverterTypeContactJudgement_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_judge_contact_account(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeContactAccountListing_lower(contact),$0
     )
 })
 }
@@ -6898,6 +7143,22 @@ open func reorderStats() -> ReorderStats  {
 }
     
     /**
+     * A new key by the twelve words: a device was lost or stolen. `staying_device_ids` and this one
+     * are the account's from then on, and the server takes the rest off with the same request.
+     * OperationFailed: other words, no `address` known, or a device nothing says is ours.
+     */
+open func replaceAccountKey(account: OwnAccountListing, mnemonic: String, stayingDeviceIds: [String])throws  -> AccountKeyReplacement  {
+    return try  FfiConverterTypeAccountKeyReplacement_lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_replace_account_key(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOwnAccountListing_lower(account),
+        FfiConverterString.lower(mnemonic),
+        FfiConverterSequenceString.lower(stayingDeviceIds),$0
+    )
+})
+}
+    
+    /**
      * The person reset the session with `contact_id`: the current state is retired locally and
      * the next send opens a new one. Nothing is sent. Execute the returned save.
      */
@@ -6984,6 +7245,20 @@ open func setTrustedServerKeys(keys: [Data])  {try! rustCall() {
 }
 }
     
+    /**
+     * The words are at hand: the phrase over the key we hold. Null: the server has it, or lists
+     * another key than ours.
+     */
+open func signAccountKeyWithPhrase(account: OwnAccountListing, mnemonic: String)throws  -> AccountKeyUpload?  {
+    return try  FfiConverterOptionTypeAccountKeyUpload.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_sign_account_key_with_phrase(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOwnAccountListing_lower(account),
+        FfiConverterString.lower(mnemonic),$0
+    )
+})
+}
+    
 open func signBundleData(bundleDataJson: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_method_orchestratorcore_sign_bundle_data(
@@ -7020,6 +7295,33 @@ open func signWithDeviceKey(message: Data)throws  -> Data  {
     uniffi_construct_core_fn_method_orchestratorcore_sign_with_device_key(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(message),$0
+    )
+})
+}
+    
+    /**
+     * A device of ours handed the key over (`ControlType.AccountKey`). Then `account_key_step`.
+     */
+open func takeAccountKey(account: OwnAccountListing, fromDeviceId: String, body: Data)throws  -> AccountKeyTaken  {
+    return try  FfiConverterTypeAccountKeyTaken_lift(try rustCallWithError(FfiConverterTypeAccountKeyRefused_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_take_account_key(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOwnAccountListing_lower(account),
+        FfiConverterString.lower(fromDeviceId),
+        FfiConverterData.lower(body),$0
+    )
+})
+}
+    
+    /**
+     * The code this device shows a contact who kept the chat with our past account. A new secret in
+     * every one; keep the text while the code is on the screen, and give it to `history_take_chat`.
+     * It goes to nobody else, the server least of all. LocalKeysUnavailable before a hybrid key.
+     */
+open func takeChatQr()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeHistoryError_lift) {
+    uniffi_construct_core_fn_method_orchestratorcore_take_chat_qr(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -8679,6 +8981,410 @@ public func FfiConverterTypeAccessCallFailure_lower(_ value: AccessCallFailure) 
 }
 
 
+public struct AccountKeyReplacement: Equatable, Hashable {
+    /**
+     * Save it before the upload: with the key taken by the server and held by nobody, only the
+     * words would help again.
+     */
+    public var keyring: Data
+    public var upload: AccountKeyUpload
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Save it before the upload: with the key taken by the server and held by nobody, only the
+         * words would help again.
+         */keyring: Data, upload: AccountKeyUpload) {
+        self.keyring = keyring
+        self.upload = upload
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyReplacement: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyReplacement: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyReplacement {
+        return
+            try AccountKeyReplacement(
+                keyring: FfiConverterData.read(from: &buf), 
+                upload: FfiConverterTypeAccountKeyUpload.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeyReplacement, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.keyring, into: &buf)
+        FfiConverterTypeAccountKeyUpload.write(value.upload, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyReplacement_lift(_ buf: RustBuffer) throws -> AccountKeyReplacement {
+    return try FfiConverterTypeAccountKeyReplacement.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyReplacement_lower(_ value: AccountKeyReplacement) -> RustBuffer {
+    return FfiConverterTypeAccountKeyReplacement.lower(value)
+}
+
+
+/**
+ * The recovery phrase over an account key.
+ */
+public struct AccountKeyRoot: Equatable, Hashable {
+    public var recoveryPublic: Data
+    public var signature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(recoveryPublic: Data, signature: Data) {
+        self.recoveryPublic = recoveryPublic
+        self.signature = signature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyRoot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyRoot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyRoot {
+        return
+            try AccountKeyRoot(
+                recoveryPublic: FfiConverterData.read(from: &buf), 
+                signature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeyRoot, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.recoveryPublic, into: &buf)
+        FfiConverterData.write(value.signature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyRoot_lift(_ buf: RustBuffer) throws -> AccountKeyRoot {
+    return try FfiConverterTypeAccountKeyRoot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyRoot_lower(_ value: AccountKeyRoot) -> RustBuffer {
+    return FfiConverterTypeAccountKeyRoot.lower(value)
+}
+
+
+public struct AccountKeySignature: Equatable, Hashable {
+    public var deviceId: String
+    public var signature: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: String, signature: Data) {
+        self.deviceId = deviceId
+        self.signature = signature
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeySignature: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeySignature: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeySignature {
+        return
+            try AccountKeySignature(
+                deviceId: FfiConverterString.read(from: &buf), 
+                signature: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeySignature, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterData.write(value.signature, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeySignature_lift(_ buf: RustBuffer) throws -> AccountKeySignature {
+    return try FfiConverterTypeAccountKeySignature.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeySignature_lower(_ value: AccountKeySignature) -> RustBuffer {
+    return FfiConverterTypeAccountKeySignature.lower(value)
+}
+
+
+public struct AccountKeyStep: Equatable, Hashable {
+    public var standing: AccountKeyStanding
+    /**
+     * Save it before the upload.
+     */
+    public var keyring: Data
+    public var upload: AccountKeyUpload?
+    /**
+     * The devices to ask for the key, each with `request` as the body (`AccountKeyRequest`).
+     */
+    public var ask: [String]
+    public var request: Data?
+    /**
+     * Listed for our account, and nothing says they are ours: the person compares their code
+     * (`check_own_device`), or takes them off.
+     */
+    public var unknown: [String]
+    /**
+     * Listed with an empty `hybrid_public`: the app there is too old to hold the key. No code can be
+     * compared with it; the person updates it, or takes it off.
+     */
+    public var outdated: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(standing: AccountKeyStanding, 
+        /**
+         * Save it before the upload.
+         */keyring: Data, upload: AccountKeyUpload?, 
+        /**
+         * The devices to ask for the key, each with `request` as the body (`AccountKeyRequest`).
+         */ask: [String], request: Data?, 
+        /**
+         * Listed for our account, and nothing says they are ours: the person compares their code
+         * (`check_own_device`), or takes them off.
+         */unknown: [String], 
+        /**
+         * Listed with an empty `hybrid_public`: the app there is too old to hold the key. No code can be
+         * compared with it; the person updates it, or takes it off.
+         */outdated: [String]) {
+        self.standing = standing
+        self.keyring = keyring
+        self.upload = upload
+        self.ask = ask
+        self.request = request
+        self.unknown = unknown
+        self.outdated = outdated
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyStep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyStep {
+        return
+            try AccountKeyStep(
+                standing: FfiConverterTypeAccountKeyStanding.read(from: &buf), 
+                keyring: FfiConverterData.read(from: &buf), 
+                upload: FfiConverterOptionTypeAccountKeyUpload.read(from: &buf), 
+                ask: FfiConverterSequenceString.read(from: &buf), 
+                request: FfiConverterOptionData.read(from: &buf), 
+                unknown: FfiConverterSequenceString.read(from: &buf), 
+                outdated: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeyStep, into buf: inout [UInt8]) {
+        FfiConverterTypeAccountKeyStanding.write(value.standing, into: &buf)
+        FfiConverterData.write(value.keyring, into: &buf)
+        FfiConverterOptionTypeAccountKeyUpload.write(value.upload, into: &buf)
+        FfiConverterSequenceString.write(value.ask, into: &buf)
+        FfiConverterOptionData.write(value.request, into: &buf)
+        FfiConverterSequenceString.write(value.unknown, into: &buf)
+        FfiConverterSequenceString.write(value.outdated, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyStep_lift(_ buf: RustBuffer) throws -> AccountKeyStep {
+    return try FfiConverterTypeAccountKeyStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyStep_lower(_ value: AccountKeyStep) -> RustBuffer {
+    return FfiConverterTypeAccountKeyStep.lower(value)
+}
+
+
+public struct AccountKeyTaken: Equatable, Hashable {
+    public var keyring: Data
+    /**
+     * Our address, when the device handed it over too: keep it if none is known.
+     */
+    public var address: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keyring: Data, 
+        /**
+         * Our address, when the device handed it over too: keep it if none is known.
+         */address: Data?) {
+        self.keyring = keyring
+        self.address = address
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyTaken: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyTaken: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyTaken {
+        return
+            try AccountKeyTaken(
+                keyring: FfiConverterData.read(from: &buf), 
+                address: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeyTaken, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.keyring, into: &buf)
+        FfiConverterOptionData.write(value.address, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyTaken_lift(_ buf: RustBuffer) throws -> AccountKeyTaken {
+    return try FfiConverterTypeAccountKeyTaken.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyTaken_lower(_ value: AccountKeyTaken) -> RustBuffer {
+    return FfiConverterTypeAccountKeyTaken.lower(value)
+}
+
+
+/**
+ * What the server is given about the key. Nothing in it is secret.
+ */
+public struct AccountKeyUpload: Equatable, Hashable {
+    public var generation: UInt32
+    public var publicKey: Data
+    public var root: AccountKeyRoot?
+    /**
+     * The key over each device. In a replacement, exactly the devices that stay.
+     */
+    public var devices: [AccountKeySignature]
+    /**
+     * This device over the key.
+     */
+    public var membership: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(generation: UInt32, publicKey: Data, root: AccountKeyRoot?, 
+        /**
+         * The key over each device. In a replacement, exactly the devices that stay.
+         */devices: [AccountKeySignature], 
+        /**
+         * This device over the key.
+         */membership: Data?) {
+        self.generation = generation
+        self.publicKey = publicKey
+        self.root = root
+        self.devices = devices
+        self.membership = membership
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyUpload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyUpload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyUpload {
+        return
+            try AccountKeyUpload(
+                generation: FfiConverterUInt32.read(from: &buf), 
+                publicKey: FfiConverterData.read(from: &buf), 
+                root: FfiConverterOptionTypeAccountKeyRoot.read(from: &buf), 
+                devices: FfiConverterSequenceTypeAccountKeySignature.read(from: &buf), 
+                membership: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountKeyUpload, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.generation, into: &buf)
+        FfiConverterData.write(value.publicKey, into: &buf)
+        FfiConverterOptionTypeAccountKeyRoot.write(value.root, into: &buf)
+        FfiConverterSequenceTypeAccountKeySignature.write(value.devices, into: &buf)
+        FfiConverterOptionData.write(value.membership, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyUpload_lift(_ buf: RustBuffer) throws -> AccountKeyUpload {
+    return try FfiConverterTypeAccountKeyUpload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyUpload_lower(_ value: AccountKeyUpload) -> RustBuffer {
+    return FfiConverterTypeAccountKeyUpload.lower(value)
+}
+
+
 /**
  * An avatar in the media store and the 32-byte key that opens it.
  */
@@ -9524,6 +10230,95 @@ public func FfiConverterTypeChatContinuationOffer_lower(_ value: ChatContinuatio
 
 
 /**
+ * What the server gives for a contact's account, and what this device keeps about them.
+ */
+public struct ContactAccountListing: Equatable, Hashable {
+    public var accountId: String
+    /**
+     * Their address, from an invite or a contact card.
+     */
+    public var address: Data?
+    public var key: OfferedAccountKey?
+    public var devices: [OfferedAccountDevice]
+    /**
+     * The devices of the account this client already trusts.
+     */
+    public var trustedDeviceIds: [String]
+    /**
+     * `ContactJudgement.known` from the last time; null the first time.
+     */
+    public var known: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(accountId: String, 
+        /**
+         * Their address, from an invite or a contact card.
+         */address: Data?, key: OfferedAccountKey?, devices: [OfferedAccountDevice], 
+        /**
+         * The devices of the account this client already trusts.
+         */trustedDeviceIds: [String], 
+        /**
+         * `ContactJudgement.known` from the last time; null the first time.
+         */known: Data?) {
+        self.accountId = accountId
+        self.address = address
+        self.key = key
+        self.devices = devices
+        self.trustedDeviceIds = trustedDeviceIds
+        self.known = known
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ContactAccountListing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactAccountListing: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactAccountListing {
+        return
+            try ContactAccountListing(
+                accountId: FfiConverterString.read(from: &buf), 
+                address: FfiConverterOptionData.read(from: &buf), 
+                key: FfiConverterOptionTypeOfferedAccountKey.read(from: &buf), 
+                devices: FfiConverterSequenceTypeOfferedAccountDevice.read(from: &buf), 
+                trustedDeviceIds: FfiConverterSequenceString.read(from: &buf), 
+                known: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ContactAccountListing, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accountId, into: &buf)
+        FfiConverterOptionData.write(value.address, into: &buf)
+        FfiConverterOptionTypeOfferedAccountKey.write(value.key, into: &buf)
+        FfiConverterSequenceTypeOfferedAccountDevice.write(value.devices, into: &buf)
+        FfiConverterSequenceString.write(value.trustedDeviceIds, into: &buf)
+        FfiConverterOptionData.write(value.known, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactAccountListing_lift(_ buf: RustBuffer) throws -> ContactAccountListing {
+    return try FfiConverterTypeContactAccountListing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactAccountListing_lower(_ value: ContactAccountListing) -> RustBuffer {
+    return FfiConverterTypeContactAccountListing.lower(value)
+}
+
+
+/**
  * Content type 27. A field of the wrong length reads as null.
  */
 public struct ContactCard: Equatable, Hashable {
@@ -9585,6 +10380,84 @@ public func FfiConverterTypeContactCard_lift(_ buf: RustBuffer) throws -> Contac
 #endif
 public func FfiConverterTypeContactCard_lower(_ value: ContactCard) -> RustBuffer {
     return FfiConverterTypeContactCard.lower(value)
+}
+
+
+public struct ContactJudgement: Equatable, Hashable {
+    /**
+     * Null: the server gave no key.
+     */
+    public var key: AccountKeyVerdict?
+    /**
+     * One per offered device, in order.
+     */
+    public var devices: [PeerDeviceVerdict]
+    public var alarms: [ContactAlarm]
+    /**
+     * Keep it once the alarms are shown: it counts them as raised.
+     */
+    public var known: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Null: the server gave no key.
+         */key: AccountKeyVerdict?, 
+        /**
+         * One per offered device, in order.
+         */devices: [PeerDeviceVerdict], alarms: [ContactAlarm], 
+        /**
+         * Keep it once the alarms are shown: it counts them as raised.
+         */known: Data) {
+        self.key = key
+        self.devices = devices
+        self.alarms = alarms
+        self.known = known
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension ContactJudgement: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactJudgement: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactJudgement {
+        return
+            try ContactJudgement(
+                key: FfiConverterOptionTypeAccountKeyVerdict.read(from: &buf), 
+                devices: FfiConverterSequenceTypePeerDeviceVerdict.read(from: &buf), 
+                alarms: FfiConverterSequenceTypeContactAlarm.read(from: &buf), 
+                known: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ContactJudgement, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeAccountKeyVerdict.write(value.key, into: &buf)
+        FfiConverterSequenceTypePeerDeviceVerdict.write(value.devices, into: &buf)
+        FfiConverterSequenceTypeContactAlarm.write(value.alarms, into: &buf)
+        FfiConverterData.write(value.known, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactJudgement_lift(_ buf: RustBuffer) throws -> ContactJudgement {
+    return try FfiConverterTypeContactJudgement.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactJudgement_lower(_ value: ContactJudgement) -> RustBuffer {
+    return FfiConverterTypeContactJudgement.lower(value)
 }
 
 
@@ -11966,6 +12839,69 @@ public func FfiConverterTypeLocalChatContinuation_lower(_ value: LocalChatContin
 
 
 /**
+ * What one contact handed over into a chat. Times in milliseconds.
+ */
+public struct LocalChatCopy: Equatable, Hashable {
+    public var fromAccount: String
+    public var messages: UInt32
+    public var firstAt: Int64
+    public var lastAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fromAccount: String, messages: UInt32, firstAt: Int64, lastAt: Int64) {
+        self.fromAccount = fromAccount
+        self.messages = messages
+        self.firstAt = firstAt
+        self.lastAt = lastAt
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalChatCopy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalChatCopy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalChatCopy {
+        return
+            try LocalChatCopy(
+                fromAccount: FfiConverterString.read(from: &buf), 
+                messages: FfiConverterUInt32.read(from: &buf), 
+                firstAt: FfiConverterInt64.read(from: &buf), 
+                lastAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalChatCopy, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fromAccount, into: &buf)
+        FfiConverterUInt32.write(value.messages, into: &buf)
+        FfiConverterInt64.write(value.firstAt, into: &buf)
+        FfiConverterInt64.write(value.lastAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatCopy_lift(_ buf: RustBuffer) throws -> LocalChatCopy {
+    return try FfiConverterTypeLocalChatCopy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalChatCopy_lower(_ value: LocalChatCopy) -> RustBuffer {
+    return FfiConverterTypeLocalChatCopy.lower(value)
+}
+
+
+/**
  * A chat's media item, read through its message. `order_key`, `message_id` and `item` of the
  * last one are the next page's cursor.
  */
@@ -12620,6 +13556,12 @@ public struct LocalMessage: Equatable, Hashable {
      * what the chat sends goes to its peer, who never had this message.
      */
     public var pastAccount: String?
+    /**
+     * The contact who handed this message over as a copy: they exchanged it with a past account of
+     * ours, and only their word says so. Mark it with their name. Null for our own.
+     * `message_is_closed` holds for it.
+     */
+    public var copiedFrom: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -12628,7 +13570,12 @@ public struct LocalMessage: Equatable, Hashable {
          * The account the message was exchanged with, when the chat has gone on with another one
          * since (`continue_chat`); null for the chat's peer. Not editable, resendable or answerable:
          * what the chat sends goes to its peer, who never had this message.
-         */pastAccount: String? = nil) {
+         */pastAccount: String? = nil, 
+        /**
+         * The contact who handed this message over as a copy: they exchanged it with a past account of
+         * ours, and only their word says so. Mark it with their name. Null for our own.
+         * `message_is_closed` holds for it.
+         */copiedFrom: String? = nil) {
         self.id = id
         self.chatId = chatId
         self.fromUserId = fromUserId
@@ -12649,6 +13596,7 @@ public struct LocalMessage: Equatable, Hashable {
         self.transcriptLanguage = transcriptLanguage
         self.transcriptGeneratedAt = transcriptGeneratedAt
         self.pastAccount = pastAccount
+        self.copiedFrom = copiedFrom
     }
 
     
@@ -12684,7 +13632,8 @@ public struct FfiConverterTypeLocalMessage: FfiConverterRustBuffer {
                 transcriptText: FfiConverterOptionString.read(from: &buf), 
                 transcriptLanguage: FfiConverterOptionString.read(from: &buf), 
                 transcriptGeneratedAt: FfiConverterOptionInt64.read(from: &buf), 
-                pastAccount: FfiConverterOptionString.read(from: &buf)
+                pastAccount: FfiConverterOptionString.read(from: &buf), 
+                copiedFrom: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -12709,6 +13658,7 @@ public struct FfiConverterTypeLocalMessage: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.transcriptLanguage, into: &buf)
         FfiConverterOptionInt64.write(value.transcriptGeneratedAt, into: &buf)
         FfiConverterOptionString.write(value.pastAccount, into: &buf)
+        FfiConverterOptionString.write(value.copiedFrom, into: &buf)
     }
 }
 
@@ -13314,6 +14264,64 @@ public func FfiConverterTypeLocalReaction_lower(_ value: LocalReaction) -> RustB
 }
 
 
+public struct LocalRemovedCopy: Equatable, Hashable {
+    public var messages: UInt32
+    /**
+     * The media its messages named and no other message or note does: delete their files.
+     */
+    public var media: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messages: UInt32, 
+        /**
+         * The media its messages named and no other message or note does: delete their files.
+         */media: [String]) {
+        self.messages = messages
+        self.media = media
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension LocalRemovedCopy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLocalRemovedCopy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LocalRemovedCopy {
+        return
+            try LocalRemovedCopy(
+                messages: FfiConverterUInt32.read(from: &buf), 
+                media: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LocalRemovedCopy, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.messages, into: &buf)
+        FfiConverterSequenceString.write(value.media, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalRemovedCopy_lift(_ buf: RustBuffer) throws -> LocalRemovedCopy {
+    return try FfiConverterTypeLocalRemovedCopy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLocalRemovedCopy_lower(_ value: LocalRemovedCopy) -> RustBuffer {
+    return FfiConverterTypeLocalRemovedCopy.lower(value)
+}
+
+
 public struct LocalSearchHit: Equatable, Hashable {
     public var messageId: String
     public var chatId: String
@@ -13674,6 +14682,124 @@ public func FfiConverterTypeMessagePart_lower(_ value: MessagePart) -> RustBuffe
 }
 
 
+/**
+ * A device the server lists, with both signatures that tie it to the account key.
+ */
+public struct OfferedAccountDevice: Equatable, Hashable {
+    public var device: OfferedPeerDevice
+    public var signedByAccount: Data?
+    public var signsAccount: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: OfferedPeerDevice, signedByAccount: Data?, signsAccount: Data?) {
+        self.device = device
+        self.signedByAccount = signedByAccount
+        self.signsAccount = signsAccount
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension OfferedAccountDevice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOfferedAccountDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OfferedAccountDevice {
+        return
+            try OfferedAccountDevice(
+                device: FfiConverterTypeOfferedPeerDevice.read(from: &buf), 
+                signedByAccount: FfiConverterOptionData.read(from: &buf), 
+                signsAccount: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OfferedAccountDevice, into buf: inout [UInt8]) {
+        FfiConverterTypeOfferedPeerDevice.write(value.device, into: &buf)
+        FfiConverterOptionData.write(value.signedByAccount, into: &buf)
+        FfiConverterOptionData.write(value.signsAccount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOfferedAccountDevice_lift(_ buf: RustBuffer) throws -> OfferedAccountDevice {
+    return try FfiConverterTypeOfferedAccountDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOfferedAccountDevice_lower(_ value: OfferedAccountDevice) -> RustBuffer {
+    return FfiConverterTypeOfferedAccountDevice.lower(value)
+}
+
+
+/**
+ * The account key the server gives for an account.
+ */
+public struct OfferedAccountKey: Equatable, Hashable {
+    public var generation: UInt32
+    public var publicKey: Data
+    public var root: AccountKeyRoot?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(generation: UInt32, publicKey: Data, root: AccountKeyRoot?) {
+        self.generation = generation
+        self.publicKey = publicKey
+        self.root = root
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension OfferedAccountKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOfferedAccountKey: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OfferedAccountKey {
+        return
+            try OfferedAccountKey(
+                generation: FfiConverterUInt32.read(from: &buf), 
+                publicKey: FfiConverterData.read(from: &buf), 
+                root: FfiConverterOptionTypeAccountKeyRoot.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OfferedAccountKey, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.generation, into: &buf)
+        FfiConverterData.write(value.publicKey, into: &buf)
+        FfiConverterOptionTypeAccountKeyRoot.write(value.root, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOfferedAccountKey_lift(_ buf: RustBuffer) throws -> OfferedAccountKey {
+    return try FfiConverterTypeOfferedAccountKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOfferedAccountKey_lower(_ value: OfferedAccountKey) -> RustBuffer {
+    return FfiConverterTypeOfferedAccountKey.lower(value)
+}
+
+
 public struct OfferedPeerDevice: Equatable, Hashable {
     public var deviceId: String
     public var keys: DeviceCertKeys
@@ -13924,6 +15050,93 @@ public func FfiConverterTypeOwedReceipt_lift(_ buf: RustBuffer) throws -> OwedRe
 #endif
 public func FfiConverterTypeOwedReceipt_lower(_ value: OwedReceipt) -> RustBuffer {
     return FfiConverterTypeOwedReceipt.lower(value)
+}
+
+
+/**
+ * Our account as the server lists it now, and what this device keeps about it.
+ */
+public struct OwnAccountListing: Equatable, Hashable {
+    public var accountId: String
+    /**
+     * Our address: from the words, or from `AccountKeyTaken.address`. Never what the server says it
+     * is; null when neither brought it.
+     */
+    public var address: Data?
+    public var key: OfferedAccountKey?
+    /**
+     * Every device listed, this one included.
+     */
+    public var devices: [OfferedAccountDevice]
+    /**
+     * As `check_own_device` takes them.
+     */
+    public var pins: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(accountId: String, 
+        /**
+         * Our address: from the words, or from `AccountKeyTaken.address`. Never what the server says it
+         * is; null when neither brought it.
+         */address: Data?, key: OfferedAccountKey?, 
+        /**
+         * Every device listed, this one included.
+         */devices: [OfferedAccountDevice], 
+        /**
+         * As `check_own_device` takes them.
+         */pins: Data?) {
+        self.accountId = accountId
+        self.address = address
+        self.key = key
+        self.devices = devices
+        self.pins = pins
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension OwnAccountListing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnAccountListing: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnAccountListing {
+        return
+            try OwnAccountListing(
+                accountId: FfiConverterString.read(from: &buf), 
+                address: FfiConverterOptionData.read(from: &buf), 
+                key: FfiConverterOptionTypeOfferedAccountKey.read(from: &buf), 
+                devices: FfiConverterSequenceTypeOfferedAccountDevice.read(from: &buf), 
+                pins: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OwnAccountListing, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.accountId, into: &buf)
+        FfiConverterOptionData.write(value.address, into: &buf)
+        FfiConverterOptionTypeOfferedAccountKey.write(value.key, into: &buf)
+        FfiConverterSequenceTypeOfferedAccountDevice.write(value.devices, into: &buf)
+        FfiConverterOptionData.write(value.pins, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnAccountListing_lift(_ buf: RustBuffer) throws -> OwnAccountListing {
+    return try FfiConverterTypeOwnAccountListing.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnAccountListing_lower(_ value: OwnAccountListing) -> RustBuffer {
+    return FfiConverterTypeOwnAccountListing.lower(value)
 }
 
 
@@ -15332,6 +16545,150 @@ public func FfiConverterTypeShareDraftItem_lower(_ value: ShareDraftItem) -> Rus
 
 
 /**
+ * The chat a contact hands over, in their words: what the person is shown before they take it.
+ */
+public struct SharedChatOffer: Equatable, Hashable {
+    public var fromAccount: String
+    /**
+     * The accounts of ours the chat was with, as the contact says: nothing proves it.
+     */
+    public var pastAccounts: [String]
+    public var messages: UInt64
+    public var mediaBytes: UInt64
+    public var firstMessageMs: Int64
+    public var lastMessageMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fromAccount: String, 
+        /**
+         * The accounts of ours the chat was with, as the contact says: nothing proves it.
+         */pastAccounts: [String], messages: UInt64, mediaBytes: UInt64, firstMessageMs: Int64, lastMessageMs: Int64) {
+        self.fromAccount = fromAccount
+        self.pastAccounts = pastAccounts
+        self.messages = messages
+        self.mediaBytes = mediaBytes
+        self.firstMessageMs = firstMessageMs
+        self.lastMessageMs = lastMessageMs
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SharedChatOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSharedChatOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SharedChatOffer {
+        return
+            try SharedChatOffer(
+                fromAccount: FfiConverterString.read(from: &buf), 
+                pastAccounts: FfiConverterSequenceString.read(from: &buf), 
+                messages: FfiConverterUInt64.read(from: &buf), 
+                mediaBytes: FfiConverterUInt64.read(from: &buf), 
+                firstMessageMs: FfiConverterInt64.read(from: &buf), 
+                lastMessageMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SharedChatOffer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fromAccount, into: &buf)
+        FfiConverterSequenceString.write(value.pastAccounts, into: &buf)
+        FfiConverterUInt64.write(value.messages, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytes, into: &buf)
+        FfiConverterInt64.write(value.firstMessageMs, into: &buf)
+        FfiConverterInt64.write(value.lastMessageMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedChatOffer_lift(_ buf: RustBuffer) throws -> SharedChatOffer {
+    return try FfiConverterTypeSharedChatOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedChatOffer_lower(_ value: SharedChatOffer) -> RustBuffer {
+    return FfiConverterTypeSharedChatOffer.lower(value)
+}
+
+
+/**
+ * What handing a chat over sends. The times are the messages' own, in milliseconds.
+ */
+public struct SharedChatSize: Equatable, Hashable {
+    public var messages: UInt64
+    public var firstMessageMs: Int64
+    public var lastMessageMs: Int64
+    public var media: UInt64
+    public var mediaBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messages: UInt64, firstMessageMs: Int64, lastMessageMs: Int64, media: UInt64, mediaBytes: UInt64) {
+        self.messages = messages
+        self.firstMessageMs = firstMessageMs
+        self.lastMessageMs = lastMessageMs
+        self.media = media
+        self.mediaBytes = mediaBytes
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension SharedChatSize: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSharedChatSize: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SharedChatSize {
+        return
+            try SharedChatSize(
+                messages: FfiConverterUInt64.read(from: &buf), 
+                firstMessageMs: FfiConverterInt64.read(from: &buf), 
+                lastMessageMs: FfiConverterInt64.read(from: &buf), 
+                media: FfiConverterUInt64.read(from: &buf), 
+                mediaBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SharedChatSize, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.messages, into: &buf)
+        FfiConverterInt64.write(value.firstMessageMs, into: &buf)
+        FfiConverterInt64.write(value.lastMessageMs, into: &buf)
+        FfiConverterUInt64.write(value.media, into: &buf)
+        FfiConverterUInt64.write(value.mediaBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedChatSize_lift(_ buf: RustBuffer) throws -> SharedChatSize {
+    return try FfiConverterTypeSharedChatSize.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedChatSize_lower(_ value: SharedChatSize) -> RustBuffer {
+    return FfiConverterTypeSharedChatSize.lower(value)
+}
+
+
+/**
  * Content type 29: a person's name and avatar for one contact, at a version.
  */
 public struct SharedProfile: Equatable, Hashable {
@@ -15841,6 +17198,65 @@ public func FfiConverterTypeStreamLinkStep_lower(_ value: StreamLinkStep) -> Rus
 }
 
 
+/**
+ * A device that waits for a chat, as its code names it (`take_chat_qr`).
+ */
+public struct TakeChatCode: Equatable, Hashable {
+    public var deviceId: String
+    public var fingerprint: Data
+    public var secret: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: String, fingerprint: Data, secret: Data) {
+        self.deviceId = deviceId
+        self.fingerprint = fingerprint
+        self.secret = secret
+    }
+
+    
+}
+
+#if compiler(>=6)
+extension TakeChatCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTakeChatCode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TakeChatCode {
+        return
+            try TakeChatCode(
+                deviceId: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterData.read(from: &buf), 
+                secret: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TakeChatCode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterData.write(value.fingerprint, into: &buf)
+        FfiConverterData.write(value.secret, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTakeChatCode_lift(_ buf: RustBuffer) throws -> TakeChatCode {
+    return try FfiConverterTypeTakeChatCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTakeChatCode_lower(_ value: TakeChatCode) -> RustBuffer {
+    return FfiConverterTypeTakeChatCode.lower(value)
+}
+
+
 public struct TranscriptAccountLines: Equatable, Hashable {
     /**
      * The rows a line stands before, in order.
@@ -16269,6 +17685,360 @@ public func FfiConverterTypeAccessSignInOutcome_lift(_ buf: RustBuffer) throws -
 #endif
 public func FfiConverterTypeAccessSignInOutcome_lower(_ value: AccessSignInOutcome) -> RustBuffer {
     return FfiConverterTypeAccessSignInOutcome.lower(value)
+}
+
+
+
+public enum AccountKeyRefused: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Malformed(message: String)
+    
+    /**
+     * Not the key the server lists for the account now: fetch the listing and ask again.
+     */
+    case NotTheAccounts(message: String)
+    
+    /**
+     * Neither a device we believe nor the phrase speaks for it.
+     */
+    case Unproven(message: String)
+    
+    /**
+     * It could not be written down.
+     */
+    case NotKept(message: String)
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension AccountKeyRefused: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyRefused: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyRefused
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyRefused {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Malformed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .NotTheAccounts(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .Unproven(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .NotKept(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountKeyRefused, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        case .Malformed(_ /* message is ignored*/):
+            writeInt(&buf, Int32(1))
+        case .NotTheAccounts(_ /* message is ignored*/):
+            writeInt(&buf, Int32(2))
+        case .Unproven(_ /* message is ignored*/):
+            writeInt(&buf, Int32(3))
+        case .NotKept(_ /* message is ignored*/):
+            writeInt(&buf, Int32(4))
+
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyRefused_lift(_ buf: RustBuffer) throws -> AccountKeyRefused {
+    return try FfiConverterTypeAccountKeyRefused.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyRefused_lower(_ value: AccountKeyRefused) -> RustBuffer {
+    return FfiConverterTypeAccountKeyRefused.lower(value)
+}
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AccountKeyStanding: Equatable, Hashable {
+    
+    /**
+     * It holds the account's key.
+     */
+    case held
+    /**
+     * It made the first one; the server does not list it yet.
+     */
+    case made
+    /**
+     * The account has a key this device does not hold: it asks the devices in `ask`.
+     */
+    case waiting
+    /**
+     * The account has no key, and this device cannot make one before the person compares a code with
+     * each device in `unknown`.
+     */
+    case needsCheck
+    /**
+     * The server lists no key, or another one, where this device holds the account's, and no phrase
+     * speaks for the change. Tell the person.
+     */
+    case disputed
+    /**
+     * The server does not list this device with its keys yet.
+     */
+    case notListed
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountKeyStanding: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyStanding: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyStanding
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyStanding {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .held
+        
+        case 2: return .made
+        
+        case 3: return .waiting
+        
+        case 4: return .needsCheck
+        
+        case 5: return .disputed
+        
+        case 6: return .notListed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountKeyStanding, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .held:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .made:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .needsCheck:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .disputed:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .notListed:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyStanding_lift(_ buf: RustBuffer) throws -> AccountKeyStanding {
+    return try FfiConverterTypeAccountKeyStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyStanding_lower(_ value: AccountKeyStanding) -> RustBuffer {
+    return FfiConverterTypeAccountKeyStanding.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum AccountKeyVerdict: Equatable, Hashable {
+    
+    /**
+     * The one known.
+     */
+    case held
+    /**
+     * Nothing at all was known about the account: trusted on first use.
+     */
+    case firstOfAccount
+    case vouchedByDevice(by: String
+    )
+    case vouchedByPhrase
+    /**
+     * Another key than before, by the phrase: the person restored the account or gave up a device.
+     * A calm line in the chat.
+     */
+    case restored
+    /**
+     * Not taken, for now: nothing known speaks for it. The devices are judged by certificates.
+     */
+    case unproven
+    /**
+     * Not taken: another key, and nobody known speaks for it. In `alarms` the first time.
+     */
+    case replaced
+    /**
+     * Not taken: older than the one known.
+     */
+    case outdated
+    case malformed
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountKeyVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountKeyVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyVerdict
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountKeyVerdict {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .held
+        
+        case 2: return .firstOfAccount
+        
+        case 3: return .vouchedByDevice(by: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .vouchedByPhrase
+        
+        case 5: return .restored
+        
+        case 6: return .unproven
+        
+        case 7: return .replaced
+        
+        case 8: return .outdated
+        
+        case 9: return .malformed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountKeyVerdict, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .held:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .firstOfAccount:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .vouchedByDevice(by):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(by, into: &buf)
+            
+        
+        case .vouchedByPhrase:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .restored:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .unproven:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .replaced:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .outdated:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .malformed:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyVerdict_lift(_ buf: RustBuffer) throws -> AccountKeyVerdict {
+    return try FfiConverterTypeAccountKeyVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountKeyVerdict_lower(_ value: AccountKeyVerdict) -> RustBuffer {
+    return FfiConverterTypeAccountKeyVerdict.lower(value)
 }
 
 
@@ -18738,6 +20508,77 @@ public func FfiConverterTypeCfeSecureStoreSlot_lower(_ value: CfeSecureStoreSlot
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * To tell the person, once each.
+ */
+
+public enum ContactAlarm: Equatable, Hashable {
+    
+    case device(deviceId: String
+    )
+    case accountKey
+
+
+
+}
+
+#if compiler(>=6)
+extension ContactAlarm: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactAlarm: FfiConverterRustBuffer {
+    typealias SwiftType = ContactAlarm
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactAlarm {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .device(deviceId: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .accountKey
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ContactAlarm, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .device(deviceId):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(deviceId, into: &buf)
+            
+        
+        case .accountKey:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactAlarm_lift(_ buf: RustBuffer) throws -> ContactAlarm {
+    return try FfiConverterTypeContactAlarm.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactAlarm_lower(_ value: ContactAlarm) -> RustBuffer {
+    return FfiConverterTypeContactAlarm.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * A silent frame other than a call signal (`ControlFrameDecrypted`), by KNST byte 5. Switch over
  * it; a client keeps no list of numbers of its own (todo 427).
  */
@@ -18757,6 +20598,14 @@ public enum ControlType: Equatable, Hashable {
     case contactCard
     case profile
     case readSync
+    /**
+     * The account key from a device of ours: `take_account_key`. From anybody else it is refused there.
+     */
+    case accountKey
+    /**
+     * A device asks for the key its body names: `answer_account_key_request`.
+     */
+    case accountKeyRequest
     /**
      * A number from the silent range (128 up) this build does not know: from a newer version. Drop it.
      */
@@ -18795,7 +20644,11 @@ public struct FfiConverterTypeControlType: FfiConverterRustBuffer {
         
         case 7: return .readSync
         
-        case 8: return .unknown(number: try FfiConverterUInt8.read(from: &buf)
+        case 8: return .accountKey
+        
+        case 9: return .accountKeyRequest
+        
+        case 10: return .unknown(number: try FfiConverterUInt8.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -18834,8 +20687,16 @@ public struct FfiConverterTypeControlType: FfiConverterRustBuffer {
             writeInt(&buf, Int32(7))
         
         
-        case let .unknown(number):
+        case .accountKey:
             writeInt(&buf, Int32(8))
+        
+        
+        case .accountKeyRequest:
+            writeInt(&buf, Int32(9))
+        
+        
+        case let .unknown(number):
+            writeInt(&buf, Int32(10))
             FfiConverterUInt8.write(number, into: &buf)
             
         }
@@ -19739,9 +21600,10 @@ public enum DeviceLinkQr: Equatable, Hashable {
     )
     /**
      * Flow B, shown by the new device; `device_id` is the one of `identity_public`.
-     * `fingerprint` null: it is let in, unvouched.
+     * `fingerprint` null: it is let in, unvouched. `secret`: approve with `device_link_key_proof`
+     * over it, so the new device knows who let it in; null: an older code.
      */
-    case joinRequest(deviceId: String, identityPublic: Data, fingerprint: Data?, name: String, platform: String
+    case joinRequest(deviceId: String, identityPublic: Data, fingerprint: Data?, secret: Data?, name: String, platform: String
     )
 
 
@@ -19765,7 +21627,7 @@ public struct FfiConverterTypeDeviceLinkQr: FfiConverterRustBuffer {
         case 1: return .offer(token: try FfiConverterString.read(from: &buf), fingerprint: try FfiConverterOptionData.read(from: &buf), secret: try FfiConverterOptionData.read(from: &buf)
         )
         
-        case 2: return .joinRequest(deviceId: try FfiConverterString.read(from: &buf), identityPublic: try FfiConverterData.read(from: &buf), fingerprint: try FfiConverterOptionData.read(from: &buf), name: try FfiConverterString.read(from: &buf), platform: try FfiConverterString.read(from: &buf)
+        case 2: return .joinRequest(deviceId: try FfiConverterString.read(from: &buf), identityPublic: try FfiConverterData.read(from: &buf), fingerprint: try FfiConverterOptionData.read(from: &buf), secret: try FfiConverterOptionData.read(from: &buf), name: try FfiConverterString.read(from: &buf), platform: try FfiConverterString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -19783,11 +21645,12 @@ public struct FfiConverterTypeDeviceLinkQr: FfiConverterRustBuffer {
             FfiConverterOptionData.write(secret, into: &buf)
             
         
-        case let .joinRequest(deviceId,identityPublic,fingerprint,name,platform):
+        case let .joinRequest(deviceId,identityPublic,fingerprint,secret,name,platform):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(deviceId, into: &buf)
             FfiConverterData.write(identityPublic, into: &buf)
             FfiConverterOptionData.write(fingerprint, into: &buf)
+            FfiConverterOptionData.write(secret, into: &buf)
             FfiConverterString.write(name, into: &buf)
             FfiConverterString.write(platform, into: &buf)
             
@@ -20968,9 +22831,13 @@ public enum HistoryExportError: Swift.Error, Equatable, Hashable, Foundation.Loc
     case Protocol(reason: HistoryError
     )
     /**
-     * Our account lists no such device.
+     * Our account, or the contact's, lists no such device.
      */
     case UnknownReceiver
+    /**
+     * The chat exchanged nothing with an account it was with before.
+     */
+    case NothingToShare
     case StoreClosed
     /**
      * The store or a media file could not be read.
@@ -21008,9 +22875,10 @@ public struct FfiConverterTypeHistoryExportError: FfiConverterRustBuffer {
             reason: try FfiConverterTypeHistoryError.read(from: &buf)
             )
         case 2: return .UnknownReceiver
-        case 3: return .StoreClosed
-        case 4: return .Storage
-        case 5: return .Stopped
+        case 3: return .NothingToShare
+        case 4: return .StoreClosed
+        case 5: return .Storage
+        case 6: return .Stopped
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -21032,16 +22900,20 @@ public struct FfiConverterTypeHistoryExportError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .StoreClosed:
+        case .NothingToShare:
             writeInt(&buf, Int32(3))
         
         
-        case .Storage:
+        case .StoreClosed:
             writeInt(&buf, Int32(4))
         
         
-        case .Stopped:
+        case .Storage:
             writeInt(&buf, Int32(5))
+        
+        
+        case .Stopped:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -21077,6 +22949,12 @@ public enum HistoryExportStep: Equatable, Hashable {
      */
     case awaitReply
     /**
+     * Only in `history_share_chat`: the person is shown what they are given, and nothing of it is
+     * sent yet. Read `history_consent_len()` bytes, for as long as they think, and pass them to
+     * `accept_consent`. A connection that ends instead is a no.
+     */
+    case awaitConsent
+    /**
      * Pass this file, one of `elsewhere`, to `supply_media`.
      */
     case needMedia(mediaId: String
@@ -21109,10 +22987,12 @@ public struct FfiConverterTypeHistoryExportStep: FfiConverterRustBuffer {
         
         case 2: return .awaitReply
         
-        case 3: return .needMedia(mediaId: try FfiConverterString.read(from: &buf)
+        case 3: return .awaitConsent
+        
+        case 4: return .needMedia(mediaId: try FfiConverterString.read(from: &buf)
         )
         
-        case 4: return .done
+        case 5: return .done
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -21131,13 +23011,17 @@ public struct FfiConverterTypeHistoryExportStep: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case let .needMedia(mediaId):
+        case .awaitConsent:
             writeInt(&buf, Int32(3))
+        
+        
+        case let .needMedia(mediaId):
+            writeInt(&buf, Int32(4))
             FfiConverterString.write(mediaId, into: &buf)
             
         
         case .done:
-            writeInt(&buf, Int32(4))
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -21167,7 +23051,7 @@ public enum HistoryImportError: Swift.Error, Equatable, Hashable, Foundation.Loc
     case Protocol(reason: HistoryError
     )
     /**
-     * Our account lists no device with the id the transfer names.
+     * Our account, or the contact's, lists no device with the id the transfer names.
      */
     case UnknownSender
     case StoreClosed
@@ -21521,6 +23405,11 @@ public enum HistoryStatus: Equatable, Hashable {
     case awaitKeys(senderDeviceId: String
     )
     /**
+     * Only in `history_take_chat`. Show the person `HistoryImport.offer()`. Yes: write
+     * `HistoryImport.consent()` back and go on. No: `end_of_input()` and close the connection.
+     */
+    case awaitConsent
+    /**
      * A verified skip: nothing follows.
      */
     case skipped
@@ -21552,9 +23441,11 @@ public struct FfiConverterTypeHistoryStatus: FfiConverterRustBuffer {
         case 2: return .awaitKeys(senderDeviceId: try FfiConverterString.read(from: &buf)
         )
         
-        case 3: return .skipped
+        case 3: return .awaitConsent
         
-        case 4: return .done
+        case 4: return .skipped
+        
+        case 5: return .done
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -21573,12 +23464,16 @@ public struct FfiConverterTypeHistoryStatus: FfiConverterRustBuffer {
             FfiConverterString.write(senderDeviceId, into: &buf)
             
         
-        case .skipped:
+        case .awaitConsent:
             writeInt(&buf, Int32(3))
         
         
-        case .done:
+        case .skipped:
             writeInt(&buf, Int32(4))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -27346,6 +29241,54 @@ fileprivate struct FfiConverterOptionTypeLocalMediaReader: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAccountKeyRoot: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyRoot?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountKeyRoot.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountKeyRoot.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAccountKeyUpload: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyUpload?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountKeyUpload.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountKeyUpload.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAvatarRef: FfiConverterRustBuffer {
     typealias SwiftType = AvatarRef?
 
@@ -27922,6 +29865,30 @@ fileprivate struct FfiConverterOptionTypeMailboxGapInterval: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOfferedAccountKey: FfiConverterRustBuffer {
+    typealias SwiftType = OfferedAccountKey?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOfferedAccountKey.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOfferedAccountKey.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeOwedCopy: FfiConverterRustBuffer {
     typealias SwiftType = OwedCopy?
 
@@ -28114,6 +30081,30 @@ fileprivate struct FfiConverterOptionTypeSessionTokenClaims: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSharedChatOffer: FfiConverterRustBuffer {
+    typealias SwiftType = SharedChatOffer?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSharedChatOffer.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSharedChatOffer.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSharedProfile: FfiConverterRustBuffer {
     typealias SwiftType = SharedProfile?
 
@@ -28202,6 +30193,54 @@ fileprivate struct FfiConverterOptionTypeStreamCursorSkip: FfiConverterRustBuffe
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeStreamCursorSkip.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTakeChatCode: FfiConverterRustBuffer {
+    typealias SwiftType = TakeChatCode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTakeChatCode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTakeChatCode.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAccountKeyVerdict: FfiConverterRustBuffer {
+    typealias SwiftType = AccountKeyVerdict?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAccountKeyVerdict.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAccountKeyVerdict.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -28695,6 +30734,31 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAccountKeySignature: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountKeySignature]
+
+    public static func write(_ value: [AccountKeySignature], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountKeySignature.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountKeySignature] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountKeySignature]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountKeySignature.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBlockWish: FfiConverterRustBuffer {
     typealias SwiftType = [BlockWish]
 
@@ -29062,6 +31126,31 @@ fileprivate struct FfiConverterSequenceTypeLocalChatContinuation: FfiConverterRu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeLocalChatContinuation.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLocalChatCopy: FfiConverterRustBuffer {
+    typealias SwiftType = [LocalChatCopy]
+
+    public static func write(_ value: [LocalChatCopy], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLocalChatCopy.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LocalChatCopy] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LocalChatCopy]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLocalChatCopy.read(from: &buf))
         }
         return seq
     }
@@ -29520,6 +31609,31 @@ fileprivate struct FfiConverterSequenceTypeLocalSearchHit: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOfferedAccountDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [OfferedAccountDevice]
+
+    public static func write(_ value: [OfferedAccountDevice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOfferedAccountDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OfferedAccountDevice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OfferedAccountDevice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOfferedAccountDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeOfferedPeerDevice: FfiConverterRustBuffer {
     typealias SwiftType = [OfferedPeerDevice]
 
@@ -29737,6 +31851,31 @@ fileprivate struct FfiConverterSequenceTypeCfeAction: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeCfeAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeContactAlarm: FfiConverterRustBuffer {
+    typealias SwiftType = [ContactAlarm]
+
+    public static func write(_ value: [ContactAlarm], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeContactAlarm.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ContactAlarm] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ContactAlarm]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeContactAlarm.read(from: &buf))
         }
         return seq
     }
@@ -30192,6 +32331,22 @@ public func chatContinuationOffer(accountId: String, peerId: String, pastAccount
 })
 }
 /**
+ * Flow B, on the new device: our link QR carried `secret`, and the device that let us in answered
+ * with `proof`. `account`: every device the directory lists for us now. The pins to keep, that
+ * device among them; null when no device listed made the proof: keep the pins there are, and
+ * have the person compare a check code.
+ */
+public func checkApprover(secret: Data, proof: Data, account: [OfferedPeerDevice], pins: Data?) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_check_approver(
+        FfiConverterData.lower(secret),
+        FfiConverterData.lower(proof),
+        FfiConverterSequenceTypeOfferedPeerDevice.lower(account),
+        FfiConverterOptionData.lower(pins),$0
+    )
+})
+}
+/**
  * Whether this certificate (the first of the chain, DER) carries the key the front is pinned
  * to, whatever the key's type. `pin`: hex SHA-256 of the SubjectPublicKeyInfo. No authority
  * and no date is checked: the pin is all a front is known by.
@@ -30267,13 +32422,15 @@ public func deriveDeviceId(identityPublicKey: Data) -> String  {
 }
 /**
  * The Flow B code of the device that holds these keys: its id and fingerprint follow from them.
- * InvalidKeyData unless `identity_public` is 32 bytes.
+ * `secret`: `new_device_link_secret`, kept until `check_approver`. InvalidKeyData unless
+ * `identity_public` and `secret` are 32 bytes.
  */
-public func deviceJoinRequestQr(identityPublic: Data, hybridPublic: Data, name: String, platform: String)throws  -> String  {
+public func deviceJoinRequestQr(identityPublic: Data, hybridPublic: Data, secret: Data, name: String, platform: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_device_join_request_qr(
         FfiConverterData.lower(identityPublic),
         FfiConverterData.lower(hybridPublic),
+        FfiConverterData.lower(secret),
         FfiConverterString.lower(name),
         FfiConverterString.lower(platform),$0
     )
@@ -30413,6 +32570,15 @@ public func generatedName(userId: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_construct_core_fn_func_generated_name(
         FfiConverterString.lower(userId),$0
+    )
+})
+}
+/**
+ * How many bytes to read for `HistoryExport.accept_consent`.
+ */
+public func historyConsentLen() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_history_consent_len($0
     )
 })
 }
@@ -30966,6 +33132,18 @@ public func mediaRetryableStatus(code: UInt32) -> Bool  {
     )
 })
 }
+/**
+ * The message can only be read, forwarded and deleted on this device (`LocalMessage.past_account`,
+ * `copied_from`): no edit, no deletion for all, no resend, no answer, no reaction.
+ */
+public func messageIsClosed(pastAccount: String?, copiedFrom: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_message_is_closed(
+        FfiConverterOptionString.lower(pastAccount),
+        FfiConverterOptionString.lower(copiedFrom),$0
+    )
+})
+}
 public func mnemonicToSeed(mnemonic: String)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_mnemonic_to_seed(
@@ -31327,6 +33505,17 @@ public func readDeviceLinkQr(text: String) -> DeviceLinkQr?  {
 })
 }
 /**
+ * The code of a contact who waits for the chat with their past account (`take_chat_qr`); null
+ * when it is not one. Then `history_share_chat`.
+ */
+public func readTakeChatQr(text: String) -> TakeChatCode?  {
+    return try!  FfiConverterOptionTypeTakeChatCode.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_read_take_chat_qr(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * Of the `unread` newest of `incoming` (oldest first), how many are past `boundary`: by the
  * position of the boundary's message when it is there, by time when it is not. Only lowers.
  */
@@ -31498,6 +33687,22 @@ public func shareDraftEncode(draft: ShareDraft)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_func_share_draft_encode(
         FfiConverterTypeShareDraft_lower(draft),$0
+    )
+})
+}
+/**
+ * What `history_share_chat` would send, for the person to decide: ask before the camera opens.
+ * No messages: there is nothing to hand over. Arguments as there.
+ */
+public func sharedChatSize(store: LocalStore, userId: Data, chatId: String, mediaKey: Data, blobCache: String?, elsewhere: [HistoryMediaElsewhere])throws  -> SharedChatSize  {
+    return try  FfiConverterTypeSharedChatSize_lift(try rustCallWithError(FfiConverterTypeHistoryExportError_lift) {
+    uniffi_construct_core_fn_func_shared_chat_size(
+        FfiConverterTypeLocalStore_lower(store),
+        FfiConverterData.lower(userId),
+        FfiConverterString.lower(chatId),
+        FfiConverterData.lower(mediaKey),
+        FfiConverterOptionString.lower(blobCache),
+        FfiConverterSequenceTypeHistoryMediaElsewhere.lower(elsewhere),$0
     )
 })
 }
@@ -31832,6 +34037,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_chat_continuation_offer() != 48535) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_check_approver() != 17385) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_check_front_key() != 61558) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31856,7 +34064,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_derive_device_id() != 24562) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_func_device_join_request_qr() != 27188) {
+    if (uniffi_construct_core_checksum_func_device_join_request_qr() != 17981) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_device_link_offer_qr() != 35098) {
@@ -31896,6 +34104,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_generated_name() != 23821) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_history_consent_len() != 19083) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_history_discovery_instance_name() != 37477) {
@@ -32063,6 +34274,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_media_retryable_status() != 45258) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_message_is_closed() != 14150) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_mnemonic_to_seed() != 49697) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32156,6 +34370,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_read_device_link_qr() != 11830) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_read_take_chat_qr() != 23798) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_read_unread_left() != 1806) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32199,6 +34416,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_share_draft_encode() != 2960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_shared_chat_size() != 65154) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_shared_profile_chosen_name() != 26380) {
@@ -32393,6 +34613,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_fanoutretrystate_to_bytes() != 21926) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_historyexport_accept_consent() != 6957) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_historyexport_accept_reply() != 45541) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32408,6 +34631,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_historyimport_accept_sender() != 15149) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_historyimport_consent() != 923) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_historyimport_end_of_input() != 43321) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32415,6 +34641,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_historyimport_need() != 51829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_historyimport_offer() != 11016) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_historyimport_summary() != 58417) {
@@ -32487,6 +34716,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chat_continuations() != 29145) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_chat_copies() != 10829) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chat_for_peer() != 26460) {
@@ -32723,6 +34955,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_remove() != 30144) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_remove_chat_copy() != 15042) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_replace_contact() != 29124) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32897,7 +35132,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_notificationpeek_peek() != 41718) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_account_key_step() != 54728) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_admit_server_delegations() != 9633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_answer_account_key_request() != 52778) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_begin_kyber_spk_rotation() != 57721) {
@@ -33005,7 +35246,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_history_receive() != 10000) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_history_share_chat() != 15275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_history_take_chat() != 50616) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_hybrid_signature_public_key() != 3228) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_import_account_keyring() != 24406) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_import_hybrid_signature_private_key() != 18250) {
@@ -33030,6 +35280,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_issue_device_certificate() != 9657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_judge_contact_account() != 42820) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_judge_peer_devices() != 26370) {
@@ -33092,6 +35345,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_reorder_stats() != 53206) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_replace_account_key() != 26902) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_retire_session() != 42888) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33113,6 +35369,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_set_trusted_server_keys() != 25656) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_sign_account_key_with_phrase() != 31238) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_sign_bundle_data() != 54061) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33123,6 +35382,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_sign_with_device_key() != 47610) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_take_account_key() != 11209) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_take_chat_qr() != 30877) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_verify_kt_proofs() != 62141) {

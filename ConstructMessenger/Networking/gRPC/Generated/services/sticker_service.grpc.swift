@@ -6,7 +6,7 @@
 // Source: services/sticker_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -130,9 +130,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListStickerPacksRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListStickerPacksResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func listStickerPacks<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListStickerPacksRequest>,
@@ -154,9 +154,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerPackManifestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerPackManifestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getStickerPackManifest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackManifestRequest>,
@@ -178,9 +178,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerPackBlobsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerPackBlobsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getStickerPackBlobs<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackBlobsRequest>,
@@ -202,9 +202,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerBlobRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerBlobResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getStickerBlob<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerBlobRequest>,
@@ -264,9 +264,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListStickerPacksRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListStickerPacksResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func listStickerPacks<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListStickerPacksRequest>,
@@ -299,9 +299,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerPackManifestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerPackManifestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getStickerPackManifest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackManifestRequest>,
@@ -334,9 +334,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerPackBlobsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerPackBlobsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getStickerPackBlobs<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackBlobsRequest>,
@@ -367,9 +367,9 @@ extension Shared_Proto_Services_V1_StickerService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetStickerBlobRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetStickerBlobResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getStickerBlob<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerBlobRequest>,
@@ -405,9 +405,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ListStickerPacksRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listStickerPacks<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListStickerPacksRequest>,
@@ -435,9 +435,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetStickerPackManifestRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerPackManifest<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackManifestRequest>,
@@ -465,9 +465,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetStickerPackBlobsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerPackBlobs<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerPackBlobsRequest>,
@@ -493,9 +493,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetStickerBlobRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerBlob<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetStickerBlobRequest>,
@@ -528,9 +528,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listStickerPacks<Result>(
         _ message: Shared_Proto_Services_V1_ListStickerPacksRequest,
@@ -562,9 +562,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerPackManifest<Result>(
         _ message: Shared_Proto_Services_V1_GetStickerPackManifestRequest,
@@ -596,9 +596,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerPackBlobs<Result>(
         _ message: Shared_Proto_Services_V1_GetStickerPackBlobsRequest,
@@ -628,9 +628,9 @@ extension Shared_Proto_Services_V1_StickerService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getStickerBlob<Result>(
         _ message: Shared_Proto_Services_V1_GetStickerBlobRequest,

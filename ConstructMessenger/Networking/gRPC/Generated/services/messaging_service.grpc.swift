@@ -243,7 +243,7 @@ extension Shared_Proto_Services_V1_MessagingService {
         /// > Carries ONLY the SealedSenderEnvelope — no outer Envelope, no sender/conversation_id/
         /// > content_type. Server does NOT require authentication for this RPC; anti-abuse is
         /// > Privacy Pass token redemption (see dispatch_sealed_sender) + per-IP rate limiting.
-        /// > Idempotency key = SealedInner.delivery_tag (already unique and replay-checked).
+        /// > Idempotency key = SealedInner.delivery_tag; the response's message_id is derived from it.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_SendSealedMessageRequest` message.
@@ -550,7 +550,7 @@ extension Shared_Proto_Services_V1_MessagingService {
         /// > Carries ONLY the SealedSenderEnvelope — no outer Envelope, no sender/conversation_id/
         /// > content_type. Server does NOT require authentication for this RPC; anti-abuse is
         /// > Privacy Pass token redemption (see dispatch_sealed_sender) + per-IP rate limiting.
-        /// > Idempotency key = SealedInner.delivery_tag (already unique and replay-checked).
+        /// > Idempotency key = SealedInner.delivery_tag; the response's message_id is derived from it.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_SendSealedMessageRequest` message.
@@ -918,7 +918,7 @@ extension Shared_Proto_Services_V1_MessagingService.ClientProtocol {
     /// > Carries ONLY the SealedSenderEnvelope — no outer Envelope, no sender/conversation_id/
     /// > content_type. Server does NOT require authentication for this RPC; anti-abuse is
     /// > Privacy Pass token redemption (see dispatch_sealed_sender) + per-IP rate limiting.
-    /// > Idempotency key = SealedInner.delivery_tag (already unique and replay-checked).
+    /// > Idempotency key = SealedInner.delivery_tag; the response's message_id is derived from it.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendSealedMessageRequest` message.
@@ -1254,7 +1254,7 @@ extension Shared_Proto_Services_V1_MessagingService.ClientProtocol {
     /// > Carries ONLY the SealedSenderEnvelope — no outer Envelope, no sender/conversation_id/
     /// > content_type. Server does NOT require authentication for this RPC; anti-abuse is
     /// > Privacy Pass token redemption (see dispatch_sealed_sender) + per-IP rate limiting.
-    /// > Idempotency key = SealedInner.delivery_tag (already unique and replay-checked).
+    /// > Idempotency key = SealedInner.delivery_tag; the response's message_id is derived from it.
     ///
     /// - Parameters:
     ///   - message: request message to send.

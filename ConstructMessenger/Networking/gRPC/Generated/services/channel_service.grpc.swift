@@ -6,7 +6,7 @@
 // Source: services/channel_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -339,9 +339,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func createChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateChannelRequest>,
@@ -363,9 +363,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetChannelRequest>,
@@ -386,9 +386,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func updateChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateChannelRequest>,
@@ -409,9 +409,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetChannelVisibilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetChannelVisibilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func setChannelVisibility<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetChannelVisibilityRequest>,
@@ -433,9 +433,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func deleteChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteChannelRequest>,
@@ -458,9 +458,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SubscribeChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SubscribeChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func subscribeChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubscribeChannelRequest>,
@@ -482,9 +482,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnsubscribeChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnsubscribeChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func unsubscribeChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnsubscribeChannelRequest>,
@@ -505,9 +505,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListSubscriptionsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListSubscriptionsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func listSubscriptions<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListSubscriptionsRequest>,
@@ -528,9 +528,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetSubscriberCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetSubscriberCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getSubscriberCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSubscriberCountRequest>,
@@ -552,9 +552,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishPostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishPostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func publishPost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishPostRequest>,
@@ -576,9 +576,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListPostsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListPostsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func listPosts<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListPostsRequest>,
@@ -599,9 +599,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getPost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPostRequest>,
@@ -622,9 +622,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeletePostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeletePostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func deletePost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeletePostRequest>,
@@ -647,9 +647,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetCommentGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetCommentGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getCommentGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetCommentGroupRequest>,
@@ -670,9 +670,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_AddAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_AddAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func addAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AddAdminRequest>,
@@ -693,9 +693,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RemoveAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RemoveAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func removeAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveAdminRequest>,
@@ -716,9 +716,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListAdminsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListAdminsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func listAdmins<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListAdminsRequest>,
@@ -739,9 +739,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func createInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest>,
@@ -762,9 +762,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func revokeInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest>,
@@ -785,9 +785,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func resolveInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest>,
@@ -832,9 +832,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func createChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateChannelRequest>,
@@ -867,9 +867,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetChannelRequest>,
@@ -901,9 +901,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func updateChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateChannelRequest>,
@@ -935,9 +935,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetChannelVisibilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetChannelVisibilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func setChannelVisibility<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetChannelVisibilityRequest>,
@@ -970,9 +970,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func deleteChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteChannelRequest>,
@@ -1006,9 +1006,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SubscribeChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SubscribeChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func subscribeChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubscribeChannelRequest>,
@@ -1041,9 +1041,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnsubscribeChannelRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnsubscribeChannelResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func unsubscribeChannel<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnsubscribeChannelRequest>,
@@ -1075,9 +1075,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListSubscriptionsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListSubscriptionsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func listSubscriptions<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListSubscriptionsRequest>,
@@ -1109,9 +1109,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetSubscriberCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetSubscriberCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getSubscriberCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSubscriberCountRequest>,
@@ -1144,9 +1144,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishPostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishPostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func publishPost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishPostRequest>,
@@ -1179,9 +1179,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListPostsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListPostsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func listPosts<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListPostsRequest>,
@@ -1213,9 +1213,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getPost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPostRequest>,
@@ -1247,9 +1247,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeletePostRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeletePostResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func deletePost<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeletePostRequest>,
@@ -1283,9 +1283,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetCommentGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetCommentGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getCommentGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetCommentGroupRequest>,
@@ -1317,9 +1317,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_AddAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_AddAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func addAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AddAdminRequest>,
@@ -1351,9 +1351,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RemoveAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RemoveAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func removeAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveAdminRequest>,
@@ -1385,9 +1385,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListAdminsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListAdminsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func listAdmins<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListAdminsRequest>,
@@ -1419,9 +1419,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func createInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest>,
@@ -1453,9 +1453,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func revokeInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest>,
@@ -1487,9 +1487,9 @@ extension Shared_Proto_Services_V1_ChannelService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func resolveInviteLink<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest>,
@@ -1525,9 +1525,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateChannelRequest>,
@@ -1555,9 +1555,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetChannelRequest>,
@@ -1584,9 +1584,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UpdateChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateChannelRequest>,
@@ -1613,9 +1613,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SetChannelVisibilityRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func setChannelVisibility<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetChannelVisibilityRequest>,
@@ -1643,9 +1643,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DeleteChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteChannelRequest>,
@@ -1674,9 +1674,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SubscribeChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func subscribeChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubscribeChannelRequest>,
@@ -1704,9 +1704,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UnsubscribeChannelRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unsubscribeChannel<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnsubscribeChannelRequest>,
@@ -1733,9 +1733,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ListSubscriptionsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listSubscriptions<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListSubscriptionsRequest>,
@@ -1762,9 +1762,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetSubscriberCountRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getSubscriberCount<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSubscriberCountRequest>,
@@ -1792,9 +1792,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_PublishPostRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func publishPost<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishPostRequest>,
@@ -1822,9 +1822,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ListPostsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listPosts<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListPostsRequest>,
@@ -1851,9 +1851,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPostRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPost<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPostRequest>,
@@ -1880,9 +1880,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DeletePostRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deletePost<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeletePostRequest>,
@@ -1911,9 +1911,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetCommentGroupRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getCommentGroup<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetCommentGroupRequest>,
@@ -1940,9 +1940,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_AddAdminRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func addAdmin<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AddAdminRequest>,
@@ -1969,9 +1969,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RemoveAdminRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func removeAdmin<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveAdminRequest>,
@@ -1998,9 +1998,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ListAdminsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listAdmins<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListAdminsRequest>,
@@ -2027,9 +2027,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createInviteLink<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest>,
@@ -2056,9 +2056,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func revokeInviteLink<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest>,
@@ -2085,9 +2085,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func resolveInviteLink<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest>,
@@ -2120,9 +2120,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createChannel<Result>(
         _ message: Shared_Proto_Services_V1_CreateChannelRequest,
@@ -2154,9 +2154,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getChannel<Result>(
         _ message: Shared_Proto_Services_V1_GetChannelRequest,
@@ -2187,9 +2187,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateChannel<Result>(
         _ message: Shared_Proto_Services_V1_UpdateChannelRequest,
@@ -2220,9 +2220,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func setChannelVisibility<Result>(
         _ message: Shared_Proto_Services_V1_SetChannelVisibilityRequest,
@@ -2254,9 +2254,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteChannel<Result>(
         _ message: Shared_Proto_Services_V1_DeleteChannelRequest,
@@ -2289,9 +2289,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func subscribeChannel<Result>(
         _ message: Shared_Proto_Services_V1_SubscribeChannelRequest,
@@ -2323,9 +2323,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unsubscribeChannel<Result>(
         _ message: Shared_Proto_Services_V1_UnsubscribeChannelRequest,
@@ -2356,9 +2356,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listSubscriptions<Result>(
         _ message: Shared_Proto_Services_V1_ListSubscriptionsRequest,
@@ -2389,9 +2389,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getSubscriberCount<Result>(
         _ message: Shared_Proto_Services_V1_GetSubscriberCountRequest,
@@ -2423,9 +2423,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func publishPost<Result>(
         _ message: Shared_Proto_Services_V1_PublishPostRequest,
@@ -2457,9 +2457,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listPosts<Result>(
         _ message: Shared_Proto_Services_V1_ListPostsRequest,
@@ -2490,9 +2490,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPost<Result>(
         _ message: Shared_Proto_Services_V1_GetPostRequest,
@@ -2523,9 +2523,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deletePost<Result>(
         _ message: Shared_Proto_Services_V1_DeletePostRequest,
@@ -2558,9 +2558,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getCommentGroup<Result>(
         _ message: Shared_Proto_Services_V1_GetCommentGroupRequest,
@@ -2591,9 +2591,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func addAdmin<Result>(
         _ message: Shared_Proto_Services_V1_AddAdminRequest,
@@ -2624,9 +2624,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func removeAdmin<Result>(
         _ message: Shared_Proto_Services_V1_RemoveAdminRequest,
@@ -2657,9 +2657,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listAdmins<Result>(
         _ message: Shared_Proto_Services_V1_ListAdminsRequest,
@@ -2690,9 +2690,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createInviteLink<Result>(
         _ message: Shared_Proto_Services_V1_ChannelServiceCreateInviteLinkRequest,
@@ -2723,9 +2723,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func revokeInviteLink<Result>(
         _ message: Shared_Proto_Services_V1_ChannelServiceRevokeInviteLinkRequest,
@@ -2756,9 +2756,9 @@ extension Shared_Proto_Services_V1_ChannelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func resolveInviteLink<Result>(
         _ message: Shared_Proto_Services_V1_ChannelServiceResolveInviteLinkRequest,

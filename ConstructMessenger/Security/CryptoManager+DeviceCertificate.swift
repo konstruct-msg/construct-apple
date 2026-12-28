@@ -69,21 +69,33 @@ extension CryptoManager {
     /// This device's code: what another device of the account scans to know it.
     func deviceCheckQR() throws -> String {
         // The code names both identity keys, and the core shows only keys it holds.
+        try withHybridCore { try $0.deviceCheckQr() }
+    }
+
+    /// On the account's device: that it read the join request `secret` came in. The new device learns
+    /// from it who let it in (`DeviceApprover`).
+    func deviceLinkKeyProof(secret: Data) throws -> Data {
+        try withHybridCore { try $0.deviceLinkKeyProof(secret: secret) }
+    }
+
+    /// The code a contact who kept our chat scans to hand it over. A new secret in every one.
+    func takeChatQR() throws -> String {
+        try withHybridCore { try $0.takeChatQr() }
+    }
+
+    /// The core, once this device holds a published hybrid key.
+    private func withHybridCore<T>(_ body: (OrchestratorCore) throws -> T) throws -> T {
         _ = try ensureHybridIdentityPublicKey()
         coreLock.lock()
         defer { coreLock.unlock() }
         guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
-        return try core.deviceCheckQr()
+        return try body(core)
     }
 
     /// `code`, read off another device's screen, against `account`, the devices the server lists for
     /// ours. `pins` is what this device holds already.
     func checkOwnDevice(code: DeviceCheckCode, account: [OfferedPeerDevice], pins: Data?) throws -> DeviceCheck {
-        _ = try ensureHybridIdentityPublicKey()
-        coreLock.lock()
-        defer { coreLock.unlock() }
-        guard let core = orchestratorCore else { throw CryptoManagerError.coreNotInitialized }
-        return try core.checkOwnDevice(code: code, account: account, pins: pins)
+        try withHybridCore { try $0.checkOwnDevice(code: code, account: account, pins: pins) }
     }
 
     /// The core's verdict on each device the server lists for one account, given the devices of

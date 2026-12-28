@@ -384,8 +384,9 @@ extension Shared_Proto_Services_V1_AuthService {
         /// > Source IDL Documentation:
         /// >
         /// > SetRecoveryKey - Set recovery public key (derived from seed phrase)
-        /// > Called once during initial setup, cannot be changed later
-        /// > Recovery key = Ed25519 public key derived from BIP39 seed
+        /// > Called once during initial setup. The key cannot be changed later, with one exception: an
+        /// > Ed25519 key is upgraded to the hybrid key whose Ed25519 half it is.
+        /// > Recovery key = Ed25519, or hybrid Ed25519 + ML-DSA-65, derived from the BIP39 seed
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_SetRecoveryKeyRequest` message.
@@ -809,8 +810,9 @@ extension Shared_Proto_Services_V1_AuthService {
         /// > Source IDL Documentation:
         /// >
         /// > SetRecoveryKey - Set recovery public key (derived from seed phrase)
-        /// > Called once during initial setup, cannot be changed later
-        /// > Recovery key = Ed25519 public key derived from BIP39 seed
+        /// > Called once during initial setup. The key cannot be changed later, with one exception: an
+        /// > Ed25519 key is upgraded to the hybrid key whose Ed25519 half it is.
+        /// > Recovery key = Ed25519, or hybrid Ed25519 + ML-DSA-65, derived from the BIP39 seed
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_SetRecoveryKeyRequest` message.
@@ -1276,8 +1278,9 @@ extension Shared_Proto_Services_V1_AuthService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > SetRecoveryKey - Set recovery public key (derived from seed phrase)
-    /// > Called once during initial setup, cannot be changed later
-    /// > Recovery key = Ed25519 public key derived from BIP39 seed
+    /// > Called once during initial setup. The key cannot be changed later, with one exception: an
+    /// > Ed25519 key is upgraded to the hybrid key whose Ed25519 half it is.
+    /// > Recovery key = Ed25519, or hybrid Ed25519 + ML-DSA-65, derived from the BIP39 seed
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SetRecoveryKeyRequest` message.
@@ -1726,8 +1729,9 @@ extension Shared_Proto_Services_V1_AuthService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > SetRecoveryKey - Set recovery public key (derived from seed phrase)
-    /// > Called once during initial setup, cannot be changed later
-    /// > Recovery key = Ed25519 public key derived from BIP39 seed
+    /// > Called once during initial setup. The key cannot be changed later, with one exception: an
+    /// > Ed25519 key is upgraded to the hybrid key whose Ed25519 half it is.
+    /// > Recovery key = Ed25519, or hybrid Ed25519 + ML-DSA-65, derived from the BIP39 seed
     ///
     /// - Parameters:
     ///   - message: request message to send.
@@ -2115,6 +2119,32 @@ public enum Shared_Proto_Services_V1_DeviceService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "PublishAccountKey" metadata.
+        public enum PublishAccountKey: Sendable {
+            /// Request type for "PublishAccountKey".
+            public typealias Input = Shared_Proto_Services_V1_PublishAccountKeyRequest
+            /// Response type for "PublishAccountKey".
+            public typealias Output = Shared_Proto_Services_V1_PublishAccountKeyResponse
+            /// Descriptor for "PublishAccountKey".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.DeviceService"),
+                method: "PublishAccountKey",
+                type: .unary
+            )
+        }
+        /// Namespace for "ReplaceAccountKey" metadata.
+        public enum ReplaceAccountKey: Sendable {
+            /// Request type for "ReplaceAccountKey".
+            public typealias Input = Shared_Proto_Services_V1_ReplaceAccountKeyRequest
+            /// Response type for "ReplaceAccountKey".
+            public typealias Output = Shared_Proto_Services_V1_ReplaceAccountKeyResponse
+            /// Descriptor for "ReplaceAccountKey".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.DeviceService"),
+                method: "ReplaceAccountKey",
+                type: .unary
+            )
+        }
         /// Namespace for "InitiateDeviceLink" metadata.
         public enum InitiateDeviceLink: Sendable {
             /// Request type for "InitiateDeviceLink".
@@ -2151,6 +2181,8 @@ public enum Shared_Proto_Services_V1_DeviceService: Sendable {
             GetDeviceInfo.descriptor,
             SetDeviceMetadata.descriptor,
             PublishDeviceCertificate.descriptor,
+            PublishAccountKey.descriptor,
+            ReplaceAccountKey.descriptor,
             InitiateDeviceLink.descriptor,
             GetDeviceLinkResult.descriptor
         ]
@@ -2365,6 +2397,67 @@ extension Shared_Proto_Services_V1_DeviceService {
             deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_PublishDeviceCertificateResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_PublishDeviceCertificateResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "PublishAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > PublishAccountKey - The account's first key, or more of what belongs to the key it has: a
+        /// > signature over a device, the caller's own over the key, the phrase's over the key.
+        /// > Authenticated. Nothing here takes a device off or changes the key. The same request again is
+        /// > answered as the first one was.
+        /// >   ALREADY_EXISTS       the account has another key: read it (KeyService.GetAccountKey)
+        /// >   FAILED_PRECONDITION  a device named is not an active device of the account: list again
+        /// >   INVALID_ARGUMENT     a signature does not hold, or a first key came without the caller's two
+        /// >   PERMISSION_DENIED    the phrase is not this account's
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_PublishAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func publishAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_PublishAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_PublishAccountKeyResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_PublishAccountKeyResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "ReplaceAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > ReplaceAccountKey - A new key in place of the one there is, signed by the phrase, and with it
+        /// > the devices that stay: exactly those the upload signs. Every other one is taken off the
+        /// > account in the same transaction, the primary one too; the caller is then the primary device.
+        /// > Authenticated, for any device of the account: a person whose phone was stolen has another one.
+        /// > The same request again is answered as the first one was.
+        /// >   FAILED_PRECONDITION  not the next generation, or a device named is not an active one of the
+        /// >                        account, or the account has no recovery key: list again
+        /// >   INVALID_ARGUMENT     the phrase, the caller's membership or a signature is missing or wrong
+        /// >   PERMISSION_DENIED    the phrase is not this account's
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_ReplaceAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_ReplaceAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ReplaceAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func replaceAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "InitiateDeviceLink" method.
@@ -2715,6 +2808,89 @@ extension Shared_Proto_Services_V1_DeviceService {
             )
         }
 
+        /// Call the "PublishAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > PublishAccountKey - The account's first key, or more of what belongs to the key it has: a
+        /// > signature over a device, the caller's own over the key, the phrase's over the key.
+        /// > Authenticated. Nothing here takes a device off or changes the key. The same request again is
+        /// > answered as the first one was.
+        /// >   ALREADY_EXISTS       the account has another key: read it (KeyService.GetAccountKey)
+        /// >   FAILED_PRECONDITION  a device named is not an active device of the account: list again
+        /// >   INVALID_ARGUMENT     a signature does not hold, or a first key came without the caller's two
+        /// >   PERMISSION_DENIED    the phrase is not this account's
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_PublishAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func publishAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_PublishAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_PublishAccountKeyResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_PublishAccountKeyResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Shared_Proto_Services_V1_DeviceService.Method.PublishAccountKey.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
+        /// Call the "ReplaceAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > ReplaceAccountKey - A new key in place of the one there is, signed by the phrase, and with it
+        /// > the devices that stay: exactly those the upload signs. Every other one is taken off the
+        /// > account in the same transaction, the primary one too; the caller is then the primary device.
+        /// > Authenticated, for any device of the account: a person whose phone was stolen has another one.
+        /// > The same request again is answered as the first one was.
+        /// >   FAILED_PRECONDITION  not the next generation, or a device named is not an active one of the
+        /// >                        account, or the account has no recovery key: list again
+        /// >   INVALID_ARGUMENT     the phrase, the caller's membership or a signature is missing or wrong
+        /// >   PERMISSION_DENIED    the phrase is not this account's
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_ReplaceAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_ReplaceAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ReplaceAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func replaceAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Shared_Proto_Services_V1_DeviceService.Method.ReplaceAccountKey.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "InitiateDeviceLink" method.
         ///
         /// > Source IDL Documentation:
@@ -3024,6 +3200,79 @@ extension Shared_Proto_Services_V1_DeviceService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_PublishDeviceCertificateRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_PublishDeviceCertificateResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "PublishAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > PublishAccountKey - The account's first key, or more of what belongs to the key it has: a
+    /// > signature over a device, the caller's own over the key, the phrase's over the key.
+    /// > Authenticated. Nothing here takes a device off or changes the key. The same request again is
+    /// > answered as the first one was.
+    /// >   ALREADY_EXISTS       the account has another key: read it (KeyService.GetAccountKey)
+    /// >   FAILED_PRECONDITION  a device named is not an active device of the account: list again
+    /// >   INVALID_ARGUMENT     a signature does not hold, or a first key came without the caller's two
+    /// >   PERMISSION_DENIED    the phrase is not this account's
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Shared_Proto_Services_V1_PublishAccountKeyRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func publishAccountKey<Result>(
+        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishAccountKeyRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_PublishAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.publishAccountKey(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_PublishAccountKeyRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_PublishAccountKeyResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ReplaceAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ReplaceAccountKey - A new key in place of the one there is, signed by the phrase, and with it
+    /// > the devices that stay: exactly those the upload signs. Every other one is taken off the
+    /// > account in the same transaction, the primary one too; the caller is then the primary device.
+    /// > Authenticated, for any device of the account: a person whose phone was stolen has another one.
+    /// > The same request again is answered as the first one was.
+    /// >   FAILED_PRECONDITION  not the next generation, or a device named is not an active one of the
+    /// >                        account, or the account has no recovery key: list again
+    /// >   INVALID_ARGUMENT     the phrase, the caller's membership or a signature is missing or wrong
+    /// >   PERMISSION_DENIED    the phrase is not this account's
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Shared_Proto_Services_V1_ReplaceAccountKeyRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func replaceAccountKey<Result>(
+        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.replaceAccountKey(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -3358,6 +3607,87 @@ extension Shared_Proto_Services_V1_DeviceService.ClientProtocol {
             metadata: metadata
         )
         return try await self.publishDeviceCertificate(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "PublishAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > PublishAccountKey - The account's first key, or more of what belongs to the key it has: a
+    /// > signature over a device, the caller's own over the key, the phrase's over the key.
+    /// > Authenticated. Nothing here takes a device off or changes the key. The same request again is
+    /// > answered as the first one was.
+    /// >   ALREADY_EXISTS       the account has another key: read it (KeyService.GetAccountKey)
+    /// >   FAILED_PRECONDITION  a device named is not an active device of the account: list again
+    /// >   INVALID_ARGUMENT     a signature does not hold, or a first key came without the caller's two
+    /// >   PERMISSION_DENIED    the phrase is not this account's
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func publishAccountKey<Result>(
+        _ message: Shared_Proto_Services_V1_PublishAccountKeyRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_PublishAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishAccountKeyRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.publishAccountKey(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "ReplaceAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > ReplaceAccountKey - A new key in place of the one there is, signed by the phrase, and with it
+    /// > the devices that stay: exactly those the upload signs. Every other one is taken off the
+    /// > account in the same transaction, the primary one too; the caller is then the primary device.
+    /// > Authenticated, for any device of the account: a person whose phone was stolen has another one.
+    /// > The same request again is answered as the first one was.
+    /// >   FAILED_PRECONDITION  not the next generation, or a device named is not an active one of the
+    /// >                        account, or the account has no recovery key: list again
+    /// >   INVALID_ARGUMENT     the phrase, the caller's membership or a signature is missing or wrong
+    /// >   PERMISSION_DENIED    the phrase is not this account's
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func replaceAccountKey<Result>(
+        _ message: Shared_Proto_Services_V1_ReplaceAccountKeyRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ReplaceAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_ReplaceAccountKeyRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.replaceAccountKey(
             request: request,
             options: options,
             onResponse: handleResponse

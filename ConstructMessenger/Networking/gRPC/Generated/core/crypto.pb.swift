@@ -327,6 +327,58 @@ public nonisolated struct Shared_Proto_Core_V1_KeyRotationEvent: Sendable {
   fileprivate var _newKeyBundle: Shared_Proto_Core_V1_KeyBundle? = nil
 }
 
+/// AccountKey - The one key of an account, on every device of it. Public half only.
+///
+/// It signs the account's devices, and they sign it back: construct-server-trust `account_key` is
+/// the format, conformance/knst_account_key.json the vectors, construct-docs
+/// decisions/the-account-key-is-made-passed-and-replaced.md the reasons. The account id that is
+/// signed is the id this server gives, letter for letter.
+public nonisolated struct Shared_Proto_Core_V1_AccountKey: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 1 for the account's first key, one more each time it is replaced. There is no 0.
+  public var generation: UInt32 = 0
+
+  /// Ed25519 ‖ ML-DSA-65, 1984 bytes
+  public var publicKey: Data = Data()
+
+  /// The recovery phrase over this key. Absent until a person had the words at hand; always there
+  /// from generation 2 on.
+  public var root: Shared_Proto_Core_V1_AccountKeyRoot {
+    get {_root ?? Shared_Proto_Core_V1_AccountKeyRoot()}
+    set {_root = newValue}
+  }
+  /// Returns true if `root` has been explicitly set.
+  public var hasRoot: Bool {self._root != nil}
+  /// Clears the value of `root`. Subsequent reads from it will return its default value.
+  public mutating func clearRoot() {self._root = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _root: Shared_Proto_Core_V1_AccountKeyRoot? = nil
+}
+
+public nonisolated struct Shared_Proto_Core_V1_AccountKeyRoot: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The recovery public key, hybrid, 1984 bytes. Its Ed25519 half is the account's address: a
+  /// reader compares it with the address it knows, and believes nothing if it knows none.
+  public var recoveryPublic: Data = Data()
+
+  /// Hybrid signature, 3373 bytes
+  public var signature: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "shared.proto.core.v1"
@@ -596,6 +648,85 @@ nonisolated extension Shared_Proto_Core_V1_KeyRotationEvent: SwiftProtobuf.Messa
     if lhs._newKeyBundle != rhs._newKeyBundle {return false}
     if lhs.reason != rhs.reason {return false}
     if lhs.rotatedAt != rhs.rotatedAt {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Core_V1_AccountKey: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AccountKey"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}generation\0\u{3}public_key\0\u{1}root\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.generation) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.publicKey) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._root) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.generation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.generation, fieldNumber: 1)
+    }
+    if !self.publicKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.publicKey, fieldNumber: 2)
+    }
+    try { if let v = self._root {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_AccountKey, rhs: Shared_Proto_Core_V1_AccountKey) -> Bool {
+    if lhs.generation != rhs.generation {return false}
+    if lhs.publicKey != rhs.publicKey {return false}
+    if lhs._root != rhs._root {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Core_V1_AccountKeyRoot: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AccountKeyRoot"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}recovery_public\0\u{1}signature\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.recoveryPublic) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.signature) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.recoveryPublic.isEmpty {
+      try visitor.visitSingularBytesField(value: self.recoveryPublic, fieldNumber: 1)
+    }
+    if !self.signature.isEmpty {
+      try visitor.visitSingularBytesField(value: self.signature, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_AccountKeyRoot, rhs: Shared_Proto_Core_V1_AccountKeyRoot) -> Bool {
+    if lhs.recoveryPublic != rhs.recoveryPublic {return false}
+    if lhs.signature != rhs.signature {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

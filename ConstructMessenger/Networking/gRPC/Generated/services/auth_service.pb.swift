@@ -80,6 +80,51 @@ public nonisolated enum Shared_Proto_Services_V1_DeviceRefusal: SwiftProtobuf.En
 
 }
 
+/// AccountRefusal - why the server refused what this account asked, while its session is good.
+///
+/// Carried on a FAILED_PRECONDITION status, as the decimal number of the value in the trailing
+/// metadata key `construct-account-refusal`. Not UNAUTHENTICATED and not PERMISSION_DENIED: nothing
+/// is wrong with the token, and a client must neither renew it nor erase anything.
+public nonisolated enum Shared_Proto_Services_V1_AccountRefusal: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// The operator banned the account. It still receives, and may leave, export and delete itself;
+  /// whatever reaches another person is refused, on every device it has. A sealed send names no
+  /// account, so the server cannot refuse one: a client that is told this closes sending itself,
+  /// and says why. The operator can lift it. SentinelService.GetTrustStatus answers the same
+  /// question (TRUST_LEVEL_BANNED) without a refused call.
+  case suspended // = 1
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .suspended
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .suspended: return 1
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Shared_Proto_Services_V1_AccountRefusal] = [
+    .unspecified,
+    .suspended,
+  ]
+
+}
+
 /// PushProvider - Push notification provider
 public nonisolated enum Shared_Proto_Services_V1_PushProvider: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -887,6 +932,119 @@ public nonisolated struct Shared_Proto_Services_V1_PublishDeviceCertificateRespo
   public init() {}
 }
 
+/// AccountKeyUpload - What construct-core gives to upload (`AccountKeyUpload` there)
+public nonisolated struct Shared_Proto_Services_V1_AccountKeyUpload: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var key: Shared_Proto_Core_V1_AccountKey {
+    get {_key ?? Shared_Proto_Core_V1_AccountKey()}
+    set {_key = newValue}
+  }
+  /// Returns true if `key` has been explicitly set.
+  public var hasKey: Bool {self._key != nil}
+  /// Clears the value of `key`. Subsequent reads from it will return its default value.
+  public mutating func clearKey() {self._key = nil}
+
+  /// The account key over each device: "this device is mine"
+  public var devices: [Shared_Proto_Services_V1_AccountKeySignature] = []
+
+  /// The calling device over the account key: "this is my account". Hybrid, 3373 bytes.
+  public var membership: Data {
+    get {_membership ?? Data()}
+    set {_membership = newValue}
+  }
+  /// Returns true if `membership` has been explicitly set.
+  public var hasMembership: Bool {self._membership != nil}
+  /// Clears the value of `membership`. Subsequent reads from it will return its default value.
+  public mutating func clearMembership() {self._membership = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _key: Shared_Proto_Core_V1_AccountKey? = nil
+  fileprivate var _membership: Data? = nil
+}
+
+public nonisolated struct Shared_Proto_Services_V1_AccountKeySignature: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var deviceID: String = String()
+
+  /// Hybrid signature, 3373 bytes
+  public var signature: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Services_V1_PublishAccountKeyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var upload: Shared_Proto_Services_V1_AccountKeyUpload {
+    get {_upload ?? Shared_Proto_Services_V1_AccountKeyUpload()}
+    set {_upload = newValue}
+  }
+  /// Returns true if `upload` has been explicitly set.
+  public var hasUpload: Bool {self._upload != nil}
+  /// Clears the value of `upload`. Subsequent reads from it will return its default value.
+  public mutating func clearUpload() {self._upload = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _upload: Shared_Proto_Services_V1_AccountKeyUpload? = nil
+}
+
+public nonisolated struct Shared_Proto_Services_V1_PublishAccountKeyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Services_V1_ReplaceAccountKeyRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var upload: Shared_Proto_Services_V1_AccountKeyUpload {
+    get {_upload ?? Shared_Proto_Services_V1_AccountKeyUpload()}
+    set {_upload = newValue}
+  }
+  /// Returns true if `upload` has been explicitly set.
+  public var hasUpload: Bool {self._upload != nil}
+  /// Clears the value of `upload`. Subsequent reads from it will return its default value.
+  public mutating func clearUpload() {self._upload = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _upload: Shared_Proto_Services_V1_AccountKeyUpload? = nil
+}
+
+public nonisolated struct Shared_Proto_Services_V1_ReplaceAccountKeyResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// SetDeviceMetadataResponse - Stored
 public nonisolated struct Shared_Proto_Services_V1_SetDeviceMetadataResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -1253,7 +1411,8 @@ public nonisolated struct Shared_Proto_Services_V1_RecoverAccountRequest: @unche
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// Username or user ID to recover
+  /// Empty: the account whose recovery key is `recovery_public_key`; the phrase is all a person needs.
+  /// Clients before 2026-12-24 send a username or a user ID.
   public var identifier: String {
     get {_storage._identifier}
     set {_uniqueStorage()._identifier = newValue}
@@ -1752,6 +1911,11 @@ public nonisolated struct Shared_Proto_Services_V1_CheckJoinRequestStatusRespons
   /// Clears the value of `tokens`. Subsequent reads from it will return its default value.
   public mutating func clearTokens() {self._tokens = nil}
 
+  /// What the approving device answered to the secret in this device's code
+  /// (ApproveJoinRequestRequest.approver_proof). Empty when it answered nothing. The new device gives
+  /// it to construct-core `check_approver` with its account's devices, and learns which one let it in.
+  public var approverProof: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum Status: SwiftProtobuf.Enum, Swift.CaseIterable {
@@ -1821,6 +1985,12 @@ public nonisolated struct Shared_Proto_Services_V1_ApproveJoinRequestRequest: Se
   /// Crypto suite to assign (e.g., "Curve25519+Ed25519")
   public var cryptoSuite: String = String()
 
+  /// Proof that the approver read the new device's code: HMAC-SHA256 keyed by the secret in it over
+  /// the fingerprint of the approver's keys, construct-core `device_link_key_proof`, 32 bytes. The
+  /// server cannot check it, it never sees the secret: it hands it on for as long as the approval
+  /// stands. Empty when the code had no secret.
+  public var approverProof: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1880,6 +2050,10 @@ fileprivate nonisolated let _protobuf_package = "shared.proto.services.v1"
 
 nonisolated extension Shared_Proto_Services_V1_DeviceRefusal: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DEVICE_REFUSAL_UNSPECIFIED\0\u{1}DEVICE_REFUSAL_REMOVED\0\u{1}DEVICE_REFUSAL_NOT_FOUND\0")
+}
+
+nonisolated extension Shared_Proto_Services_V1_AccountRefusal: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ACCOUNT_REFUSAL_UNSPECIFIED\0\u{1}ACCOUNT_REFUSAL_SUSPENDED\0")
 }
 
 nonisolated extension Shared_Proto_Services_V1_PushProvider: SwiftProtobuf._ProtoNameProviding {
@@ -2894,6 +3068,191 @@ nonisolated extension Shared_Proto_Services_V1_PublishDeviceCertificateResponse:
 
   public static func ==(lhs: Shared_Proto_Services_V1_PublishDeviceCertificateResponse, rhs: Shared_Proto_Services_V1_PublishDeviceCertificateResponse) -> Bool {
     if lhs.success != rhs.success {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_AccountKeyUpload: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AccountKeyUpload"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}key\0\u{1}devices\0\u{1}membership\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._key) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.devices) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self._membership) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._key {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if !self.devices.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.devices, fieldNumber: 2)
+    }
+    try { if let v = self._membership {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_AccountKeyUpload, rhs: Shared_Proto_Services_V1_AccountKeyUpload) -> Bool {
+    if lhs._key != rhs._key {return false}
+    if lhs.devices != rhs.devices {return false}
+    if lhs._membership != rhs._membership {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_AccountKeySignature: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".AccountKeySignature"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{1}signature\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.deviceID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.signature) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.deviceID.isEmpty {
+      try visitor.visitSingularStringField(value: self.deviceID, fieldNumber: 1)
+    }
+    if !self.signature.isEmpty {
+      try visitor.visitSingularBytesField(value: self.signature, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_AccountKeySignature, rhs: Shared_Proto_Services_V1_AccountKeySignature) -> Bool {
+    if lhs.deviceID != rhs.deviceID {return false}
+    if lhs.signature != rhs.signature {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_PublishAccountKeyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PublishAccountKeyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}upload\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._upload) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._upload {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_PublishAccountKeyRequest, rhs: Shared_Proto_Services_V1_PublishAccountKeyRequest) -> Bool {
+    if lhs._upload != rhs._upload {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_PublishAccountKeyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PublishAccountKeyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_PublishAccountKeyResponse, rhs: Shared_Proto_Services_V1_PublishAccountKeyResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_ReplaceAccountKeyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReplaceAccountKeyRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}upload\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._upload) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._upload {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_ReplaceAccountKeyRequest, rhs: Shared_Proto_Services_V1_ReplaceAccountKeyRequest) -> Bool {
+    if lhs._upload != rhs._upload {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_ReplaceAccountKeyResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReplaceAccountKeyResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_ReplaceAccountKeyResponse, rhs: Shared_Proto_Services_V1_ReplaceAccountKeyResponse) -> Bool {
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4239,7 +4598,7 @@ nonisolated extension Shared_Proto_Services_V1_CheckJoinRequestStatusRequest: Sw
 
 nonisolated extension Shared_Proto_Services_V1_CheckJoinRequestStatusResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CheckJoinRequestStatusResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}status\0\u{1}tokens\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}status\0\u{1}tokens\0\u{3}approver_proof\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4249,6 +4608,7 @@ nonisolated extension Shared_Proto_Services_V1_CheckJoinRequestStatusResponse: S
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularEnumField(value: &self.status) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._tokens) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.approverProof) }()
       default: break
       }
     }
@@ -4265,12 +4625,16 @@ nonisolated extension Shared_Proto_Services_V1_CheckJoinRequestStatusResponse: S
     try { if let v = self._tokens {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if !self.approverProof.isEmpty {
+      try visitor.visitSingularBytesField(value: self.approverProof, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Shared_Proto_Services_V1_CheckJoinRequestStatusResponse, rhs: Shared_Proto_Services_V1_CheckJoinRequestStatusResponse) -> Bool {
     if lhs.status != rhs.status {return false}
     if lhs._tokens != rhs._tokens {return false}
+    if lhs.approverProof != rhs.approverProof {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4282,7 +4646,7 @@ nonisolated extension Shared_Proto_Services_V1_CheckJoinRequestStatusResponse.St
 
 nonisolated extension Shared_Proto_Services_V1_ApproveJoinRequestRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ApproveJoinRequestRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pending_device_id\0\u{3}crypto_suite\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}pending_device_id\0\u{3}crypto_suite\0\u{3}approver_proof\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4292,6 +4656,7 @@ nonisolated extension Shared_Proto_Services_V1_ApproveJoinRequestRequest: SwiftP
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.pendingDeviceID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.cryptoSuite) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.approverProof) }()
       default: break
       }
     }
@@ -4304,12 +4669,16 @@ nonisolated extension Shared_Proto_Services_V1_ApproveJoinRequestRequest: SwiftP
     if !self.cryptoSuite.isEmpty {
       try visitor.visitSingularStringField(value: self.cryptoSuite, fieldNumber: 2)
     }
+    if !self.approverProof.isEmpty {
+      try visitor.visitSingularBytesField(value: self.approverProof, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Shared_Proto_Services_V1_ApproveJoinRequestRequest, rhs: Shared_Proto_Services_V1_ApproveJoinRequestRequest) -> Bool {
     if lhs.pendingDeviceID != rhs.pendingDeviceID {return false}
     if lhs.cryptoSuite != rhs.cryptoSuite {return false}
+    if lhs.approverProof != rhs.approverProof {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

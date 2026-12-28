@@ -32,6 +32,11 @@ public nonisolated struct Shared_Proto_Services_V1_IssueVeilCapabilityRequest: S
 
   /// Релей (host:port), под который нужна capability. Backend выдаёт capability,
   /// действительную в scope этого релея.
+  ///
+  /// NOT_FOUND — под этим адресом релея на сервере нет (снят или никогда не был). Других
+  /// значений у кода здесь нет: клиент по нему перестаёт просить у этого релея до перезапуска
+  /// (decisions/short-wait-only-with-somewhere-to-go.md). Не настроено ни одного релея —
+  /// FAILED_PRECONDITION; пустой адрес при нескольких релеях — INVALID_ARGUMENT.
   public var relayAddress: String = String()
 
   /// ticket_id заменяемой capability (для учёта ротации). Опционально.

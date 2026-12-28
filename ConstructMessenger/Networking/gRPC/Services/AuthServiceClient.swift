@@ -462,22 +462,25 @@ final class AuthServiceClient: Sendable {
     }
 
     /// Called by the phone when it scanned a new device's "link-to-me" QR and the user confirmed.
-    /// The new device polls `joinRequestStatus` and signs in with its own key.
-    func approveDeviceJoinRequest(pendingId: String) async throws {
+    /// The new device polls `joinRequestStatus` and signs in with its own key. `approverProof`: our
+    /// answer to the secret in its QR, which the server hands on; nil when the QR had none.
+    func approveDeviceJoinRequest(pendingId: String, approverProof: Data?) async throws {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.authenticateDevice) { grpcClient in
             let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_ApproveJoinRequestRequest()
             request.pendingDeviceID = pendingId
             request.cryptoSuite = "Curve25519+Ed25519"
+            if let approverProof { request.approverProof = approverProof }
 
             _ = try await authClient.approveJoinRequest(request: .init(message: request))
         }
     }
 
     /// Called by the new device while its QR is shown: the number of the request's status, for the
-    /// core's `DeviceJoinWait`. The tokens come from `signInAsJoinedDevice`.
-    func joinRequestStatus(pendingId: String) async throws -> Int32 {
+    /// core's `DeviceJoinWait`, and the approving device's answer to our secret, empty until there is
+    /// one. The tokens come from `signInAsJoinedDevice`.
+    func joinRequestStatus(pendingId: String) async throws -> (status: Int32, approverProof: Data) {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.confirmDeviceLink, allowAuthRetry: false) { grpcClient in
             let linkClient = Shared_Proto_Services_V1_DeviceLinkService.Client(wrapping: grpcClient)
 
@@ -485,7 +488,7 @@ final class AuthServiceClient: Sendable {
             request.pendingDeviceID = pendingId
 
             let response = try await linkClient.checkJoinRequestStatus(request: .init(message: request))
-            return Int32(response.status.rawValue)
+            return (Int32(response.status.rawValue), response.approverProof)
         }
     }
 
