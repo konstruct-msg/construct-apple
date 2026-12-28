@@ -124,6 +124,9 @@ extension MessageRouter {
             }
         case .accountKey, .accountKeyRequest:
             Log.info("SENDER_SYNC: the account's key, not held by this version — dropped", category: "MessageRouter")
+        case .chatJoins:
+            // Taken only from a device the account key vouches for, and this version holds no key.
+            Log.info("SENDER_SYNC: joined chats, not taken by this version — dropped", category: "MessageRouter")
         case .deliveryReceipt, .heartbeat, .sessionPing, .sessionReady, .unknown:
             Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame \(control) has no handler — dropped", category: "MessageRouter")
         }

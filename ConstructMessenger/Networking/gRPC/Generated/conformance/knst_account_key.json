@@ -17,7 +17,8 @@
     "membership_message": "\"konstruct/v1/device-account\" || lp(account_id) || generation (u32 BE) || fingerprint (32) || device_id (16); signed by the device's hybrid key",
     "root_message": "\"konstruct/v1/account-root\" || lp(account_id) || generation (u32 BE) || account key (1984); signed by the hybrid recovery key, whose first 32 bytes are the account's address",
     "signature": "hybrid Ed25519 (64) || ML-DSA-65 (3309), both halves deterministic",
-    "generation": "from 1; a generation 0 is refused"
+    "generation": "from 1; a generation 0 is refused",
+    "code": "what two people compare. input = \"konstruct/v1/account-code\" || lp(account_id) || generation (u32 BE) || fingerprint (32); hash = SHA-512(input), then 5199 times SHA-512(hash || input); the first 30 bytes, five at a time, each big-endian mod 100000, as six groups of five digits with spaces between. No code for an empty account_id, generation 0 or a key of another length"
   },
   "$keys_from_seeds": "account key: Ed25519 seed [7]*32, ML-DSA-65 seed [7]*32. Device: the signer of knst_device_certificate.json (seed 1). Phrase: \"abandon\" x 11, \"about\".",
   "account_id": "14f28d31-0000-4000-8000-000000000001",
@@ -31,6 +32,8 @@
     "device_id": "1a92f23852dc908d97316a3b13578281"
   },
   "fingerprint": "2065af8942b466cdcfa4e4fcc8ef4cec557588f28a02780fa686f50a7320458c",
+  "code": "66531 21024 07384 01881 48512 60164",
+  "code_of_generation_2": "41167 36282 95361 49514 17786 38843",
   "device_message_sha256": "5140e86ea4da74fe5497cce569c5830558ce57dcca37f9276c1d84a466b7cb2b",
   "membership_message_sha256": "77e55169f6ecfa198a4dbd00f84f3eefca9ad1da7c4ddf133d930779d96702b6",
   "root_message_sha256": "b381ca963a2615eed8e2a6ad61b798b41b08070f62936d6f723be9887478e0c4",

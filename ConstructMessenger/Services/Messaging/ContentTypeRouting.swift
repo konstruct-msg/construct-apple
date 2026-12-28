@@ -109,7 +109,7 @@ enum ContentTypeRouting {
     static func kind(for contentType: UInt8) -> WireMessageKind {
         switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
         case .sessionReset, .decryptionError: return .control
-        case .senderSync, .readSync, .accountKey, .accountKeyRequest: return .senderSync
+        case .senderSync, .readSync, .accountKey, .accountKeyRequest, .chatJoins: return .senderSync
         case .sessionResetInit:               return .sessionResetInit
         default:                              return .direct
         }
@@ -134,7 +134,7 @@ enum ContentTypeRouting {
         if SessionControlCodec.op(forContentType: Int(contentType)) != nil { return true }
         switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
         case .callSignal, .deliveryReceipt, .senderSync, .contactCard, .decryptionError, .profile, .readSync,
-             .accountKey, .accountKeyRequest:
+             .accountKey, .accountKeyRequest, .chatJoins:
             return true
         default:
             return false
