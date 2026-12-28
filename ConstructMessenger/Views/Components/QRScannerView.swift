@@ -69,6 +69,8 @@ struct QRScannerView: View {
                 }
                 .ignoresSafeArea()
 
+                if scanner.watch.isResting { restingPanel }
+
                 // UI panels
                 VStack {
                     if showDebugInfo {
@@ -147,6 +149,24 @@ struct QRScannerView: View {
                         .cornerRadius(8)
                 }
             }
+        }
+        .padding()
+        .background(Color.CT.mediaGround.opacity(0.7))
+        .cornerRadius(12)
+        .padding(.horizontal)
+    }
+
+    /// Nobody has shown a code for a while: the camera is off until somebody is there again.
+    private var restingPanel: some View {
+        VStack(spacing: CTSpace.s) {
+            Text("scanner_camera_resting")
+                .font(CTFont.ui(15))
+                .foregroundColor(Color.CT.onMedia)
+                .multilineTextAlignment(.center)
+            Button { scanner.startScanning() } label: {
+                Label("continue", systemImage: "camera").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.resume)
         }
         .padding()
         .background(Color.CT.mediaGround.opacity(0.7))
@@ -401,6 +421,41 @@ private struct ScannerCornerBrackets: Shape {
     }
 }
 
+// MARK: - How long the camera looks
+
+/// Ends a look nobody answers. A camera left open heats the phone: on a 13 mini at a charger the
+/// system reported `serious` after four and a half minutes, with the app itself at 0.1% of the
+/// processor (vault todo 466).
+@MainActor
+@Observable
+final class CameraWatch {
+    /// The camera is off because the time ran out, not because a code was read or the screen left.
+    private(set) var isResting = false
+
+    @ObservationIgnored private let limit: Duration
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    init(limit: Duration = .seconds(60)) { self.limit = limit }
+
+    /// The camera is on. `stop` turns it off when the time is over; a new start counts from zero.
+    func started(stop: @escaping @MainActor () -> Void) {
+        ended()
+        timer = Task { [weak self, limit] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, let self else { return }
+            isResting = true
+            stop()
+        }
+    }
+
+    /// A code was read, or the screen is gone.
+    func ended() {
+        timer?.cancel()
+        timer = nil
+        isResting = false
+    }
+}
+
 // MARK: - QR Code Scanner Logic
 @MainActor
 @Observable
@@ -408,10 +463,15 @@ class QRCodeScanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     var scannedCode: String?
     var isSessionReady = false  // ✅ NEW: Track when session is ready
 
+    let watch = CameraWatch()
+
     private var captureSession: AVCaptureSession?
     private var previewLayer: AVCaptureVideoPreviewLayer?
 
     func startScanning() {
+        // After a rest: the preview on screen is this session's.
+        if let captureSession { return run(captureSession) }
+
         // FIX: Setup session SYNCHRONOUSLY first
         let session = AVCaptureSession()
 
@@ -454,6 +514,11 @@ class QRCodeScanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
             Log.debug("Camera session ready")
         }
 
+        run(session)
+    }
+
+    private func run(_ session: AVCaptureSession) {
+        watch.started { [weak self] in self?.captureSession?.stopRunning() }
         // Only startRunning() is async - setup is sync
         // startRunning() blocks, so Apple has it run off the main thread; this block is the
         // only thing handed the session, and stopScanning() calls stopRunning(), which AVFoundation allows from any thread.
@@ -465,6 +530,7 @@ class QRCodeScanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     }
 
     func stopScanning() {
+        watch.ended()
         captureSession?.stopRunning()
     }
 

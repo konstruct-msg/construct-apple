@@ -78,6 +78,7 @@
 
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "Position the QR code within the frame";
+"scanner_camera_resting" = "The camera is off so that the phone does not heat up.";
 "camera_access_required" = "Camera Access Required";
 "open_settings" = "Open Settings";
 "allow_camera_access_for_qr" = "Please allow camera access in Settings to scan QR codes";

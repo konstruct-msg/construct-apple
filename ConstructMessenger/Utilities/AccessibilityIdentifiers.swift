@@ -203,6 +203,8 @@ enum A11y {
         static let paste = "qrScanner.paste"
         /// "From photo": a QR read out of a picture (vault todo 376). Not on the device-link scanner.
         static let photo = "qrScanner.photo"
+        /// Turns the camera on again after it went off by itself.
+        static let resume = "qrScanner.resume"
     }
 
     enum Account {

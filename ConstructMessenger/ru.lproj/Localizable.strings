@@ -77,6 +77,7 @@
 
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "Поместите QR-код в рамку";
+"scanner_camera_resting" = "Камера выключена, чтобы телефон не грелся.";
 "camera_access_required" = "Требуется доступ к камере";
 "open_settings" = "Открыть настройки";
 "allow_camera_access_for_qr" = "Разрешите доступ к камере в настройках, чтобы сканировать QR-коды";
