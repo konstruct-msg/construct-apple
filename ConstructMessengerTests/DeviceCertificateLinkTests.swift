@@ -405,6 +405,23 @@ final class DeviceCertificateLinkTests: XCTestCase {
         }
     }
 
+    /// Its pinned key is what the first answer is judged against, though recording that answer gives
+    /// the contact rows of their own.
+    ///
+    /// Mutation: what was trusted is read after the answer is recorded.
+    func testAContactWithNoRowsIsNoFirstMeeting() async throws {
+        let (phone, rogue, me) = (try makeDevice(), try makeDevice(), try makeDevice())
+        try await withPeerStore { peer in
+            let container = PersistenceController(inMemory: true).container
+            LocalRepositories.useContactsForTesting(container)
+            defer { LocalRepositories.useContactsForTesting(nil) }
+            try makeContact(peer, in: container, pinning: phone.entry.bundle.identityPublic)
+            let alarms = Alarms()
+            await answer([phone.entry, rogue.entry], of: peer, me: me, alarms: alarms)
+            XCTAssertEqual(alarms.raised, 1)
+        }
+    }
+
     /// Every judged device retired, and what is left has no verdict: this must not read as a first
     /// meeting, or a server passes any device by showing it once without its keys. The same answer
     /// is what a real recovery can look like, between the new device's bundle and its hybrid key.

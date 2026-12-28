@@ -58,6 +58,8 @@ final class ContactAccountKeyTests: XCTestCase {
         var asked = 0
         var givesKey = true
         let address: Data?
+        /// A key nobody signed.
+        static let madeUpKey = OfferedAccountKey(generation: 1, publicKey: Data(repeating: 3, count: 1984), root: nil)
 
         init(_ devices: [HistorySourceTests.Device], address: Data? = nil) {
             self.devices = devices
@@ -289,6 +291,36 @@ final class ContactAccountKeyTests: XCTestCase {
         defer { UserDefaults().removePersistentDomain(forName: suite + ".2") }
         await see(account)
         XCTAssertEqual(account.asked, 3)
+
+        // The numbers were compared since: what is known is not what that verdict left.
+        _ = try await PeerDeviceVetting.check(peer, listing: account.listing, code: try numbers(account), seams: seams(account))
+        await see(account)
+        XCTAssertEqual(account.asked, 4)
+    }
+
+    /// Two answers at once, both read while nothing was trusted. The later verdict is not a second
+    /// first meeting: a server would hold back the key of one to have its own device accepted.
+    ///
+    /// Mutation: only what was trusted when the answer came is trusted.
+    func testAnAnswerHeldBackIsNotASecondFirstMeeting() async throws {
+        let honest = Account([try device()])
+        let held = Account([honest.devices[0], try device()])
+        held.key = Account.madeUpKey
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var late = seams(held)
+        late.accountKey = { _ in
+            for await _ in gate { break }
+            return try await held.answer()
+        }
+        let task = await PeerDeviceVetting.recordAnswer(
+            ofPeer: peer, bundles: held.devices.map(\.entry), activeSet: held.devices.map(\.id),
+            isFullAnswer: true, accountKey: held.named, seams: late
+        )
+        await see(honest)
+        XCTAssertEqual(PeerDeviceJudgement.trusted(ofPeer: peer), [honest.devices[0].id])
+        open.yield()
+        await task?.value
+        XCTAssertEqual(raised, [.unvouchedDevice])
     }
 
     /// Our own account is not a contact.
@@ -474,6 +506,7 @@ final class ContactAccountKeyTests: XCTestCase {
         }
         await model.numbersMatch()
         XCTAssertEqual(taken, [])
+        XCTAssertEqual(model.check, .not)
         await model.load()
         XCTAssertEqual(model.state, .account(.init(own: "own", theirs: shown)))
         await model.numbersMatch()
