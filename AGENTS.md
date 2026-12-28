@@ -235,8 +235,11 @@ control or status; tokens from `ConstructTheme.swift`, never literals. Before to
 - **The product name is `Konstruct`, in Latin, undeclined, in every locale**: `в Konstruct`,
   `Konstruct-ը`, `Konstructの`.
 - App Store copy lives in `fastlane/metadata/` — read `fastlane/metadata/README.md` first.
-- Bar titles in sentence case. UI copy is plain language ("people / chats / device"); code keeps
-  domain names.
+- **English follows Apple:** title style ("Lock After", "Clear Media Cache") for bar titles,
+  section headers, rows, buttons, menu items, options; sentence style for sentences, questions,
+  notes, hints, errors, progress, placeholders. The other locales: only the first letter is a
+  capital. An instruction quotes a label exactly as the label is written.
+- UI copy is plain language ("people / chats / device"); code keeps domain names.
 
 ## Code
 
