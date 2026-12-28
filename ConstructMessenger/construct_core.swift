@@ -803,6 +803,224 @@ public func FfiConverterTypeAccessRenewal_lower(_ value: AccessRenewal) -> UInt6
 
 
 /**
+ * Whether the operator suspended this account, and what it may still send, one rule for every
+ * client (construct-rules `account::suspension`,
+ * decisions/a-ban-closes-every-door-that-knows-the-account.md). The server refuses what reaches
+ * another person, except a sealed send: it names no account, so the client closes that door. The
+ * platform keeps `to_bytes` with the account's other state and wipes it with the account. Ask
+ * `SentinelService.GetTrustStatus` each time the message stream opens: an account that only writes
+ * in chats already begun is never refused, and nothing else lifts a suspension. Since 0.135.
+ */
+public protocol AccountSuspensionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Whether this may be sent now. False: a message is failed, not queued; for `Words` the input
+     * field gives way to why, and where to write.
+     */
+    func allows(outgoing: OutgoingKind)  -> Bool
+    
+    /**
+     * A call was refused: the gRPC status code and the first value of the
+     * `construct-account-refusal` trailer. Whether the refusal says the account is suspended:
+     * show that, not "try again later". Never the status text, and neither renew the session nor
+     * erase anything over it.
+     */
+    func refused(statusCode: UInt32, trailer: String?)  -> Bool
+    
+    /**
+     * The state to keep.
+     */
+    func toBytes() throws  -> Data
+    
+    /**
+     * `GetTrustStatus` answered with this `trust_level`. Whether the state changed. Not called
+     * when the call failed.
+     */
+    func trustLevel(level: Int32)  -> Bool
+    
+}
+/**
+ * Whether the operator suspended this account, and what it may still send, one rule for every
+ * client (construct-rules `account::suspension`,
+ * decisions/a-ban-closes-every-door-that-knows-the-account.md). The server refuses what reaches
+ * another person, except a sealed send: it names no account, so the client closes that door. The
+ * platform keeps `to_bytes` with the account's other state and wipes it with the account. Ask
+ * `SentinelService.GetTrustStatus` each time the message stream opens: an account that only writes
+ * in chats already begun is never refused, and nothing else lifts a suspension. Since 0.135.
+ */
+open class AccountSuspension: AccountSuspensionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_construct_core_fn_clone_accountsuspension(self.handle, $0) }
+    }
+    /**
+     * Not suspended.
+     */
+public convenience init() {
+    let handle =
+        try! rustCall() {
+    uniffi_construct_core_fn_constructor_accountsuspension_new($0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        try! rustCall { uniffi_construct_core_fn_free_accountsuspension(handle, $0) }
+    }
+
+    
+    /**
+     * As it was kept. Bytes that do not read are "not suspended" (the reason is logged).
+     */
+public static func fromBytes(kept: Data) -> AccountSuspension  {
+    return try!  FfiConverterTypeAccountSuspension_lift(try! rustCall() {
+    uniffi_construct_core_fn_constructor_accountsuspension_from_bytes(
+        FfiConverterData.lower(kept),$0
+    )
+})
+}
+    
+
+    
+    /**
+     * Whether this may be sent now. False: a message is failed, not queued; for `Words` the input
+     * field gives way to why, and where to write.
+     */
+open func allows(outgoing: OutgoingKind) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_accountsuspension_allows(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOutgoingKind_lower(outgoing),$0
+    )
+})
+}
+    
+    /**
+     * A call was refused: the gRPC status code and the first value of the
+     * `construct-account-refusal` trailer. Whether the refusal says the account is suspended:
+     * show that, not "try again later". Never the status text, and neither renew the session nor
+     * erase anything over it.
+     */
+open func refused(statusCode: UInt32, trailer: String?) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_accountsuspension_refused(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(statusCode),
+        FfiConverterOptionString.lower(trailer),$0
+    )
+})
+}
+    
+    /**
+     * The state to keep.
+     */
+open func toBytes()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_method_accountsuspension_to_bytes(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * `GetTrustStatus` answered with this `trust_level`. Whether the state changed. Not called
+     * when the call failed.
+     */
+open func trustLevel(level: Int32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_accountsuspension_trust_level(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(level),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountSuspension: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = AccountSuspension
+
+    public static func lift(_ handle: UInt64) throws -> AccountSuspension {
+        return AccountSuspension(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: AccountSuspension) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountSuspension {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: AccountSuspension, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountSuspension_lift(_ handle: UInt64) throws -> AccountSuspension {
+    return try FfiConverterTypeAccountSuspension.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountSuspension_lower(_ value: AccountSuspension) -> UInt64 {
+    return FfiConverterTypeAccountSuspension.lower(value)
+}
+
+
+
+
+
+
+/**
  * The block wishes waiting for the server, per account: the latest replaces one waiting.
  * Persist `to_bytes` after every change.
  */
@@ -25156,6 +25374,113 @@ public func FfiConverterTypeOpenedSealed_lower(_ value: OpenedSealed) -> RustBuf
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What a send is for; every send names one (`AccountSuspension.allows`).
+ */
+
+public enum OutgoingKind: Equatable, Hashable {
+    
+    /**
+     * What a person says or shows to another: a message with anything in it, a forward, an edit, a
+     * reaction, a profile, a request to connect, a copy of a message still owed to a device.
+     */
+    case words
+    /**
+     * Beginning a call or answering one. Ask before an incoming call rings.
+     */
+    case call
+    /**
+     * Deleting one's own message for the other side.
+     */
+    case takeBack
+    /**
+     * So that the account goes on receiving, or to end what was begun: receipts, an answer to a
+     * message that did not open and the message sent again for one, the contact card, a
+     * heartbeat, hanging up or declining.
+     */
+    case upkeep
+    /**
+     * To the account's own devices.
+     */
+    case ownDevices
+
+
+
+}
+
+#if compiler(>=6)
+extension OutgoingKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOutgoingKind: FfiConverterRustBuffer {
+    typealias SwiftType = OutgoingKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OutgoingKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .words
+        
+        case 2: return .call
+        
+        case 3: return .takeBack
+        
+        case 4: return .upkeep
+        
+        case 5: return .ownDevices
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OutgoingKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .words:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .call:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .takeBack:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .upkeep:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .ownDevices:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutgoingKind_lift(_ buf: RustBuffer) throws -> OutgoingKind {
+    return try FfiConverterTypeOutgoingKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOutgoingKind_lower(_ value: OutgoingKind) -> RustBuffer {
+    return FfiConverterTypeOutgoingKind.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum OwnAddressVerdict: Equatable, Hashable {
     
@@ -34493,6 +34818,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_accessrenewal_landed() != 58794) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_accountsuspension_allows() != 24148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accountsuspension_refused() != 3912) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accountsuspension_to_bytes() != 60352) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_accountsuspension_trust_level() != 15139) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_blockwishes_is_empty() != 16426) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35520,6 +35857,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_accessrenewal_new() != 36094) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_accountsuspension_from_bytes() != 57876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_constructor_accountsuspension_new() != 20854) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_constructor_blockwishes_from_bytes() != 39840) {

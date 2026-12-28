@@ -147,7 +147,11 @@ final class OutboundMessagePipeline {
     /// Called again for a message, it sends what is held of each device's copy, as it was encrypted;
     /// `encryptAgain` is for a device that said it could not read those bytes. `plan` may be empty
     /// when the row cannot be rebuilt: then only a held copy goes.
+    ///
+    /// `purpose` has no default: every send says what it is for, because a suspended account may
+    /// make some of them and the server cannot refuse the rest (`SuspendedAccount`).
     func sendToRecipientDevices(
+        purpose: OutgoingKind,
         plan: ChunkedMessagePlan,
         baseMessageId: String,
         senderId: String,
@@ -158,6 +162,10 @@ final class OutboundMessagePipeline {
         onlyDevices: [String]? = nil,
         encryptAgain: Bool = false
     ) async throws -> RecipientSendReport {
+        guard SuspendedAccount.allows(purpose) else {
+            Log.info("Outbound: \(baseMessageId.prefix(8))… not sent — the account is suspended", category: "Outbound")
+            throw AccountSuspended()
+        }
         if kind == .message {
             // Anything owed to this recipient rides out with the message instead of waiting for
             // the receipt grid. Receipts are the only traffic this client emits as a reflex to

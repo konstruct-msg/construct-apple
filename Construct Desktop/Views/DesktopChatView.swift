@@ -371,10 +371,12 @@ struct DesktopChatView: View {
                     .font(CTFont.secondary)
                     .foregroundStyle(Color.CT.textDim)
                 Spacer()
-                Button {
-                    startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
-                } label: {
-                    Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                if !SuspendedAccount.shared.isSuspended {
+                    Button {
+                        startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
+                    } label: {
+                        Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                    }
                 }
             }
             .padding()
@@ -383,7 +385,16 @@ struct DesktopChatView: View {
         }
     }
 
-    private var messageInputView: some View {
+    @ViewBuilder
+    private var messageField: some View {
+        if SuspendedAccount.shared.isSuspended {
+            SuspendedAccountBar()
+        } else {
+            openMessageField
+        }
+    }
+
+    private var openMessageField: some View {
         MessageInputView(
             text: $messageText,
             droppedImages: $chatDropImages,
@@ -443,6 +454,10 @@ struct DesktopChatView: View {
         .task(id: ComposerFileDrafts.shared.pending[viewModel.conversation.chatId]?.count ?? 0) {
             chatDropFileURLs.append(contentsOf: ComposerFileDrafts.shared.take(for: viewModel.conversation.chatId))
         }
+    }
+
+    private var messageInputView: some View {
+        messageField
         .overlay(alignment: .bottomTrailing) {
             if scrollManager.shouldShowScrollToBottomButton && !isEditMode {
                 Button {

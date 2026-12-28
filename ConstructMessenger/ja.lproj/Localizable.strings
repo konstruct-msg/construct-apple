@@ -1450,6 +1450,9 @@
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "サーバーに接続できません。インターネット接続を確認して、もう一度お試しください。";
 "error_server" = "サーバーが今この操作を実行できませんでした。しばらくしてからお試しください。";
+"account_suspended" = "アカウントは停止されています。送信と通話はできません。";
+"account_suspended_title" = "アカウントは停止されています";
+"account_suspended_body" = "メッセージは引き続き届き、読むことができます。送信と通話はできません。誤りだと思われる場合は、こちらにご連絡ください：";
 "error_rate_limited" = "試行回数が多すぎます。少し待ってからもう一度お試しください。";
 "error_sign_in_again" = "続けるには、もう一度サインインしてください。";
 "error_generic" = "問題が発生しました。もう一度お試しください。";

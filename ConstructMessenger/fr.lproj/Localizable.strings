@@ -1370,6 +1370,9 @@
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Pas de connexion au serveur. Vérifiez Internet et réessayez.";
 "error_server" = "Le serveur n’a pas pu le faire pour l’instant. Réessayez plus tard.";
+"account_suspended" = "Votre compte est suspendu. Vous ne pouvez ni écrire ni appeler.";
+"account_suspended_title" = "Votre compte est suspendu";
+"account_suspended_body" = "Vous recevez toujours les messages et pouvez les lire. Vous ne pouvez ni écrire ni appeler. Si vous pensez qu’il s’agit d’une erreur, écrivez-nous :";
 "error_rate_limited" = "Trop de tentatives. Patientez un peu et réessayez.";
 "error_sign_in_again" = "Reconnectez-vous pour continuer.";
 "error_generic" = "Un problème est survenu. Réessayez.";

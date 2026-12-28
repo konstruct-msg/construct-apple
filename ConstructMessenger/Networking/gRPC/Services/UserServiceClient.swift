@@ -301,6 +301,14 @@ final class SentinelServiceClient: Sendable {
             return response.accepted
         }
     }
+
+    /// The account's standing with the operator (`SuspendedAccount`).
+    func getTrustLevel() async throws -> Shared_Proto_Sentinel_V1_TrustLevel {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.getTrustStatus) { grpcClient in
+            let client = Shared_Proto_Sentinel_V1_SentinelService.Client(wrapping: grpcClient)
+            return try await client.getTrustStatus(request: .init(message: .init())).trustLevel
+        }
+    }
 }
 
 /// Sent contact requests seen ACCEPTED and made into contacts, waiting to tell the server so it

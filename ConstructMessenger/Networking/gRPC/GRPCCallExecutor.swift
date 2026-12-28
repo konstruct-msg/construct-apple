@@ -116,6 +116,7 @@ final class GRPCCallExecutor: Sendable {
                 return result
             } catch {
                 lastError = error
+                SuspendedAccount.callFailed(error)
                 handleConnectionCleanup(
                     error: error,
                     usingPersistent: usingPersistent,

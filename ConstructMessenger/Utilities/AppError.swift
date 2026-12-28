@@ -207,6 +207,8 @@ extension AppError {
                  .invalidSignature,
                  .keyStatePersistFailed:       return .keyOperationFailed
             }
+        case let e as RPCError where SuspendedAccount.isNamed(by: e):
+            return .said(AccountSuspended().userText)
         case let e as RPCError:
             switch e.code {
             case .unauthenticated:             return .sessionExpired

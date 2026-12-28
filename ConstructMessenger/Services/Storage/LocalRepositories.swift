@@ -304,10 +304,23 @@ enum LocalRepositories {
     nonisolated(unsafe) private static var _coreStore: LocalStore = initial.core
 
     #if DEBUG
+    /// The app's own session while a test's stands in its place.
+    nonisolated(unsafe) private static var setAside: LocalStoreSession??
+
     /// Every repository on `session`, as macOS runs — a test that drives a whole path on the
-    /// crate; `nil` restores the app's.
-    static func useLocalStoreForTesting(_ session: LocalStoreSession?) {
-        lock.withLock { install(session.map(Backing.localStore) ?? initial) }
+    /// crate; `nil` restores the app's. `asAppSession`: also what asks for the store itself
+    /// (`session`: the photo outbox) gets this one.
+    static func useLocalStoreForTesting(_ session: LocalStoreSession?, asAppSession: Bool = false) {
+        lock.withLock {
+            install(session.map(Backing.localStore) ?? initial)
+            if asAppSession, setAside == nil { setAside = .some(self.session) }
+            if session == nil, let app = setAside {
+                self.session = app
+                setAside = nil
+            } else if asAppSession {
+                self.session = session
+            }
+        }
         CryptoManager.shared.keepOpenedMessages()
     }
 
