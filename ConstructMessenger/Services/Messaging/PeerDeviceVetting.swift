@@ -40,9 +40,13 @@ enum PeerDeviceVetting {
 
     /// The one warning for all the alarms of an answer. The devices a false key brings with it are
     /// part of its story, and comparing the numbers judges them again (`check`).
-    static func notice(for alarms: [ContactAlarm]) -> SecurityNotice? {
-        if alarms.contains(.accountKey) { return .accountKeyReplaced }
-        return alarms.isEmpty ? nil : .unvouchedDevice
+    ///
+    /// `standing`: what the contact's card says now. The core warns once about a refused key, and the
+    /// warning can be gone with the contact, deleted and added again, while the key is still refused.
+    static func notice(for judgement: ContactJudgement, standing: SecurityNotice?) -> SecurityNotice? {
+        let isLost = judgement.key == .replaced && standing?.isAboutAccountKey == false
+        if judgement.alarms.contains(.accountKey) || isLost { return .accountKeyReplaced }
+        return judgement.alarms.isEmpty ? nil : .unvouchedDevice
     }
 
     /// What the verdict needs from outside.
@@ -181,7 +185,8 @@ enum PeerDeviceVetting {
         // First: it takes back a warning about the key, and one about a device may follow.
         if judgement.key == .restored, let key = listing.key { await seams.restored(accountId, key) }
         var shown = true
-        if let notice = notice(for: judgement.alarms) { shown = await seams.raise(notice, accountId) }
+        let standing = (try? LocalRepositories.contacts.contact(accountId))?.securityNotice
+        if let notice = notice(for: judgement, standing: standing) { shown = await seams.raise(notice, accountId) }
         if shown {
             do {
                 try PeerAccountTrust.keep(judgement.known, ofPeer: accountId)
@@ -194,8 +199,10 @@ enum PeerDeviceVetting {
         }
         let settled = judged(deviceIds: deviceIds, verdicts: judgement.devices, alarmsShown: shown)
         PeerDeviceJudgement.mark(settled)
-        // A key nobody spoke for may get its word later, under the same name.
-        let nothingOwed = shown && settled.count == deviceIds.count && judgement.key != .unproven
+        // A key nobody spoke for may get its word later, under the same name; a refused one is looked
+        // at each time, for its warning to stand.
+        let nothingOwed = shown && settled.count == deviceIds.count
+            && judgement.key != .unproven && judgement.key != .replaced
         return nothingOwed ? judgement.known : nil
     }
 

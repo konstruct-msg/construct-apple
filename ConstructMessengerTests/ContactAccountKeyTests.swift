@@ -203,6 +203,41 @@ final class ContactAccountKeyTests: XCTestCase {
         XCTAssertEqual(notice, .accountKeyReplaced)
     }
 
+    /// The core has warned about this key; the contact, deleted and added again, has lost the warning.
+    ///
+    /// Mutations: the card is not looked at; a refused key settles the answer.
+    func testTheWarningComesBackWithTheContact() async throws {
+        let (_, rogue) = try await knownAndFalse()
+        await see(rogue)
+        try LocalRepositories.contacts.delete(peer)
+        try LocalRepositories.contacts.insert(.new(id: peer, isContact: true, addedAt: nil))
+        XCTAssertEqual(notice, SecurityNotice.none)
+        await see(rogue)
+        XCTAssertEqual(notice, .accountKeyReplaced)
+        KeyChangeUX.hideInChat(userId: peer)
+        await see(rogue)
+        XCTAssertEqual(notice, .accountKeyHidden, "put away by the person, and nothing new since")
+    }
+
+    /// A key nobody spoke for at first is taken once the phrase does, in the same run of the app.
+    ///
+    /// Mutation: an unproven key settles the answer.
+    func testAKeyIsLookedAtAgainUntilSomethingSpeaksForIt() async throws {
+        let phrase = try generateMnemonic(wordCount: 12)
+        let address = try RecoveryKey.address(phrase: phrase)
+        try LocalRepositories.contacts.setAccountAddress(peer, address)
+        let account = Account([try device()], address: address)
+        try account.sign()
+        await see(account)
+        try account.sign(withPhrase: phrase)
+        await see(account)
+        XCTAssertEqual(account.asked, 2)
+        let rogue = Account([try device()])
+        try rogue.sign()
+        await see(rogue)
+        XCTAssertEqual(raised, [.accountKeyReplaced], "the first key is held")
+    }
+
     // MARK: - A key that is named and not given
 
     /// Mutations: judged at once without it; never judged without it; the mark is not cleared.
