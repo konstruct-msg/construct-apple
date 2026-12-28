@@ -276,6 +276,7 @@ class ProfileShareViewModel {
             // Every device of theirs. Until 2026-09-22 this reached the pinned one only, so a
             // peer's second device never learned our name or avatar.
             let response = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                purpose: .words,
                 plan: plan,
                 baseMessageId: messageId,
                 senderId: profile.senderId,

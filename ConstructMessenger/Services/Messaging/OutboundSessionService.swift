@@ -411,6 +411,7 @@ final class OutboundSessionService {
             // One copy per device of theirs that we hold a session with: the key is the account's,
             // but each of their devices seals to us on its own and needs it in hand.
             let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                purpose: .upkeep,
                 plan: .whole(card, contentType: Shared_Proto_Core_V1_ContentType.contactCard.byte, messageId: UUID(uuidString: frameId) ?? UUID()),
                 baseMessageId: frameId,
                 senderId: myId,
@@ -478,6 +479,7 @@ final class OutboundSessionService {
             // decisions/sealed-sender-anti-abuse-economics.md) — and N copies to one account ride
             // on one spend unit.
             let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                purpose: .upkeep,
                 plan: .whole(payloadData, contentType: Shared_Proto_Core_V1_ContentType.deliveryReceipt.byte, messageId: UUID(uuidString: receiptId) ?? UUID()),
                 baseMessageId: receiptId,
                 senderId: myId,

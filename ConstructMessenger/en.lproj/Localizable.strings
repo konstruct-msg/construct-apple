@@ -1443,6 +1443,9 @@
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "No connection to the server. Check the internet and try again.";
 "error_server" = "The server couldn’t do this right now. Try again later.";
+"account_suspended" = "Your account is suspended. You can’t write or call.";
+"account_suspended_title" = "Your account is suspended";
+"account_suspended_body" = "You still receive messages and can read them. You can’t write or call. If you think this is a mistake, write to us:";
 "error_rate_limited" = "Too many attempts. Wait a little and try again.";
 "error_sign_in_again" = "Sign in again to continue.";
 "error_generic" = "Something went wrong. Try again.";

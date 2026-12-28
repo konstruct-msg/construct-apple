@@ -58,7 +58,8 @@ struct MessageBubble: View {
         onSaveToNotes: ((TranscriptRow) -> Void)? = nil
     ) {
         // What is said to such a message would go to the chat's peer, with its words quoted.
-        let answerable = !message.isClosed
+        // Nor is anything said while the account is suspended.
+        let answerable = !message.isClosed && !SuspendedAccount.shared.isSuspended
         self.message = message
         self.showsStatusLine = showsStatusLine
         self.isSelected = isSelected

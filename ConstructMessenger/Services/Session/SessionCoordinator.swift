@@ -676,6 +676,7 @@ final class SessionCoordinator: MessageRouterDelegate {
                     return
                 }
                 let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                    purpose: .upkeep,
                     plan: plan,
                     baseMessageId: msg.id,
                     senderId: myId,

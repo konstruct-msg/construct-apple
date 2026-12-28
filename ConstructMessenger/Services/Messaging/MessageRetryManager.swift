@@ -150,6 +150,7 @@ class MessageRetryManager {
         let status: DeliveryStatus
         do {
             let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                purpose: .words,
                 plan: plan,
                 baseMessageId: messageId,
                 senderId: senderId,
@@ -239,6 +240,22 @@ class MessageRetryManager {
         }
     }
 
+    /// Failed, and only the person sends it again: its attempts are spent, so neither the queue nor
+    /// the photo outbox picks it up when the suspension is lifted, which may be weeks later.
+    static func giveUp(_ id: String) {
+        MessageQueueManager.shared.sendEnded(id, .failed)
+        let store = LocalRepositories.messages
+        do {
+            try store.setDeliveryStatus(id, .failed)
+            try store.setRetryCount(id, retryCeiling)
+        } catch {
+            Log.error("\(id.prefix(8))… not marked failed: \(error)", category: "MessageRetryManager")
+        }
+    }
+
+    /// Whether the attempts of this row are spent, so only the person sends it again.
+    static func isGivenUp(_ row: LocalMessage) -> Bool { row.retryCount >= retryCeiling }
+
     // MARK: - Global Queued Messages Processing
 
     /// Process queued messages for ALL chats — called from the background service layer
@@ -269,7 +286,7 @@ class MessageRetryManager {
             guard let chat = try? LocalRepositories.chats.chat(chatId) else { continue }
             switch sendQueuedMessages(inChat: chatId, recipientId: chat.peerId, currentUserId: currentUserId) {
             case .sending, .waitingForRoute, .nothingOwed: left.formUnion(rows)
-            case .noSession, .unsendable: break
+            case .noSession, .unsendable, .suspended: break
             }
         }
         return left
@@ -283,7 +300,7 @@ class MessageRetryManager {
     /// How one drain of a chat's queue ended: `processQueued` reads it, and a test tells a queue
     /// that waits for the route from one stopped further on.
     enum QueueDrain: Equatable {
-        case nothingOwed, waitingForRoute, noSession, unsendable, sending
+        case nothingOwed, suspended, waitingForRoute, noSession, unsendable, sending
     }
     
     /// Send all queued messages for a chat (called when connection is restored)
@@ -325,6 +342,12 @@ class MessageRetryManager {
         // queue that owes nothing. A launch that already ran the old reset has these at `.queued`.
         let sendable = withoutUploadPlaceholders(queuedMessages)
         guard !sendable.isEmpty else { return .nothingOwed }
+
+        guard SuspendedAccount.allows(.words) else {
+            sendable.forEach { Self.giveUp($0.id) }
+            Log.info("sendQueuedMessages: the account is suspended — \(sendable.count) message(s) to \(recipientId.prefix(8))… failed", category: "MessageRetryManager")
+            return .suspended
+        }
 
         // No route: nothing below can leave, and marking attempts would flip the rows to
         // "sending" only to fail them a moment later. One wait drains them when the route is back.

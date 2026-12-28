@@ -49,6 +49,16 @@ extension CallManager {
             return
         }
 
+        // The server gives a suspended account neither relay nor signalling, so the call could not
+        // be taken. Reported and ended, like one from a blocked person.
+        guard SuspendedAccount.allows(.call) else {
+            Log.info("Incoming push not rung — the account is suspended (callId=\(callId.prefix(8))…)", category: "Calls")
+            #if os(iOS)
+            CallKitProvider.shared.reportCallEnded(uuid: reportedUUID)
+            #endif
+            return
+        }
+
         // What the push means is the machine's (`push`): the push and the offer are two carriers
         // of one call, and the offer carries strictly more (build 630).
         switch withMachine({ $0.push(callId: callId, peerUserId: callerId, nowMs: Self.nowMs()) }) {
@@ -244,6 +254,11 @@ extension CallManager {
             "Incoming offer SDP from \(callerUserId.prefix(8))… callId=\(callId.prefix(8))… sdp=\(sdp.utf8.count)b",
             category: "Calls"
         )
+        // One already up when the suspension came goes on.
+        guard SuspendedAccount.allows(.call) || active?.session.id == callId else {
+            Log.info("Offer not rung — the account is suspended (callId=\(callId.prefix(8))…)", category: "Calls")
+            return
+        }
         let recentlyEnded = machine.recentlyEnded(callId: callId, nowMs: Self.nowMs())
         let step = withMachine {
             $0.offer(callId: callId, peerUserId: callerUserId, device: callerDevice, usable: offerSdpIsUsable(sdp),

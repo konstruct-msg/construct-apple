@@ -34,7 +34,7 @@ final class AppErrorTests: XCTestCase {
             ContactLinkError.invalidURL, ContactLinkError.invalidPrefix, ContactLinkError.inviteExpired,
             ContactLinkError.inviteInvalid(secret), ContactLinkError.inviteAlreadyUsed,
             ContactLinkError.verificationFailed(NSError(domain: secret, code: 1)),
-            ContactLinkError.recoveryKeyRequired, ContactLinkError.ownInvite,
+            ContactLinkError.recoveryKeyRequired, ContactLinkError.ownInvite, ContactLinkError.accountSuspended,
             BackupError.invalidMnemonic, BackupError.fileNotFound(secret), BackupError.invalidFile,
             BackupError.decryptionFailed, BackupError.userIdMismatch, BackupError.unsupportedVersion,
             DeviceLinkError.keyGenerationFailed, DeviceLinkError.invalidQRCode,

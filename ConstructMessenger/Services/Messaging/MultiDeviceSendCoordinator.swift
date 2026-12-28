@@ -487,6 +487,7 @@ final class MultiDeviceSendCoordinator {
 
             do {
                 let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                    purpose: .words,
                     plan: plan,
                     baseMessageId: entry.baseMessageId,
                     senderId: entry.senderUserId.isEmpty ? currentUserId : entry.senderUserId,

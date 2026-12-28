@@ -108,6 +108,14 @@ final class ChatSendCoordinator {
 
     // MARK: - Public send entry
 
+    /// Says why when the account is suspended. The pipeline refuses such a send too; asked here, it
+    /// leaves no message in the chat that was never going to go.
+    private func mayWrite() -> Bool {
+        guard !SuspendedAccount.allows(.words) else { return true }
+        ErrorRouter.shared.report(AccountSuspended())
+        return false
+    }
+
     /// True once the send is ours to finish: it is in the chat, or queued for it. False means
     /// nothing was taken, and the caller keeps what the person wrote.
     @discardableResult
@@ -119,6 +127,7 @@ final class ChatSendCoordinator {
         replyToContentOverride: String? = nil
     ) -> Bool {
         Log.info("sendMessage called with \(attachments.count) images, \(fileURLs.count) files", category: "ChatViewModel")
+        guard mayWrite() else { return false }
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let refusal = MessageValidator.refusal(text: text, attachmentCount: attachments.count, fileURLs: fileURLs) {
             ErrorRouter.shared.report(refusal)
@@ -608,6 +617,7 @@ final class ChatSendCoordinator {
                     // second token for the same body.
                     let peerSpendUnit = TokenSpendUnit.forMessage()
                     let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
                         plan: plan,
                         baseMessageId: messageId,
                         senderId: currentUserId,
@@ -843,6 +853,7 @@ final class ChatSendCoordinator {
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
     ) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             Log.error("No recipient/user ID for voice message", category: "ChatViewModel")
@@ -961,6 +972,7 @@ final class ChatSendCoordinator {
     /// placeholder and no upload task, and the reference is stored typed (CTM1 `messageContent`),
     /// never as a JSON shape in the text.
     func sendSticker(_ ref: StickerReference, replyTo: TranscriptRow? = nil) {
+        guard mayWrite() else { return }
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.sticker = ref.wire
         guard let wirePlaintext = try? content.serializedData(), !wirePlaintext.isEmpty else {
@@ -981,6 +993,7 @@ final class ChatSendCoordinator {
     /// Optimistic apply, then the same pipeline as `editMessage`. Never a chat row.
     /// Double-tap likes pass the core's `reactionLike()`.
     func sendReaction(_ message: TranscriptRow, emoji: String) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -1019,6 +1032,7 @@ final class ChatSendCoordinator {
                     isRetryable: SendFailure.isRetryableTransport
                 ) {
                     try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
                         plan: chunkPlan,
                         baseMessageId: actionId,
                         senderId: currentUserId,
@@ -1064,6 +1078,7 @@ final class ChatSendCoordinator {
     // MARK: - Edit
 
     func editMessage(_ message: TranscriptRow, newText: String, editingBinding: @escaping () -> Void) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
         // The text stays in the composer until the server has the edit, so the button can be
@@ -1110,6 +1125,7 @@ final class ChatSendCoordinator {
                     isRetryable: SendFailure.isRetryableTransport
                 ) {
                     try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
                         plan: plan,
                         baseMessageId: editActionId,
                         senderId: currentUserId,
@@ -1154,6 +1170,7 @@ final class ChatSendCoordinator {
     // MARK: - Retry
 
     func retryMessage(_ message: TranscriptRow) {
+        guard mayWrite() else { return }
         if DurablePhotoUploads.shared.retryIfPending(message.id) { return }
         if let payload = pendingUploads.take(message.id) {
             persistenceService.deleteMessage(id: message.id, in: viewContext)

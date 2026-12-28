@@ -383,7 +383,16 @@ struct DesktopChatView: View {
         }
     }
 
-    private var messageInputView: some View {
+    @ViewBuilder
+    private var messageField: some View {
+        if SuspendedAccount.shared.isSuspended {
+            SuspendedAccountBar()
+        } else {
+            openMessageField
+        }
+    }
+
+    private var openMessageField: some View {
         MessageInputView(
             text: $messageText,
             droppedImages: $chatDropImages,
@@ -439,6 +448,10 @@ struct DesktopChatView: View {
             }
         )
         .disabled(isEditMode)
+    }
+
+    private var messageInputView: some View {
+        messageField
         .overlay(alignment: .bottomTrailing) {
             if scrollManager.shouldShowScrollToBottomButton && !isEditMode {
                 Button {

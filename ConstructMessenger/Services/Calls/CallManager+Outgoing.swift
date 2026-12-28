@@ -105,6 +105,12 @@ extension CallManager {
             return
         }
 
+        guard SuspendedAccount.allows(.call) else {
+            Log.info("Outgoing call not started — the account is suspended", category: "Calls")
+            lastError = AccountSuspended().userText.resolved
+            return
+        }
+
         // Client-authoritative mutuality (sealed-sender future): only local contacts.
         // Server reciprocity cannot survive when the server does not see the caller.
         if !ContactPolicy.isCallableContact(userId) {

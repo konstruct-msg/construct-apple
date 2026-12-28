@@ -464,7 +464,16 @@ struct ChatView: View {
         }
     }
     
-    var messageInputView: some View {
+    @ViewBuilder
+    private var messageField: some View {
+        if SuspendedAccount.shared.isSuspended {
+            SuspendedAccountBar()
+        } else {
+            openMessageField
+        }
+    }
+
+    private var openMessageField: some View {
         IOSMessageInputView(
             text: $messageText,
             droppedImages: $chatDropImages,
@@ -538,6 +547,10 @@ struct ChatView: View {
                     .background(Color.CT.bg.opacity(0.85))
             }
         }
+    }
+
+    var messageInputView: some View {
+        messageField
         .overlay(alignment: .bottomTrailing) {
             // Scroll to bottom button (appears when scrolled far from newest)
             if viewport.showJumpButton && !isEditMode {

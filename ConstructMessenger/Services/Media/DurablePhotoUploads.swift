@@ -19,11 +19,22 @@ final class DurablePhotoUploads {
             do {
                 for id in try session.store.pendingPhotoIds() {
                     guard isCurrent(session, userId: currentUserId) else { break }
+                    guard SuspendedAccount.allows(.words) else { return giveUpWaiting() }
+                    guard let row = try session.store.message(id: id), !MessageRetryManager.isGivenUp(row) else { continue }
                     await start(id, session: session, currentUserId: currentUserId)?.value
                 }
             } catch {
                 Log.error("Photo outbox could not be enumerated: \(error)", category: "PhotoOutbox")
             }
+        }
+    }
+
+    /// The account is suspended: every job is failed, and only the person starts it again.
+    func giveUpWaiting() {
+        do {
+            for id in try LocalRepositories.session?.store.pendingPhotoIds() ?? [] { MessageRetryManager.giveUp(id) }
+        } catch {
+            Log.error("Photo outbox could not be enumerated: \(error)", category: "PhotoOutbox")
         }
     }
 

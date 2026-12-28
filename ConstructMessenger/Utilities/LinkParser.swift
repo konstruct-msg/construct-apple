@@ -20,6 +20,8 @@ enum ContactLinkError: Error, LocalizedError, UserFacingError {
     case recoveryKeyRequired
     /// The person's own invite, opened on their own account.
     case ownInvite
+    /// The server took no invite from this account: the operator suspended it (`SuspendedAccount`).
+    case accountSuspended
 
     /// The reason in `inviteInvalid` and the error in `verificationFailed` are for the log: one
     /// is sometimes the server's wording, the other a system error's.
@@ -33,6 +35,7 @@ enum ContactLinkError: Error, LocalizedError, UserFacingError {
         case .verificationFailed:  return UserText("invite_error_verification_failed")
         case .recoveryKeyRequired: return UserText("invite_error_recovery_key_required")
         case .ownInvite:           return UserText("invite_error_own")
+        case .accountSuspended:    return AccountSuspended().userText
         }
     }
 
@@ -140,6 +143,8 @@ struct LinkParser {
             ) {
                 try await InviteServiceClient.shared.acceptInvite(invite: acceptRequest)
             }
+        } catch where SuspendedAccount.isNamed(by: error) {
+            throw ContactLinkError.accountSuspended
         } catch {
             // The server's verdict, not the bridged NSError description. `AcceptInvite` is
             // where a revoked link is refused, and until this classification existed that

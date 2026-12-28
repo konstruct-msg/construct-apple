@@ -216,6 +216,8 @@ enum AccountWipeKeys {
         "construct.mailboxGap.v1",
         "construct.mailboxGap.v2",
         "construct.mailboxGap.v3",
+        // Whether the operator suspended this account (`SuspendedAccount`).
+        "construct.accountSuspension.v1",
         // How far each chat is read, per partner (`ReadBoundaries`, TODO 152): this account's
         // reading, which another account must not inherit.
         "construct.readBoundaries.v1",
@@ -452,6 +454,7 @@ enum AccountWipeKeys {
         "veil:",
         "konstruct://add",
         "construct-device-refusal",
+        "construct-account-refusal",
         "WebRTC-EnableDtlsPqc",
         "presentation",
         "callId",
