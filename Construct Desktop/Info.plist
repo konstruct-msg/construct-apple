@@ -18,6 +18,23 @@
 	<key>ATSApplicationFontsPath</key>
 	<string>.</string>
 	<!--
+	  konstruct: links: a contact's invite and an access link, as on iOS. They arrive in
+	  DesktopRootView.onOpenURL.
+	-->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>cc.konstruct.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>konstruct</string>
+			</array>
+		</dict>
+	</array>
+	<!--
 	  Calls. The translations are the shared InfoPlist.strings; a key is localized only if the
 	  plist declares it. The sandbox side is com.apple.security.device.audio-input in the
 	  entitlements file.

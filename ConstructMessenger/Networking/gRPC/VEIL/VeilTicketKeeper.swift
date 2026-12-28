@@ -107,8 +107,9 @@ final class VeilTicketKeeper {
         case .noneDue:
             return
         case .unnamed:
-            // A device that never had a front gets one from a link. Asking for it here would hand
-            // a front to every account, whether or not it will ever need one.
+            // A device that never had a front gets one from a link, or when the person asks for it
+            // (`AccessRequest`). Asking for it here would hand a front to every account, whether
+            // or not it will ever need one.
             guard !held.isEmpty else { return }
             kind = .unnamed
         case .by(_, let ticket):

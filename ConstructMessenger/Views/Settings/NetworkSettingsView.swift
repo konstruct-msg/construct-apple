@@ -5,6 +5,21 @@
 
 import SwiftUI
 
+/// The field an access link is pasted into.
+private struct AccessLinkPaste: ViewModifier {
+    @Binding var isPresented: Bool
+    @Binding var text: String
+    let take: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(NSLocalizedString("access_paste_link", comment: ""), isPresented: $isPresented) {
+            TextField(NSLocalizedString("access_paste_link", comment: ""), text: $text)
+            Button(NSLocalizedString("veil_config_import", comment: "")) { take(text) }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        }
+    }
+}
+
 struct NetworkSettingsView: View {
     var showNavBar: Bool = true
 
@@ -34,6 +49,7 @@ struct NetworkSettingsView: View {
     /// server reports the flow disabled — read once per appearance, not per redraw.
     @State private var showingVeilVoucher = false
     @State private var veilVoucherOffered = VeilVoucherAvailability.isOffered
+    @State private var accessRequest = AccessRequest()
     #if DEBUG
     @State private var engineQuicOn = FeatureFlags.engineQuicExperimental
     #endif
@@ -431,9 +447,12 @@ struct NetworkSettingsView: View {
             }
             .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
             .padding(.vertical, NetworkSettingsLayout.rowVerticalPadding)
-        }
 
-        Text(LocalizedStringKey(censorshipProtectionFooterKey))
+            if accessSetup.showsAccess { accessRows }
+        }
+        .modifier(accessLinkPaste)
+
+        Text(LocalizedStringKey(accessSetup.footerKey))
             .font(CTFont.caption)
             .foregroundStyle(Color.CT.textDim)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -441,12 +460,74 @@ struct NetworkSettingsView: View {
             .padding(.vertical, NetworkSettingsLayout.footerVerticalPadding)
     }
 
-    private var censorshipProtectionFooterKey: String {
-        switch veilManager.mode {
-        case .off:  return "censorship_protection_footer_off"
-        case .auto: return "censorship_protection_footer_auto"
-        case .on:   return "censorship_protection_footer_on"
+    /// Whether there is access, never where to (decisions/silent-transport-ui.md).
+    private var accessSetup: AccessSetup {
+        AccessSetup(
+            mode: veilManager.mode,
+            configured: hasVeilAccessConfigured,
+            signedIn: KeychainManager.shared.loadSessionToken() != nil,
+            serverGives: veilVoucherOffered
+        )
+    }
+
+    @ViewBuilder
+    private var accessRows: some View {
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Text(LocalizedStringKey(hasVeilAccessConfigured ? "veil_config_active" : "veil_config_none"))
+            .font(CTFont.body)
+            .foregroundColor(hasVeilAccessConfigured ? Color.CT.accent : Color.CT.textDim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
+            .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
+
+        getAccessRow
+
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Button { veilPasteText = ""; showingVeilPaste = true } label: {
+            veilAccessRow(icon: "doc.on.clipboard", title: NSLocalizedString("access_paste_link", comment: ""))
         }
+        .buttonStyle(.plain)
+
+        if let msg = veilImportMessage { accessNote(msg, isError: veilImportIsError) }
+    }
+
+    @ViewBuilder
+    private var getAccessRow: some View {
+        if accessSetup.offersRequest || accessRequest.state == .asking {
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            Button {
+                Task {
+                    await accessRequest.send()
+                    veilVoucherOffered = VeilVoucherAvailability.isOffered
+                    veilTicketRefresh += 1
+                }
+            } label: {
+                veilAccessRow(
+                    icon: "key",
+                    title: NSLocalizedString(accessRequest.state == .asking ? "access_getting" : "access_get", comment: "")
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(accessRequest.state == .asking)
+        }
+        if !hasVeilAccessConfigured, let key = accessRequest.messageKey {
+            accessNote(NSLocalizedString(key, comment: ""), isError: true)
+        }
+    }
+
+    @ViewBuilder
+    private func accessNote(_ text: String, isError: Bool) -> some View {
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Text(text)
+            .font(CTFont.caption)
+            .foregroundStyle(isError ? Color.CT.danger : Color.CT.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
+            .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
+    }
+
+    private var accessLinkPaste: AccessLinkPaste {
+        AccessLinkPaste(isPresented: $showingVeilPaste, text: $veilPasteText, take: handleVeilImport)
     }
 
     // MARK: - VEIL access (per-user ticket import)
@@ -480,6 +561,8 @@ struct NetworkSettingsView: View {
             .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
             .padding(.vertical, NetworkSettingsLayout.rowVerticalPadding)
 
+            getAccessRow
+
             ConstructRowDivider(indent: CTLayout.edgePad)
             Button { showingVeilScanner = true } label: {
                 veilAccessRow(icon: "qrcode.viewfinder", title: NSLocalizedString("veil_config_scan", comment: ""))
@@ -500,15 +583,7 @@ struct NetworkSettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            if let msg = veilImportMessage {
-                ConstructRowDivider(indent: CTLayout.edgePad)
-                Text(msg)
-                    .font(CTFont.caption)
-                    .foregroundStyle(veilImportIsError ? Color.CT.danger : Color.CT.accent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
-                    .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
-            }
+            if let msg = veilImportMessage { accessNote(msg, isError: veilImportIsError) }
         }
         .sheet(isPresented: $showingVeilScanner) {
             QRScannerView { code in
@@ -523,11 +598,7 @@ struct NetworkSettingsView: View {
         }) {
             VeilVoucherQRSheet().sheetNavigation()
         }
-        .alert(NSLocalizedString("veil_config_paste", comment: ""), isPresented: $showingVeilPaste) {
-            TextField(NSLocalizedString("veil_config_paste", comment: ""), text: $veilPasteText)
-            Button(NSLocalizedString("veil_config_import", comment: "")) { handleVeilImport(veilPasteText) }
-            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
-        }
+        .modifier(accessLinkPaste)
     }
 
     private func veilAccessRow(icon: String, title: String) -> some View {
@@ -555,7 +626,7 @@ struct NetworkSettingsView: View {
         switch VeilVoucherRedemption.redeem(text) {
         case .success:
             veilImportIsError = false
-            veilImportMessage = NSLocalizedString("veil_config_import_ok", comment: "")
+            veilImportMessage = nil // the row above says that access is there now
             veilTicketRefresh += 1
         case .failure(let err):
             veilImportIsError = true
