@@ -188,6 +188,8 @@ final class SharedChatTests: XCTestCase {
         }
     }
 
+    private struct NotAsked: Error { let step: String }
+
     /// Both screens open, his code read by her camera; he is asked.
     private func meet(withMedia: Bool = true) async throws -> (giver: SharedChatViewModel, taker: SharedChatViewModel) {
         let taker = screen(boryas, giving: false, contact: Self.anna)
@@ -198,7 +200,9 @@ final class SharedChatTests: XCTestCase {
         await until("measured", giver) { if case .ready = $0 { true } else { false } }
         giver.withMedia = withMedia
         scan(try XCTUnwrap(taker.code), with: giver)
-        await until("asked", taker, isAsked)
+        // Over without a question: said at once, not after each later wait has run out.
+        await until("asked or over", taker) { isAsked($0) || isOver($0) }
+        guard isAsked(taker.step) else { throw NotAsked(step: "\(taker.step)") }
         return (giver, taker)
     }
 
