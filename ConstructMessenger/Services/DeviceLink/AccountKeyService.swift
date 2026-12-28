@@ -7,7 +7,8 @@
 //
 //  The core decides everything from what the server lists now; this service fetches the listing, asks
 //  the core, and carries out its answer. A step that was lost is made again from the next listing, so
-//  nothing here is kept between launches and nothing is retried by a timer.
+//  nothing here is kept between launches and nothing is retried by a timer. The twelve words replace
+//  the key when a device was lost, or all of them were.
 //
 
 import Foundation
@@ -26,6 +27,9 @@ final class AccountKeyService {
         var answer: @MainActor (OwnAccountListing, _ from: String, _ request: Data) throws -> Data?
         var sign: @MainActor (OwnAccountListing, _ phrase: String) throws -> AccountKeyUpload?
         var publish: @MainActor (AccountKeyUpload) async throws -> Void
+        var replace: @MainActor (OwnAccountListing, _ phrase: String, _ staying: [String]) throws -> AccountKeyUpload
+        /// The server takes off every device the upload does not name.
+        var publishReplacement: @MainActor (AccountKeyUpload) async throws -> Void
         /// True when every device named got it.
         var send: @MainActor (
             Shared_Proto_Core_V1_ContentType, _ body: Data, _ devices: Set<String>, _ account: String
@@ -42,8 +46,11 @@ final class AccountKeyService {
         let unknown: Set<String>
         /// The app there is too old to hold the key.
         let outdated: Set<String>
+        /// The account has a key and no device of ours is left to hand it over: the twelve words make
+        /// the next one.
+        var needsWords = false
 
-        var needsPerson: Bool { standing == .disputed || !unknown.isEmpty }
+        var needsPerson: Bool { standing == .disputed || needsWords || !unknown.isEmpty }
     }
 
     /// nil until the first listing is read.
@@ -54,6 +61,20 @@ final class AccountKeyService {
     @ObservationIgnored private(set) var handed: [String: Data] = [:]
     @ObservationIgnored private(set) var requests: [String: Data] = [:]
     @ObservationIgnored private var phrase: String?
+
+    /// The words this account was recovered with, until its key is ours. In memory alone: after a
+    /// restart `State.needsWords` asks for them again.
+    @ObservationIgnored private var recovered: String?
+    @ObservationIgnored private var replacements: [Replacement] = []
+    /// A new key whose upload was not answered. The server may have it, so the same one goes out
+    /// again: another in its place, and the account's key could be one nobody holds.
+    @ObservationIgnored private var unanswered: (upload: AccountKeyUpload, staying: Set<String>)?
+
+    private struct Replacement {
+        let words: String
+        let staying: Set<String>
+        let done: CheckedContinuation<Void, Error>
+    }
 
     @ObservationIgnored private var account: String?
     @ObservationIgnored private var running: Task<Void, Never>?
@@ -103,14 +124,44 @@ final class AccountKeyService {
         return run()
     }
 
+    /// The account came back by its twelve words, to this device alone. Its key left with the devices
+    /// that held it, so the words make the next one, once the server lists this device with its keys:
+    /// the `refresh` after they are published.
+    func recovered(_ account: String, withPhrase words: String) {
+        enter(account)
+        recovered = words
+    }
+
+    /// A new key by the twelve words: a device was lost or stolen. `staying`, this device among them,
+    /// are the account's from then on, and the server takes the rest off. Returns once the server
+    /// lists the new key.
+    func replace(withPhrase words: String, staying: Set<String>) async throws {
+        try await withCheckedThrowingContinuation { done in
+            replacements.append(Replacement(words: words, staying: staying, done: done))
+            run()
+        }
+    }
+
+    /// The account left this device.
+    func forget() {
+        account = nil
+        clear()
+    }
+
     // MARK: - One pass at a time
 
     private func enter(_ account: String) {
         guard self.account != account else { return }
         self.account = account
+        clear()
+    }
+
+    private func clear() {
         state = nil
         handed = [:]
         requests = [:]
+        recovered = nil
+        unanswered = nil
     }
 
     @discardableResult
@@ -120,12 +171,78 @@ final class AccountKeyService {
         let task = Task {
             while wanted {
                 wanted = false
+                await replaceWhatIsAsked()
                 await pass()
             }
             running = nil
         }
         running = task
         return task
+    }
+
+    private func replaceWhatIsAsked() async {
+        while !replacements.isEmpty {
+            let next = replacements.removeFirst()
+            do {
+                guard let current = d.currentAccount(), !current.isEmpty else { throw CancellationError() }
+                enter(current)
+                try await replaceKey(current, words: next.words, staying: next.staying)
+                next.done.resume()
+            } catch {
+                Log.error("ACCOUNT_KEY: not replaced: \(error)", category: "Crypto")
+                next.done.resume(throwing: error)
+            }
+        }
+        guard let current = d.currentAccount(), !current.isEmpty else { return }
+        enter(current)
+        guard let words = recovered else { return }
+        do {
+            try await replaceKey(current, words: words, staying: nil)
+            recovered = nil
+        } catch {
+            Log.error("ACCOUNT_KEY: recovered, the key not replaced yet: \(error)", category: "Crypto")
+        }
+    }
+
+    /// Until the server lists the new key. `staying` nil: after a recovery, every device listed stays,
+    /// and a key this device holds already will do.
+    private func replaceKey(_ accountId: String, words: String, staying: Set<String>?) async throws {
+        var failure: Error = AccountKeyListing.FetchError.changesWhileRead
+        for _ in 0..<Self.maxUploads {
+            let listing = try await list(accountId)
+            // The key that went out before is ours from the moment the server lists it.
+            let step = try d.step(listing)
+            let arrived = unanswered.map { $0.upload.publicKey == listing.key?.publicKey && $0.staying == staying }
+            if arrived == true || (staying == nil && step.standing == .held) {
+                unanswered = nil
+                // The first key of an account may have gone out without the words.
+                phrase = words
+                Log.info("ACCOUNT_KEY: replaced generation=\(listing.key?.generation ?? 0)", category: "Crypto")
+                return
+            }
+            let stay = staying ?? Set(listing.devices.map(\.device.deviceId))
+            let next = (listing.key?.generation ?? 0) + 1
+            let upload: AccountKeyUpload
+            if let sent = unanswered, sent.upload.generation == next, sent.staying == stay {
+                upload = sent.upload
+            } else {
+                upload = try d.replace(listing, words, stay.sorted())
+            }
+            unanswered = (upload, stay)
+            do {
+                try await d.publishReplacement(upload)
+            } catch {
+                failure = error
+                if Self.listingMovedOn(error) {
+                    unanswered = nil
+                } else if Self.refused(error) {
+                    unanswered = nil
+                    throw error
+                }
+                Log.info("ACCOUNT_KEY: replacement not confirmed: \(error) — read again", category: "Crypto")
+            }
+        }
+        throw failure
     }
 
     private func pass() async {
@@ -157,7 +274,10 @@ final class AccountKeyService {
             listing = try await list(accountId)
             step = try d.step(listing)
         }
-        state = State(standing: step.standing, unknown: Set(step.unknown), outdated: Set(step.outdated))
+        state = State(
+            standing: step.standing, unknown: Set(step.unknown), outdated: Set(step.outdated),
+            needsWords: step.standing == .waiting && step.ask.isEmpty && step.unknown.isEmpty
+        )
         Log.info(
             "ACCOUNT_KEY: \(step.standing) generation=\(listing.key?.generation ?? 0) devices=\(listing.devices.count) "
                 + "unknown=[\(Self.short(step.unknown))] outdated=[\(Self.short(step.outdated))] uploads=\(uploads)",
@@ -225,6 +345,14 @@ final class AccountKeyService {
         return code == .alreadyExists || code == .failedPrecondition
     }
 
+    /// The server looked at it and said no. Anything else may have come after it was written.
+    private static func refused(_ error: Error) -> Bool {
+        switch (error as? RPCError)?.code {
+        case .invalidArgument, .permissionDenied, .unauthenticated, .unimplemented, .resourceExhausted: return true
+        default: return false
+        }
+    }
+
     private static func short(_ devices: [String]) -> String {
         devices.map { String($0.prefix(8)) }.joined(separator: ",")
     }
@@ -240,6 +368,8 @@ extension AccountKeyService.Dependencies {
             answer: { try CryptoManager.shared.answerAccountKeyRequest($0, from: $1, request: $2) },
             sign: { try CryptoManager.shared.signAccountKey($0, withPhrase: $1) },
             publish: { try await AuthServiceClient.shared.publishAccountKey(.init($0)) },
+            replace: { try CryptoManager.shared.replaceAccountKey($0, withPhrase: $1, staying: $2) },
+            publishReplacement: { try await AuthServiceClient.shared.replaceAccountKey(.init($0)) },
             send: { await MultiDeviceSendCoordinator.shared.sendAccountKeyFrame($0, body: $1, to: $2, account: $3) },
             address: { AccountAddress.own() },
             rememberAddress: { AccountAddress.rememberOwn($0) },

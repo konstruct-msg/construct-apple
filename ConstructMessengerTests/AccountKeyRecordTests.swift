@@ -58,6 +58,20 @@ final class AccountKeyRecordTests: XCTestCase {
         XCTAssertEqual(try made(for: account), key)
     }
 
+    /// The server may have taken a new key before the app died, and the words are not at hand again.
+    ///
+    /// Mutation: the new key is not saved.
+    func testANewKeyOutlivesTheProcess() throws {
+        let phrase = try generateMnemonic(wordCount: 12)
+        var listing = OwnAccountListing(
+            accountId: account, address: try RecoveryKey.address(phrase: phrase), key: nil, devices: [entry], pins: nil
+        )
+        let upload = try CryptoManager.shared.replaceAccountKey(listing, withPhrase: phrase, staying: [deviceId])
+        try launch()
+        listing.key = OfferedAccountKey(generation: upload.generation, publicKey: upload.publicKey, root: upload.root)
+        XCTAssertEqual(try CryptoManager.shared.accountKeyStep(listing).standing, .held)
+    }
+
     /// Mutation: one record for every account.
     func testAnotherAccountsKeyIsNotThisOnes() throws {
         let key = try made(for: account)

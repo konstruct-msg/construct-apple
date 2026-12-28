@@ -35,6 +35,7 @@ struct DevicesView: View {
     var showNavBar: Bool = true
 
     @Environment(AuthViewModel.self) private var authViewModel
+    @Environment(AccountRecoveryViewModel.self) private var recoveryVM
 
     @State private var devices: [AuthServiceClient.LinkedDevice] = []
     @State private var isLoading = false
@@ -49,6 +50,7 @@ struct DevicesView: View {
     @State private var showHistoryReceive = false
     @State private var showsCode = false
     @State private var scansCode = false
+    @State private var showsLost = false
 
     /// What the account's key says of the devices listed (`AccountKeyService`).
     private var accountKey: AccountKeyService.State? { AccountKeyService.shared.state }
@@ -73,6 +75,25 @@ struct DevicesView: View {
                                     .font(CTFont.secondary)
                                     .foregroundStyle(Color.CT.text)
                                     .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .deviceRowInsets()
+                        }
+                    }
+
+                    if accountKey?.needsWords == true {
+                        CTSectionGroup {
+                            VStack(alignment: .leading, spacing: DevicesSettingsLayout.rowContentSpacing) {
+                                HStack(alignment: .firstTextBaseline, spacing: DevicesSettingsLayout.rowContentSpacing) {
+                                    CTStatusBadge(status: .warning)
+                                    Text(LocalizedStringKey("account_key_needs_words"))
+                                        .font(CTFont.secondary)
+                                        .foregroundStyle(Color.CT.text)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Button(LocalizedStringKey("account_key_enter_words")) { showsLost = true }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .deviceRowInsets()
@@ -199,7 +220,19 @@ struct DevicesView: View {
                                         showSignOutOthersConfirm = true
                                     }
                                 }
+                                if !otherDevices.isEmpty {
+                                    ConstructRowDivider(indent: DevicesSettingsLayout.dividerIndent)
+                                    ConstructActionRow(systemImage: "exclamationmark.shield", title: LocalizedStringKey("device_lost"), role: .destructive) {
+                                        showsLost = true
+                                    }
+                                }
                             }
+                        }
+                        if !otherDevices.isEmpty {
+                            Text(LocalizedStringKey("device_lost_hint"))
+                                .font(CTFont.secondary)
+                                .foregroundStyle(Color.CT.textDim)
+                                .settingsSectionHintInsets()
                         }
                         if !removesOthers && !otherDevices.isEmpty {
                             Text(LocalizedStringKey("sign_out_others_primary_only"))
@@ -244,6 +277,10 @@ struct DevicesView: View {
         .sheet(isPresented: $scansCode) {
             // The device it knew by the code is told to `AccountKeyService` by the check itself.
             DeviceCodeScanView(userId: KeychainManager.shared.loadUserID() ?? "") {}
+        }
+        .sheet(isPresented: $showsLost) {
+            DeviceLostView(model: lostDeviceModel()) { Task { await loadDevices() } }
+                .sheetNavigation()
         }
         .sheet(isPresented: $showingQRSheet) { DeviceLinkQRSheet().sheetNavigation() }
         .confirmationDialog(
@@ -351,6 +388,18 @@ struct DevicesView: View {
         }
     }
 
+    // MARK: - Lost or stolen
+
+    private func lostDeviceModel() -> DeviceLostModel {
+        DeviceLostModel(
+            thisDevice: KeychainManager.shared.loadDeviceID() ?? "",
+            others: devices.filter { !$0.isCurrent }.map {
+                .init(id: $0.id, name: $0.nameWithId, concern: DeviceConcern.of($0.id, in: accountKey))
+            },
+            dependencies: .live(recoveryVM)
+        )
+    }
+
     // MARK: - Network
 
     private func loadDevices() async {
@@ -433,6 +482,13 @@ enum DeviceConcern: Hashable, CaseIterable {
         switch self {
         case .unverified: return "device_unverified_hint"
         case .outdated: return "device_outdated_hint"
+        }
+    }
+
+    var whyItCannotStay: String {
+        switch self {
+        case .unverified: return "device_lost_unverified"
+        case .outdated: return "device_lost_outdated"
         }
     }
 }
@@ -604,6 +660,7 @@ private extension View {
     return NavigationStack {
         DevicesView()
             .environment(authViewModel)
+            .environment(AccountRecoveryViewModel())
     }
     .preferredColorScheme(.dark)
 }

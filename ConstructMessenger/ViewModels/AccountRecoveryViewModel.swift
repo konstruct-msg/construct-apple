@@ -153,6 +153,16 @@ final class AccountRecoveryViewModel {
 
     var enteredWords: [String] = Array(repeating: "", count: 12)
 
+    /// The words, to whoever replaces the account's key with them; replaceable in tests.
+    var keepForNewKey: (_ account: String, _ phrase: String) -> Void = {
+        AccountKeyService.shared.recovered($0, withPhrase: $1)
+    }
+
+    /// `GetRecoveryStatus`, replaceable in tests.
+    var recoveryStatus: () async throws -> AuthServiceClient.RecoveryStatus = {
+        try await AuthServiceClient.shared.getRecoveryStatus()
+    }
+
     // MARK: - Confirm flow state
 
     enum ConfirmStep: Equatable {
@@ -206,12 +216,9 @@ final class AccountRecoveryViewModel {
 
     /// Shows the silently made phrase, after Face ID / Touch ID / the passcode.
     func startBackup() async {
-        guard let userId = AuthSessionManager.shared.currentUserId,
-              let phrase = await phraseStore.readHeld(
-                account: userId,
-                reason: NSLocalizedString("recovery_backup_auth_reason", comment: "")
-              )
-        else { return }
+        guard let phrase = await heldPhrase(
+            reason: NSLocalizedString("recovery_backup_auth_reason", comment: "")
+        ) else { return }
         beginQuiz(with: phrase)
     }
 
@@ -368,7 +375,7 @@ final class AccountRecoveryViewModel {
                 isSetup = true
             }
             do {
-                let status = try await AuthServiceClient.shared.getRecoveryStatus()
+                let status = try await recoveryStatus()
                 isSetup = status.isSetup
                 isHybrid = status.isHybrid
                 fingerprint = status.fingerprint
@@ -472,6 +479,8 @@ final class AccountRecoveryViewModel {
             // hybrid now: the server kept the claim's ML-DSA half.
             AccountAddress.rememberOwn(claim.address)
             OrientationStore.markCompleted(userId: response.userId)
+            // The account's key left with the devices that held it.
+            keepForNewKey(response.userId, enteredMnemonic)
 
             // The keys peers need (SPK, Kyber, one-time keys, the hybrid identity) are published
             // by the post-auth maintenance `AuthViewModel.completeAccountRecovery` starts. They
@@ -495,38 +504,62 @@ final class AccountRecoveryViewModel {
     /// An account whose key is Ed25519 alone is completed with the same input (`upgrade`): this
     /// is the one place a phrase that is nowhere on the device can do it.
     func submitConfirm() async {
-        let phrase = confirmPhrase
+        confirmStep = .checking
+        do {
+            AccountKeyService.shared.sign(withPhrase: try await confirmed(confirmPhrase))
+            confirmPhrase = ""
+            confirmStep = .done
+        } catch {
+            confirmStep = .failed(Self.errorMessage(from: error))
+        }
+    }
+
+    /// The phrase as typed, once it is known to be this account's. The address is kept and the
+    /// account's key is complete by the time it returns.
+    func confirmed(_ typed: String) async throws -> String {
+        let phrase = typed
             .split(whereSeparator: { $0.isWhitespace })
             .map { $0.lowercased() }
             .joined(separator: " ")
-        guard validateMnemonic(mnemonic: phrase) else {
-            confirmStep = .failed(NSLocalizedString("recovery_confirm_invalid_phrase", comment: ""))
-            return
-        }
-        confirmStep = .checking
+        guard validateMnemonic(mnemonic: phrase) else { throw PhraseRefusal.notAPhrase }
         do {
             let key = try RecoveryKey.address(phrase: phrase)
-            let status = try await AuthServiceClient.shared.getRecoveryStatus()
-            guard status.isSetup, let fingerprint = status.fingerprint else {
-                confirmStep = .failed(NSLocalizedString("recovery_error_not_configured", comment: ""))
-                return
-            }
+            let status = try await recoveryStatus()
+            guard status.isSetup, let fingerprint = status.fingerprint else { throw PhraseRefusal.notSetUp }
             guard accountAddressOwnVerdict(stored: key, serverFingerprint: fingerprint) == .confirmed else {
-                confirmStep = .failed(NSLocalizedString("recovery_confirm_other_account", comment: ""))
-                return
+                throw PhraseRefusal.anotherAccount
             }
             AccountAddress.rememberOwn(key)
             isHybrid = status.isHybrid
             if !status.isHybrid, let userId = AuthSessionManager.shared.currentUserId {
                 try await upgrade(phrase: phrase, userId: userId)
             }
-            AccountKeyService.shared.sign(withPhrase: phrase)
-            confirmPhrase = ""
-            confirmStep = .done
+            return phrase
         } catch {
             logFailure("confirm", error)
-            confirmStep = .failed(Self.errorMessage(from: error))
+            throw error
         }
+    }
+
+    enum PhraseRefusal: Error {
+        case notAPhrase
+        case notSetUp
+        case anotherAccount
+
+        var message: String {
+            switch self {
+            case .notAPhrase: return NSLocalizedString("recovery_confirm_invalid_phrase", comment: "")
+            case .notSetUp: return NSLocalizedString("recovery_error_not_configured", comment: "")
+            case .anotherAccount: return NSLocalizedString("recovery_confirm_other_account", comment: "")
+            }
+        }
+    }
+
+    /// The phrase made for the person and not copied yet, after Face ID / Touch ID / the passcode;
+    /// nil when it is not here or the person said no.
+    func heldPhrase(reason: String) async -> String? {
+        guard let userId = AuthSessionManager.shared.currentUserId else { return nil }
+        return await phraseStore.readHeld(account: userId, reason: reason)
     }
 
     func resetConfirm() {
@@ -563,6 +596,7 @@ final class AccountRecoveryViewModel {
     /// (GRPCCore.RPCError error 1)", so no branch ever matched: every refusal — a key already set,
     /// an expired signature, a server fault — showed that sentence, and nothing was logged.
     static func errorMessage(from error: Error) -> String {
+        if let refusal = error as? PhraseRefusal { return refusal.message }
         guard let rpc = error as? RPCError else { return error.userFacingMessage }
         switch rpc.code {
         case .notFound: return NSLocalizedString("recovery_error_not_found", comment: "")
