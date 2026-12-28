@@ -114,6 +114,10 @@ final class SealedControlChannelTests: XCTestCase {
                 "ct=\(ct) must be watched for no-routing-decision fallthrough"
             )
         }
+        // Inside the ciphertext, between our own devices only. Mutation: leave one out of the list.
+        for type in [Shared_Proto_Core_V1_ContentType.accountKey, .accountKeyRequest, .chatJoins] {
+            XCTAssertTrue(ContentTypeRouting.isKnownControlContentType(type.byte), "\(type)")
+        }
         XCTAssertFalse(ContentTypeRouting.isKnownControlContentType(1),
                         "plain e2EeSignal is not a control fallthrough watch")
         XCTAssertFalse(ContentTypeRouting.isKnownControlContentType(0))

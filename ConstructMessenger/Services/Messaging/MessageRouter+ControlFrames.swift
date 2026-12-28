@@ -72,6 +72,9 @@ extension MessageRouter {
         case .accountKey, .accountKeyRequest:
             // Goes only between our own devices.
             Log.error("SECURITY[account_key_from_contact]: from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
+        case .chatJoins:
+            // Goes only between our own devices: from a contact it would join our chats at their word.
+            Log.error("SECURITY[chat_joins_from_contact]: from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
         case .heartbeat:
             // A liveness probe: decrypting it exercised the ratchet, which was the point.
             Log.debug("Heartbeat received from \(otherUserId.prefix(8))… — session healthy", category: "MessageRouter")

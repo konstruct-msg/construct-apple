@@ -3098,6 +3098,19 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func chatForPeer(peerId: String) throws  -> LocalChat?
     
     /**
+     * `body` went to every one of our other devices. If the chats changed meanwhile there is a new
+     * one to send.
+     */
+    func chatJoinsSent(body: Data) throws 
+    
+    /**
+     * The body to send our other devices as `ChatJoins` (type 130), and nobody else; null while
+     * they need none. Ask at launch, after `continue_chat` and `undo_chat_continuation`, after
+     * `take_chat_joins`, and when a device is linked. Once it is sent: `chat_joins_sent`.
+     */
+    func chatJoinsToSend() throws  -> Data?
+    
+    /**
      * A page of a chat's media of `kinds` (all when empty), newest first. The cursor is the last
      * item of the previous page — all three of `before_*` or none — so a cut album continues.
      */
@@ -3574,6 +3587,12 @@ public protocol LocalStoreProtocol: AnyObject, Sendable {
     func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate: Data) throws  -> Bool
     
     /**
+     * Joins and separates the chats here as the person did on the device `body` is from
+     * (`ControlType.ChatJoins`). The chats whose preview has to be set from their last message.
+     */
+    func takeChatJoins(body: Data) throws  -> [String]
+    
+    /**
      * Takes the past account out again, with its messages: both chats, or null when the chat was
      * never with it. Both previews lose their text; set them from each transcript's last message.
      */
@@ -3819,6 +3838,31 @@ open func chatForPeer(peerId: String)throws  -> LocalChat?  {
     uniffi_construct_core_fn_method_localstore_chat_for_peer(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(peerId),$0
+    )
+})
+}
+    
+    /**
+     * `body` went to every one of our other devices. If the chats changed meanwhile there is a new
+     * one to send.
+     */
+open func chatJoinsSent(body: Data)throws   {try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_chat_joins_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(body),$0
+    )
+}
+}
+    
+    /**
+     * The body to send our other devices as `ChatJoins` (type 130), and nobody else; null while
+     * they need none. Ask at launch, after `continue_chat` and `undo_chat_continuation`, after
+     * `take_chat_joins`, and when a device is linked. Once it is sent: `chat_joins_sent`.
+     */
+open func chatJoinsToSend()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_chat_joins_to_send(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -5127,6 +5171,19 @@ open func stagePhotoUpload(placeholder: LocalMessage, photo: Data, albumTemplate
 }
     
     /**
+     * Joins and separates the chats here as the person did on the device `body` is from
+     * (`ControlType.ChatJoins`). The chats whose preview has to be set from their last message.
+     */
+open func takeChatJoins(body: Data)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeLocalStoreError_lift) {
+    uniffi_construct_core_fn_method_localstore_take_chat_joins(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(body),$0
+    )
+})
+}
+    
+    /**
      * Takes the past account out again, with its messages: both chats, or null when the chat was
      * never with it. Both previews lose their text; set them from each transcript's last message.
      */
@@ -6339,6 +6396,12 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func opensWithoutOneTimePrekey(contactId: String)  -> Bool
     
+    /**
+     * Our own code, to read to a contact: six groups of five digits, of the key this device holds.
+     * Null while it holds none.
+     */
+    func ownAccountCode(accountId: String)  -> String?
+    
     func peerHandshakeHeld(devices: [String])  -> Bool
     
     func pendingMessageCount(contactId: String)  -> UInt32
@@ -7268,6 +7331,19 @@ open func opensWithoutOneTimePrekey(contactId: String) -> Bool  {
     uniffi_construct_core_fn_method_orchestratorcore_opens_without_one_time_prekey(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(contactId),$0
+    )
+})
+}
+    
+    /**
+     * Our own code, to read to a contact: six groups of five digits, of the key this device holds.
+     * Null while it holds none.
+     */
+open func ownAccountCode(accountId: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_own_account_code(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),$0
     )
 })
 }
@@ -18150,11 +18226,12 @@ public enum AccountKeyVerdict: Equatable, Hashable {
      */
     case unproven
     /**
-     * Not taken: another key, and nobody known speaks for it. In `alarms` the first time.
+     * Not taken: another key, and nobody known speaks for it. In `alarms` the first time; the way
+     * out is `take_checked_contact_key`.
      */
     case replaced
     /**
-     * Not taken: older than the one known.
+     * Not taken: older than the one known. `take_checked_contact_key` takes this one too.
      */
     case outdated
     case malformed
@@ -20825,6 +20902,11 @@ public enum ControlType: Equatable, Hashable {
      */
     case accountKeyRequest
     /**
+     * The joined chats a device of ours holds: `LocalStore.take_chat_joins`. From anybody else, and
+     * from a device the account key does not vouch for, it is dropped.
+     */
+    case chatJoins
+    /**
      * A number from the silent range (128 up) this build does not know: from a newer version. Drop it.
      */
     case unknown(number: UInt8
@@ -20866,7 +20948,9 @@ public struct FfiConverterTypeControlType: FfiConverterRustBuffer {
         
         case 9: return .accountKeyRequest
         
-        case 10: return .unknown(number: try FfiConverterUInt8.read(from: &buf)
+        case 10: return .chatJoins
+        
+        case 11: return .unknown(number: try FfiConverterUInt8.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -20913,8 +20997,12 @@ public struct FfiConverterTypeControlType: FfiConverterRustBuffer {
             writeInt(&buf, Int32(9))
         
         
-        case let .unknown(number):
+        case .chatJoins:
             writeInt(&buf, Int32(10))
+        
+        
+        case let .unknown(number):
+            writeInt(&buf, Int32(11))
             FfiConverterUInt8.write(number, into: &buf)
             
         }
@@ -24681,6 +24769,11 @@ public enum LocalStoreError: Swift.Error, Equatable, Hashable, Foundation.Locali
     
     case Closed(message: String)
     
+    /**
+     * The bytes another device sent do not read; nothing was changed.
+     */
+    case Malformed(message: String)
+    
     case Storage(message: String)
     
 
@@ -24726,7 +24819,11 @@ public struct FfiConverterTypeLocalStoreError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .Storage(
+        case 5: return .Malformed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .Storage(
             message: try FfiConverterString.read(from: &buf)
         )
         
@@ -24749,8 +24846,10 @@ public struct FfiConverterTypeLocalStoreError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         case .Closed(_ /* message is ignored*/):
             writeInt(&buf, Int32(4))
-        case .Storage(_ /* message is ignored*/):
+        case .Malformed(_ /* message is ignored*/):
             writeInt(&buf, Int32(5))
+        case .Storage(_ /* message is ignored*/):
+            writeInt(&buf, Int32(6))
 
         
         }
@@ -32709,6 +32808,19 @@ public func computeSafetyNumber(myDeviceId: String, theirDeviceId: String) -> St
     )
 })
 }
+/**
+ * The code of the key the server gives for a contact, to compare with the one they read off
+ * their own screen (`own_account_code`): by voice or in person, never in the chat itself. Null:
+ * it is no key.
+ */
+public func contactAccountCode(accountId: String, key: OfferedAccountKey) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_contact_account_code(
+        FfiConverterString.lower(accountId),
+        FfiConverterTypeOfferedAccountKey_lower(key),$0
+    )
+})
+}
 public func contactCardEncode(card: ContactCard) -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
     uniffi_construct_core_fn_func_contact_card_encode(
@@ -34159,6 +34271,21 @@ public func srReconstructVaultKey(mnemonics: [String])throws  -> Data  {
 })
 }
 /**
+ * The person compared `code`, as shown, and it is the same. `known`: `ContactJudgement.known`;
+ * the new one to keep. Then `judge_contact_account` at once: a device the key did not sign is an
+ * alarm. OperationFailed: `key` is not the one the code was shown for; show the code again.
+ */
+public func takeCheckedContactKey(known: Data?, accountId: String, key: OfferedAccountKey, code: String)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCryptoError_lift) {
+    uniffi_construct_core_fn_func_take_checked_contact_key(
+        FfiConverterOptionData.lower(known),
+        FfiConverterString.lower(accountId),
+        FfiConverterTypeOfferedAccountKey_lower(key),
+        FfiConverterString.lower(code),$0
+    )
+})
+}
+/**
  * The "new account" lines of a transcript showing `rows`, oldest first (construct-rules
  * `chat::continuation`). `starts` is `LocalChatContinuation.starts` of each continuation, in
  * the order `chat_continuations` gives them; with none there is no line, and no need to ask.
@@ -34375,6 +34502,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_compute_safety_number() != 8965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_contact_account_code() != 20245) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_contact_card_encode() != 42693) {
@@ -34779,6 +34909,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_func_sr_reconstruct_vault_key() != 55657) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_func_take_checked_contact_key() != 31152) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_func_transcript_account_lines() != 11080) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35059,6 +35192,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chat_for_peer() != 26460) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_chat_joins_sent() != 14167) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_localstore_chat_joins_to_send() != 57395) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_localstore_chat_media() != 15048) {
@@ -35388,6 +35527,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_localstore_stage_photo_upload() != 3206) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_construct_core_checksum_method_localstore_take_chat_joins() != 49331) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_construct_core_checksum_method_localstore_undo_chat_continuation() != 58254) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35653,6 +35795,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_opens_without_one_time_prekey() != 14083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_method_orchestratorcore_own_account_code() != 7626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_peer_handshake_held() != 14228) {
