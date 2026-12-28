@@ -257,6 +257,11 @@ struct ZoomableCloud<Content: View>: View {
             .clipped()
             .highPriorityGesture(magnificationGesture(size: proxy.size))
             .simultaneousGesture(dragGesture(size: proxy.size))
+            #if os(macOS)
+            .background(ScrollWheelReader { delta in
+                offset = CloudPan.scrolled(offset, by: delta, canvas: proxy.size, scale: scale)
+            })
+            #endif
         }
     }
 
@@ -301,16 +306,29 @@ struct ZoomableCloud<Content: View>: View {
             }
     }
 
+    private func clampOffset(size: CGSize) {
+        offset = ZoomPanBounds.clamped(offset, limit: CloudPan.limit(canvas: size, scale: scale))
+    }
+}
+
+/// How far the cloud may be moved.
+enum CloudPan {
     /// Allow panning to see edge contacts (extra 20% margin) but prevent canvas
     /// from flying completely off screen.
-    private func clampOffset(size: CGSize) {
-        let extraX = size.width  * 0.20
-        let extraY = size.height * 0.20
-        let maxX   = Swift.max(0, (size.width  * scale - size.width)  / 2 + extraX)
-        let maxY   = Swift.max(0, (size.height * scale - size.height) / 2 + extraY)
-        offset = CGSize(
-            width:  min(max(offset.width,  -maxX), maxX),
-            height: min(max(offset.height, -maxY), maxY)
+    static func limit(canvas: CGSize, scale: CGFloat) -> CGSize {
+        CGSize(
+            width:  max(0, (canvas.width  * scale - canvas.width)  / 2 + canvas.width  * 0.20),
+            height: max(0, (canvas.height * scale - canvas.height) / 2 + canvas.height * 0.20)
+        )
+    }
+
+    /// After two fingers on a trackpad, or a wheel. It stops at the limit instead of springing back
+    /// as a drag does: the scroll goes on by itself after the fingers leave, with nothing to
+    /// release it.
+    static func scrolled(_ offset: CGSize, by delta: CGSize, canvas: CGSize, scale: CGFloat) -> CGSize {
+        ZoomPanBounds.clamped(
+            CGSize(width: offset.width + delta.width, height: offset.height + delta.height),
+            limit: limit(canvas: canvas, scale: scale)
         )
     }
 }

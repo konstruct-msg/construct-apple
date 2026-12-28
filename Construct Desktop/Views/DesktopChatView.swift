@@ -439,6 +439,10 @@ struct DesktopChatView: View {
             }
         )
         .disabled(isEditMode)
+        // Here and not on the body: one more modifier there and the compiler gives the chain up.
+        .task(id: ComposerFileDrafts.shared.pending[viewModel.conversation.chatId]?.count ?? 0) {
+            chatDropFileURLs.append(contentsOf: ComposerFileDrafts.shared.take(for: viewModel.conversation.chatId))
+        }
         .overlay(alignment: .bottomTrailing) {
             if scrollManager.shouldShowScrollToBottomButton && !isEditMode {
                 Button {
@@ -879,6 +883,11 @@ struct DesktopChatView: View {
                             },
                             onEdit: { msg in viewModel.editingMessage = msg },
                             onReplyWithQuote: { msg, _ in quotingMessage = msg },
+                            onQuoteSelection: { msg, quote in
+                                replyingTo = msg
+                                replyQuoteText = quote
+                                setComposeReplyFocus(messageId: msg.id)
+                            },
                             onJumpToReply: { msg in peekReplyChain(for: msg) },
                             onReact: { msg, emoji in
                                 viewModel.sendReaction(msg, emoji: emoji)

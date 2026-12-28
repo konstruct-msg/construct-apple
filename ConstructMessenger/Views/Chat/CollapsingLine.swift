@@ -29,11 +29,7 @@ struct CollapsingLine<Content: View>: View {
     }
 
     private var animation: Animation? {
-        #if os(iOS)
         reduceMotion ? nil : .easeOut(duration: ChatUIConstants.Shell.settleDuration)
-        #else
-        nil // The macOS transcript scrolls itself; not tried there.
-        #endif
     }
 }
 
