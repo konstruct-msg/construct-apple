@@ -6,7 +6,7 @@
 // Source: services/mls_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -56,58 +56,6 @@ public enum Shared_Proto_Services_V1_MLSService: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
                 method: "DissolveGroup",
-                type: .unary
-            )
-        }
-        /// Namespace for "InviteToGroup" metadata.
-        public enum InviteToGroup: Sendable {
-            /// Request type for "InviteToGroup".
-            public typealias Input = Shared_Proto_Services_V1_InviteToGroupRequest
-            /// Response type for "InviteToGroup".
-            public typealias Output = Shared_Proto_Services_V1_InviteToGroupResponse
-            /// Descriptor for "InviteToGroup".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "InviteToGroup",
-                type: .unary
-            )
-        }
-        /// Namespace for "AcceptGroupInvite" metadata.
-        public enum AcceptGroupInvite: Sendable {
-            /// Request type for "AcceptGroupInvite".
-            public typealias Input = Shared_Proto_Services_V1_AcceptGroupInviteRequest
-            /// Response type for "AcceptGroupInvite".
-            public typealias Output = Shared_Proto_Services_V1_AcceptGroupInviteResponse
-            /// Descriptor for "AcceptGroupInvite".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "AcceptGroupInvite",
-                type: .unary
-            )
-        }
-        /// Namespace for "DeclineGroupInvite" metadata.
-        public enum DeclineGroupInvite: Sendable {
-            /// Request type for "DeclineGroupInvite".
-            public typealias Input = Shared_Proto_Services_V1_DeclineGroupInviteRequest
-            /// Response type for "DeclineGroupInvite".
-            public typealias Output = Shared_Proto_Services_V1_DeclineGroupInviteResponse
-            /// Descriptor for "DeclineGroupInvite".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "DeclineGroupInvite",
-                type: .unary
-            )
-        }
-        /// Namespace for "GetPendingInvites" metadata.
-        public enum GetPendingInvites: Sendable {
-            /// Request type for "GetPendingInvites".
-            public typealias Input = Shared_Proto_Services_V1_GetPendingInvitesRequest
-            /// Response type for "GetPendingInvites".
-            public typealias Output = Shared_Proto_Services_V1_GetPendingInvitesResponse
-            /// Descriptor for "GetPendingInvites".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "GetPendingInvites",
                 type: .unary
             )
         }
@@ -267,45 +215,6 @@ public enum Shared_Proto_Services_V1_MLSService: Sendable {
                 type: .unary
             )
         }
-        /// Namespace for "CreateInviteLink" metadata.
-        public enum CreateInviteLink: Sendable {
-            /// Request type for "CreateInviteLink".
-            public typealias Input = Shared_Proto_Services_V1_CreateInviteLinkRequest
-            /// Response type for "CreateInviteLink".
-            public typealias Output = Shared_Proto_Services_V1_CreateInviteLinkResponse
-            /// Descriptor for "CreateInviteLink".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "CreateInviteLink",
-                type: .unary
-            )
-        }
-        /// Namespace for "RevokeInviteLink" metadata.
-        public enum RevokeInviteLink: Sendable {
-            /// Request type for "RevokeInviteLink".
-            public typealias Input = Shared_Proto_Services_V1_RevokeInviteLinkRequest
-            /// Response type for "RevokeInviteLink".
-            public typealias Output = Shared_Proto_Services_V1_RevokeInviteLinkResponse
-            /// Descriptor for "RevokeInviteLink".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "RevokeInviteLink",
-                type: .unary
-            )
-        }
-        /// Namespace for "ResolveInviteLink" metadata.
-        public enum ResolveInviteLink: Sendable {
-            /// Request type for "ResolveInviteLink".
-            public typealias Input = Shared_Proto_Services_V1_ResolveInviteLinkRequest
-            /// Response type for "ResolveInviteLink".
-            public typealias Output = Shared_Proto_Services_V1_ResolveInviteLinkResponse
-            /// Descriptor for "ResolveInviteLink".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.MLSService"),
-                method: "ResolveInviteLink",
-                type: .unary
-            )
-        }
         /// Namespace for "PublishKeyPackage" metadata.
         public enum PublishKeyPackage: Sendable {
             /// Request type for "PublishKeyPackage".
@@ -350,10 +259,6 @@ public enum Shared_Proto_Services_V1_MLSService: Sendable {
             CreateGroup.descriptor,
             GetGroupState.descriptor,
             DissolveGroup.descriptor,
-            InviteToGroup.descriptor,
-            AcceptGroupInvite.descriptor,
-            DeclineGroupInvite.descriptor,
-            GetPendingInvites.descriptor,
             LeaveGroup.descriptor,
             RemoveMember.descriptor,
             DelegateAdmin.descriptor,
@@ -366,9 +271,6 @@ public enum Shared_Proto_Services_V1_MLSService: Sendable {
             CreateTopic.descriptor,
             ListTopics.descriptor,
             ArchiveTopic.descriptor,
-            CreateInviteLink.descriptor,
-            RevokeInviteLink.descriptor,
-            ResolveInviteLink.descriptor,
             PublishKeyPackage.descriptor,
             ConsumeKeyPackage.descriptor,
             GetKeyPackageCount.descriptor
@@ -409,9 +311,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func createGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateGroupRequest>,
@@ -433,9 +335,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetGroupStateRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetGroupStateResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getGroupState<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetGroupStateRequest>,
@@ -457,9 +359,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DissolveGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DissolveGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func dissolveGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DissolveGroupRequest>,
@@ -467,102 +369,6 @@ extension Shared_Proto_Services_V1_MLSService {
             deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_DissolveGroupResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_DissolveGroupResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "InviteToGroup" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > InviteToGroup - Admin sends encrypted Welcome to invitee
-        /// > Admin must first call ConsumeKeyPackage to get invitee's KeyPackage.
-        /// > Invitee receives invite via GetPendingInvites or stream notification.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_InviteToGroupRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_InviteToGroupRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_InviteToGroupResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func inviteToGroup<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_InviteToGroupRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_InviteToGroupRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_InviteToGroupResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_InviteToGroupResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "AcceptGroupInvite" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > AcceptGroupInvite - Invitee explicitly accepts invitation with proof
-        /// > Requires Ed25519 signature over acceptance challenge (consent proof).
-        /// > This is the ONLY way to join - no silent adds possible.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_AcceptGroupInviteRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_AcceptGroupInviteRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_AcceptGroupInviteResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func acceptGroupInvite<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AcceptGroupInviteRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_AcceptGroupInviteRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_AcceptGroupInviteResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_AcceptGroupInviteResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "DeclineGroupInvite" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > DeclineGroupInvite - Invitee declines. Invite deleted, no trace kept.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_DeclineGroupInviteRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeclineGroupInviteRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeclineGroupInviteResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func declineGroupInvite<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeclineGroupInviteRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_DeclineGroupInviteRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_DeclineGroupInviteResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_DeclineGroupInviteResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "GetPendingInvites" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > GetPendingInvites - Fetch pending invitations for current device
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPendingInvitesRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPendingInvitesRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPendingInvitesResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func getPendingInvites<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPendingInvitesRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_GetPendingInvitesRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_GetPendingInvitesResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetPendingInvitesResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "LeaveGroup" method.
@@ -578,9 +384,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_LeaveGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_LeaveGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func leaveGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_LeaveGroupRequest>,
@@ -602,9 +408,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RemoveMemberRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RemoveMemberResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func removeMember<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveMemberRequest>,
@@ -626,9 +432,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DelegateAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DelegateAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func delegateAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DelegateAdminRequest>,
@@ -652,9 +458,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_TransferOwnershipRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_TransferOwnershipResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func transferOwnership<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_TransferOwnershipRequest>,
@@ -669,6 +475,9 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > SubmitCommit - Push new MLS Commit after membership/key change
+        /// > The only way into a group: commit, new members and their Welcome are written together
+        /// > or not at all. ABORTED "EPOCH_MISMATCH": fetch the commits, redo the Add with the same
+        /// > KeyPackage, submit again.
         /// > Updates the server's copy of the ratchet tree.
         /// > Server validates epoch continuity (prevents replay).
         ///
@@ -677,9 +486,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SubmitCommitRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SubmitCommitResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func submitCommit<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubmitCommitRequest>,
@@ -694,16 +503,17 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > FetchCommits - Pull pending Commits since last known epoch
-        /// > Called when: coming back online, epoch out of sync
+        /// > Called when: coming back online, epoch out of sync, or to take the Welcome after consenting.
+        /// > A device gets nothing from before the commit that added it.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_FetchCommitsRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FetchCommitsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CommitEnvelope` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func fetchCommits<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchCommitsRequest>,
@@ -725,9 +535,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendGroupMessageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendGroupMessageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func sendGroupMessage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendGroupMessageRequest>,
@@ -748,9 +558,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FetchGroupMessagesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GroupMessageEnvelope` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func fetchGroupMessages<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchGroupMessagesRequest>,
@@ -771,9 +581,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GroupStreamRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GroupStreamResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func messageStream<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_GroupStreamRequest>,
@@ -795,9 +605,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateTopicRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateTopicResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func createTopic<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateTopicRequest>,
@@ -818,9 +628,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListTopicsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListTopicsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func listTopics<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListTopicsRequest>,
@@ -841,9 +651,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ArchiveTopicRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ArchiveTopicResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func archiveTopic<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ArchiveTopicRequest>,
@@ -853,84 +663,12 @@ extension Shared_Proto_Services_V1_MLSService {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ArchiveTopicResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
-        /// Call the "CreateInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > CreateInviteLink - Admin creates a shareable token link for the group
-        /// > Returns a token; share as https://app.konstruct.cc/join/{token}
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func createInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_CreateInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_CreateInviteLinkResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_CreateInviteLinkResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "RevokeInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > RevokeInviteLink - Admin revokes an invite link; token becomes invalid
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_RevokeInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_RevokeInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RevokeInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func revokeInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RevokeInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_RevokeInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_RevokeInviteLinkResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_RevokeInviteLinkResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "ResolveInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > ResolveInviteLink - Resolve a token to group_id before initiating join flow
-        /// > Returns minimal info (group_id, member_count hint); no auth required.
-        /// > Actual join: ConsumeKeyPackage → InviteToGroup → AcceptGroupInvite
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_ResolveInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_ResolveInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ResolveInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func resolveInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ResolveInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_ResolveInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_ResolveInviteLinkResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ResolveInviteLinkResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
         /// Call the "PublishKeyPackage" method.
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > PublishKeyPackage - Upload MLS KeyPackages so others can invite you
-        /// > KeyPackages are single-use (consumed on invite, like one-time pre-keys).
+        /// > PublishKeyPackage - Upload MLS KeyPackages for this account's other devices, which add this
+        /// > one to a group. Nobody else can take them. Single-use, like one-time pre-keys.
         /// > Publish multiple for availability. Recommended: keep 20+ on server.
         ///
         /// - Parameters:
@@ -938,9 +676,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishKeyPackageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishKeyPackageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func publishKeyPackage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishKeyPackageRequest>,
@@ -954,8 +692,8 @@ extension Shared_Proto_Services_V1_MLSService {
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > ConsumeKeyPackage - Fetch one KeyPackage to invite a user to a group
-        /// > Admin calls this before InviteToGroup to construct the Welcome message.
+        /// > ConsumeKeyPackage - Take one KeyPackage of the caller's own account, to add that device to a
+        /// > group. Another person's KeyPackage comes with their consent, in the 1:1 chat.
         /// > Consumed atomically - cannot be used twice.
         ///
         /// - Parameters:
@@ -963,9 +701,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ConsumeKeyPackageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ConsumeKeyPackageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func consumeKeyPackage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ConsumeKeyPackageRequest>,
@@ -980,16 +718,16 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > GetKeyPackageCount - Check how many KeyPackages a user has published
-        /// > Used to determine if user can be invited / needs to refresh packages.
+        /// > Used to determine whether the device needs to publish more.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_GetKeyPackageCountRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetKeyPackageCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetKeyPackageCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getKeyPackageCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetKeyPackageCountRequest>,
@@ -1034,9 +772,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func createGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateGroupRequest>,
@@ -1069,9 +807,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetGroupStateRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetGroupStateResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getGroupState<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetGroupStateRequest>,
@@ -1104,9 +842,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DissolveGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DissolveGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func dissolveGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DissolveGroupRequest>,
@@ -1127,146 +865,6 @@ extension Shared_Proto_Services_V1_MLSService {
             )
         }
 
-        /// Call the "InviteToGroup" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > InviteToGroup - Admin sends encrypted Welcome to invitee
-        /// > Admin must first call ConsumeKeyPackage to get invitee's KeyPackage.
-        /// > Invitee receives invite via GetPendingInvites or stream notification.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_InviteToGroupRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_InviteToGroupRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_InviteToGroupResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func inviteToGroup<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_InviteToGroupRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_InviteToGroupRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_InviteToGroupResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_InviteToGroupResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.InviteToGroup.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "AcceptGroupInvite" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > AcceptGroupInvite - Invitee explicitly accepts invitation with proof
-        /// > Requires Ed25519 signature over acceptance challenge (consent proof).
-        /// > This is the ONLY way to join - no silent adds possible.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_AcceptGroupInviteRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_AcceptGroupInviteRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_AcceptGroupInviteResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func acceptGroupInvite<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AcceptGroupInviteRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_AcceptGroupInviteRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_AcceptGroupInviteResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_AcceptGroupInviteResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.AcceptGroupInvite.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "DeclineGroupInvite" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > DeclineGroupInvite - Invitee declines. Invite deleted, no trace kept.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_DeclineGroupInviteRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeclineGroupInviteRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeclineGroupInviteResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func declineGroupInvite<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeclineGroupInviteRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_DeclineGroupInviteRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_DeclineGroupInviteResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_DeclineGroupInviteResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.DeclineGroupInvite.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "GetPendingInvites" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > GetPendingInvites - Fetch pending invitations for current device
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPendingInvitesRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPendingInvitesRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPendingInvitesResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func getPendingInvites<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPendingInvitesRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_GetPendingInvitesRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_GetPendingInvitesResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetPendingInvitesResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.GetPendingInvites.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
         /// Call the "LeaveGroup" method.
         ///
         /// > Source IDL Documentation:
@@ -1280,9 +878,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_LeaveGroupRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_LeaveGroupResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func leaveGroup<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_LeaveGroupRequest>,
@@ -1315,9 +913,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RemoveMemberRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RemoveMemberResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func removeMember<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveMemberRequest>,
@@ -1350,9 +948,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DelegateAdminRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DelegateAdminResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func delegateAdmin<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DelegateAdminRequest>,
@@ -1387,9 +985,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_TransferOwnershipRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_TransferOwnershipResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func transferOwnership<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_TransferOwnershipRequest>,
@@ -1415,6 +1013,9 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > SubmitCommit - Push new MLS Commit after membership/key change
+        /// > The only way into a group: commit, new members and their Welcome are written together
+        /// > or not at all. ABORTED "EPOCH_MISMATCH": fetch the commits, redo the Add with the same
+        /// > KeyPackage, submit again.
         /// > Updates the server's copy of the ratchet tree.
         /// > Server validates epoch continuity (prevents replay).
         ///
@@ -1423,9 +1024,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SubmitCommitRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SubmitCommitResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func submitCommit<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubmitCommitRequest>,
@@ -1451,16 +1052,17 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > FetchCommits - Pull pending Commits since last known epoch
-        /// > Called when: coming back online, epoch out of sync
+        /// > Called when: coming back online, epoch out of sync, or to take the Welcome after consenting.
+        /// > A device gets nothing from before the commit that added it.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_FetchCommitsRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FetchCommitsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CommitEnvelope` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func fetchCommits<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchCommitsRequest>,
@@ -1491,9 +1093,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendGroupMessageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendGroupMessageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func sendGroupMessage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendGroupMessageRequest>,
@@ -1525,9 +1127,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FetchGroupMessagesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GroupMessageEnvelope` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func fetchGroupMessages<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchGroupMessagesRequest>,
@@ -1557,9 +1159,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GroupStreamRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GroupStreamResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func messageStream<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_GroupStreamRequest>,
@@ -1590,9 +1192,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateTopicRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateTopicResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func createTopic<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateTopicRequest>,
@@ -1624,9 +1226,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ListTopicsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ListTopicsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func listTopics<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListTopicsRequest>,
@@ -1658,9 +1260,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ArchiveTopicRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ArchiveTopicResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func archiveTopic<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ArchiveTopicRequest>,
@@ -1681,117 +1283,12 @@ extension Shared_Proto_Services_V1_MLSService {
             )
         }
 
-        /// Call the "CreateInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > CreateInviteLink - Admin creates a shareable token link for the group
-        /// > Returns a token; share as https://app.konstruct.cc/join/{token}
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_CreateInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CreateInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func createInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_CreateInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_CreateInviteLinkResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_CreateInviteLinkResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.CreateInviteLink.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "RevokeInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > RevokeInviteLink - Admin revokes an invite link; token becomes invalid
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_RevokeInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_RevokeInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RevokeInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func revokeInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RevokeInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_RevokeInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_RevokeInviteLinkResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_RevokeInviteLinkResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.RevokeInviteLink.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "ResolveInviteLink" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > ResolveInviteLink - Resolve a token to group_id before initiating join flow
-        /// > Returns minimal info (group_id, member_count hint); no auth required.
-        /// > Actual join: ConsumeKeyPackage → InviteToGroup → AcceptGroupInvite
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_ResolveInviteLinkRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_ResolveInviteLinkRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ResolveInviteLinkResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func resolveInviteLink<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ResolveInviteLinkRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_ResolveInviteLinkRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_ResolveInviteLinkResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ResolveInviteLinkResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_MLSService.Method.ResolveInviteLink.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
         /// Call the "PublishKeyPackage" method.
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > PublishKeyPackage - Upload MLS KeyPackages so others can invite you
-        /// > KeyPackages are single-use (consumed on invite, like one-time pre-keys).
+        /// > PublishKeyPackage - Upload MLS KeyPackages for this account's other devices, which add this
+        /// > one to a group. Nobody else can take them. Single-use, like one-time pre-keys.
         /// > Publish multiple for availability. Recommended: keep 20+ on server.
         ///
         /// - Parameters:
@@ -1799,9 +1296,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_PublishKeyPackageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_PublishKeyPackageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func publishKeyPackage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishKeyPackageRequest>,
@@ -1826,8 +1323,8 @@ extension Shared_Proto_Services_V1_MLSService {
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > ConsumeKeyPackage - Fetch one KeyPackage to invite a user to a group
-        /// > Admin calls this before InviteToGroup to construct the Welcome message.
+        /// > ConsumeKeyPackage - Take one KeyPackage of the caller's own account, to add that device to a
+        /// > group. Another person's KeyPackage comes with their consent, in the 1:1 chat.
         /// > Consumed atomically - cannot be used twice.
         ///
         /// - Parameters:
@@ -1835,9 +1332,9 @@ extension Shared_Proto_Services_V1_MLSService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ConsumeKeyPackageRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ConsumeKeyPackageResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func consumeKeyPackage<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ConsumeKeyPackageRequest>,
@@ -1863,16 +1360,16 @@ extension Shared_Proto_Services_V1_MLSService {
         /// > Source IDL Documentation:
         /// >
         /// > GetKeyPackageCount - Check how many KeyPackages a user has published
-        /// > Used to determine if user can be invited / needs to refresh packages.
+        /// > Used to determine whether the device needs to publish more.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_GetKeyPackageCountRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetKeyPackageCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetKeyPackageCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getKeyPackageCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetKeyPackageCountRequest>,
@@ -1908,9 +1405,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateGroupRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createGroup<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateGroupRequest>,
@@ -1938,9 +1435,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetGroupStateRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getGroupState<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetGroupStateRequest>,
@@ -1968,9 +1465,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DissolveGroupRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func dissolveGroup<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DissolveGroupRequest>,
@@ -1988,126 +1485,6 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
         )
     }
 
-    /// Call the "InviteToGroup" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > InviteToGroup - Admin sends encrypted Welcome to invitee
-    /// > Admin must first call ConsumeKeyPackage to get invitee's KeyPackage.
-    /// > Invitee receives invite via GetPendingInvites or stream notification.
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_InviteToGroupRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func inviteToGroup<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_InviteToGroupRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_InviteToGroupResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.inviteToGroup(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_InviteToGroupRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_InviteToGroupResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "AcceptGroupInvite" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > AcceptGroupInvite - Invitee explicitly accepts invitation with proof
-    /// > Requires Ed25519 signature over acceptance challenge (consent proof).
-    /// > This is the ONLY way to join - no silent adds possible.
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_AcceptGroupInviteRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func acceptGroupInvite<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_AcceptGroupInviteRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_AcceptGroupInviteResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.acceptGroupInvite(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_AcceptGroupInviteRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_AcceptGroupInviteResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "DeclineGroupInvite" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > DeclineGroupInvite - Invitee declines. Invite deleted, no trace kept.
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_DeclineGroupInviteRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func declineGroupInvite<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeclineGroupInviteRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_DeclineGroupInviteResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.declineGroupInvite(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_DeclineGroupInviteRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_DeclineGroupInviteResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "GetPendingInvites" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > GetPendingInvites - Fetch pending invitations for current device
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPendingInvitesRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func getPendingInvites<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPendingInvitesRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetPendingInvitesResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.getPendingInvites(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_GetPendingInvitesRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_GetPendingInvitesResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
     /// Call the "LeaveGroup" method.
     ///
     /// > Source IDL Documentation:
@@ -2119,9 +1496,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_LeaveGroupRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func leaveGroup<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_LeaveGroupRequest>,
@@ -2149,9 +1526,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RemoveMemberRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func removeMember<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RemoveMemberRequest>,
@@ -2179,9 +1556,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DelegateAdminRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func delegateAdmin<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DelegateAdminRequest>,
@@ -2211,9 +1588,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_TransferOwnershipRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func transferOwnership<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_TransferOwnershipRequest>,
@@ -2236,15 +1613,18 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > SubmitCommit - Push new MLS Commit after membership/key change
+    /// > The only way into a group: commit, new members and their Welcome are written together
+    /// > or not at all. ABORTED "EPOCH_MISMATCH": fetch the commits, redo the Add with the same
+    /// > KeyPackage, submit again.
     /// > Updates the server's copy of the ratchet tree.
     /// > Server validates epoch continuity (prevents replay).
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SubmitCommitRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func submitCommit<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SubmitCommitRequest>,
@@ -2267,14 +1647,15 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > FetchCommits - Pull pending Commits since last known epoch
-    /// > Called when: coming back online, epoch out of sync
+    /// > Called when: coming back online, epoch out of sync, or to take the Welcome after consenting.
+    /// > A device gets nothing from before the commit that added it.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_FetchCommitsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func fetchCommits<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchCommitsRequest>,
@@ -2300,9 +1681,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendGroupMessageRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendGroupMessage<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendGroupMessageRequest>,
@@ -2329,9 +1710,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_FetchGroupMessagesRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func fetchGroupMessages<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FetchGroupMessagesRequest>,
@@ -2356,9 +1737,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A streaming request producing `Shared_Proto_Services_V1_GroupStreamRequest` messages.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func messageStream<Result>(
         request: GRPCCore.StreamingClientRequest<Shared_Proto_Services_V1_GroupStreamRequest>,
@@ -2384,9 +1765,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateTopicRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createTopic<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateTopicRequest>,
@@ -2413,9 +1794,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ListTopicsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listTopics<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ListTopicsRequest>,
@@ -2442,9 +1823,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ArchiveTopicRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func archiveTopic<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ArchiveTopicRequest>,
@@ -2462,110 +1843,20 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
         )
     }
 
-    /// Call the "CreateInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > CreateInviteLink - Admin creates a shareable token link for the group
-    /// > Returns a token; share as https://app.konstruct.cc/join/{token}
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_CreateInviteLinkRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func createInviteLink<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateInviteLinkRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_CreateInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.createInviteLink(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_CreateInviteLinkRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_CreateInviteLinkResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "RevokeInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > RevokeInviteLink - Admin revokes an invite link; token becomes invalid
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_RevokeInviteLinkRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func revokeInviteLink<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RevokeInviteLinkRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_RevokeInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.revokeInviteLink(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_RevokeInviteLinkRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_RevokeInviteLinkResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "ResolveInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > ResolveInviteLink - Resolve a token to group_id before initiating join flow
-    /// > Returns minimal info (group_id, member_count hint); no auth required.
-    /// > Actual join: ConsumeKeyPackage → InviteToGroup → AcceptGroupInvite
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_ResolveInviteLinkRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func resolveInviteLink<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ResolveInviteLinkRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ResolveInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.resolveInviteLink(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_ResolveInviteLinkRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_ResolveInviteLinkResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
     /// Call the "PublishKeyPackage" method.
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > PublishKeyPackage - Upload MLS KeyPackages so others can invite you
-    /// > KeyPackages are single-use (consumed on invite, like one-time pre-keys).
+    /// > PublishKeyPackage - Upload MLS KeyPackages for this account's other devices, which add this
+    /// > one to a group. Nobody else can take them. Single-use, like one-time pre-keys.
     /// > Publish multiple for availability. Recommended: keep 20+ on server.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_PublishKeyPackageRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func publishKeyPackage<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_PublishKeyPackageRequest>,
@@ -2587,16 +1878,16 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > ConsumeKeyPackage - Fetch one KeyPackage to invite a user to a group
-    /// > Admin calls this before InviteToGroup to construct the Welcome message.
+    /// > ConsumeKeyPackage - Take one KeyPackage of the caller's own account, to add that device to a
+    /// > group. Another person's KeyPackage comes with their consent, in the 1:1 chat.
     /// > Consumed atomically - cannot be used twice.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ConsumeKeyPackageRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func consumeKeyPackage<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ConsumeKeyPackageRequest>,
@@ -2619,14 +1910,14 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > GetKeyPackageCount - Check how many KeyPackages a user has published
-    /// > Used to determine if user can be invited / needs to refresh packages.
+    /// > Used to determine whether the device needs to publish more.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetKeyPackageCountRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getKeyPackageCount<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetKeyPackageCountRequest>,
@@ -2659,9 +1950,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createGroup<Result>(
         _ message: Shared_Proto_Services_V1_CreateGroupRequest,
@@ -2693,9 +1984,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getGroupState<Result>(
         _ message: Shared_Proto_Services_V1_GetGroupStateRequest,
@@ -2727,9 +2018,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func dissolveGroup<Result>(
         _ message: Shared_Proto_Services_V1_DissolveGroupRequest,
@@ -2750,142 +2041,6 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
         )
     }
 
-    /// Call the "InviteToGroup" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > InviteToGroup - Admin sends encrypted Welcome to invitee
-    /// > Admin must first call ConsumeKeyPackage to get invitee's KeyPackage.
-    /// > Invitee receives invite via GetPendingInvites or stream notification.
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func inviteToGroup<Result>(
-        _ message: Shared_Proto_Services_V1_InviteToGroupRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_InviteToGroupResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_InviteToGroupRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.inviteToGroup(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "AcceptGroupInvite" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > AcceptGroupInvite - Invitee explicitly accepts invitation with proof
-    /// > Requires Ed25519 signature over acceptance challenge (consent proof).
-    /// > This is the ONLY way to join - no silent adds possible.
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func acceptGroupInvite<Result>(
-        _ message: Shared_Proto_Services_V1_AcceptGroupInviteRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_AcceptGroupInviteResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_AcceptGroupInviteRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.acceptGroupInvite(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "DeclineGroupInvite" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > DeclineGroupInvite - Invitee declines. Invite deleted, no trace kept.
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func declineGroupInvite<Result>(
-        _ message: Shared_Proto_Services_V1_DeclineGroupInviteRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_DeclineGroupInviteResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeclineGroupInviteRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.declineGroupInvite(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "GetPendingInvites" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > GetPendingInvites - Fetch pending invitations for current device
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func getPendingInvites<Result>(
-        _ message: Shared_Proto_Services_V1_GetPendingInvitesRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetPendingInvitesResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPendingInvitesRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.getPendingInvites(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
     /// Call the "LeaveGroup" method.
     ///
     /// > Source IDL Documentation:
@@ -2898,9 +2053,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func leaveGroup<Result>(
         _ message: Shared_Proto_Services_V1_LeaveGroupRequest,
@@ -2932,9 +2087,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func removeMember<Result>(
         _ message: Shared_Proto_Services_V1_RemoveMemberRequest,
@@ -2966,9 +2121,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func delegateAdmin<Result>(
         _ message: Shared_Proto_Services_V1_DelegateAdminRequest,
@@ -3002,9 +2157,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func transferOwnership<Result>(
         _ message: Shared_Proto_Services_V1_TransferOwnershipRequest,
@@ -3030,6 +2185,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > SubmitCommit - Push new MLS Commit after membership/key change
+    /// > The only way into a group: commit, new members and their Welcome are written together
+    /// > or not at all. ABORTED "EPOCH_MISMATCH": fetch the commits, redo the Add with the same
+    /// > KeyPackage, submit again.
     /// > Updates the server's copy of the ratchet tree.
     /// > Server validates epoch continuity (prevents replay).
     ///
@@ -3037,9 +2195,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func submitCommit<Result>(
         _ message: Shared_Proto_Services_V1_SubmitCommitRequest,
@@ -3065,15 +2223,16 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > FetchCommits - Pull pending Commits since last known epoch
-    /// > Called when: coming back online, epoch out of sync
+    /// > Called when: coming back online, epoch out of sync, or to take the Welcome after consenting.
+    /// > A device gets nothing from before the commit that added it.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func fetchCommits<Result>(
         _ message: Shared_Proto_Services_V1_FetchCommitsRequest,
@@ -3103,9 +2262,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendGroupMessage<Result>(
         _ message: Shared_Proto_Services_V1_SendGroupMessageRequest,
@@ -3136,9 +2295,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func fetchGroupMessages<Result>(
         _ message: Shared_Proto_Services_V1_FetchGroupMessagesRequest,
@@ -3166,11 +2325,11 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// - Parameters:
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - producer: A closure producing request messages to send to the server. The request
-    ///       stream is closed when the closure returns.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - producer: A closure producing request messages to send to the server. Returning
+    ///       from the closure closes the request stream.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func messageStream<Result>(
         metadata: GRPCCore.Metadata = [:],
@@ -3200,9 +2359,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func createTopic<Result>(
         _ message: Shared_Proto_Services_V1_CreateTopicRequest,
@@ -3233,9 +2392,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func listTopics<Result>(
         _ message: Shared_Proto_Services_V1_ListTopicsRequest,
@@ -3266,9 +2425,9 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func archiveTopic<Result>(
         _ message: Shared_Proto_Services_V1_ArchiveTopicRequest,
@@ -3289,123 +2448,21 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
         )
     }
 
-    /// Call the "CreateInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > CreateInviteLink - Admin creates a shareable token link for the group
-    /// > Returns a token; share as https://app.konstruct.cc/join/{token}
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func createInviteLink<Result>(
-        _ message: Shared_Proto_Services_V1_CreateInviteLinkRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_CreateInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_CreateInviteLinkRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.createInviteLink(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "RevokeInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > RevokeInviteLink - Admin revokes an invite link; token becomes invalid
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func revokeInviteLink<Result>(
-        _ message: Shared_Proto_Services_V1_RevokeInviteLinkRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_RevokeInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_RevokeInviteLinkRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.revokeInviteLink(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "ResolveInviteLink" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > ResolveInviteLink - Resolve a token to group_id before initiating join flow
-    /// > Returns minimal info (group_id, member_count hint); no auth required.
-    /// > Actual join: ConsumeKeyPackage → InviteToGroup → AcceptGroupInvite
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func resolveInviteLink<Result>(
-        _ message: Shared_Proto_Services_V1_ResolveInviteLinkRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_ResolveInviteLinkResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_ResolveInviteLinkRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.resolveInviteLink(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
     /// Call the "PublishKeyPackage" method.
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > PublishKeyPackage - Upload MLS KeyPackages so others can invite you
-    /// > KeyPackages are single-use (consumed on invite, like one-time pre-keys).
+    /// > PublishKeyPackage - Upload MLS KeyPackages for this account's other devices, which add this
+    /// > one to a group. Nobody else can take them. Single-use, like one-time pre-keys.
     /// > Publish multiple for availability. Recommended: keep 20+ on server.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func publishKeyPackage<Result>(
         _ message: Shared_Proto_Services_V1_PublishKeyPackageRequest,
@@ -3430,17 +2487,17 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > ConsumeKeyPackage - Fetch one KeyPackage to invite a user to a group
-    /// > Admin calls this before InviteToGroup to construct the Welcome message.
+    /// > ConsumeKeyPackage - Take one KeyPackage of the caller's own account, to add that device to a
+    /// > group. Another person's KeyPackage comes with their consent, in the 1:1 chat.
     /// > Consumed atomically - cannot be used twice.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func consumeKeyPackage<Result>(
         _ message: Shared_Proto_Services_V1_ConsumeKeyPackageRequest,
@@ -3466,15 +2523,15 @@ extension Shared_Proto_Services_V1_MLSService.ClientProtocol {
     /// > Source IDL Documentation:
     /// >
     /// > GetKeyPackageCount - Check how many KeyPackages a user has published
-    /// > Used to determine if user can be invited / needs to refresh packages.
+    /// > Used to determine whether the device needs to publish more.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getKeyPackageCount<Result>(
         _ message: Shared_Proto_Services_V1_GetKeyPackageCountRequest,

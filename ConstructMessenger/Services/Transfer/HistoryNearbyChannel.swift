@@ -68,11 +68,19 @@ final class NWConnectionTransport: HistoryByteTransport, @unchecked Sendable {
     }
 
     func receiveExact(_ count: Int) async throws -> Data {
+        try await receive(count, silence: silence, or: NearbyTransferError.connectionClosed)
+    }
+
+    func receiveExact(_ count: Int, within limit: Duration) async throws -> Data {
+        try await receive(count, silence: limit, or: HistoryByteTransportError.silent)
+    }
+
+    private func receive(_ count: Int, silence: Duration, or error: any Error) async throws -> Data {
         var buffer = Data()
         buffer.reserveCapacity(count)
         while buffer.count < count {
             let remaining = count - buffer.count
-            buffer.append(try await NearbyWait.within(silence) { [conn] in
+            buffer.append(try await NearbyWait.within(silence, or: error) { [conn] in
                 try await NearbyWait.first { (received: NearbyWait.Answer<Data>) in
                     conn.receive(minimumIncompleteLength: 1, maximumLength: remaining) { data, _, isComplete, error in
                         if let error {
@@ -122,7 +130,7 @@ enum NearbyWait {
     /// `work`, ended with `error` once `limit` has passed. `work` has to answer to cancellation.
     static func within<Value: Sendable>(
         _ limit: Duration,
-        or error: NearbyTransferError = .connectionClosed,
+        or error: any Error = NearbyTransferError.connectionClosed,
         _ work: @Sendable @escaping () async throws -> Value
     ) async throws -> Value {
         try await withThrowingTaskGroup(of: Value.self) { group in
@@ -233,29 +241,45 @@ final class HistoryNearbyChannel {
         within limit: Duration? = nil
     ) async throws {
         let tag = historyDiscoveryTag(userIdDashed: local.userIdDashed, deviceIdHex: peer.deviceIdHex)
-        let (listener, arrivals) = try listen(as: historyDiscoveryInstanceName(tag: tag)) { denied in
+        let place = try place(named: historyDiscoveryInstanceName(tag: tag)) { denied in
             coordinator.markLocalNetwork(denied: denied)
         }
-        defer { listener.cancel() }
-        let queue = self.queue
-        let next: @Sendable () async throws -> HistoryByteTransport = {
-            while true {
-                let conn = try await NearbyWait.next(of: arrivals)
-                do {
-                    return try await NWConnectionTransport.opening(conn, on: queue)
-                } catch {
-                    try Task.checkCancellation()
-                    Log.info("history_listen a connection did not open: \(error)", category: "HistorySync")
-                }
-            }
-        }
+        defer { place.close() }
         try await Self.runOffer(
             kind,
             to: {
-                guard let limit else { return try await next() }
-                return try await NearbyWait.within(limit, or: .peerDidNotReturn, next)
+                guard let limit else { return try await place.next() }
+                return try await NearbyWait.within(limit, or: NearbyTransferError.peerDidNotReturn, place.next)
             },
             peer: peer, local: local, coordinator: coordinator, context: context
+        )
+    }
+
+    /// An offer on the local network until it is closed: `next` is the next connection opened to it.
+    struct Place: Sendable {
+        let next: @Sendable () async throws -> HistoryByteTransport
+        let close: @Sendable () -> Void
+    }
+
+    func place(
+        named instanceName: String,
+        onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
+    ) throws -> Place {
+        let (listener, arrivals) = try listen(as: instanceName, onLocalNetwork: onLocalNetwork)
+        let queue = self.queue
+        return Place(
+            next: {
+                while true {
+                    let conn = try await NearbyWait.next(of: arrivals)
+                    do {
+                        return try await NWConnectionTransport.opening(conn, on: queue)
+                    } catch {
+                        try Task.checkCancellation()
+                        Log.info("history_listen a connection did not open: \(error)", category: "HistorySync")
+                    }
+                }
+            },
+            close: { listener.cancel() }
         )
     }
 
@@ -263,7 +287,7 @@ final class HistoryNearbyChannel {
     /// the next connection somebody opens to us.
     static func runOffer(
         _ kind: OfferKind,
-        to next: () async throws -> HistoryByteTransport,
+        to next: @Sendable () async throws -> HistoryByteTransport,
         peer: HistoryPeer,
         local: HistoryLocalKeys,
         coordinator: HistoryTransferCoordinator,
@@ -328,9 +352,9 @@ final class HistoryNearbyChannel {
     /// Whoever answers the opening. A device tries every address it was told at once and keeps the
     /// first that opens, so a connection that ends unanswered was not the other device: the next one
     /// gets the same opening (Android took such a connection for the media, 2026-12-27).
-    private static func answer(
+    nonisolated static func answer(
         to opening: Data,
-        from next: () async throws -> HistoryByteTransport
+        from next: @Sendable () async throws -> HistoryByteTransport
     ) async throws -> (HistoryByteTransport, Data) {
         while true {
             let transport = try await next()
@@ -402,7 +426,7 @@ final class HistoryNearbyChannel {
             }
         }
         let transport = if let limit {
-            try await NearbyWait.within(limit, or: .peerDidNotReturn, connect)
+            try await NearbyWait.within(limit, or: NearbyTransferError.peerDidNotReturn, connect)
         } else {
             try await connect()
         }
@@ -455,7 +479,7 @@ final class HistoryNearbyChannel {
 
     /// The connection to whoever offers `instanceName`. A place that does not answer is looked up and
     /// asked again: the network still remembers an offer that has ended.
-    private func connect(
+    func connect(
         instanceName: String,
         onLocalNetwork: @escaping @MainActor @Sendable (_ denied: Bool) -> Void
     ) async throws -> NWConnectionTransport {

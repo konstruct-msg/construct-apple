@@ -409,6 +409,7 @@ final class TranscriptEntry: Identifiable, TranscriptGroupable {
     let id: String
     let isSentByMe: Bool
     let safeTimestamp: Date
+    let copiedFrom: String?
     var row: TranscriptRow
     /// `row.place`, readable without observing the row: the list asks it of every entry.
     @ObservationIgnored fileprivate(set) var place: LocalMessagePlace
@@ -418,6 +419,7 @@ final class TranscriptEntry: Identifiable, TranscriptGroupable {
         id = row.id
         isSentByMe = row.isSentByMe
         safeTimestamp = row.safeTimestamp
+        copiedFrom = row.copiedFrom
         self.row = row
     }
 }

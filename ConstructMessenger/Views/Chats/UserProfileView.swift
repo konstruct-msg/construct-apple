@@ -459,10 +459,10 @@ struct UserProfileView: View {
 
     // MARK: - A new account of theirs
 
-    /// `ChatContinuation`: only when there is a chat to go on with.
+    /// `ChatContinuation`. Without a chat there is still one to receive (`SharedChat`).
     @ViewBuilder
     private var continuationSection: some View {
-        if chatId != nil {
+        if chatId != nil || LocalRepositories.isOnStore {
             VStack(alignment: .leading, spacing: .zero) {
                 CTSettingsSectionHeader(title: NSLocalizedString("chat_continue_section", comment: ""))
                 CTSectionGroup {

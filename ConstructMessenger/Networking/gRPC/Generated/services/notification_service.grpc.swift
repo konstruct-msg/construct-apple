@@ -6,7 +6,7 @@
 // Source: services/notification_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -169,9 +169,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendBlindNotificationRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendBlindNotificationResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func sendBlindNotification<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendBlindNotificationRequest>,
@@ -192,9 +192,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RegisterDeviceTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RegisterDeviceTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func registerDeviceToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterDeviceTokenRequest>,
@@ -215,9 +215,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnregisterDeviceTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnregisterDeviceTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func unregisterDeviceToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterDeviceTokenRequest>,
@@ -238,9 +238,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateNotificationPreferencesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func updateNotificationPreferences<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest>,
@@ -262,9 +262,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RegisterVoipTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RegisterVoipTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func registerVoipToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterVoipTokenRequest>,
@@ -285,9 +285,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnregisterVoipTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnregisterVoipTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func unregisterVoipToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterVoipTokenRequest>,
@@ -309,9 +309,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendVoipIncomingCallRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendVoipIncomingCallResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func sendVoipIncomingCall<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendVoipIncomingCallRequest>,
@@ -335,9 +335,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendKeyRotationWakeRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendKeyRotationWakeResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func sendKeyRotationWake<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendKeyRotationWakeRequest>,
@@ -380,9 +380,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendBlindNotificationRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendBlindNotificationResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func sendBlindNotification<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendBlindNotificationRequest>,
@@ -414,9 +414,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RegisterDeviceTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RegisterDeviceTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func registerDeviceToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterDeviceTokenRequest>,
@@ -448,9 +448,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnregisterDeviceTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnregisterDeviceTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func unregisterDeviceToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterDeviceTokenRequest>,
@@ -482,9 +482,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateNotificationPreferencesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func updateNotificationPreferences<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest>,
@@ -517,9 +517,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RegisterVoipTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RegisterVoipTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func registerVoipToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterVoipTokenRequest>,
@@ -551,9 +551,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnregisterVoipTokenRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnregisterVoipTokenResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func unregisterVoipToken<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterVoipTokenRequest>,
@@ -586,9 +586,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendVoipIncomingCallRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendVoipIncomingCallResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func sendVoipIncomingCall<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendVoipIncomingCallRequest>,
@@ -623,9 +623,9 @@ extension Shared_Proto_Services_V1_NotificationService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendKeyRotationWakeRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendKeyRotationWakeResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func sendKeyRotationWake<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendKeyRotationWakeRequest>,
@@ -661,9 +661,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendBlindNotificationRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendBlindNotification<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendBlindNotificationRequest>,
@@ -690,9 +690,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RegisterDeviceTokenRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func registerDeviceToken<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterDeviceTokenRequest>,
@@ -719,9 +719,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UnregisterDeviceTokenRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unregisterDeviceToken<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterDeviceTokenRequest>,
@@ -748,9 +748,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateNotificationPreferences<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest>,
@@ -778,9 +778,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RegisterVoipTokenRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func registerVoipToken<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RegisterVoipTokenRequest>,
@@ -807,9 +807,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UnregisterVoipTokenRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unregisterVoipToken<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnregisterVoipTokenRequest>,
@@ -837,9 +837,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendVoipIncomingCallRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendVoipIncomingCall<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendVoipIncomingCallRequest>,
@@ -869,9 +869,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendKeyRotationWakeRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendKeyRotationWake<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendKeyRotationWakeRequest>,
@@ -904,9 +904,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendBlindNotification<Result>(
         _ message: Shared_Proto_Services_V1_SendBlindNotificationRequest,
@@ -937,9 +937,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func registerDeviceToken<Result>(
         _ message: Shared_Proto_Services_V1_RegisterDeviceTokenRequest,
@@ -970,9 +970,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unregisterDeviceToken<Result>(
         _ message: Shared_Proto_Services_V1_UnregisterDeviceTokenRequest,
@@ -1003,9 +1003,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateNotificationPreferences<Result>(
         _ message: Shared_Proto_Services_V1_UpdateNotificationPreferencesRequest,
@@ -1037,9 +1037,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func registerVoipToken<Result>(
         _ message: Shared_Proto_Services_V1_RegisterVoipTokenRequest,
@@ -1070,9 +1070,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unregisterVoipToken<Result>(
         _ message: Shared_Proto_Services_V1_UnregisterVoipTokenRequest,
@@ -1104,9 +1104,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendVoipIncomingCall<Result>(
         _ message: Shared_Proto_Services_V1_SendVoipIncomingCallRequest,
@@ -1140,9 +1140,9 @@ extension Shared_Proto_Services_V1_NotificationService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendKeyRotationWake<Result>(
         _ message: Shared_Proto_Services_V1_SendKeyRotationWakeRequest,

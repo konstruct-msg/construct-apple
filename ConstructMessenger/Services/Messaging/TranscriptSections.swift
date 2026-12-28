@@ -3,7 +3,8 @@
 //  Construct Messenger
 //
 //  What stands between the messages of a transcript: the day they were sent, the "new messages"
-//  line, and the one where the chat went on with another account of the same person. Where a day
+//  line, the one where the chat went on with another account of the same person, and the edges of a
+//  copy a contact handed over (`MessageRecord.copiedFrom`). Where a day
 //  begins, what it is called and where the new account's line stands is the core's
 //  (`transcript_day_headers`, `transcript_account_lines`), so Android draws the same; the words of a
 //  date are the platform's.
@@ -109,8 +110,22 @@ struct TranscriptSections {
 
     func isAccountLine(at index: Int) -> Bool { accountLines.contains(index) }
 
+    /// The edges of what a contact handed over.
+    enum CopyLine: Equatable {
+        case begins(from: String)
+        case ends
+    }
+
+    /// The line above the row where a copy begins, or where it is over; nil inside one and outside.
+    func copyLine(at index: Int) -> CopyLine? {
+        guard entries.indices.contains(index) else { return nil }
+        let copy = entries[index].copiedFrom
+        guard copy != (index > 0 ? entries[index - 1].copiedFrom : nil) else { return nil }
+        return copy.map(CopyLine.begins(from:)) ?? .ends
+    }
+
     private func hasMark(at index: Int) -> Bool {
-        days[index] != nil || lineIndex == index || accountLines.contains(index)
+        days[index] != nil || lineIndex == index || accountLines.contains(index) || copyLine(at: index) != nil
     }
 
     /// The row after this one in its group. A date or the line between two rows ends the group:

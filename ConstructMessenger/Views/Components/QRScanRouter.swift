@@ -79,7 +79,9 @@ enum QRScanRouter {
            // Device link flows (Settings → Link Replica, onboarding join-request from Desktop)
            lower.hasPrefix("konstruct://link") ||
            // Another device of the account, shown to be known by this one (`DeviceCodeCheck`)
-           lower.hasPrefix("konstruct://check?") {
+           lower.hasPrefix("konstruct://check?") ||
+           // A contact's new account, taking the chat its owner lost (`SharedChat`)
+           lower.hasPrefix("konstruct://take-chat?") {
             return .deliver(normalized)
         }
         if isBase64Like(normalized) {

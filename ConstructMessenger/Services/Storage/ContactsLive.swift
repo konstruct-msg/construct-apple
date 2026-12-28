@@ -84,6 +84,11 @@ final class ContactsLive {
         return row
     }
 
+    /// What we call `id`. The contact of a past account may be deleted; its messages stay.
+    func name(of id: String) -> String {
+        contact(id)?.resolvedDisplayName ?? NSLocalizedString("chat_past_account_deleted", comment: "")
+    }
+
     /// People marked as contacts, by the name shown for them in the reader's language
     /// (`localizedStandardCompare`), then id. The store's own collation cannot do this: SQLite's
     /// NOCASE folds ASCII only, so Cyrillic and Japanese would sort by code point.

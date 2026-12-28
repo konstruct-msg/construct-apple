@@ -6,7 +6,7 @@
 // Source: services/server_trust_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -73,9 +73,9 @@ extension Shared_Proto_Services_V1_ServerTrustService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetServerTrustRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetServerTrustResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getServerTrust<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetServerTrustRequest>,
@@ -120,9 +120,9 @@ extension Shared_Proto_Services_V1_ServerTrustService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetServerTrustRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetServerTrustResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getServerTrust<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetServerTrustRequest>,
@@ -153,9 +153,9 @@ extension Shared_Proto_Services_V1_ServerTrustService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetServerTrustRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getServerTrust<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetServerTrustRequest>,
@@ -183,9 +183,9 @@ extension Shared_Proto_Services_V1_ServerTrustService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getServerTrust<Result>(
         _ message: Shared_Proto_Services_V1_GetServerTrustRequest,

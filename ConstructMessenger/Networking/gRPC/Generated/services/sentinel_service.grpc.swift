@@ -6,7 +6,7 @@
 // Source: services/sentinel_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -111,6 +111,19 @@ public enum Shared_Proto_Sentinel_V1_SentinelService: Sendable {
                 type: .unary
             )
         }
+        /// Namespace for "AdminListReportedDevices" metadata.
+        public enum AdminListReportedDevices: Sendable {
+            /// Request type for "AdminListReportedDevices".
+            public typealias Input = Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest
+            /// Response type for "AdminListReportedDevices".
+            public typealias Output = Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse
+            /// Descriptor for "AdminListReportedDevices".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.sentinel.v1.SentinelService"),
+                method: "AdminListReportedDevices",
+                type: .unary
+            )
+        }
         /// Namespace for "AdminBanDevice" metadata.
         public enum AdminBanDevice: Sendable {
             /// Request type for "AdminBanDevice".
@@ -159,6 +172,7 @@ public enum Shared_Proto_Sentinel_V1_SentinelService: Sendable {
             GetTrustStatus.descriptor,
             CheckSendPermission.descriptor,
             GetProtectionStats.descriptor,
+            AdminListReportedDevices.descriptor,
             AdminBanDevice.descriptor,
             AdminUnbanDevice.descriptor,
             AdminClearFlag.descriptor
@@ -196,9 +210,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_ReportSpamRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_ReportSpamResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func reportSpam<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_ReportSpamRequest>,
@@ -219,9 +233,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_BlockDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_BlockDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func blockDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_BlockDeviceRequest>,
@@ -242,9 +256,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_UnblockDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_UnblockDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func unblockDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_UnblockDeviceRequest>,
@@ -265,9 +279,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetBlockedDevicesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getBlockedDevices<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest>,
@@ -289,9 +303,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetTrustStatusRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetTrustStatusResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getTrustStatus<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetTrustStatusRequest>,
@@ -313,9 +327,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_CheckSendPermissionRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_CheckSendPermissionResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func checkSendPermission<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_CheckSendPermissionRequest>,
@@ -337,9 +351,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetProtectionStatsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetProtectionStatsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getProtectionStats<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetProtectionStatsRequest>,
@@ -349,20 +363,45 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Sentinel_V1_GetProtectionStatsResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
+        /// Call the "AdminListReportedDevices" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Devices with reports against them, and every device flagged or banned, newest report first
+        /// > (admin only). Counts only: the reply never says who reported whom.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func adminListReportedDevices<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
         /// Call the "AdminBanDevice" method.
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > Manually ban a device (admin only).
+        /// > Ban the account of a device: every device it has or adds (admin only). See AccountRefusal in
+        /// > auth_service.proto for what a banned account is refused.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminBanDeviceRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminBanDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminBanDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func adminBanDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminBanDeviceRequest>,
@@ -376,16 +415,16 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > Manually unban a device (admin only).
+        /// > Lift the ban of the account of a device, whichever of its devices was banned (admin only).
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminUnbanDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func adminUnbanDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest>,
@@ -406,9 +445,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminClearFlagRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminClearFlagResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func adminClearFlag<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminClearFlagRequest>,
@@ -450,9 +489,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_ReportSpamRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_ReportSpamResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func reportSpam<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_ReportSpamRequest>,
@@ -484,9 +523,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_BlockDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_BlockDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func blockDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_BlockDeviceRequest>,
@@ -518,9 +557,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_UnblockDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_UnblockDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func unblockDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_UnblockDeviceRequest>,
@@ -552,9 +591,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetBlockedDevicesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getBlockedDevices<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest>,
@@ -587,9 +626,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetTrustStatusRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetTrustStatusResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getTrustStatus<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetTrustStatusRequest>,
@@ -622,9 +661,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_CheckSendPermissionRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_CheckSendPermissionResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func checkSendPermission<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_CheckSendPermissionRequest>,
@@ -657,9 +696,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_GetProtectionStatsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_GetProtectionStatsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getProtectionStats<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetProtectionStatsRequest>,
@@ -680,20 +719,56 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
             )
         }
 
+        /// Call the "AdminListReportedDevices" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > Devices with reports against them, and every device flagged or banned, newest report first
+        /// > (admin only). Counts only: the reply never says who reported whom.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func adminListReportedDevices<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Shared_Proto_Sentinel_V1_SentinelService.Method.AdminListReportedDevices.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "AdminBanDevice" method.
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > Manually ban a device (admin only).
+        /// > Ban the account of a device: every device it has or adds (admin only). See AccountRefusal in
+        /// > auth_service.proto for what a banned account is refused.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminBanDeviceRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminBanDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminBanDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func adminBanDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminBanDeviceRequest>,
@@ -718,16 +793,16 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///
         /// > Source IDL Documentation:
         /// >
-        /// > Manually unban a device (admin only).
+        /// > Lift the ban of the account of a device, whichever of its devices was banned (admin only).
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminUnbanDeviceResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func adminUnbanDevice<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest>,
@@ -759,9 +834,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService {
         ///   - serializer: A serializer for `Shared_Proto_Sentinel_V1_AdminClearFlagRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Sentinel_V1_AdminClearFlagResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func adminClearFlag<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminClearFlagRequest>,
@@ -796,9 +871,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_ReportSpamRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func reportSpam<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_ReportSpamRequest>,
@@ -825,9 +900,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_BlockDeviceRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func blockDevice<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_BlockDeviceRequest>,
@@ -854,9 +929,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_UnblockDeviceRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unblockDevice<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_UnblockDeviceRequest>,
@@ -883,9 +958,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getBlockedDevices<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest>,
@@ -913,9 +988,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_GetTrustStatusRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getTrustStatus<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetTrustStatusRequest>,
@@ -943,9 +1018,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_CheckSendPermissionRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func checkSendPermission<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_CheckSendPermissionRequest>,
@@ -973,9 +1048,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_GetProtectionStatsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getProtectionStats<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_GetProtectionStatsRequest>,
@@ -993,18 +1068,49 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
         )
     }
 
+    /// Call the "AdminListReportedDevices" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Devices with reports against them, and every device flagged or banned, newest report first
+    /// > (admin only). Counts only: the reply never says who reported whom.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func adminListReportedDevices<Result>(
+        request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.adminListReportedDevices(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "AdminBanDevice" method.
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > Manually ban a device (admin only).
+    /// > Ban the account of a device: every device it has or adds (admin only). See AccountRefusal in
+    /// > auth_service.proto for what a banned account is refused.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminBanDeviceRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminBanDevice<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminBanDeviceRequest>,
@@ -1026,14 +1132,14 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > Manually unban a device (admin only).
+    /// > Lift the ban of the account of a device, whichever of its devices was banned (admin only).
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminUnbanDevice<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest>,
@@ -1060,9 +1166,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Sentinel_V1_AdminClearFlagRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminClearFlag<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminClearFlagRequest>,
@@ -1094,9 +1200,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func reportSpam<Result>(
         _ message: Shared_Proto_Sentinel_V1_ReportSpamRequest,
@@ -1127,9 +1233,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func blockDevice<Result>(
         _ message: Shared_Proto_Sentinel_V1_BlockDeviceRequest,
@@ -1160,9 +1266,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unblockDevice<Result>(
         _ message: Shared_Proto_Sentinel_V1_UnblockDeviceRequest,
@@ -1193,9 +1299,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getBlockedDevices<Result>(
         _ message: Shared_Proto_Sentinel_V1_GetBlockedDevicesRequest,
@@ -1227,9 +1333,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getTrustStatus<Result>(
         _ message: Shared_Proto_Sentinel_V1_GetTrustStatusRequest,
@@ -1261,9 +1367,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func checkSendPermission<Result>(
         _ message: Shared_Proto_Sentinel_V1_CheckSendPermissionRequest,
@@ -1295,9 +1401,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getProtectionStats<Result>(
         _ message: Shared_Proto_Sentinel_V1_GetProtectionStatsRequest,
@@ -1318,19 +1424,54 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
         )
     }
 
-    /// Call the "AdminBanDevice" method.
+    /// Call the "AdminListReportedDevices" method.
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > Manually ban a device (admin only).
+    /// > Devices with reports against them, and every device flagged or banned, newest report first
+    /// > (admin only). Counts only: the reply never says who reported whom.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func adminListReportedDevices<Result>(
+        _ message: Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Sentinel_V1_AdminListReportedDevicesResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Shared_Proto_Sentinel_V1_AdminListReportedDevicesRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.adminListReportedDevices(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
+    /// Call the "AdminBanDevice" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > Ban the account of a device: every device it has or adds (admin only). See AccountRefusal in
+    /// > auth_service.proto for what a banned account is refused.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminBanDevice<Result>(
         _ message: Shared_Proto_Sentinel_V1_AdminBanDeviceRequest,
@@ -1355,15 +1496,15 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///
     /// > Source IDL Documentation:
     /// >
-    /// > Manually unban a device (admin only).
+    /// > Lift the ban of the account of a device, whichever of its devices was banned (admin only).
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminUnbanDevice<Result>(
         _ message: Shared_Proto_Sentinel_V1_AdminUnbanDeviceRequest,
@@ -1394,9 +1535,9 @@ extension Shared_Proto_Sentinel_V1_SentinelService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func adminClearFlag<Result>(
         _ message: Shared_Proto_Sentinel_V1_AdminClearFlagRequest,

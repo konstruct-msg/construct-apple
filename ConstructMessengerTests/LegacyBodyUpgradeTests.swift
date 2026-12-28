@@ -151,4 +151,40 @@ final class LegacyBodyUpgradeTests: XCTestCase {
         XCTAssertNil(try LegacyBodyUpgrade.runIfDue(messages: store.messages, keyValue: store.keyValue))
         XCTAssertEqual(try store.messages.message(media.id)?.body, media.body, "once only")
     }
+
+    // MARK: - Our bare text, for a chat that is handed over
+
+    func testBareTextBecomesCTM1AndNothingElseDoes() {
+        XCTAssertEqual(LegacyBodyUpgrade.convertedText(Data("привет {".utf8)), LocalMessagePayload.encodeText("привет {"))
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(Data()), "a message never read is not an empty one")
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(LocalMessagePayload.encodeText("hello")))
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(mediaJSON()))
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(Data(#"{"type":"call"}"#.utf8)))
+    }
+
+    /// Every page of the chat, and only what was said with the past account.
+    func testOnlyThePastOfTheChatIsConverted() throws {
+        let store = LocalRepositories.Backing.localStore(LocalStoreSession.inMemoryForTesting())
+        _ = try store.contacts.insert(.new(id: "old", isContact: true, addedAt: nil))
+        _ = try store.contacts.insert(.new(id: "new", isContact: true, addedAt: nil))
+        try store.chats.insert(ChatRecord(id: "chat", peerId: "old", lastMessageText: nil, lastMessageTime: nil, isPinned: false, unreadCount: 0))
+        func say(_ i: Int, to peer: String) -> MessageRecord {
+            MessageRecord(
+                id: "m\(i)", chatId: "chat", fromUserId: "me", toUserId: peer, isSentByMe: true,
+                timestamp: t0.addingTimeInterval(Double(i)), orderKey: String(format: "k%08d", i),
+                body: Data("t\(i)".utf8), contentType: .regular, deliveryStatus: .delivered, retryCount: 0,
+                suiteId: 4, isEdited: false, editedAt: nil, replyToMessageId: nil, replyQuote: nil,
+                transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
+            )
+        }
+        let count = LegacyBodyUpgrade.page + 1
+        try store.messages.insert((0..<count).map { (say($0, to: "old"), nil) })
+        XCTAssertTrue(try store.chats.continueChat("chat", with: "new", at: t0))
+        try store.messages.insert([(say(count, to: "new"), nil)])
+
+        XCTAssertEqual(try LegacyBodyUpgrade.convertPastTexts(inChat: "chat", messages: store.messages), count)
+        XCTAssertEqual(try store.messages.message("m0")?.body, LocalMessagePayload.encodeText("t0"))
+        XCTAssertEqual(try store.messages.message("m\(count)")?.body, Data("t\(count)".utf8))
+        XCTAssertEqual(try LegacyBodyUpgrade.convertPastTexts(inChat: "chat", messages: store.messages), 0)
+    }
 }

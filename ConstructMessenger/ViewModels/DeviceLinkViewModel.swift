@@ -52,11 +52,15 @@ final class DeviceLinkViewModel {
         let identityPublic: Data
         /// Nil: a client older than device certificates.
         let fingerprint: Data?
+        /// Answered on approval, so the new device knows which one let it in. Nil in an older code.
+        let secret: Data?
         let deviceName: String
     }
 
     private var pollingTask: Task<Void, Never>? = nil
     private var joinDeviceId: String? = nil
+    /// Flow B: what the approving device answered to the secret in our QR.
+    private var approverProof = Data()
 
     // MARK: - Device A: Generate QR
 
@@ -110,10 +114,11 @@ final class DeviceLinkViewModel {
     /// A scanned code: the account's device offering to link us, or a new device asking to join.
     func scanAndLink(scannedURL: String) async {
         switch readDeviceLinkQr(text: scannedURL) {
-        case .joinRequest(let deviceId, let identityPublic, let fingerprint, let name, _):
+        case .joinRequest(let deviceId, let identityPublic, let fingerprint, let secret, let name, _):
             // Surface a confirmation dialog in the view.
             pendingApproval = PendingApprovalInfo(
-                deviceId: deviceId, identityPublic: identityPublic, fingerprint: fingerprint, deviceName: name
+                deviceId: deviceId, identityPublic: identityPublic, fingerprint: fingerprint, secret: secret,
+                deviceName: name
             )
         case .offer(let token, let fingerprint, let secret):
             if let fingerprint {
@@ -208,9 +213,11 @@ final class DeviceLinkViewModel {
             let linkIdentity = try CryptoManager.shared.prepareLinkIdentity(linkSecret: nil)
             let name = DeviceInfo.deviceName
             let platform = platformString()
+            let secret = newDeviceLinkSecret()
             let url = try deviceJoinRequestQr(
                 identityPublic: linkIdentity.identityPublic,
                 hybridPublic: linkIdentity.hybridPublic,
+                secret: secret,
                 name: name,
                 platform: platform
             )
@@ -231,7 +238,7 @@ final class DeviceLinkViewModel {
             Log.info("DeviceLink stand join request: \(url)", category: "DeviceLink")
             #endif
             isWaitingForApproval = true
-            startPollingForApproval(pendingId: deviceId)
+            startPollingForApproval(pendingId: deviceId, approver: DeviceApprover(secret: secret))
             Log.info("Join request QR generated — deviceId=\(deviceId.prefix(8))…", category: "DeviceLink")
         } catch {
             errorMessage = localizedError(error)
@@ -245,12 +252,17 @@ final class DeviceLinkViewModel {
         isWaitingForApproval = false
     }
 
-    private func startPollingForApproval(pendingId: String) {
+    private func startPollingForApproval(pendingId: String, approver: DeviceApprover) {
         pollingTask?.cancel()
+        approverProof = Data()
         pollingTask = Task { [weak self] in
             guard let self else { return }
             let join = DeviceJoin(
-                status: { try await AuthServiceClient.shared.joinRequestStatus(pendingId: pendingId) },
+                status: {
+                    let answer = try await AuthServiceClient.shared.joinRequestStatus(pendingId: pendingId)
+                    self.approverProof = answer.approverProof
+                    return answer.status
+                },
                 signIn: { try await AuthServiceClient.shared.signInAsJoinedDevice(deviceId: pendingId) }
             )
             // Cancelled: whoever cancelled has cleared the screen.
@@ -271,6 +283,7 @@ final class DeviceLinkViewModel {
                 // side. Recorded so the history verifier can tell it from a Flow A QR
                 // without `fp`, which refuses.
                 DeviceLinkPendingPin.markBundleOnly(userId: result.userId)
+                await approver.hold(proof: self.approverProof, userId: result.userId)
             case .ended(let end):
                 Log.error("join request ended: \(end)", category: "DeviceLink")
                 self.errorMessage = DeviceLinkError(end).errorDescription
@@ -287,7 +300,10 @@ final class DeviceLinkViewModel {
         errorMessage = nil
         defer { isLinking = false }
         do {
-            try await AuthServiceClient.shared.approveDeviceJoinRequest(pendingId: pendingId)
+            try await AuthServiceClient.shared.approveDeviceJoinRequest(
+                pendingId: pendingId,
+                approverProof: try request.secret.map { try CryptoManager.shared.deviceLinkKeyProof(secret: $0) }
+            )
             approvedJoinPendingId = pendingId
             // A device joined our set: the cached own-device list is now one short.
             MultiDeviceSendCoordinator.shared.invalidateOwnDeviceCache()

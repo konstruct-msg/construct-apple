@@ -47,6 +47,16 @@ enum LegacyBodyUpgrade {
         return readsTheSame(legacy: text, converted: LocalMessagePayload.decode(ctm1).displayString) ? ctm1 : nil
     }
 
+    /// The CTM1 body for bare text, which is how a text we send is still stored; nil for anything
+    /// else, an unreadable row's empty body among it.
+    static func convertedText(_ body: Data) -> Data? {
+        guard case .legacyUTF8(let data) = LocalMessagePayload.decode(body), !data.isEmpty,
+              case .messageContent(let content)? = HistoryBodyCodec.liftLegacy(data),
+              case .text(let message)? = content.content
+        else { return nil }
+        return LocalMessagePayload.encodeText(message.text)
+    }
+
     /// Whether `text` is one of the three JSON shapes that carry a media key.
     static func isMediaShape(_ text: String) -> Bool {
         parseVoiceContent(from: text) != nil
@@ -106,6 +116,25 @@ enum LegacyBodyUpgrade {
     }
 
     // MARK: - The store
+
+    /// Bare text in `chatId` from before it went on with another account becomes CTM1, the only
+    /// form the core hands over; the number converted. Nothing else writes those rows: they are
+    /// neither edited nor sent again.
+    static func convertPastTexts(inChat chatId: String, messages: any MessageStore) throws -> Int {
+        var converted = 0
+        var before: (orderKey: String, id: String)?
+        while true {
+            let rows = try messages.messages(inChat: chatId, before: before, limit: page)
+            guard let first = rows.first else { return converted }
+            for row in rows where row.pastAccount != nil {
+                guard let body = convertedText(row.body) else { continue }
+                if try messages.setBody(row.id, body: body, searchText: LocalMessagePayload.decode(body).searchText) {
+                    converted += 1
+                }
+            }
+            before = (first.orderKey, first.id)
+        }
+    }
 
     /// Converts every legacy media body in `messages`, then sets `doneKey` in `keyValue`; nothing
     /// once it is set. A read that fails stops the pass before the key, so the next open runs it

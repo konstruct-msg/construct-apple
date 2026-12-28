@@ -122,6 +122,8 @@ extension MessageRouter {
             } else {
                 Log.error("SENDER_SYNC: own profile did not decode", category: "MessageRouter")
             }
+        case .accountKey, .accountKeyRequest:
+            Log.info("SENDER_SYNC: the account's key, not held by this version — dropped", category: "MessageRouter")
         case .deliveryReceipt, .heartbeat, .sessionPing, .sessionReady, .unknown:
             Log.error("SENDER_SYNC: \(messageId.prefix(8))… control frame \(control) has no handler — dropped", category: "MessageRouter")
         }

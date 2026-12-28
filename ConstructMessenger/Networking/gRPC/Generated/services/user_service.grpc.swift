@@ -6,7 +6,7 @@
 // Source: services/user_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -215,19 +215,6 @@ public enum Shared_Proto_Services_V1_UserService: Sendable {
                 type: .unary
             )
         }
-        /// Namespace for "SetGroupInvitePolicy" metadata.
-        public enum SetGroupInvitePolicy: Sendable {
-            /// Request type for "SetGroupInvitePolicy".
-            public typealias Input = Shared_Proto_Services_V1_SetGroupInvitePolicyRequest
-            /// Response type for "SetGroupInvitePolicy".
-            public typealias Output = Shared_Proto_Services_V1_SetGroupInvitePolicyResponse
-            /// Descriptor for "SetGroupInvitePolicy".
-            public static let descriptor = GRPCCore.MethodDescriptor(
-                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.UserService"),
-                method: "SetGroupInvitePolicy",
-                type: .unary
-            )
-        }
         /// Descriptors for all methods in the "shared.proto.services.v1.UserService" service.
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetUserProfile.descriptor,
@@ -244,8 +231,7 @@ public enum Shared_Proto_Services_V1_UserService: Sendable {
             FindUser.descriptor,
             SendContactRequest.descriptor,
             GetContactRequests.descriptor,
-            RespondToContactRequest.descriptor,
-            SetGroupInvitePolicy.descriptor
+            RespondToContactRequest.descriptor
         ]
     }
 }
@@ -280,9 +266,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetUserProfileRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetUserProfileResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getUserProfile<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserProfileRequest>,
@@ -303,9 +289,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateUserProfileRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateUserProfileResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func updateUserProfile<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateUserProfileRequest>,
@@ -326,9 +312,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateProfilePictureRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateProfilePictureResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func updateProfilePicture<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateProfilePictureRequest>,
@@ -349,9 +335,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetUserCapabilitiesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetUserCapabilitiesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getUserCapabilities<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserCapabilitiesRequest>,
@@ -372,9 +358,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_BlockUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_BlockUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func blockUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_BlockUserRequest>,
@@ -395,9 +381,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnblockUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnblockUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func unblockUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnblockUserRequest>,
@@ -418,9 +404,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetBlockedUsersRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetBlockedUsersResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getBlockedUsers<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetBlockedUsersRequest>,
@@ -441,9 +427,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteAccountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteAccountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func deleteAccount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteAccountRequest>,
@@ -464,9 +450,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ExportUserDataRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ExportUserDataResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func exportUserData<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ExportUserDataRequest>,
@@ -487,9 +473,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CheckUsernameAvailabilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func checkUsernameAvailability<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest>,
@@ -511,9 +497,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetDiscoverableRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetDiscoverableResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func setDiscoverable<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetDiscoverableRequest>,
@@ -537,9 +523,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FindUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_FindUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func findUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FindUserRequest>,
@@ -564,9 +550,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendContactRequestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendContactRequestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func sendContactRequest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendContactRequestRequest>,
@@ -582,15 +568,16 @@ extension Shared_Proto_Services_V1_UserService {
         /// >
         /// > GetContactRequests - Fetch incoming pending contact requests (requires auth)
         /// > Also returns outgoing sent requests (status only, no recipient ID revealed).
+        /// > Deletes the caller's ACCEPTED sent requests named in `ack_accepted` first.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_GetContactRequestsRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetContactRequestsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetContactRequestsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getContactRequests<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetContactRequestsRequest>,
@@ -613,9 +600,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RespondToContactRequestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RespondToContactRequestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func respondToContactRequest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RespondToContactRequestRequest>,
@@ -623,32 +610,6 @@ extension Shared_Proto_Services_V1_UserService {
             deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_RespondToContactRequestResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_RespondToContactRequestResponse>) async throws -> Result
-        ) async throws -> Result where Result: Sendable
-
-        /// Call the "SetGroupInvitePolicy" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > SetGroupInvitePolicy - Control who can invite this user to groups (requires auth)
-        /// > Default: false (no one can invite you without your consent via an invite link).
-        /// > When true: contacts can send you a group invite via InviteToGroup.
-        /// > Invite links (ResolveInviteLink flow) always work regardless of this setting.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_SetGroupInvitePolicyRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetGroupInvitePolicyRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetGroupInvitePolicyResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        func setGroupInvitePolicy<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>,
-            options: GRPCCore.CallOptions,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
     }
 
@@ -683,9 +644,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetUserProfileRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetUserProfileResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getUserProfile<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserProfileRequest>,
@@ -717,9 +678,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateUserProfileRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateUserProfileResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func updateUserProfile<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateUserProfileRequest>,
@@ -751,9 +712,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UpdateProfilePictureRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UpdateProfilePictureResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func updateProfilePicture<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateProfilePictureRequest>,
@@ -785,9 +746,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetUserCapabilitiesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetUserCapabilitiesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getUserCapabilities<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserCapabilitiesRequest>,
@@ -819,9 +780,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_BlockUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_BlockUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func blockUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_BlockUserRequest>,
@@ -853,9 +814,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UnblockUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UnblockUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func unblockUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnblockUserRequest>,
@@ -887,9 +848,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetBlockedUsersRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetBlockedUsersResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getBlockedUsers<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetBlockedUsersRequest>,
@@ -921,9 +882,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_DeleteAccountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_DeleteAccountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func deleteAccount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteAccountRequest>,
@@ -955,9 +916,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_ExportUserDataRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_ExportUserDataResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func exportUserData<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ExportUserDataRequest>,
@@ -989,9 +950,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_CheckUsernameAvailabilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func checkUsernameAvailability<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest>,
@@ -1024,9 +985,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetDiscoverableRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetDiscoverableResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func setDiscoverable<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetDiscoverableRequest>,
@@ -1061,9 +1022,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_FindUserRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_FindUserResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func findUser<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FindUserRequest>,
@@ -1099,9 +1060,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_SendContactRequestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SendContactRequestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func sendContactRequest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendContactRequestRequest>,
@@ -1128,15 +1089,16 @@ extension Shared_Proto_Services_V1_UserService {
         /// >
         /// > GetContactRequests - Fetch incoming pending contact requests (requires auth)
         /// > Also returns outgoing sent requests (status only, no recipient ID revealed).
+        /// > Deletes the caller's ACCEPTED sent requests named in `ack_accepted` first.
         ///
         /// - Parameters:
         ///   - request: A request containing a single `Shared_Proto_Services_V1_GetContactRequestsRequest` message.
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetContactRequestsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetContactRequestsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getContactRequests<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetContactRequestsRequest>,
@@ -1170,9 +1132,9 @@ extension Shared_Proto_Services_V1_UserService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RespondToContactRequestRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RespondToContactRequestResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func respondToContactRequest<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RespondToContactRequestRequest>,
@@ -1186,43 +1148,6 @@ extension Shared_Proto_Services_V1_UserService {
             try await self.client.unary(
                 request: request,
                 descriptor: Shared_Proto_Services_V1_UserService.Method.RespondToContactRequest.descriptor,
-                serializer: serializer,
-                deserializer: deserializer,
-                options: options,
-                onResponse: handleResponse
-            )
-        }
-
-        /// Call the "SetGroupInvitePolicy" method.
-        ///
-        /// > Source IDL Documentation:
-        /// >
-        /// > SetGroupInvitePolicy - Control who can invite this user to groups (requires auth)
-        /// > Default: false (no one can invite you without your consent via an invite link).
-        /// > When true: contacts can send you a group invite via InviteToGroup.
-        /// > Invite links (ResolveInviteLink flow) always work regardless of this setting.
-        ///
-        /// - Parameters:
-        ///   - request: A request containing a single `Shared_Proto_Services_V1_SetGroupInvitePolicyRequest` message.
-        ///   - serializer: A serializer for `Shared_Proto_Services_V1_SetGroupInvitePolicyRequest` messages.
-        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_SetGroupInvitePolicyResponse` messages.
-        ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
-        /// - Returns: The result of `handleResponse`.
-        public func setGroupInvitePolicy<Result>(
-            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>,
-            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>,
-            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>,
-            options: GRPCCore.CallOptions = .defaults,
-            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>) async throws -> Result = { response in
-                try response.message
-            }
-        ) async throws -> Result where Result: Sendable {
-            try await self.client.unary(
-                request: request,
-                descriptor: Shared_Proto_Services_V1_UserService.Method.SetGroupInvitePolicy.descriptor,
                 serializer: serializer,
                 deserializer: deserializer,
                 options: options,
@@ -1244,9 +1169,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetUserProfileRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getUserProfile<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserProfileRequest>,
@@ -1273,9 +1198,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UpdateUserProfileRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateUserProfile<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateUserProfileRequest>,
@@ -1302,9 +1227,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UpdateProfilePictureRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateProfilePicture<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UpdateProfilePictureRequest>,
@@ -1331,9 +1256,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetUserCapabilitiesRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getUserCapabilities<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetUserCapabilitiesRequest>,
@@ -1360,9 +1285,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_BlockUserRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func blockUser<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_BlockUserRequest>,
@@ -1389,9 +1314,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UnblockUserRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unblockUser<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UnblockUserRequest>,
@@ -1418,9 +1343,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetBlockedUsersRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getBlockedUsers<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetBlockedUsersRequest>,
@@ -1447,9 +1372,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_DeleteAccountRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteAccount<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_DeleteAccountRequest>,
@@ -1476,9 +1401,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_ExportUserDataRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func exportUserData<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_ExportUserDataRequest>,
@@ -1505,9 +1430,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func checkUsernameAvailability<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest>,
@@ -1535,9 +1460,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SetDiscoverableRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func setDiscoverable<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetDiscoverableRequest>,
@@ -1567,9 +1492,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_FindUserRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func findUser<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_FindUserRequest>,
@@ -1600,9 +1525,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_SendContactRequestRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendContactRequest<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SendContactRequestRequest>,
@@ -1626,13 +1551,14 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// >
     /// > GetContactRequests - Fetch incoming pending contact requests (requires auth)
     /// > Also returns outgoing sent requests (status only, no recipient ID revealed).
+    /// > Deletes the caller's ACCEPTED sent requests named in `ack_accepted` first.
     ///
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetContactRequestsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getContactRequests<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetContactRequestsRequest>,
@@ -1661,9 +1587,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RespondToContactRequestRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func respondToContactRequest<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RespondToContactRequestRequest>,
@@ -1676,38 +1602,6 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
             request: request,
             serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_RespondToContactRequestRequest>(),
             deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_RespondToContactRequestResponse>(),
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "SetGroupInvitePolicy" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > SetGroupInvitePolicy - Control who can invite this user to groups (requires auth)
-    /// > Default: false (no one can invite you without your consent via an invite link).
-    /// > When true: contacts can send you a group invite via InviteToGroup.
-    /// > Invite links (ResolveInviteLink flow) always work regardless of this setting.
-    ///
-    /// - Parameters:
-    ///   - request: A request containing a single `Shared_Proto_Services_V1_SetGroupInvitePolicyRequest` message.
-    ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func setGroupInvitePolicy<Result>(
-        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>,
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        try await self.setGroupInvitePolicy(
-            request: request,
-            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>(),
-            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>(),
             options: options,
             onResponse: handleResponse
         )
@@ -1727,9 +1621,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getUserProfile<Result>(
         _ message: Shared_Proto_Services_V1_GetUserProfileRequest,
@@ -1760,9 +1654,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateUserProfile<Result>(
         _ message: Shared_Proto_Services_V1_UpdateUserProfileRequest,
@@ -1793,9 +1687,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func updateProfilePicture<Result>(
         _ message: Shared_Proto_Services_V1_UpdateProfilePictureRequest,
@@ -1826,9 +1720,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getUserCapabilities<Result>(
         _ message: Shared_Proto_Services_V1_GetUserCapabilitiesRequest,
@@ -1859,9 +1753,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func blockUser<Result>(
         _ message: Shared_Proto_Services_V1_BlockUserRequest,
@@ -1892,9 +1786,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func unblockUser<Result>(
         _ message: Shared_Proto_Services_V1_UnblockUserRequest,
@@ -1925,9 +1819,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getBlockedUsers<Result>(
         _ message: Shared_Proto_Services_V1_GetBlockedUsersRequest,
@@ -1958,9 +1852,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func deleteAccount<Result>(
         _ message: Shared_Proto_Services_V1_DeleteAccountRequest,
@@ -1991,9 +1885,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func exportUserData<Result>(
         _ message: Shared_Proto_Services_V1_ExportUserDataRequest,
@@ -2024,9 +1918,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func checkUsernameAvailability<Result>(
         _ message: Shared_Proto_Services_V1_CheckUsernameAvailabilityRequest,
@@ -2058,9 +1952,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func setDiscoverable<Result>(
         _ message: Shared_Proto_Services_V1_SetDiscoverableRequest,
@@ -2094,9 +1988,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func findUser<Result>(
         _ message: Shared_Proto_Services_V1_FindUserRequest,
@@ -2131,9 +2025,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func sendContactRequest<Result>(
         _ message: Shared_Proto_Services_V1_SendContactRequestRequest,
@@ -2160,14 +2054,15 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     /// >
     /// > GetContactRequests - Fetch incoming pending contact requests (requires auth)
     /// > Also returns outgoing sent requests (status only, no recipient ID revealed).
+    /// > Deletes the caller's ACCEPTED sent requests named in `ack_accepted` first.
     ///
     /// - Parameters:
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getContactRequests<Result>(
         _ message: Shared_Proto_Services_V1_GetContactRequestsRequest,
@@ -2200,9 +2095,9 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func respondToContactRequest<Result>(
         _ message: Shared_Proto_Services_V1_RespondToContactRequestRequest,
@@ -2217,42 +2112,6 @@ extension Shared_Proto_Services_V1_UserService.ClientProtocol {
             metadata: metadata
         )
         return try await self.respondToContactRequest(
-            request: request,
-            options: options,
-            onResponse: handleResponse
-        )
-    }
-
-    /// Call the "SetGroupInvitePolicy" method.
-    ///
-    /// > Source IDL Documentation:
-    /// >
-    /// > SetGroupInvitePolicy - Control who can invite this user to groups (requires auth)
-    /// > Default: false (no one can invite you without your consent via an invite link).
-    /// > When true: contacts can send you a group invite via InviteToGroup.
-    /// > Invite links (ResolveInviteLink flow) always work regardless of this setting.
-    ///
-    /// - Parameters:
-    ///   - message: request message to send.
-    ///   - metadata: Additional metadata to send, defaults to empty.
-    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
-    /// - Returns: The result of `handleResponse`.
-    public func setGroupInvitePolicy<Result>(
-        _ message: Shared_Proto_Services_V1_SetGroupInvitePolicyRequest,
-        metadata: GRPCCore.Metadata = [:],
-        options: GRPCCore.CallOptions = .defaults,
-        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_SetGroupInvitePolicyResponse>) async throws -> Result = { response in
-            try response.message
-        }
-    ) async throws -> Result where Result: Sendable {
-        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_SetGroupInvitePolicyRequest>(
-            message: message,
-            metadata: metadata
-        )
-        return try await self.setGroupInvitePolicy(
             request: request,
             options: options,
             onResponse: handleResponse

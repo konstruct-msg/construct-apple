@@ -23,7 +23,10 @@ struct SynapsView: View {
     @Environment(ChatsViewModel.self) private var chatsViewModel
 
     /// People marked as contacts, in the order shown (`ContactsLive.contacts`).
-    private var contacts: [ContactRecord] { ContactsLive.shared.contacts() }
+    private var contacts: [ContactRecord] {
+        ChatContinuation.eachOnce(ContactsLive.shared.contacts(), left: leftAccounts)
+    }
+    @State private var leftAccounts: Set<String> = []
 
     @State private var searchText      = ""
     @FocusState private var isSearchFocused: Bool
@@ -133,7 +136,11 @@ struct SynapsView: View {
             }
             #endif
             .onAppear {
+                readLeftAccounts()
                 rebuildContactMetrics()
+            }
+            .task {
+                for await _ in LocalRepositories.chats.changes() { readLeftAccounts() }
             }
             .onChange(of: searchText) { _, newValue in
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
@@ -281,6 +288,15 @@ struct SynapsView: View {
             // The lens keeps every contact inside the visible area at 1:1, so the cloud opens
             // there rather than fitted (which, under the lens, shrank everyone twice).
             canvasScale = 1
+        }
+    }
+
+    private func readLeftAccounts() {
+        do {
+            let left = try ChatContinuation.leftAccounts()
+            if left != leftAccounts { leftAccounts = left }
+        } catch {
+            Log.error("Synapses: past accounts not read: \(error)", category: "SynapsView")
         }
     }
 

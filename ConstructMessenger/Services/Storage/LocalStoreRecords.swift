@@ -60,7 +60,7 @@ extension MessageRecord {
             replyToMessageId: row.replyToMessageId, replyQuote: row.replyToContent,
             transcript: row.transcriptText, transcriptLanguage: row.transcriptLanguage,
             transcriptGeneratedAt: row.transcriptGeneratedAt.map(Date.init(unixMs:)),
-            pastAccount: row.pastAccount
+            pastAccount: row.pastAccount, copiedFrom: row.copiedFrom
         )
     }
 
@@ -73,7 +73,7 @@ extension MessageRecord {
             editedAt: editedAt?.unixMs, replyToMessageId: replyToMessageId,
             replyToContent: replyQuote, transcriptText: transcript,
             transcriptLanguage: transcriptLanguage, transcriptGeneratedAt: transcriptGeneratedAt?.unixMs,
-            pastAccount: pastAccount
+            pastAccount: pastAccount, copiedFrom: copiedFrom
         )
     }
 }

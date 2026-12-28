@@ -69,6 +69,9 @@ extension MessageRouter {
                 applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: false)
             }
             Log.error("SECURITY[read_sync_from_contact]: read markers from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
+        case .accountKey, .accountKeyRequest:
+            // Goes only between our own devices.
+            Log.error("SECURITY[account_key_from_contact]: from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
         case .heartbeat:
             // A liveness probe: decrypting it exercised the ratchet, which was the point.
             Log.debug("Heartbeat received from \(otherUserId.prefix(8))… — session healthy", category: "MessageRouter")

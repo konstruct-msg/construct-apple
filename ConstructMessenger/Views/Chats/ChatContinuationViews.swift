@@ -3,7 +3,7 @@
 //  Construct Messenger
 //
 //  On a contact's card: the chat goes on with a new account of theirs, and back
-//  (`ChatContinuation`). Shared by the iOS card and the macOS one, which differ in how a row looks.
+//  (`ChatContinuation`); its messages go to that account, and come from a contact (`SharedChat`). Shared by the iOS card and the macOS one, which differ in how a row looks.
 //
 
 import SwiftUI
@@ -18,6 +18,12 @@ struct ChatContinuationRow {
     let action: () -> Void
 }
 
+/// Which way a shared chat goes.
+private enum SharedChatSide: String, Identifiable {
+    case giving, taking
+    var id: String { rawValue }
+}
+
 /// The rows, and what they open. `row` draws one.
 struct ChatContinuationRows<Row: View>: View {
     let userId: String
@@ -27,6 +33,8 @@ struct ChatContinuationRows<Row: View>: View {
 
     @State private var isPicking = false
     @State private var separating: ChatContinuation.Past?
+    @State private var removing: ChatContinuation.Copy?
+    @State private var sharing: SharedChatSide?
 
     private var offer: ChatContinuation.Offer? {
         // Read again when a chat changes: the store's answer is not observed.
@@ -39,25 +47,29 @@ struct ChatContinuationRows<Row: View>: View {
         }
     }
 
+    /// The camera sees the other device; a picture of its code only says somebody sent it.
+    #if os(iOS)
+    private static var canScan: Bool { true }
+    #else
+    private static var canScan: Bool { false }
+    #endif
+
     var body: some View {
-        if let offer {
-            Group {
-                if offer.canContinue {
-                    row(ChatContinuationRow(
-                        title: NSLocalizedString("chat_continue_action", comment: ""),
-                        detail: NSLocalizedString("chat_continue_hint", comment: ""),
-                        identifier: A11y.Profile.continueChat, hasDivider: false
-                    ) { isPicking = true })
-                }
-                ForEach(offer.past) { past in
-                    row(ChatContinuationRow(
-                        title: NSLocalizedString("chat_separate_action", comment: ""),
-                        detail: detail(of: past, continuesWith: offer.continuesWith),
-                        identifier: A11y.Profile.separate(past.accountId), hasDivider: offer.canContinue
-                    ) { separating = past })
-                }
+        let offer = offer
+        let rows = ChatContinuation.rows(offer, canScan: Self.canScan, canTake: LocalRepositories.isOnStore)
+        Group {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, kind in
+                row(drawn(kind, offer: offer, hasDivider: index > 0))
             }
-            .sheet(isPresented: $isPicking) {
+        }
+        .sheet(item: $sharing) { side in
+            SharedChatView(contact: userId, isGiving: side == .giving)
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 560)
+                #endif
+        }
+        .sheet(isPresented: $isPicking) {
+            if let offer {
                 NewAccountPicker(userId: userId, chatId: offer.chatId) {
                     isPicking = false
                     onContinued()
@@ -67,33 +79,88 @@ struct ChatContinuationRows<Row: View>: View {
                 .frame(minWidth: 380, minHeight: 420)
                 #endif
             }
-            .alert(
-                NSLocalizedString("chat_separate_title", comment: ""),
-                isPresented: Binding(get: { separating != nil }, set: { if !$0 { separating = nil } }),
-                presenting: separating
-            ) { past in
-                Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
-                Button(NSLocalizedString("chat_separate_confirm", comment: "")) { separate(past, from: offer.chatId) }
-            } message: { _ in
-                Text(LocalizedStringKey("chat_separate_message"))
+        }
+        .alert(
+            NSLocalizedString("chat_separate_title", comment: ""),
+            isPresented: Binding(get: { separating != nil }, set: { if !$0 { separating = nil } }),
+            presenting: separating
+        ) { past in
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+            Button(NSLocalizedString("chat_separate_confirm", comment: "")) {
+                if let offer { separate(past, from: offer.chatId) }
             }
+        } message: { _ in
+            Text(LocalizedStringKey("chat_separate_message"))
+        }
+        .alert(
+            NSLocalizedString("shared_chat_remove_title", comment: ""),
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { copy in
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+            Button(NSLocalizedString("shared_chat_remove_confirm", comment: ""), role: .destructive) {
+                if let offer { remove(copy, from: offer.chatId) }
+            }
+        } message: { _ in
+            Text(LocalizedStringKey("shared_chat_remove_message"))
+        }
+    }
+
+    private func drawn(_ kind: ChatContinuation.Row, offer: ChatContinuation.Offer?, hasDivider: Bool) -> ChatContinuationRow {
+        switch kind {
+        case .give:
+            ChatContinuationRow(
+                title: NSLocalizedString("shared_chat_give_action", comment: ""),
+                detail: NSLocalizedString("shared_chat_give_hint", comment: ""),
+                identifier: A11y.Profile.shareChat, hasDivider: hasDivider
+            ) { sharing = .giving }
+        case .take:
+            ChatContinuationRow(
+                title: NSLocalizedString("shared_chat_take_action", comment: ""),
+                detail: NSLocalizedString("shared_chat_take_hint", comment: ""),
+                identifier: A11y.Profile.takeChat, hasDivider: hasDivider
+            ) { sharing = .taking }
+        case .removeCopy(let copy):
+            ChatContinuationRow(
+                title: NSLocalizedString("shared_chat_remove_action", comment: ""),
+                detail: String(
+                    format: NSLocalizedString("shared_chat_copy_detail", comment: ""),
+                    ContactsLive.shared.name(of: copy.contact), copy.messages, SharedChatView.day(copy.from), SharedChatView.day(copy.to)
+                ),
+                identifier: A11y.Profile.removeCopy(copy.contact), hasDivider: hasDivider
+            ) { removing = copy }
+        case .goOn:
+            ChatContinuationRow(
+                title: NSLocalizedString("chat_continue_action", comment: ""),
+                detail: NSLocalizedString("chat_continue_hint", comment: ""),
+                identifier: A11y.Profile.continueChat, hasDivider: hasDivider
+            ) { isPicking = true }
+        case .separate(let past):
+            ChatContinuationRow(
+                title: NSLocalizedString("chat_separate_action", comment: ""),
+                detail: detail(of: past, continuesWith: offer?.continuesWith),
+                identifier: A11y.Profile.separate(past.accountId), hasDivider: hasDivider
+            ) { separating = past }
         }
     }
 
     private func detail(of past: ChatContinuation.Past, continuesWith next: String?) -> String {
         if let next {
-            return String(format: NSLocalizedString("chat_continues_with", comment: ""), Self.name(of: next))
+            return String(format: NSLocalizedString("chat_continues_with", comment: ""), ContactsLive.shared.name(of: next))
         }
         return String(
             format: NSLocalizedString("chat_past_account_until", comment: ""),
-            Self.name(of: past.accountId), past.until.formatted(date: .abbreviated, time: .omitted)
+            ContactsLive.shared.name(of: past.accountId), SharedChatView.day(past.until)
         )
     }
 
-    /// The contact of a past account may be deleted; its messages stay.
-    private static func name(of accountId: String) -> String {
-        ContactsLive.shared.contact(accountId)?.resolvedDisplayName
-            ?? NSLocalizedString("chat_past_account_deleted", comment: "")
+    private func remove(_ copy: ChatContinuation.Copy, from chatId: String) {
+        do {
+            try ChatContinuation.removeCopy(from: copy.contact, in: chatId)
+        } catch {
+            Log.error("Copy in \(chatId.prefix(8))… not removed: \(error)", category: "ChatContinuation")
+            ErrorRouter.shared.report(.said(UserText("chat_continue_failed")))
+        }
     }
 
     private func separate(_ past: ChatContinuation.Past, from chatId: String) {

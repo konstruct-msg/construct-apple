@@ -26,6 +26,12 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
 }
 
 /// ContentType - Type of message content
+///
+/// Numbering: a reader that meets a type it does not know inside a KNST frame (byte 5) decides by
+/// the number. From 128 up the type is silent and is dropped; below 128 it is a message the reader
+/// cannot show, and a placeholder says so. So a new silent type takes a number from 128 up and a
+/// new visible one a number below; numbers already given keep their meaning.
+/// conformance/knst_content_types.json `first_silent_number` carries the boundary.
 public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
@@ -173,6 +179,20 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
   /// account's devices; one from anyone else is dropped.
   /// decisions/read-state-syncs-between-own-devices.md
   case readSync // = 30
+
+  /// ACCOUNT_KEY — the account's key, from one of its devices to another that asked for it. The
+  /// first types of the silent range: an app that does not know them drops them.
+  ///
+  /// Framed side channel inside the ciphertext: knst_byte5 = true. OUTSIDE it is SENDER_SYNC (23),
+  /// like every copy to an own device: the relay cannot tell that a key passed. The body is made and
+  /// read by construct-core alone (CFE 0x06). Never sent unasked, and refused from a device the
+  /// receiver does not believe.
+  /// decisions/the-account-key-is-made-passed-and-replaced.md
+  case accountKey // = 128
+
+  /// ACCOUNT_KEY_REQUEST — a device of the account asks another for the key. The body is the
+  /// fingerprint (32) of the key it means: the one the server lists. Otherwise as ACCOUNT_KEY.
+  case accountKeyRequest // = 129
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -200,6 +220,8 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     case 28: self = .decryptionError
     case 29: self = .profile
     case 30: self = .readSync
+    case 128: self = .accountKey
+    case 129: self = .accountKeyRequest
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -225,6 +247,8 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     case .decryptionError: return 28
     case .profile: return 29
     case .readSync: return 30
+    case .accountKey: return 128
+    case .accountKeyRequest: return 129
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -250,6 +274,8 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     .decryptionError,
     .profile,
     .readSync,
+    .accountKey,
+    .accountKeyRequest,
   ]
 
 }
@@ -718,8 +744,10 @@ public nonisolated struct Shared_Proto_Core_V1_SealedInner: Sendable {
   /// Recipient user ID (local to destination server)
   public var recipientUserID: String = String()
 
-  /// Random anti-replay tag (32 bytes)
-  /// Destination server stores tags for 24h; duplicate tag = drop
+  /// Names this copy (32 bytes): SHA-256 over the message before it was sealed, so sending the same
+  /// copy again carries the same tag. The destination server derives the message id from it, and the
+  /// sender derives the same id before it sends (conformance/knst_sealed_copy.json). A repeat within
+  /// 7 days is answered like a delivery, with that id, and writes nothing.
   public var deliveryTag: Data = Data()
 
   /// SenderCertificate encrypted to recipient's identity key
@@ -1109,7 +1137,7 @@ public nonisolated struct Shared_Proto_Core_V1_ContactCard: Sendable {
 fileprivate nonisolated let _protobuf_package = "shared.proto.core.v1"
 
 nonisolated extension Shared_Proto_Core_V1_ContentType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONTENT_TYPE_UNSPECIFIED\0\u{1}CONTENT_TYPE_E2EE_SIGNAL\0\u{1}CONTENT_TYPE_E2EE_MLS\0\u{2}\u{8}CONTENT_TYPE_WEBRTC_SIGNAL\0\u{1}CONTENT_TYPE_PRESENCE\0\u{1}CONTENT_TYPE_CALL_SIGNAL\0\u{1}CONTENT_TYPE_HEARTBEAT\0\u{1}CONTENT_TYPE_DELIVERY_RECEIPT\0\u{2}\u{6}CONTENT_TYPE_KEY_EXCHANGE\0\u{1}CONTENT_TYPE_SESSION_RESET\0\u{1}CONTENT_TYPE_KEY_SYNC\0\u{1}CONTENT_TYPE_SENDER_SYNC\0\u{1}CONTENT_TYPE_SESSION_RESET_INIT\0\u{1}CONTENT_TYPE_SESSION_PING\0\u{1}CONTENT_TYPE_SESSION_READY\0\u{1}CONTENT_TYPE_CONTACT_CARD\0\u{1}CONTENT_TYPE_DECRYPTION_ERROR\0\u{1}CONTENT_TYPE_PROFILE\0\u{1}CONTENT_TYPE_READ_SYNC\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONTENT_TYPE_UNSPECIFIED\0\u{1}CONTENT_TYPE_E2EE_SIGNAL\0\u{1}CONTENT_TYPE_E2EE_MLS\0\u{2}\u{8}CONTENT_TYPE_WEBRTC_SIGNAL\0\u{1}CONTENT_TYPE_PRESENCE\0\u{1}CONTENT_TYPE_CALL_SIGNAL\0\u{1}CONTENT_TYPE_HEARTBEAT\0\u{1}CONTENT_TYPE_DELIVERY_RECEIPT\0\u{2}\u{6}CONTENT_TYPE_KEY_EXCHANGE\0\u{1}CONTENT_TYPE_SESSION_RESET\0\u{1}CONTENT_TYPE_KEY_SYNC\0\u{1}CONTENT_TYPE_SENDER_SYNC\0\u{1}CONTENT_TYPE_SESSION_RESET_INIT\0\u{1}CONTENT_TYPE_SESSION_PING\0\u{1}CONTENT_TYPE_SESSION_READY\0\u{1}CONTENT_TYPE_CONTACT_CARD\0\u{1}CONTENT_TYPE_DECRYPTION_ERROR\0\u{1}CONTENT_TYPE_PROFILE\0\u{1}CONTENT_TYPE_READ_SYNC\0\u{2}b\u{1}CONTENT_TYPE_ACCOUNT_KEY\0\u{1}CONTENT_TYPE_ACCOUNT_KEY_REQUEST\0")
 }
 
 nonisolated extension Shared_Proto_Core_V1_MessagePriority: SwiftProtobuf._ProtoNameProviding {

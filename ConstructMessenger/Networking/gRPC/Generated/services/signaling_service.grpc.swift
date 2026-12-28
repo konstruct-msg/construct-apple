@@ -6,7 +6,7 @@
 // Source: services/signaling_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -119,9 +119,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_SignalRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_SignalResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func signal<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Signaling_V1_SignalRequest>,
@@ -144,9 +144,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_GetTurnCredentialsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_GetTurnCredentialsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getTurnCredentials<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_GetTurnCredentialsRequest>,
@@ -177,9 +177,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_InitiateCallRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_InitiateCallResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func initiateCall<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_InitiateCallRequest>,
@@ -242,9 +242,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_SignalRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_SignalResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func signal<Result>(
             request: GRPCCore.StreamingClientRequest<Shared_Proto_Signaling_V1_SignalRequest>,
@@ -276,9 +276,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_GetTurnCredentialsRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_GetTurnCredentialsResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getTurnCredentials<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_GetTurnCredentialsRequest>,
@@ -320,9 +320,9 @@ extension Shared_Proto_Signaling_V1_SignalingService {
         ///   - serializer: A serializer for `Shared_Proto_Signaling_V1_InitiateCallRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Signaling_V1_InitiateCallResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func initiateCall<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_InitiateCallRequest>,
@@ -359,9 +359,9 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     /// - Parameters:
     ///   - request: A streaming request producing `Shared_Proto_Signaling_V1_SignalRequest` messages.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func signal<Result>(
         request: GRPCCore.StreamingClientRequest<Shared_Proto_Signaling_V1_SignalRequest>,
@@ -388,9 +388,9 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Signaling_V1_GetTurnCredentialsRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getTurnCredentials<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_GetTurnCredentialsRequest>,
@@ -427,9 +427,9 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Signaling_V1_InitiateCallRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func initiateCall<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Signaling_V1_InitiateCallRequest>,
@@ -462,11 +462,11 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     /// - Parameters:
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - producer: A closure producing request messages to send to the server. The request
-    ///       stream is closed when the closure returns.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - producer: A closure producing request messages to send to the server. Returning
+    ///       from the closure closes the request stream.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func signal<Result>(
         metadata: GRPCCore.Metadata = [:],
@@ -497,9 +497,9 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getTurnCredentials<Result>(
         _ message: Shared_Proto_Signaling_V1_GetTurnCredentialsRequest,
@@ -540,9 +540,9 @@ extension Shared_Proto_Signaling_V1_SignalingService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func initiateCall<Result>(
         _ message: Shared_Proto_Signaling_V1_InitiateCallRequest,

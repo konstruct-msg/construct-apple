@@ -75,7 +75,7 @@ final class ChatContinuationTests: XCTestCase {
         let past = ChatContinuation.Past(accountId: "old", until: moved)
         XCTAssertEqual(
             try ChatContinuation.offer(for: "new", chats: chats),
-            .init(chatId: chatId, canContinue: true, past: [past], continuesWith: nil)
+            .init(chatId: chatId, canContinue: true, past: [past], continuesWith: nil, canShare: true)
         )
         XCTAssertEqual(
             try ChatContinuation.offer(for: "old", chats: chats),
@@ -87,6 +87,20 @@ final class ChatContinuationTests: XCTestCase {
         XCTAssertTrue(try chats.continueChat(chatId, with: "third", at: moved.addingTimeInterval(1)))
         XCTAssertEqual(try ChatContinuation.offer(for: "third", chats: chats)?.past.map(\.accountId), ["old", "new"])
         XCTAssertEqual(try ChatContinuation.offer(for: "old", chats: chats)?.past.map(\.accountId), ["old"])
+    }
+
+    /// One person is shown once, and again once the old account has a chat of its own.
+    /// Mutations: keep an account that has its own chat; hide a blocked one.
+    func testAnOldAccountIsLeftUntilItHasAChatAgain() throws {
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), [])
+        try moveOn()
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), ["old"])
+        var people = try contacts.contacts()
+        XCTAssertEqual(ChatContinuation.eachOnce(people, left: ["old"]).map(\.id), ["new"])
+        for i in people.indices { people[i].isBlocked = true }
+        XCTAssertEqual(Set(ChatContinuation.eachOnce(people, left: ["old"]).map(\.id)), ["new", "old"])
+        XCTAssertTrue(try chats.insert(ChatRecord(id: "again", peerId: "old", lastMessageText: nil, lastMessageTime: nil, isPinned: false, unreadCount: 0)))
+        XCTAssertEqual(try ChatContinuation.leftAccounts(chats: chats), [])
     }
 
     /// Mutation: leave either condition out.
@@ -149,9 +163,10 @@ final class ChatContinuationTests: XCTestCase {
     /// quoted to the new one. Reading, copying, forwarding and deleting stay.
     /// Mutation: pass any of the five through.
     func testAPastAccountsMessageIsNotAnswered() {
-        func bubble(_ pastAccount: String?) -> MessageBubble {
+        func bubble(_ pastAccount: String?, copiedFrom: String? = nil) -> MessageBubble {
             var said = record("m", peer: "old", at: 1, mine: false, status: .delivered)
             said.pastAccount = pastAccount
+            said.copiedFrom = copiedFrom
             return MessageBubble(
                 message: TranscriptRow(said, revision: 0), showsStatusLine: true,
                 onRetry: { _ in }, onReply: { _ in }, onDelete: { _ in },
@@ -164,6 +179,10 @@ final class ChatContinuationTests: XCTestCase {
         XCTAssertNil(past.onEdit)
         XCTAssertNil(past.onReplyWithQuote)
         XCTAssertNil(past.onReact)
+        let copy = bubble(nil, copiedFrom: "contact")
+        XCTAssertNil(copy.onReply, "nobody but the contact has a copy they handed over")
+        XCTAssertNil(copy.onRetry)
+        XCTAssertNotNil(copy.onDelete)
         XCTAssertNotNil(past.onDelete)
         XCTAssertNotNil(past.onForward)
         XCTAssertNotNil(own.onRetry)

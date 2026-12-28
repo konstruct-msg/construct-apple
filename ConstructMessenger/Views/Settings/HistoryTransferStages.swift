@@ -284,7 +284,7 @@ private struct HistoryTransferStatus: View {
 
 /// The two devices with what is happening between them, or the outcome in their place. The
 /// sender is on the left on both screens, so the arrow always points the way history goes.
-private struct HistoryTransferPicture: View {
+struct HistoryTransferPicture: View {
     let picture: HistoryTransferScreen.Picture
     let side: HistoryTransferSide
 
@@ -368,7 +368,7 @@ private struct HistoryTransferPicture: View {
 /// The media phase with its amount: a bar that fills, how much of how much, and the time left at
 /// the rate so far — once there is a rate to go by. Ticks each second so the estimate moves
 /// between the percent steps the coordinator publishes.
-private struct HistoryTransferAmount: View {
+struct HistoryTransferAmount: View {
     let progress: HistoryTransferProgress
 
     private static let height: CGFloat = 6
@@ -413,7 +413,7 @@ private struct HistoryTransferAmount: View {
 
 /// Progress with no amount: the chats phase, which reports its phase, not how much of it is done.
 /// A segment runs along the track; with Reduce Motion it stands still.
-private struct HistoryTransferBar: View {
+struct HistoryTransferBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: CGFloat = Self.start
 

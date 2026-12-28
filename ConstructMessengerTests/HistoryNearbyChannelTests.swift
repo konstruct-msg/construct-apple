@@ -146,7 +146,8 @@ final class HistoryNearbyChannelTests: XCTestCase {
         let dropped = HistoryMemoryDuplex()
         dropped.right.close()
         let duplex = HistoryMemoryDuplex()
-        var arriving = [dropped.left, duplex.left]
+        // One offer asks for them, one after another.
+        nonisolated(unsafe) var arriving = [dropped.left, duplex.left]
         let sender = HistoryTransferCoordinator()
 
         let offer = Task {

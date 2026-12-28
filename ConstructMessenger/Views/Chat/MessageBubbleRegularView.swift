@@ -62,7 +62,7 @@ struct MessageBubbleRegularView: View {
     }
 
     private var shouldShowMetaRow: Bool {
-        message.isSentByMe || message.isEdited || shouldShowTimestamp
+        message.isSentByMe || message.isEdited || message.copiedFrom != nil || shouldShowTimestamp
     }
 
     private var hasReplyReference: Bool {
@@ -370,6 +370,12 @@ struct MessageBubbleRegularView: View {
                                     .accessibilityIdentifier(
                                         A11y.Chat.messageStatus(message.id, message.deliveryStatus)
                                     )
+                            }
+
+                            if message.copiedFrom != nil {
+                                Text(NSLocalizedString("shared_chat_copy_mark", comment: ""))
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
                             }
 
                             if message.isEdited {

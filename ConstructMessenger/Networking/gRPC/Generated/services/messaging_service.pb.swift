@@ -446,8 +446,10 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
   public mutating func clearResponseID() {self._responseID = nil}
 
   /// Opaque server-assigned stream position cursor.
-  /// Clients SHOULD persist the latest value and pass it as SubscribeRequest.since_cursor
-  /// on the next reconnect to avoid re-reading already-delivered messages.
+  /// Persist the checkpoint of the durably completed frame prefix, not the last received frame.
+  /// Echo it unchanged as SubscribeRequest.since_cursor on reconnect. A checkpoint may carry
+  /// independent positions in multiple mailbox sources; clients must not parse or synthesize it.
+  /// Delivery is at-least-once; this read offset never authorizes mailbox deletion.
   public var streamCursor: String {
     get {_streamCursor ?? String()}
     set {_streamCursor = newValue}
@@ -513,11 +515,10 @@ public nonisolated struct Shared_Proto_Services_V1_SubscribeRequest: Sendable {
   /// Subscribe to presence updates for these users?
   public var includePresence: Bool = false
 
-  /// Resume cursor: last Redis stream ID received by the client on a previous
-  /// connection.  When present, the server will deliver only messages AFTER this
-  /// position, avoiding re-delivery of already-seen messages on reconnect.
-  /// Clients should persist the last stream_cursor value from MessageStreamResponse
-  /// and send it here when re-opening the stream after a disconnect.
+  /// Opaque checkpoint from MessageStreamResponse.stream_cursor for this authenticated mailbox.
+  /// Resume only after the corresponding frame prefix is durably completed. Echo the token
+  /// unchanged; it need not be a single Redis ID. Legacy numeric checkpoints remain readable.
+  /// This is a read offset only, never an ACK or a request to trim the mailbox.
   public var sinceCursor: String {
     get {_sinceCursor ?? String()}
     set {_sinceCursor = newValue}
@@ -774,14 +775,14 @@ public nonisolated struct Shared_Proto_Services_V1_SendMessageResponse: Sendable
   /// GetPreKeyBundles, which carries the certificates, and sends the copies this message still
   /// owes. This set is a reason to ask and never a list of keys to trust. Empty says nothing:
   /// a server older than the field, a failed lookup, a recipient on another server, or a recipient
-  /// addressed by key.
+  /// addressed by key by an envelope that names none of its devices.
   ///
   /// Tells a sender of a recipient addressed by account id what GetPreKeyBundlesResponse
-  /// .active_devices tells any caller. Never set for a recipient addressed by key: that door
-  /// answers the same whether or not the address has an account, and the key service does not
-  /// resolve key addresses. The field would say which addresses have accounts, and device ids
-  /// would tie an address to its account id. construct-docs
-  /// decisions/the-send-answer-names-the-device-set.md.
+  /// .active_devices tells any caller. For a recipient addressed by key it is set only when
+  /// SealedInner.recipient_device names a device of that account, signed out or not: that door
+  /// answers the same whether or not the address has an account, and a key alone must not change
+  /// that. A sender holding the key and the account id can check that they are one account.
+  /// construct-docs decisions/the-send-answer-names-the-device-set.md.
   public var recipientActiveDevices: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1074,7 +1075,8 @@ public nonisolated struct Shared_Proto_Services_V1_GetPendingMessagesRequest: Se
   /// Clears the value of `sinceCursor`. Subsequent reads from it will return its default value.
   public mutating func clearSinceCursor() {self._sinceCursor = nil}
 
-  /// Maximum number of messages to return (default: 50, max: 100)
+  /// Strict maximum number of messages to return (default: 50, capped at 100).
+  /// Zero returns no messages without consuming them; negative values are INVALID_ARGUMENT.
   public var limit: Int32 {
     get {_limit ?? 0}
     set {_limit = newValue}
@@ -1183,10 +1185,12 @@ public nonisolated struct Shared_Proto_Services_V1_MailboxGap: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The cursor the client asked from: the last position it had.
+  /// Source-local diagnostic position from the client's requested checkpoint (Redis ms-seq).
+  /// Not the full opaque resume token when the mailbox has multiple sources. Clients use this
+  /// and resumes_at to show an interval, not to subscribe or advance their saved checkpoint.
   public var afterCursor: String = String()
 
-  /// The oldest position still held, where delivery resumes; empty when nothing is held.
+  /// Oldest position still held in that SAME source (Redis ms-seq); empty when none is held.
   public var resumesAt: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

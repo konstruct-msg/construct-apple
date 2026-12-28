@@ -6,7 +6,7 @@
 // Source: services/key_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -43,6 +43,19 @@ public enum Shared_Proto_Services_V1_KeyService: Sendable {
             public static let descriptor = GRPCCore.MethodDescriptor(
                 service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.KeyService"),
                 method: "GetPreKeyBundles",
+                type: .unary
+            )
+        }
+        /// Namespace for "GetAccountKey" metadata.
+        public enum GetAccountKey: Sendable {
+            /// Request type for "GetAccountKey".
+            public typealias Input = Shared_Proto_Services_V1_GetAccountKeyRequest
+            /// Response type for "GetAccountKey".
+            public typealias Output = Shared_Proto_Services_V1_GetAccountKeyResponse
+            /// Descriptor for "GetAccountKey".
+            public static let descriptor = GRPCCore.MethodDescriptor(
+                service: GRPCCore.ServiceDescriptor(fullyQualifiedService: "shared.proto.services.v1.KeyService"),
+                method: "GetAccountKey",
                 type: .unary
             )
         }
@@ -128,6 +141,7 @@ public enum Shared_Proto_Services_V1_KeyService: Sendable {
         public static let descriptors: [GRPCCore.MethodDescriptor] = [
             GetPreKeyBundle.descriptor,
             GetPreKeyBundles.descriptor,
+            GetAccountKey.descriptor,
             UploadPreKeys.descriptor,
             GetPreKeyCount.descriptor,
             RotateSignedPreKey.descriptor,
@@ -172,9 +186,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyBundleRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyBundleResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getPreKeyBundle<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundleRequest>,
@@ -196,9 +210,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyBundlesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyBundlesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getPreKeyBundles<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundlesRequest>,
@@ -206,6 +220,31 @@ extension Shared_Proto_Services_V1_KeyService {
             deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_GetPreKeyBundlesResponse>,
             options: GRPCCore.CallOptions,
             onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetPreKeyBundlesResponse>) async throws -> Result
+        ) async throws -> Result where Result: Sendable
+
+        /// Call the "GetAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > GetAccountKey - An account's key with everything signed for it
+        /// > Called when: AccountKeyHint names a key the caller does not hold, or the account has a device the
+        /// > caller has not seen. About 7 KB for each device, so it is not in every bundle answer.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_GetAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        func getAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_GetAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_GetAccountKeyResponse>,
+            options: GRPCCore.CallOptions,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetAccountKeyResponse>) async throws -> Result
         ) async throws -> Result where Result: Sendable
 
         /// Call the "UploadPreKeys" method.
@@ -221,9 +260,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UploadPreKeysRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UploadPreKeysResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func uploadPreKeys<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UploadPreKeysRequest>,
@@ -246,9 +285,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getPreKeyCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyCountRequest>,
@@ -271,9 +310,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RotateSignedPreKeyRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RotateSignedPreKeyResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func rotateSignedPreKey<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RotateSignedPreKeyRequest>,
@@ -295,9 +334,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetSignedPreKeyAgeResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getSignedPreKeyAge<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest>,
@@ -319,9 +358,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetIdentityKeyRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetIdentityKeyResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func getIdentityKey<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetIdentityKeyRequest>,
@@ -343,9 +382,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_VerifySafetyNumberRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_VerifySafetyNumberResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func verifySafetyNumber<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_VerifySafetyNumberRequest>,
@@ -391,9 +430,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyBundleRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyBundleResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getPreKeyBundle<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundleRequest>,
@@ -426,9 +465,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyBundlesRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyBundlesResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getPreKeyBundles<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundlesRequest>,
@@ -449,6 +488,42 @@ extension Shared_Proto_Services_V1_KeyService {
             )
         }
 
+        /// Call the "GetAccountKey" method.
+        ///
+        /// > Source IDL Documentation:
+        /// >
+        /// > GetAccountKey - An account's key with everything signed for it
+        /// > Called when: AccountKeyHint names a key the caller does not hold, or the account has a device the
+        /// > caller has not seen. About 7 KB for each device, so it is not in every bundle answer.
+        ///
+        /// - Parameters:
+        ///   - request: A request containing a single `Shared_Proto_Services_V1_GetAccountKeyRequest` message.
+        ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetAccountKeyRequest` messages.
+        ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetAccountKeyResponse` messages.
+        ///   - options: Options to apply to this RPC.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
+        /// - Returns: The result of `handleResponse`.
+        public func getAccountKey<Result>(
+            request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetAccountKeyRequest>,
+            serializer: some GRPCCore.MessageSerializer<Shared_Proto_Services_V1_GetAccountKeyRequest>,
+            deserializer: some GRPCCore.MessageDeserializer<Shared_Proto_Services_V1_GetAccountKeyResponse>,
+            options: GRPCCore.CallOptions = .defaults,
+            onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetAccountKeyResponse>) async throws -> Result = { response in
+                try response.message
+            }
+        ) async throws -> Result where Result: Sendable {
+            try await self.client.unary(
+                request: request,
+                descriptor: Shared_Proto_Services_V1_KeyService.Method.GetAccountKey.descriptor,
+                serializer: serializer,
+                deserializer: deserializer,
+                options: options,
+                onResponse: handleResponse
+            )
+        }
+
         /// Call the "UploadPreKeys" method.
         ///
         /// > Source IDL Documentation:
@@ -462,9 +537,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_UploadPreKeysRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_UploadPreKeysResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func uploadPreKeys<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UploadPreKeysRequest>,
@@ -498,9 +573,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetPreKeyCountRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetPreKeyCountResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getPreKeyCount<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyCountRequest>,
@@ -534,9 +609,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_RotateSignedPreKeyRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_RotateSignedPreKeyResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func rotateSignedPreKey<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RotateSignedPreKeyRequest>,
@@ -569,9 +644,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetSignedPreKeyAgeResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getSignedPreKeyAge<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest>,
@@ -604,9 +679,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_GetIdentityKeyRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_GetIdentityKeyResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func getIdentityKey<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetIdentityKeyRequest>,
@@ -639,9 +714,9 @@ extension Shared_Proto_Services_V1_KeyService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_VerifySafetyNumberRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_VerifySafetyNumberResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func verifySafetyNumber<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_VerifySafetyNumberRequest>,
@@ -678,9 +753,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPreKeyBundleRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyBundle<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundleRequest>,
@@ -708,9 +783,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPreKeyBundlesRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyBundles<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyBundlesRequest>,
@@ -728,6 +803,37 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
         )
     }
 
+    /// Call the "GetAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > GetAccountKey - An account's key with everything signed for it
+    /// > Called when: AccountKeyHint names a key the caller does not hold, or the account has a device the
+    /// > caller has not seen. About 7 KB for each device, so it is not in every bundle answer.
+    ///
+    /// - Parameters:
+    ///   - request: A request containing a single `Shared_Proto_Services_V1_GetAccountKeyRequest` message.
+    ///   - options: Options to apply to this RPC.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getAccountKey<Result>(
+        request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetAccountKeyRequest>,
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        try await self.getAccountKey(
+            request: request,
+            serializer: GRPCProtobuf.ProtobufSerializer<Shared_Proto_Services_V1_GetAccountKeyRequest>(),
+            deserializer: GRPCProtobuf.ProtobufDeserializer<Shared_Proto_Services_V1_GetAccountKeyResponse>(),
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "UploadPreKeys" method.
     ///
     /// > Source IDL Documentation:
@@ -739,9 +845,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_UploadPreKeysRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func uploadPreKeys<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_UploadPreKeysRequest>,
@@ -770,9 +876,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetPreKeyCountRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyCount<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetPreKeyCountRequest>,
@@ -801,9 +907,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_RotateSignedPreKeyRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func rotateSignedPreKey<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_RotateSignedPreKeyRequest>,
@@ -831,9 +937,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getSignedPreKeyAge<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest>,
@@ -861,9 +967,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_GetIdentityKeyRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getIdentityKey<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetIdentityKeyRequest>,
@@ -891,9 +997,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_VerifySafetyNumberRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func verifySafetyNumber<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_VerifySafetyNumberRequest>,
@@ -927,9 +1033,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyBundle<Result>(
         _ message: Shared_Proto_Services_V1_GetPreKeyBundleRequest,
@@ -961,9 +1067,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyBundles<Result>(
         _ message: Shared_Proto_Services_V1_GetPreKeyBundlesRequest,
@@ -984,6 +1090,41 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
         )
     }
 
+    /// Call the "GetAccountKey" method.
+    ///
+    /// > Source IDL Documentation:
+    /// >
+    /// > GetAccountKey - An account's key with everything signed for it
+    /// > Called when: AccountKeyHint names a key the caller does not hold, or the account has a device the
+    /// > caller has not seen. About 7 KB for each device, so it is not in every bundle answer.
+    ///
+    /// - Parameters:
+    ///   - message: request message to send.
+    ///   - metadata: Additional metadata to send, defaults to empty.
+    ///   - options: Options to apply to this RPC, defaults to `.defaults`.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
+    /// - Returns: The result of `handleResponse`.
+    public func getAccountKey<Result>(
+        _ message: Shared_Proto_Services_V1_GetAccountKeyRequest,
+        metadata: GRPCCore.Metadata = [:],
+        options: GRPCCore.CallOptions = .defaults,
+        onResponse handleResponse: @Sendable @escaping (GRPCCore.ClientResponse<Shared_Proto_Services_V1_GetAccountKeyResponse>) async throws -> Result = { response in
+            try response.message
+        }
+    ) async throws -> Result where Result: Sendable {
+        let request = GRPCCore.ClientRequest<Shared_Proto_Services_V1_GetAccountKeyRequest>(
+            message: message,
+            metadata: metadata
+        )
+        return try await self.getAccountKey(
+            request: request,
+            options: options,
+            onResponse: handleResponse
+        )
+    }
+
     /// Call the "UploadPreKeys" method.
     ///
     /// > Source IDL Documentation:
@@ -996,9 +1137,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func uploadPreKeys<Result>(
         _ message: Shared_Proto_Services_V1_UploadPreKeysRequest,
@@ -1031,9 +1172,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getPreKeyCount<Result>(
         _ message: Shared_Proto_Services_V1_GetPreKeyCountRequest,
@@ -1066,9 +1207,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func rotateSignedPreKey<Result>(
         _ message: Shared_Proto_Services_V1_RotateSignedPreKeyRequest,
@@ -1100,9 +1241,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getSignedPreKeyAge<Result>(
         _ message: Shared_Proto_Services_V1_GetSignedPreKeyAgeRequest,
@@ -1134,9 +1275,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func getIdentityKey<Result>(
         _ message: Shared_Proto_Services_V1_GetIdentityKeyRequest,
@@ -1168,9 +1309,9 @@ extension Shared_Proto_Services_V1_KeyService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func verifySafetyNumber<Result>(
         _ message: Shared_Proto_Services_V1_VerifySafetyNumberRequest,

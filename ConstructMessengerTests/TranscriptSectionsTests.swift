@@ -16,13 +16,13 @@ final class TranscriptSectionsTests: XCTestCase {
 
     private func date(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
 
-    private func entry(_ id: String, _ time: String, mine: Bool = false) -> TranscriptEntry {
+    private func entry(_ id: String, _ time: String, mine: Bool = false, copiedFrom: String? = nil) -> TranscriptEntry {
         TranscriptEntry(TranscriptRow(MessageRecord(
             id: id, chatId: "c", fromUserId: mine ? "me" : "peer", toUserId: mine ? "peer" : "me",
             isSentByMe: mine, timestamp: date(time), orderKey: id, body: Data(), contentType: .regular,
             deliveryStatus: .delivered, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
             replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil,
-            transcriptGeneratedAt: nil
+            transcriptGeneratedAt: nil, copiedFrom: copiedFrom
         ), revision: 0))
     }
 
@@ -119,6 +119,28 @@ final class TranscriptSectionsTests: XCTestCase {
         )
         XCTAssertNil(s.nextInGroup(at: 0))
         XCTAssertEqual(s.spacingAfter(0), ChatUIConstants.Shell.betweenGroupSpacing)
+    }
+
+    /// A copy a contact handed over (466) has a line where it begins and one where it is over, and
+    /// each ends the group. Mutations: leave the line out of `hasMark`; draw only one of the two.
+    func testACopyHasItsEdges() {
+        let time = "2026-12-23T10:00:00Z"
+        func edges(_ copies: [String?]) -> [TranscriptSections.CopyLine?] {
+            let rows = copies.enumerated().map { entry("\($0.offset)", time, copiedFrom: $0.element) }
+            let s = TranscriptSections(rows, unreadLine: nil, today: 0, zone: yerevan)
+            return rows.indices.map { s.copyLine(at: $0) }
+        }
+        XCTAssertEqual(edges([nil, "x", "x", nil]), [nil, .begins(from: "x"), nil, .ends])
+        XCTAssertEqual(edges(["x", "y"]), [.begins(from: "x"), .begins(from: "y")])
+        XCTAssertEqual(edges([nil, nil]), [nil, nil])
+
+        let s = TranscriptSections(
+            [entry("a", time), entry("b", time, copiedFrom: "x"), entry("c", time)], unreadLine: nil, today: 0, zone: yerevan
+        )
+        XCTAssertNil(s.nextInGroup(at: 0))
+        XCTAssertNil(s.nextInGroup(at: 1))
+        XCTAssertEqual(s.spacingAfter(0), ChatUIConstants.Shell.betweenGroupSpacing)
+        XCTAssertNil(s.copyLine(at: 3), "asked about the row after the last")
     }
 
     /// A minute apart, from one person: one group, unless a date or the line stands between.
