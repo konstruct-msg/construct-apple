@@ -51,6 +51,7 @@ extension MessageBubble {
                     onTapSticker: onTapSticker,
                     onEdit: onEdit,
                     onReplyWithQuote: onReplyWithQuote,
+                    onQuoteSelection: onQuoteSelection,
                     onJumpToReply: onJumpToReply,
                     onReact: onReact,
                     onForward: onForward,

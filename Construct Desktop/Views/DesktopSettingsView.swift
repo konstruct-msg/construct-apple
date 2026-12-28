@@ -314,6 +314,7 @@ private struct DesktopDiagnosticsSettingsTab: View {
 #Preview {
     DesktopSettingsView()
         .environment(AuthViewModel(context: PersistenceController.shared.container.viewContext))
+        .environment(ChatsViewModel())
         .environment(SecurityViewModel())
         .environment(AccountRecoveryViewModel())
 }

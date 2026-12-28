@@ -19,10 +19,8 @@ struct DiagnosticsView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
-    #if os(iOS)
     @Environment(ChatsViewModel.self) private var chatsViewModel
     @State private var pickingLogChat = false
-    #endif
     
     @State private var recording = LogCollector.shared.recording
     @State private var confirmingRecordingOff = false
@@ -384,12 +382,10 @@ struct DiagnosticsView: View {
                     ConstructActionRow(systemImage: "square.and.arrow.up", title: LocalizedStringKey("diagnostics_share_logs"), role: .accent) {
                         shareArchive()
                     }
-                    #if os(iOS)
                     ConstructRowDivider(indent: SettingsLayout.rowDividerIndent)
                     ConstructActionRow(systemImage: "paperplane", title: LocalizedStringKey("diagnostics_send_logs_to_chat"), role: .accent) {
                         pickingLogChat = true
                     }
-                    #endif
                 }
                 CTSectionFooter("diagnostics_log_contents")
 
@@ -421,11 +417,14 @@ struct DiagnosticsView: View {
         .background(Color.CT.bg.ignoresSafeArea())
         #if os(iOS)
         .screenTitle(NSLocalizedString("diagnostics", comment: ""), shown: showNavBar)
+        #endif
         .sheet(isPresented: $pickingLogChat) {
             ForwardPickerView(onPick: sendLogs(to:), title: NSLocalizedString("diagnostics_send_logs_to_chat", comment: ""))
                 .sheetNavigation()
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 480)
+                #endif
         }
-        #endif
         .onAppear {
             // Pull MetricKit's retained window now. Its own delivery fires at most once every
             // 24h, which would mean a crash reported today is not shareable until tomorrow —
@@ -489,7 +488,6 @@ struct DiagnosticsView: View {
         DiagnosticLogShare.present()
     }
 
-    #if os(iOS)
     /// The archive goes into the picked chat's composer; the person sends it there as an ordinary
     /// encrypted file. Nothing is sent from here.
     private func sendLogs(to chat: ChatRecord) {
@@ -500,8 +498,11 @@ struct DiagnosticsView: View {
         ComposerFileDrafts.shared.hand([archive], to: chat.id)
         chatsViewModel.selectedTab = 0
         chatsViewModel.chatToOpen = chat.id
+        #if os(macOS)
+        // Settings is a window of its own, over the one the chat opens in.
+        MacChatWindows.bringToFront()
+        #endif
     }
-    #endif
 
     private func clearLogs() {
         // Refresh when the deletion has actually happened, not after a fixed guess at how long it

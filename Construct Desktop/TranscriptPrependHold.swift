@@ -18,6 +18,9 @@ import SwiftUI
 /// Lives inside the scroll view, with no height of its own, and answers in the layout pass that
 /// brings the new height, as `ChatTranscriptScrollView` does on iOS: a pass later is a drawn frame.
 /// The arithmetic is the same rule, `TranscriptOffsetPolicy`.
+///
+/// The other end too: a message that arrives while the newest is on screen slides in. The transcript
+/// keeps its end in view, so until 2026-12-28 everything above jumped by the height of the arrival.
 struct TranscriptPrependHold: NSViewRepresentable {
     /// The oldest and the newest row shown. The first moves and the second stays: a prepend.
     var firstRowId: String?
@@ -34,6 +37,8 @@ struct TranscriptPrependHold: NSViewRepresentable {
         private var last: String?
         /// Rows were added above and the content has not grown for them yet.
         private var prependPending = false
+        /// A message was added at the end and the content has not grown for it yet.
+        private var arrivalPending = false
         private var contentHeight: CGFloat = 0
         private weak var observed: NSView?
 
@@ -41,6 +46,7 @@ struct TranscriptPrependHold: NSViewRepresentable {
             if TranscriptOffsetPolicy.isPrepend(
                 oldFirst: self.first, oldLast: self.last, first: first, last: last
             ) { prependPending = true }
+            if let first, let last, first == self.first, last != self.last { arrivalPending = true }
             self.first = first
             self.last = last
         }
@@ -65,7 +71,12 @@ struct TranscriptPrependHold: NSViewRepresentable {
             guard let scrollView = enclosingScrollView, let document = observed else { return }
             let previous = contentHeight
             contentHeight = document.frame.height
-            guard prependPending, contentHeight != previous else { return }
+            guard contentHeight != previous else { return }
+            if arrivalPending {
+                arrivalPending = false
+                slideIn(contentHeight - previous, from: previous, in: scrollView.contentView)
+            }
+            guard prependPending else { return }
             prependPending = false
             let clip = scrollView.contentView
             guard case .hold(let y) = TranscriptOffsetPolicy.afterPrepend(
@@ -74,6 +85,27 @@ struct TranscriptPrependHold: NSViewRepresentable {
             ) else { return }
             clip.setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: y))
             scrollView.reflectScrolledClipView(clip)
+        }
+
+        /// Points from the end within which the newest message counts as on screen.
+        private static let nearEnd: CGFloat = 60
+
+        /// Show the rows arriving at where the scroll view has already put them. The picture alone
+        /// moves, as on iOS (`ChatTranscriptScrollView`): the offset is final, and nothing that
+        /// reads it sees a place in between.
+        private func slideIn(_ grown: CGFloat, from previous: CGFloat, in clip: NSClipView) {
+            guard grown > 0, grown < clip.bounds.height, previous > clip.bounds.height,
+                  clip.bounds.maxY >= previous - Self.nearEnd,
+                  !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                  let document = observed, let layer = document.layer else { return }
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.isAdditive = true
+            slide.fromValue = document.isFlipped ? grown : -grown
+            slide.toValue = 0
+            slide.duration = ChatUIConstants.Shell.settleDuration
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            // No key: a second arrival adds to the first rather than cutting it off.
+            layer.add(slide, forKey: nil)
         }
     }
 }
