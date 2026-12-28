@@ -50,7 +50,7 @@ enum VeilVoucherRedemption {
               DeepLinkHandler.veilConfigBlob(from: url) != nil else { return nil }
         switch redeem(trimmed) {
         case .success:
-            return .notice(message: UserText("veil_config_import_ok").resolved, actionTitle: nil)
+            return .notice(message: UserText("veil_config_active").resolved, actionTitle: nil)
         case .failure(let error):
             return AppError.from(error)
         }

@@ -539,6 +539,13 @@
 "censorship_protection_footer_off" = "Off. Connection goes directly to Konstruct.";
 "censorship_protection_footer_auto" = "Turns on automatically when blocking is detected. Setup happens in the background.";
 "censorship_protection_footer_on" = "Always routes around network blocks. Setup happens in the background.";
+"access_get" = "Get access";
+"access_getting" = "Getting access…";
+"access_get_failed" = "Could not get access. Check your connection and try again.";
+"access_quota" = "Access has been requested several times today. Try again later.";
+"access_paste_link" = "Paste an access link";
+"censorship_protection_footer_auto_no_access" = "Without access, blocks cannot be bypassed. Get it while the connection works, or open an access link.";
+"censorship_protection_footer_on_no_access" = "There is no access yet, so Konstruct stays offline in this mode. Paste an access link, or choose Auto to get access.";
 
 // VEIL mode (tri-state)
 "veil_mode_off" = "Off";
