@@ -20,9 +20,11 @@ struct TranscriptMarkView: View {
         let day = sections.day(at: index)
         let isLine = sections.isUnreadLine(at: index)
         let isAccountLine = sections.isAccountLine(at: index)
-        if day != nil || isLine || isAccountLine {
+        let copyLine = sections.copyLine(at: index)
+        if day != nil || isLine || isAccountLine || copyLine != nil {
             VStack(spacing: CTSpace.xs) {
                 if isAccountLine { AccountLineView() }
+                if let copyLine { CopyLineView(line: copyLine) }
                 if let day {
                     Text(day)
                         .font(CTFont.secondary)
@@ -51,7 +53,7 @@ struct TranscriptMarkView: View {
 
 private struct UnreadLineView: View {
     var body: some View {
-        TranscriptLine(title: "new_messages", color: Color.CT.accent)
+        TranscriptLine(title: Text("new_messages"), color: Color.CT.accent)
             .accessibilityIdentifier(A11y.Chat.unreadLine)
     }
 }
@@ -59,19 +61,37 @@ private struct UnreadLineView: View {
 /// From here on the chat is with another account of the same person (`ChatContinuation`).
 struct AccountLineView: View {
     var body: some View {
-        TranscriptLine(title: "chat_continues_line", color: Color.CT.textDim)
+        TranscriptLine(title: Text("chat_continues_line"), color: Color.CT.textDim)
             .accessibilityIdentifier(A11y.Chat.accountLine)
     }
 }
 
+/// Where the messages a contact handed over begin, and where they are over (`SharedChat`).
+private struct CopyLineView: View {
+    let line: TranscriptSections.CopyLine
+
+    var body: some View {
+        TranscriptLine(title: Text(verbatim: words), color: Color.CT.textDim)
+            .accessibilityIdentifier(A11y.Chat.copyLine)
+    }
+
+    private var words: String {
+        switch line {
+        case .begins(let from):
+            String(format: NSLocalizedString("shared_chat_copy_line", comment: ""), ContactsLive.shared.name(of: from))
+        case .ends: NSLocalizedString("shared_chat_copy_end", comment: "")
+        }
+    }
+}
+
 private struct TranscriptLine: View {
-    let title: LocalizedStringKey
+    let title: Text
     let color: Color
 
     var body: some View {
         HStack(spacing: CTSpace.s) {
             rule
-            Text(title)
+            title
                 .font(CTFont.secondary)
                 .foregroundStyle(color)
                 .fixedSize()

@@ -23,6 +23,19 @@ enum ChatContinuation {
         let past: [Past]
         /// Whom the chat is with now, when that is another account.
         let continuesWith: String?
+        /// The chat holds messages of a past account of theirs, and is with them: it can be handed
+        /// over (`SharedChat`).
+        var canShare = false
+        /// What contacts handed over into this chat.
+        var copies: [Copy] = []
+    }
+
+    struct Copy: Equatable, Identifiable {
+        let contact: String
+        let messages: Int
+        let from: Date
+        let to: Date
+        var id: String { contact }
     }
 
     struct Past: Equatable, Identifiable {
@@ -42,8 +55,47 @@ enum ChatContinuation {
             chatId: chat.id, canContinue: offer.canContinue,
             past: past.filter { offer.separable.contains($0.accountId) }
                 .map { Past(accountId: $0.accountId, until: Date(unixMs: $0.continuedAt)) },
-            continuesWith: offer.continuesWith
+            continuesWith: offer.continuesWith,
+            canShare: !past.isEmpty && chat.peerId == accountId,
+            copies: try chats.copies(chat.id).map {
+                Copy(contact: $0.fromAccount, messages: Int($0.messages), from: Date(unixMs: $0.firstAt), to: Date(unixMs: $0.lastAt))
+            }
         )
+    }
+
+    /// One row of the card.
+    enum Row: Equatable, Identifiable {
+        case give
+        case take
+        case removeCopy(Copy)
+        case goOn
+        case separate(Past)
+
+        var id: String {
+            switch self {
+            case .give: "give"
+            case .take: "take"
+            case .removeCopy(let copy): "copy-" + copy.contact
+            case .goOn: "goOn"
+            case .separate(let past): "separate-" + past.accountId
+            }
+        }
+    }
+
+    /// `offer`: nil while there is no chat. `canScan`: this device reads the other's code; a Mac has
+    /// nothing to read it with, and only takes. `canTake`: a chat can be written into this device's
+    /// store. Whoever kept the chat has nothing to take.
+    static func rows(_ offer: Offer?, canScan: Bool, canTake: Bool) -> [Row] {
+        var rows: [Row] = []
+        if offer?.canShare == true {
+            if canScan { rows.append(.give) }
+        } else if canTake, offer?.continuesWith == nil {
+            rows.append(.take)
+        }
+        guard let offer else { return rows }
+        rows += offer.copies.map(Row.removeCopy)
+        if offer.canContinue { rows.append(.goOn) }
+        return rows + offer.past.map(Row.separate)
     }
 
     /// Who the chat with `accountId` can go on with: contacts already added the usual way, by their
@@ -62,5 +114,19 @@ enum ChatContinuation {
             MessagePersistenceService.refreshPreview(ofChat: id, store: messages, chats: chats)
         }
         return true
+    }
+
+    /// Takes out everything `contact` handed over, its files included, and the chat shows its last
+    /// message again.
+    @MainActor
+    static func removeCopy(
+        from contact: String, in chatId: String,
+        chats: any ChatStore = LocalRepositories.chats, messages: any MessageStore = LocalRepositories.messages,
+        deleteFiles: @MainActor ([String]) -> Void = { MediaManager.shared.deleteFiles($0) }
+    ) throws {
+        guard let removed = try chats.removeCopy(from: contact, in: chatId) else { return }
+        MessagePersistenceService.refreshPreview(ofChat: chatId, store: messages, chats: chats)
+        deleteFiles(removed.media)
+        Log.info("Copy of \(contact.prefix(8))… removed from \(chatId.prefix(8))…: \(removed.messages) messages, \(removed.media.count) files", category: "ChatContinuation")
     }
 }

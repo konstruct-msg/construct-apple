@@ -227,6 +227,10 @@ enum NetworkTiming {
         static let silence = Duration.seconds(60)
         /// How long the other device has for the second connection, once the chats are over.
         static let comesBack = Duration.seconds(60)
+        /// How long somebody may read what a contact offers them before they answer.
+        static let person = Duration.seconds(600)
+        /// After this long unseen the screen says what the two devices need. Nobody gives up by itself.
+        static let notSeen = Duration.seconds(20)
         static let connect = Duration.seconds(5)
         static let retry = Duration.seconds(1)
     }

@@ -49,6 +49,11 @@ enum LocalStoreKey {
         return cached
     }
 
+    /// The key for the core, which seals and opens the media files of a history transfer.
+    static func currentBytes() -> Data? {
+        current()?.withUnsafeBytes { Data($0) }
+    }
+
     /// Drops the in-memory copy; the next `current()` reads the Keychain again. CryptoKit zeroes a
     /// `SymmetricKey`'s storage when it is released. Called when the app leaves the screen
     /// (`UnsealedMemory`), so a suspended app does not hold the key that opens its whole store.

@@ -75,7 +75,7 @@ final class ChatContinuationTests: XCTestCase {
         let past = ChatContinuation.Past(accountId: "old", until: moved)
         XCTAssertEqual(
             try ChatContinuation.offer(for: "new", chats: chats),
-            .init(chatId: chatId, canContinue: true, past: [past], continuesWith: nil)
+            .init(chatId: chatId, canContinue: true, past: [past], continuesWith: nil, canShare: true)
         )
         XCTAssertEqual(
             try ChatContinuation.offer(for: "old", chats: chats),
@@ -149,9 +149,10 @@ final class ChatContinuationTests: XCTestCase {
     /// quoted to the new one. Reading, copying, forwarding and deleting stay.
     /// Mutation: pass any of the five through.
     func testAPastAccountsMessageIsNotAnswered() {
-        func bubble(_ pastAccount: String?) -> MessageBubble {
+        func bubble(_ pastAccount: String?, copiedFrom: String? = nil) -> MessageBubble {
             var said = record("m", peer: "old", at: 1, mine: false, status: .delivered)
             said.pastAccount = pastAccount
+            said.copiedFrom = copiedFrom
             return MessageBubble(
                 message: TranscriptRow(said, revision: 0), showsStatusLine: true,
                 onRetry: { _ in }, onReply: { _ in }, onDelete: { _ in },
@@ -164,6 +165,10 @@ final class ChatContinuationTests: XCTestCase {
         XCTAssertNil(past.onEdit)
         XCTAssertNil(past.onReplyWithQuote)
         XCTAssertNil(past.onReact)
+        let copy = bubble(nil, copiedFrom: "contact")
+        XCTAssertNil(copy.onReply, "nobody but the contact has a copy they handed over")
+        XCTAssertNil(copy.onRetry)
+        XCTAssertNotNil(copy.onDelete)
         XCTAssertNotNil(past.onDelete)
         XCTAssertNotNil(past.onForward)
         XCTAssertNotNil(own.onRetry)

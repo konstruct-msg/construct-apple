@@ -28,9 +28,8 @@ struct TranscriptRow: Equatable, Identifiable, Sendable, TranscriptGroupable {
     let replyToMessageId: String?
     let transcriptLanguage: String?
     let transcriptGeneratedAt: Date?
-    /// `MessageRecord.pastAccount`. Nothing about such a message may be sent: it would go to the
-    /// chat's peer, who never had it.
     let pastAccount: String?
+    let copiedFrom: String?
     /// Moves on every write the store reports for this row. A late body, an edit of the text or a
     /// transcript change no field above, and a bubble must still draw again — the row differs
     /// by this alone.
@@ -56,6 +55,7 @@ struct TranscriptRow: Equatable, Identifiable, Sendable, TranscriptGroupable {
         transcriptLanguage = record.transcriptLanguage
         transcriptGeneratedAt = record.transcriptGeneratedAt
         pastAccount = record.pastAccount
+        copiedFrom = record.copiedFrom
         self.revision = revision
     }
 
@@ -63,8 +63,11 @@ struct TranscriptRow: Equatable, Identifiable, Sendable, TranscriptGroupable {
     var safeTimestamp: Date { timestamp }
     var place: LocalMessagePlace { LocalMessagePlace(messageId: id, orderKey: orderKey) }
 
+    /// Nothing about such a message may be sent: it would go to the chat's peer, who never had it.
+    var isClosed: Bool { messageIsClosed(pastAccount: pastAccount, copiedFrom: copiedFrom) }
+
     var canRetry: Bool {
-        pastAccount == nil && deliveryStatus == .failed && retryCount < FeatureFlags.maxMessageRetryAttempts
+        !isClosed && deliveryStatus == .failed && retryCount < FeatureFlags.maxMessageRetryAttempts
     }
 
     // MARK: - Text, read when shown

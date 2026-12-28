@@ -57,8 +57,8 @@ struct MessageBubble: View {
         onForward: ((TranscriptRow) -> Void)? = nil,
         onSaveToNotes: ((TranscriptRow) -> Void)? = nil
     ) {
-        // What is said to a past account's message would go to the chat's peer, with its words quoted.
-        let answerable = message.pastAccount == nil
+        // What is said to such a message would go to the chat's peer, with its words quoted.
+        let answerable = !message.isClosed
         self.message = message
         self.showsStatusLine = showsStatusLine
         self.isSelected = isSelected

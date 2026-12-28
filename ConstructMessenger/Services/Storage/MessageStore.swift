@@ -49,6 +49,9 @@ struct MessageRecord: Equatable, Sendable, Identifiable {
     /// The account this message was exchanged with, when the chat has gone on with another one
     /// since (`ChatStore.continueChat`); nil for the chat's peer.
     var pastAccount: String?
+    /// The contact who handed this message over (`SharedChat`); nil for one of ours. What stands in
+    /// it is their word.
+    var copiedFrom: String?
 
     /// The account on the other side of this message.
     var peerId: String { isSentByMe ? toUserId : fromUserId }

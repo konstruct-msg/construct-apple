@@ -91,6 +91,13 @@ protocol ChatStore: Sendable {
     /// Takes a past account out again with its messages; nil when the chat was never with it. Both
     /// previews are left without a text (`ChatContinuation.separate` sets them).
     func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats?
+
+    /// What contacts handed over into this chat (`SharedChat`).
+    func copies(_ id: String) throws -> [LocalChatCopy]
+
+    /// Takes everything `contact` handed over out again. The preview and the files it names are the
+    /// caller's (`ChatContinuation.removeCopy`).
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy?
 }
 
 extension ChatStore {
@@ -102,6 +109,8 @@ extension ChatStore {
     func continuations(_ id: String) throws -> [LocalChatContinuation] { [] }
     func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool { false }
     func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? { nil }
+    func copies(_ id: String) throws -> [LocalChatCopy] { [] }
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy? { nil }
 
     /// The chat with `peerId`, added if there is none. A new one shows `now` as its time, so a
     /// chat just opened sits at the top of the list before anything is said in it; an existing
@@ -365,5 +374,15 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
 
     func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? {
         try store.undoChatContinuation(chatId: id, pastAccount: pastAccount)
+    }
+
+    func copies(_ id: String) throws -> [LocalChatCopy] {
+        try store.chatCopies(chatId: id)
+    }
+
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy? {
+        let removed = try store.removeChatCopy(chatId: id, fromAccount: contact)
+        session.collectPhotoFiles()
+        return removed
     }
 }

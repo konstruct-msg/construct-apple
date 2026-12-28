@@ -1,0 +1,153 @@
+# A contact hands the shared chat over, and takes one (todo 466), and the device that let this one
+# in is known (465). Which messages go and whom to believe is the core's and is mutated there; here is
+# the wiring. python3 -I scripts/mutation_battery.py scripts/mutations/shared_chat.txt
+
+name: the stored copy is not read as one
+file: ConstructMessenger/Services/Storage/LocalStoreRecords.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: pastAccount: row.pastAccount, copiedFrom: row.copiedFrom
+replace: pastAccount: row.pastAccount, copiedFrom: nil
+
+name: a copy written again loses its mark
+file: ConstructMessenger/Services/Storage/LocalStoreRecords.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: pastAccount: pastAccount, copiedFrom: copiedFrom
+replace: pastAccount: pastAccount, copiedFrom: nil
+
+name: a copy is answered
+file: ConstructMessenger/Services/Messaging/TranscriptRow.swift
+tests: ConstructMessengerTests/SharedChatTests ConstructMessengerTests/ChatContinuationTests
+find: messageIsClosed(pastAccount: pastAccount, copiedFrom: copiedFrom)
+replace: messageIsClosed(pastAccount: pastAccount, copiedFrom: nil)
+
+name: the end of a copy has no line
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: return copy.map(CopyLine.begins(from:)) ?? .ends
+replace: return copy.map(CopyLine.begins(from:))
+
+name: a copy's line does not end the group
+file: ConstructMessenger/Services/Messaging/TranscriptSections.swift
+tests: ConstructMessengerTests/TranscriptSectionsTests
+find: accountLines.contains(index) || copyLine(at: index) != nil
+replace: accountLines.contains(index)
+
+name: every chat can be handed over
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: canShare: !past.isEmpty && chat.peerId == accountId
+replace: canShare: true
+
+name: the past account's card offers it too
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: canShare: !past.isEmpty && chat.peerId == accountId
+replace: canShare: !past.isEmpty
+
+name: a Mac offers the camera
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: if canScan { rows.append(.give) }
+replace: rows.append(.give)
+
+name: the card of the account the chat went on from offers to receive
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: } else if canTake, offer?.continuesWith == nil {
+replace: } else if canTake {
+
+name: the files of a removed copy stay
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: deleteFiles(removed.media)
+replace: deleteFiles([])
+
+name: the preview of a removed copy stays
+file: ConstructMessenger/Services/Storage/ChatContinuation.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: MessagePersistenceService.refreshPreview(ofChat: chatId, store: messages, chats: chats)
+replace: _ = messages
+
+name: the files go unasked
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: for: contact, withMedia: withMedia, code: code
+replace: for: contact, withMedia: true, code: code
+
+name: yes is said for the person
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: consent: { try await self.ask($0) }
+replace: consent: { _ in true }
+
+name: she is not told that she waits
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: asking: { await self.show(.awaitingAnswer) }
+replace: asking: {}
+
+name: stopping leaves the step as it was
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: if let size { step = .ready(size) }
+replace: _ = size
+
+name: a new code for each try
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: let code = try self.code ?? device.core.takeChatQr()
+replace: let code = try device.core.takeChatQr()
+
+name: what has come is not said
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: throw arrived.messagesAdded > 0 ? Partly(reason: error) : error
+replace: throw error
+
+name: a code that is not theirs is tried again
+file: ConstructMessenger/ViewModels/SharedChatViewModel.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: } else if let theirs, failure != .notTheirCode {
+replace: } else if let theirs {
+
+name: a no reads as a lost connection
+file: ConstructMessenger/Services/HistorySync/HistoryCoreTransfer.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: catch NearbyTransferError.connectionClosed, HistoryByteTransportError.closed {
+replace: catch NearbyTransferError.connectionClosed {
+
+name: our answer to the offer is not sent
+file: ConstructMessenger/Services/HistorySync/HistoryCoreTransfer.swift
+tests: ConstructMessengerTests/SharedChatTests
+find:                         try await transport.send(reply)
+replace:                         _ = reply
+
+name: the fingerprint of the code is not passed
+file: ConstructMessenger/Services/HistorySync/SharedChat.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: pins: code.fingerprint
+replace: pins: nil
+
+name: the photos are not indexed
+file: ConstructMessenger/Services/HistorySync/SharedChat.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: _ = try messages.indexUnindexedMedia()
+replace: _ = try messages.message("")
+
+name: wrong keys are said to be somebody else
+file: ConstructMessenger/Services/HistorySync/SharedChat.swift
+tests: ConstructMessengerTests/SharedChatTests
+find: return giving ? .otherKeys : .notFromThem
+replace: return .notFromThem
+
+name: the device that let us in is not kept
+file: ConstructMessenger/Services/DeviceLink/DeviceApprover.swift
+tests: ConstructMessengerTests/DeviceApproverTests
+find: DeviceLinkPendingPin.keep(pins, forUserId: userId)
+replace: _ = pins
+
+name: the secret of the code is lost on the way to the approval
+file: ConstructMessenger/ViewModels/DeviceLinkViewModel.swift
+tests: ConstructMessengerTests/DeviceLinkScanTests
+find: fingerprint: fingerprint, secret: secret,
+replace: fingerprint: fingerprint, secret: nil,

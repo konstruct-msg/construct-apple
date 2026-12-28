@@ -39,6 +39,6 @@ final class ScreenAwakeTests: XCTestCase {
             if source.contains(".keepsScreenOn()") { users.append(url.lastPathComponent) }
         }
         XCTAssertEqual(writers, ["ScreenAwake.swift"])
-        XCTAssertEqual(users.sorted(), ["VideoCallView.swift", "VideoNoteRecordingView.swift"])
+        XCTAssertEqual(users.sorted(), ["SharedChatView.swift", "VideoCallView.swift", "VideoNoteRecordingView.swift"])
     }
 }
