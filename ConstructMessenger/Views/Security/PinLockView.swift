@@ -215,6 +215,7 @@ struct PinLockView: View {
                         .foregroundStyle(Color.CT.accent)
                         .frame(width: keySize, height: keySize)
                 }
+                .accessibilityLabel(Text(String(format: NSLocalizedString("use_biometric", comment: ""), securityViewModel.biometricDisplayName)))
                 .buttonStyle(.plain)
             } else {
                 Color.clear.frame(width: keySize, height: keySize)
@@ -229,6 +230,7 @@ struct PinLockView: View {
                     .foregroundStyle(pin.isEmpty ? Color.CT.textDim.opacity(0.4) : Color.CT.text)
                     .frame(width: keySize, height: keySize)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("delete")))
             .buttonStyle(.plain)
             .disabled(pin.isEmpty)
         default:

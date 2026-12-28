@@ -402,6 +402,7 @@ struct MediaPickerSheet: View {
             .foregroundStyle(self.tab == tab ? Color.CT.accent : Color.CT.textDim)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(vm.isExporting)

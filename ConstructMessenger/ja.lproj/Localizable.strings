@@ -1119,6 +1119,9 @@
 "send_on_enter" = "⏎で送信（Shift+⏎で改行）";
 "send_on_enter_help" = "送信（Return）・改行（Shift-Return）";
 "send_action" = "送信";
+"media_previous" = "前へ";
+"media_next" = "次へ";
+"recovery_word_a11y" = "単語 %d";
 "show_timestamps" = "すべてのメッセージに時刻を表示";
 "session_section" = "セッション";
 "encryption_section" = "暗号化";

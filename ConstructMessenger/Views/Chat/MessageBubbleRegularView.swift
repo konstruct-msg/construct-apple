@@ -79,6 +79,7 @@ struct MessageBubbleRegularView: View {
                 .font(CTFont.ui(14))
                 .foregroundColor(isSelected ? Color.CT.accent : Color.CT.textDim)
         }
+        .accessibilityLabel(Text(LocalizedStringKey("select")))
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -492,6 +493,7 @@ struct MessageBubbleRegularView: View {
                     .font(CTFont.micro)
                     .foregroundColor(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
             .buttonStyle(.plain)
 
         case .failed:
@@ -500,6 +502,7 @@ struct MessageBubbleRegularView: View {
                     .font(CTFont.micro)
                     .foregroundColor(Color.CT.danger)
             }
+            .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
             .buttonStyle(.plain)
             .allowsHitTesting(onRetry != nil)
         }

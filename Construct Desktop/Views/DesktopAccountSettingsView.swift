@@ -115,6 +115,7 @@ struct DesktopAccountSettingsView: View {
                     .font(CTFont.ui(11))
                     .foregroundStyle(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("close")))
             .buttonStyle(.plain)
         }
         .padding(12)
@@ -143,9 +144,11 @@ struct DesktopAccountSettingsView: View {
                             size: CTAvatarSize.hero,
                             colorSeed: seed)
                     .onTapGesture { pickAvatar() }
+                    .accessibilityHidden(true)  // the button below does the same
             } else {
                 CTHexAvatar(initials: initials, size: CTAvatarSize.hero, colorSeed: seed)
                     .onTapGesture { pickAvatar() }
+                    .accessibilityHidden(true)  // the button below does the same
             }
 
             HStack(spacing: CTSpace.s) {
@@ -195,6 +198,7 @@ struct DesktopAccountSettingsView: View {
                         .foregroundStyle(Color.CT.text)
                         .frame(width: Self.fieldLabelWidth, alignment: .leading)
                     TextField("", text: $vm.displayName)
+                        .accessibilityLabel(Text("display_name"))
                         .font(CTFont.body)
                         .foregroundStyle(Color.CT.text)
                         .textFieldStyle(.plain)
@@ -214,6 +218,7 @@ struct DesktopAccountSettingsView: View {
                         .foregroundStyle(Color.CT.text)
                         .frame(width: Self.fieldLabelWidth, alignment: .leading)
                     TextField("", text: $vm.username)
+                        .accessibilityLabel(Text("username"))
                         .font(CTFont.body)
                         .foregroundStyle(Color.CT.text)
                         .textFieldStyle(.plain)

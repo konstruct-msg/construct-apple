@@ -253,9 +253,11 @@ struct VoiceMessageBubbleView: View {
     private var failedBody: some View {
         HStack(spacing: ChatUIConstants.Voice.playerSpacing) {
             if let onRetry {
-                Button(action: onRetry) { failedMark }.buttonStyle(.plain)
+                Button(action: onRetry) { failedMark }
+                    .accessibilityLabel(Text(LocalizedStringKey("retry")))
+                    .buttonStyle(.plain)
             } else {
-                failedMark
+                failedMark.accessibilityHidden(true)
             }
 
             VoiceWaveformView(

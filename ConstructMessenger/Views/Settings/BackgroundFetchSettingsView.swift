@@ -38,7 +38,7 @@ struct BackgroundFetchSettingsContent: View {
                             : Color.CT.text
                         )
                     Spacer(minLength: 0)
-                    Toggle("", isOn: $isEnabled)
+                    Toggle("enable_background_fetch", isOn: $isEnabled)
                         .labelsHidden()
                         .tint(Color.CT.accent)
                 }

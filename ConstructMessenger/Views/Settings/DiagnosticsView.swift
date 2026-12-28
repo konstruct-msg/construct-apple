@@ -211,6 +211,7 @@ struct DiagnosticsView: View {
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(heldEntry == nil)

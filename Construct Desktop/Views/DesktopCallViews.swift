@@ -280,7 +280,7 @@ struct DesktopIncomingCallPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: CTSpace.l) {
             HStack(spacing: CTSpace.m) {
-                MainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.header)
+                MainAvatarView(userId: session.peerUserId, size: CTAvatarSize.header)
                 VStack(alignment: .leading, spacing: CTSpace.xs) {
                     Text(session.peerName)
                         .font(CTFont.headline)
@@ -343,7 +343,7 @@ struct DesktopCallBar: View {
     var body: some View {
         if let session = model.session, let phase = model.phase, phase.isLive {
             HStack(spacing: CTSpace.m) {
-                MainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.compact)
+                MainAvatarView(userId: session.peerUserId, size: CTAvatarSize.compact)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(String(format: NSLocalizedString("call_with", comment: ""), session.peerName))
                         .font(CTFont.bodyEmphasis)
@@ -430,7 +430,7 @@ struct DesktopCallWindowView: View {
                 CallVideoView(side: .remote)
             } else if let session = model.session {
                 VStack(spacing: CTSpace.m) {
-                    MainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.hero)
+                    MainAvatarView(userId: session.peerUserId, size: CTAvatarSize.hero)
                     Text(session.peerName)
                         .font(CTFont.title)
                         .foregroundStyle(Color.CT.onMediaDim)
@@ -464,7 +464,7 @@ struct DesktopCallWindowView: View {
 
     private func peer(_ session: CallSession, _ phase: CallPhase) -> some View {
         VStack(spacing: CTSpace.m) {
-            MainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.hero)
+            MainAvatarView(userId: session.peerUserId, size: CTAvatarSize.hero)
                 .padding(CTSpace.s)
                 .overlay(Circle().strokeBorder(waiting(phase) ? Color.CT.accent.opacity(0.35) : .clear, lineWidth: 2))
             Text(session.peerName)

@@ -81,6 +81,8 @@ struct SingleMediaCell: View {
                             )
                     )
                     .onTapGesture { onTap() }
+                    .accessibilityLabel(Text(LocalizedStringKey("photo")))
+                    .accessibilityAddTraits(.isButton)
             } else if isLoading || isAwaitingDescriptor || loader.isStopped {
                 // "Waiting for the descriptor" and "downloading" look the same to the user and
                 // both end in a picture. Only a real failure gets the warning + Retry.
@@ -158,6 +160,9 @@ struct SingleMediaCell: View {
                 startVideoDownloadAndOpen()
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(LocalizedStringKey(isMissingMedia ? "media_unavailable" : "video")))
+        .accessibilityAddTraits(.isButton)
     }
 
     private func loadVideoPoster() {

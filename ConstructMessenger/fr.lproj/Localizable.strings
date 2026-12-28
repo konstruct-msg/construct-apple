@@ -1175,6 +1175,9 @@
 "send_on_enter" = "Envoyer avec ⏎ (Maj+⏎ pour un saut de ligne)";
 "send_on_enter_help" = "Envoyer (Retour) · nouvelle ligne (Maj-Retour)";
 "send_action" = "Envoyer";
+"media_previous" = "Précédent";
+"media_next" = "Suivant";
+"recovery_word_a11y" = "Mot %d";
 "show_timestamps" = "Afficher l’heure sur chaque message";
 "session_section" = "Session";
 "encryption_section" = "Chiffrement";

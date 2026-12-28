@@ -527,6 +527,7 @@ struct DesktopChatView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("search_messages")))
                 .help(NSLocalizedString("search_messages", comment: ""))
             }
         }
@@ -542,6 +543,7 @@ struct DesktopChatView: View {
                 } label: {
                     Image(systemName: "checkmark")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("done")))
                 .help(NSLocalizedString("done", comment: ""))
             }
         } else if CallsFeature.isEnabled,
@@ -567,7 +569,7 @@ struct DesktopChatView: View {
             showingUserProfile.toggle()
         } label: {
             HStack(spacing: CTSpace.s) {
-                ContactMainAvatarView(userId: peerId, displayName: titleName,
+                ContactMainAvatarView(userId: peerId,
                                       size: CTAvatarSize.bar, strokeWidth: 1)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(titleName)

@@ -212,7 +212,6 @@ struct AccountSettingsView: View {
         VStack(spacing: AccountSettingsLayout.avatarSectionSpacing) {
             MainAvatarView(
                 userId: viewModel.userId,
-                displayName: viewModel.displayName,
                 image: viewModel.profileImage,
                 size: CTAvatarSize.hero,
                 isActive: false
@@ -222,6 +221,11 @@ struct AccountSettingsView: View {
                 if viewModel.profileImage != nil { showingAvatarViewer = true }
                 else { showingImagePicker = true }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
+            .accessibilityAddTraits(.isButton)
+            // Without a photo the button below does the same.
+            .accessibilityHidden(viewModel.profileImage == nil)
             .opacity(isEditingProfile ? AccountSettingsLayout.avatarSectionEditingOpacity : 1)
 
             // With a photo set, a native menu: choose another or remove it. Without one there is
@@ -445,6 +449,7 @@ struct AccountSettingsView: View {
         }
         .padding(.horizontal, AccountSettingsLayout.rowHorizontalPadding)
         .padding(.vertical, AccountSettingsLayout.rowVerticalPadding)
+        .contentShape(Rectangle())
     }
 
     private enum RowAccessory {

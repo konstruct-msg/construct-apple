@@ -69,6 +69,7 @@ struct ErrorToastView: View {
                         .contentShape(Rectangle())
                         .lineLimit(1).fixedSize()
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("call_dismiss")))
             }
         }
         .padding(.vertical, 12)

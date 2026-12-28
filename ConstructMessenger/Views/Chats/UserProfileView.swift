@@ -134,7 +134,6 @@ struct UserProfileView: View {
         return VStack(spacing: 14) {
             MainAvatarView(
                 userId: user.id,
-                displayName: user.resolvedDisplayName,
                 image: avatarImage,
                 size: CTAvatarSize.hero,
                 isActive: false
@@ -142,6 +141,11 @@ struct UserProfileView: View {
             // Tap to view the avatar full-screen (only when there is an image).
             .contentShape(Rectangle())
             .onTapGesture { if avatarImage != nil { showAvatarViewer = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
+            .accessibilityAddTraits(.isButton)
+            // Drawn from the account's id there is nothing to open, and the name follows below.
+            .accessibilityHidden(avatarImage == nil)
 
             VStack(spacing: 4) {
                 Text(user.resolvedDisplayName)
@@ -525,6 +529,7 @@ struct UserProfileView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 
     private func actionRow(

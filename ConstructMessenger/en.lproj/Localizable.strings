@@ -1238,6 +1238,9 @@
 "send_on_enter" = "Send with ⏎ (Shift+⏎ for new line)";
 "send_on_enter_help" = "Send (Return) · New line (Shift-Return)";
 "send_action" = "Send";
+"media_previous" = "Previous";
+"media_next" = "Next";
+"recovery_word_a11y" = "Word %d";
 "show_timestamps" = "Show timestamps on every message";
 "session_section" = "Session";
 "encryption_section" = "Encryption";

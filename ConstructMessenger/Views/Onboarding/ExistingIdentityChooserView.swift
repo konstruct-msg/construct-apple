@@ -52,6 +52,7 @@ struct ExistingIdentityChooserView: View {
                             .foregroundColor(Color.CT.textDim)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)

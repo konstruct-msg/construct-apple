@@ -81,6 +81,7 @@ struct UndoWindowConfirmationView<Extra: View>: View {
                         .font(CTIcon.font(CTIcon.nav, weight: .regular))
                         .foregroundStyle(Color.CT.textDim)
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("close")))
                 .buttonStyle(.plain)
                 .disabled(isBusy)
                 .keyboardShortcut(.cancelAction)
