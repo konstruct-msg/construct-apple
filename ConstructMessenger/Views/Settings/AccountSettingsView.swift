@@ -212,7 +212,6 @@ struct AccountSettingsView: View {
         VStack(spacing: AccountSettingsLayout.avatarSectionSpacing) {
             MainAvatarView(
                 userId: viewModel.userId,
-                displayName: viewModel.displayName,
                 image: viewModel.profileImage,
                 size: CTAvatarSize.hero,
                 isActive: false
@@ -223,8 +222,10 @@ struct AccountSettingsView: View {
                 else { showingImagePicker = true }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(LocalizedStringKey(viewModel.profileImage != nil ? "photo" : "change_photo")))
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
             .accessibilityAddTraits(.isButton)
+            // Without a photo the button below does the same.
+            .accessibilityHidden(viewModel.profileImage == nil)
             .opacity(isEditingProfile ? AccountSettingsLayout.avatarSectionEditingOpacity : 1)
 
             // With a photo set, a native menu: choose another or remove it. Without one there is

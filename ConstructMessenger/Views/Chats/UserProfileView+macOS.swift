@@ -164,7 +164,6 @@ extension UserProfileView {
         return HStack(spacing: CTLayout.edgePad) {
             MainAvatarView(
                 userId: user.id,
-                displayName: user.resolvedDisplayName,
                 image: avatarImage,
                 size: CTAvatarSize.header,
                 isActive: false
