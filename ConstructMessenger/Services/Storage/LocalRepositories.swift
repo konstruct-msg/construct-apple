@@ -112,7 +112,7 @@ enum LocalRepositories {
             session = open
             storeFailure = nil
             upgradeLegacyBodies(.localStore(open))
-            indexMediaInBackground(open)
+            maintainMessagesInBackground(open)
             return .localStore(open)
         case .failure(let failure):
             Log.error("LocalRepositories: the app's store is not open — \(failure)", category: "Storage")
@@ -198,6 +198,7 @@ enum LocalRepositories {
             session = opened
             storeFailure = nil
             install(.localStore(opened))
+            maintainMessagesInBackground(opened)
         }
         announceReplaced()
         return counts
@@ -232,12 +233,11 @@ enum LocalRepositories {
         }
     }
 
-    /// Fill the media index for what an older build wrote (todo 327). After the legacy upgrade,
-    /// whose `setBody` already indexes what it converts; off the open, which it would otherwise
-    /// hold for as long as a long history takes to parse.
-    private static func indexMediaInBackground(_ session: LocalStoreSession) {
+    /// Fill the media index (327) and translate older text (314) after opening the store.
+    private static func maintainMessagesInBackground(_ session: LocalStoreSession) {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         let messages = LocalStoreMessageStore(session: session)
+        let chats = LocalStoreChatStore(session: session)
         Task.detached(priority: .utility) {
             let started = Date()
             do {
@@ -247,6 +247,17 @@ enum LocalRepositories {
                 }
             } catch {
                 Log.error("LocalRepositories: media index not filled, again at the next open — \(error)", category: "Storage")
+            }
+            let textStart = Date()
+            do {
+                let count = try await LegacyBodyUpgrade.convertTexts(chats: chats, messages: messages)
+                if count > 0 {
+                    Log.info("LocalRepositories: legacy text bodies — \(count) converted, \(Int(Date().timeIntervalSince(textStart) * 1000)) ms", category: "Storage")
+                }
+            } catch LocalStoreError.Closed {
+                // The account whose store we were upgrading signed out.
+            } catch {
+                Log.error("LocalRepositories: legacy text conversion stopped, again at the next open — \(error)", category: "Storage")
             }
         }
     }

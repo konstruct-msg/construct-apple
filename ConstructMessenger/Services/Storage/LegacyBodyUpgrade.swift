@@ -47,12 +47,13 @@ enum LegacyBodyUpgrade {
         return readsTheSame(legacy: text, converted: LocalMessagePayload.decode(ctm1).displayString) ? ctm1 : nil
     }
 
-    /// The CTM1 body for bare text, which is how a text we send is still stored; nil for anything
-    /// else, an unreadable row's empty body among it.
+    /// The CTM1 body for bare text written by older builds. Empty, typed and control bodies keep
+    /// their original representation.
     static func convertedText(_ body: Data) -> Data? {
-        guard case .legacyUTF8(let data) = LocalMessagePayload.decode(body), !data.isEmpty,
-              case .messageContent(let content)? = HistoryBodyCodec.liftLegacy(data),
-              case .text(let message)? = content.content
+        guard !body.isEmpty, !LocalMessagePayload.isEnvelope(body),
+              case .messageContent(let content)? = HistoryBodyCodec.liftLegacy(body),
+              case .text(let message)? = content.content,
+              !MessageContentType.isControlPayload(message.text), SessionControlCodec.decode(body) == nil
         else { return nil }
         return LocalMessagePayload.encodeText(message.text)
     }
@@ -117,6 +118,39 @@ enum LegacyBodyUpgrade {
 
     // MARK: - The store
 
+    /// Walk old text off the main actor. Check on each open because a downgrade can write UTF-8
+    /// again. Already typed rows are skipped, including after an interrupted pass.
+    @concurrent
+    static func convertTexts(chats: any ChatStore, messages: any MessageStore) async throws -> Int {
+        var converted = 0
+        for chat in try chats.chats() {
+            // Read in the per-chat index order. `from` is inclusive, so look one row ahead and
+            // use that unprocessed row as the start of the next page.
+            var from = (orderKey: "", id: "")
+            while true {
+                let rows = try messages.messages(inChat: chat.id, from: from, limit: page + 1)
+                for row in rows.prefix(page) where row.contentType == .regular {
+                    guard let body = convertedText(row.body) else { continue }
+                    if try await replaceLegacyText(row, with: body, in: messages) {
+                        converted += 1
+                    }
+                }
+                guard rows.count > page, let next = rows.last else { break }
+                from = (next.orderKey, next.id)
+            }
+        }
+        return converted
+    }
+
+    /// Read and replace on the same actor as live text edits. The scan can race with an edit, so
+    /// the row's current body must still be what the scan read.
+    @MainActor
+    static func replaceLegacyText(_ previous: MessageRecord, with body: Data, in messages: any MessageStore) throws -> Bool {
+        guard let current = try messages.message(previous.id), current.contentType == .regular,
+              current.body == previous.body else { return false }
+        return try messages.setBody(current.id, body: body, searchText: LocalMessagePayload.decode(body).searchText)
+    }
+
     /// Bare text in `chatId` from before it went on with another account becomes CTM1, the only
     /// form the core hands over; the number converted. Nothing else writes those rows: they are
     /// neither edited nor sent again.
@@ -126,7 +160,7 @@ enum LegacyBodyUpgrade {
         while true {
             let rows = try messages.messages(inChat: chatId, before: before, limit: page)
             guard let first = rows.first else { return converted }
-            for row in rows where row.pastAccount != nil {
+            for row in rows where row.pastAccount != nil && row.contentType == .regular {
                 guard let body = convertedText(row.body) else { continue }
                 if try messages.setBody(row.id, body: body, searchText: LocalMessagePayload.decode(body).searchText) {
                     converted += 1
