@@ -6,6 +6,7 @@
 //  today holds, once, in the store; nothing else changes.
 //
 
+import CryptoKit
 import XCTest
 @testable import Construct_Messenger
 
@@ -160,6 +161,121 @@ final class LegacyBodyUpgradeTests: XCTestCase {
         XCTAssertNil(LegacyBodyUpgrade.convertedText(LocalMessagePayload.encodeText("hello")))
         XCTAssertNil(LegacyBodyUpgrade.convertedText(mediaJSON()))
         XCTAssertNil(LegacyBodyUpgrade.convertedText(Data(#"{"type":"call"}"#.utf8)))
+    }
+
+    func testALegacyControlAndAnUnknownCTM1BodyAreNotText() {
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(Data("__session_ping:old".utf8)))
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(SessionControlCodec.encodePayload(op: .ping, nonce: "")))
+        let futureKind = LocalMessagePayload.magic + Data([5]) + Data("future body".utf8)
+        XCTAssertNil(LegacyBodyUpgrade.convertedText(futureKind))
+    }
+
+    private let myAccount = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    private let theirAccount = "11111111-2222-4333-8444-555555555555"
+
+    private func openChat(_ store: LocalRepositories.Backing, with peer: String) throws -> String {
+        try store.contacts.insert(.new(id: peer, isContact: true, addedAt: nil))
+        return try store.chats.openChat(withPeer: peer, now: t0).chat.id
+    }
+
+    private func textRow(_ id: String, in chat: String, body: Data, type: MessageContentType = .regular) -> MessageRecord {
+        MessageRecord(
+            id: id, chatId: chat, fromUserId: myAccount, toUserId: theirAccount, isSentByMe: true,
+            timestamp: t0, orderKey: "same-order-key", body: body, contentType: type,
+            deliveryStatus: .queued, retryCount: 1, suiteId: 4, isEdited: true, editedAt: t0.addingTimeInterval(60),
+            replyToMessageId: "quoted", replyQuote: "a quote", transcript: nil, transcriptLanguage: nil,
+            transcriptGeneratedAt: nil
+        )
+    }
+
+    func testEveryChatsOldTextReachesHistoryWithoutChangingItsRow() async throws {
+        let store = LocalRepositories.Backing.localStore(LocalStoreSession.inMemoryForTesting())
+        let chat = try openChat(store, with: theirAccount)
+        let otherChat = try openChat(store, with: "22222222-2222-4222-8222-222222222222")
+        let count = LegacyBodyUpgrade.page + 1
+        let texts = (0..<count).map { index in
+            textRow(String(format: "text%04d", index), in: chat, body: Data("ordinary \(index)".utf8))
+        }
+        var reply = textRow("other", in: otherChat, body: Data("сегодня в гавани".utf8))
+        reply.deliveryStatus = .delivered
+        let untouched = [
+            textRow("typed", in: chat, body: LocalMessagePayload.encodeText("already typed")),
+            textRow("unreadable", in: chat, body: Data()),
+            textRow("placeholder", in: chat, body: Data(MessagePersistenceService.placeholderBody(caption: "photo", items: []).utf8)),
+            textRow("album", in: chat, body: mediaJSON()),
+            textRow("call", in: chat, body: Data("Missed call".utf8), type: .call),
+        ]
+        try store.messages.insert((texts + [reply] + untouched).map { ($0, nil) })
+
+        let converted = try await LegacyBodyUpgrade.convertTexts(chats: store.chats, messages: store.messages)
+        XCTAssertEqual(converted, count + 1)
+        XCTAssertEqual(try store.messages.messages(inChat: chat, before: nil, limit: 500)
+            .filter { $0.id.hasPrefix("text") }.map(\.payload), (0..<count).map { .text("ordinary \($0)") })
+
+        var expected = reply
+        expected.body = LocalMessagePayload.encodeText("сегодня в гавани")
+        let saved = try XCTUnwrap(store.messages.message(reply.id))
+        XCTAssertEqual(saved, expected, "the migration replaces the body but preserves the row")
+        XCTAssertEqual(try store.messages.search("гавани", limit: 5).map(\.messageId), [reply.id])
+        guard case .record = historyExportMessage(message: saved.local, ownAccountId: myAccount, chatPeerId: theirAccount) else {
+            return XCTFail("The Rust history projection skipped the migrated text")
+        }
+        for row in untouched {
+            XCTAssertEqual(try store.messages.message(row.id), row)
+        }
+    }
+
+    func testTheTextPassContinuesFromAPartlyMigratedStoreAndReadsAnOlderWritersEdit() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("construct.db")
+        let key = SymmetricKey(size: .bits256)
+        func open() throws -> LocalRepositories.Backing {
+            .localStore(try LocalStoreSession.open(at: url, key: key).get())
+        }
+
+        do {
+            let store = try open()
+            let chat = try openChat(store, with: theirAccount)
+            try store.messages.insert(textRow("first", in: chat, body: Data("first".utf8)), searchText: "first")
+            try store.messages.insert(textRow("second", in: chat, body: Data("second".utf8)), searchText: "second")
+            // A pass cut short after committing its first row.
+            try store.messages.setBody("first", body: LocalMessagePayload.encodeText("first"), searchText: "first")
+        }
+        do {
+            let store = try open()
+            let remaining = try await LegacyBodyUpgrade.convertTexts(chats: store.chats, messages: store.messages)
+            XCTAssertEqual(remaining, 1)
+            XCTAssertEqual(try store.messages.message("second")?.payload, .text("second"))
+            let repeatCount = try await LegacyBodyUpgrade.convertTexts(chats: store.chats, messages: store.messages)
+            XCTAssertEqual(repeatCount, 0)
+            // After a downgrade the old writer can edit a converted row back to legacy UTF-8.
+            try store.messages.edit("first", body: Data("corrected".utf8), searchText: "corrected", editedAt: t0)
+        }
+        let store = try open()
+        let afterDowngrade = try await LegacyBodyUpgrade.convertTexts(chats: store.chats, messages: store.messages)
+        XCTAssertEqual(afterDowngrade, 1)
+        XCTAssertEqual(try store.messages.message("first")?.payload, .text("corrected"))
+        XCTAssertEqual(try store.messages.message("first")?.editedAt, t0)
+        XCTAssertEqual(try store.messages.search("corrected", limit: 5).map(\.messageId), ["first"])
+        XCTAssertTrue(try store.messages.search("first", limit: 5).isEmpty)
+    }
+
+    @MainActor
+    func testTheTextPassKeepsAnEditThatArrivedAfterReadingThePage() throws {
+        let store = LocalRepositories.Backing.localStore(LocalStoreSession.inMemoryForTesting())
+        let chat = try openChat(store, with: theirAccount)
+        let stale = textRow("edited", in: chat, body: Data("before".utf8))
+        try store.messages.insert(stale, searchText: "before")
+        let converted = try XCTUnwrap(LegacyBodyUpgrade.convertedText(stale.body))
+
+        try store.messages.edit(stale.id, body: LocalMessagePayload.encodeText("afterwards"),
+                                searchText: "afterwards", editedAt: t0)
+
+        XCTAssertFalse(try LegacyBodyUpgrade.replaceLegacyText(stale, with: converted, in: store.messages))
+        XCTAssertEqual(try store.messages.message(stale.id)?.payload, .text("afterwards"))
+        XCTAssertEqual(try store.messages.search("afterwards", limit: 5).map(\.messageId), [stale.id])
     }
 
     /// Every page of the chat, and only what was said with the past account.
