@@ -634,6 +634,10 @@ final class AccountKeyServiceTests: XCTestCase {
 
     // MARK: - The listing
 
+    private static func named(_ generation: UInt32) -> NamedAccountKey {
+        NamedAccountKey(generation: generation, fingerprint: Data())
+    }
+
     private func answer(_ generation: UInt32?) -> Shared_Proto_Services_V1_GetAccountKeyResponse {
         var answer = Shared_Proto_Services_V1_GetAccountKeyResponse()
         if let generation { answer.key.generation = generation }
@@ -644,19 +648,19 @@ final class AccountKeyServiceTests: XCTestCase {
     ///
     /// Mutation: the first pair of answers is taken as it is.
     func testDevicesAndKeyAreOfOneMoment() async throws {
-        let named = Sequenced<UInt32?>([nil, 1, 2])
+        let named = Sequenced<NamedAccountKey?>([nil, Self.named(1), Self.named(2)])
         let listed = Sequenced<UInt32?>([1, 2, 2])
         let first = answer(1), second = answer(2)
         let listing = try await AccountKeyListing.fetch(
             Self.accountId,
-            bundles: { _ in (devices: [], accountKeyGeneration: await named.next()) },
+            bundles: { _ in (devices: [], accountKey: await named.next()) },
             key: { _ in await listed.next() == 1 ? first : second }
         )
         XCTAssertEqual(listing.key?.generation, 2)
 
         do {
             _ = try await AccountKeyListing.fetch(
-                Self.accountId, bundles: { _ in (devices: [], accountKeyGeneration: nil) }, key: { _ in first }
+                Self.accountId, bundles: { _ in (devices: [], accountKey: nil) }, key: { _ in first }
             )
             XCTFail("the answers never agreed")
         } catch AccountKeyListing.FetchError.changesWhileRead {}

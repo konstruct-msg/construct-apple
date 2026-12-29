@@ -1049,6 +1049,20 @@
 "unvouched_device_toast_fmt" = "%@ has a device none of their other devices confirmed. Open the chat to verify.";
 "security_notice_acknowledge" = "I've Checked";
 "safety_numbers_device_fmt" = "Device %@";
+"security_notice_key_title" = "Security Key Changed";
+"security_notice_key_body_fmt" = "%@'s account has a new security key, and nothing confirms the change was theirs. Compare Safety Numbers with them in person or on a call.";
+"security_notice_hide" = "Hide";
+"account_key_toast_fmt" = "%@'s security key changed. Open the chat to compare Safety Numbers.";
+"account_restored_row_fmt" = "%@ restored their account";
+"safety_numbers_yours" = "Your Numbers";
+"safety_numbers_theirs_fmt" = "%@'s Numbers";
+"safety_numbers_instruction_key_fmt" = "Meet or call %@, and have them open Safety Numbers in your chat too. “Your Numbers” on one screen must be the same as the other person's on the other. Do not send the numbers in this chat.";
+"safety_numbers_own_missing" = "This device has not received your account's security key yet. Open Konstruct on your other device and come back in a minute.";
+"safety_numbers_match" = "Numbers Match";
+"safety_numbers_checked_fmt" = "Checked. Konstruct will warn you if %@'s security key changes.";
+"safety_numbers_checked_device_fmt" = "The numbers match, but %@ has a device their security key does not confirm. Ask if it is theirs.";
+"safety_numbers_check_failed" = "The check could not be saved. Try again.";
+"safety_numbers_load_failed_fmt" = "Couldn't check whether %@'s account has a security key. Below are the numbers of their devices.";
 "key_change_toast_open" = "Open";
 
 // Identity fingerprint (thread 5.3 — external identity form)

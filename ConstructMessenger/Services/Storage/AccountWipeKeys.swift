@@ -244,6 +244,8 @@ enum AccountWipeKeys {
         // Which contact devices were judged (`PeerDeviceJudgement`). The account's: a mark left
         // behind would read a device as trusted for the next person on this phone.
         "construct.peerDeviceJudged.",
+        // What the core knows about a contact's account key (`PeerAccountTrust`): who the contacts are.
+        "construct.peerAccountTrust.",
         "construct.outgoingWirePayload.",
         // Keychain: the account's key (`KeychainManager.deleteAllKeys`). It signs the account's
         // devices, so it leaves this one with the account.
