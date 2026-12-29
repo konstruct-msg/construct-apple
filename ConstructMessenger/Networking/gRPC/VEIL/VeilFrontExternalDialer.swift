@@ -367,47 +367,51 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
                 try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
                     // NWConnection's handshake wait is otherwise unbounded: a stalled or
                     // censored handshake would never emit .ready or .failed. Arm a one-shot
-                    // timeout on the same serial queue as the state handler so the two can't
-                    // race a double-resume — whichever fires first clears the handler and
-                    // cancels the timer.
-                    let deadline = DispatchWorkItem {
+                    // timeout on the same serial queue as the state handler: whichever runs first
+                    // answers. A cancelled work item does not run, but a state change that is
+                    // already queued reaches the handler even after it was set to nil, so the
+                    // handler asks `answered`. Until 2026-12-29 it did not, and a state queued
+                    // behind the deadline ended the app (TestFlight, 0.37.4).
+                    let answered = ResumeOnce()
+                    let answer: @Sendable (Result<Data, Error>) -> Void = { result in
+                        answered.done = true
                         conn.stateUpdateHandler = nil
+                        cont.resume(with: result)
+                    }
+                    let deadline = DispatchWorkItem {
                         // todo 320: after a network change this waited the whole 8 s while rustls to
                         // the same front took 0.4 s. Which path the connection was on says whether it
                         // waited on the one that had just gone.
                         Log.info("VEIL native-TLS: handshake timed out on path \(Self.describe(conn.currentPath))", category: "VEIL")
                         conn.cancel()
-                        cont.resume(throwing: DialError.handshakeFailed("timeout after \(timeout)"))
+                        answer(.failure(DialError.handshakeFailed("timeout after \(timeout)")))
                     }
                     connQueue.asyncAfter(deadline: .now() + timeout / .seconds(1), execute: deadline)
                     conn.stateUpdateHandler = { [weak self] state in
+                        guard !answered.done else { return }
                         // A refused key ends the dial here. Network.framework puts the connection
                         // into `.waiting` instead of `.failed` and would sit there until the
                         // deadline: 15 s for every VEIL start, rustls included, on a front whose
                         // key had changed (iPhone, 2026-12-20).
                         if refused.withLock({ $0 }) {
                             deadline.cancel()
-                            conn.stateUpdateHandler = nil
                             conn.cancel()
-                            cont.resume(throwing: DialError.pinMismatch)
+                            answer(.failure(DialError.pinMismatch))
                             return
                         }
                         switch state {
                         case .ready:
                             deadline.cancel()
-                            conn.stateUpdateHandler = nil
                             guard let self, let data = self.deriveExporter(conn) else {
-                                cont.resume(throwing: DialError.invalidExporter); return
+                                answer(.failure(DialError.invalidExporter)); return
                             }
-                            cont.resume(returning: data)
+                            answer(.success(data))
                         case .failed(let error):
                             deadline.cancel()
-                            conn.stateUpdateHandler = nil
-                            cont.resume(throwing: DialError.handshakeFailed("\(error)"))
+                            answer(.failure(DialError.handshakeFailed("\(error)")))
                         case .cancelled:
                             deadline.cancel()
-                            conn.stateUpdateHandler = nil
-                            cont.resume(throwing: DialError.handshakeFailed("cancelled"))
+                            answer(.failure(DialError.handshakeFailed("cancelled")))
                         case .waiting(let error):
                             // Network.framework waits for a better path here, and the handshake
                             // timer keeps running. Logged only, for now (todo 320, measure first).
