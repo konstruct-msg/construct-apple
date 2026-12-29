@@ -292,6 +292,7 @@
 "username_unavailable" = "このユーザー名は既に使用されています。";
 "username_check_failed" = "現在ユーザー名を検証できません。もう一度お試しください。";
 "username_hint" = "あなた固有の公開識別子。";
+"username_hint_restored" = "アカウントを復元した場合、ユーザー名は引き続きあなたのものです。もう一度入力してください。";
 "username_length_error" = "ユーザー名は3〜20文字である必要があります";
 "display_name_hint" = "相手に表示されます。";
 "new_messages" = "新着メッセージ";

@@ -250,6 +250,8 @@ struct DesktopAccountSettingsView: View {
                     .foregroundStyle(Color.CT.danger)
                     .padding(.horizontal, CTLayout.edgePad + CTLayout.inlinePad)
                     .padding(.top, CTSpace.xs)
+            } else if originalUsername.isEmpty {
+                CTSectionFooter("username_hint_restored")
             }
             CTSectionFooter("changes_encrypted_footer")
         }

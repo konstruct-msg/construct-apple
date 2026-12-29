@@ -284,7 +284,7 @@ struct AccountSettingsView: View {
             profileEditableRow(
                 label: NSLocalizedString("username", comment: ""),
                 value: $draftUsername,
-                hint: NSLocalizedString("username_hint", comment: ""),
+                hint: NSLocalizedString(viewModel.username.isEmpty ? "username_hint_restored" : "username_hint", comment: ""),
                 isEditing: isEditingProfile,
                 isSaving: viewModel.isSavingUsername,
                 errorMessage: viewModel.usernameSaveError,
@@ -660,7 +660,8 @@ struct AccountSettingsView: View {
 
         if didChangeUsername {
             await viewModel.saveUsername(draftUsername, authViewModel: authViewModel)
-            draftUsername = viewModel.username
+            // Refused, what was typed stays to be corrected.
+            if viewModel.usernameSaveError == nil { draftUsername = viewModel.username }
         }
 
         if viewModel.usernameSaveError == nil && !hasUnsavedProfileChanges {

@@ -49,6 +49,7 @@ class SettingsViewModel {
 
     // Username save state
     var isSavingUsername = false
+    /// As it is shown: a sentence, never a key or the server's word.
     var usernameSaveError: String?
     var usernameSaved = false
 
@@ -56,6 +57,16 @@ class SettingsViewModel {
     var isDiscoverable: Bool = UserDefaults.standard.bool(forKey: "is_discoverable")
     var isLoadingDiscoverable: Bool = false
     var discoverableError: String?
+
+    private let sendUsername: @Sendable (_ userId: String, _ username: String) async throws -> Void
+
+    init(
+        sendUsername: @escaping @Sendable (String, String) async throws -> Void = {
+            try await UserServiceClient.shared.updateUsername(userId: $0, username: $1)
+        }
+    ) {
+        self.sendUsername = sendUsername
+    }
 
     private var viewContext: NSManagedObjectContext?
     private var avatarLoadAttemptUserId: String?
@@ -180,14 +191,21 @@ class SettingsViewModel {
         }
     }
 
-    /// Saves username to the server and updates local state
+    /// Saves username to the server and updates local state.
+    ///
+    /// The server is not asked first whether the name is free: that answer does not know who asks,
+    /// and after a recovery it refused people their own name (todo/476). Saving knows the owner.
     func saveUsername(_ newUsername: String, authViewModel: AuthViewModel) async {
         let trimmed = newUsername.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !trimmed.isEmpty, trimmed != authViewModel.currentUsername else { return }
 
         guard trimmed.count >= MessageSizeLimits.minUsernameCharacters,
               trimmed.count <= MessageSizeLimits.maxUsernameCharacters else {
-            usernameSaveError = "username_length_error"
+            usernameSaveError = UserText("username_length_error").resolved
+            return
+        }
+        guard trimmed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else {
+            usernameSaveError = UserText("username_invalid_chars").resolved
             return
         }
 
@@ -196,16 +214,7 @@ class SettingsViewModel {
         usernameSaved = false
 
         do {
-            // Check availability first
-            let availability = try await UserServiceClient.shared.checkUsernameAvailability(username: trimmed)
-            guard availability.available else {
-                usernameSaveError = availability.reason ?? "username_already_taken"
-                isSavingUsername = false
-                return
-            }
-
-            // Update on server
-            try await UserServiceClient.shared.updateUsername(userId: userId, username: trimmed)
+            try await sendUsername(userId, trimmed)
 
             // Persist locally
             if var me = try? LocalRepositories.ownProfile.profile(accountId: userId) {

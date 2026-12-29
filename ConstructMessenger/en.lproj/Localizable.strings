@@ -311,6 +311,7 @@
 "username_unavailable" = "Username is already taken.";
 "username_check_failed" = "Could not verify username right now. Try again.";
 "username_hint" = "Your unique public identifier.";
+"username_hint_restored" = "If you restored this account, your username is still yours. Enter it again.";
 "username_length_error" = "Username must be 3–20 characters";
 "display_name_hint" = "Shown to your contacts.";
 "new_messages" = "New Messages";
