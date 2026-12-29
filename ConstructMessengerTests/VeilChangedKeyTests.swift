@@ -45,6 +45,39 @@ final class VeilChangedKeyDialTests: XCTestCase {
         XCTAssertEqual(met.withLock { $0 }, [true])
     }
 
+    /// The deadline and a change of state both waiting on the connection's queue, as after a
+    /// suspension (TestFlight crash, 0.37.4, 2026-12-29). The first answers; the second, already
+    /// queued, still reaches the handler that the first took away.
+    ///
+    /// Mutation: drop the `answered` check from the state handler — the app dies here.
+    func testAStateThatWasQueuedBehindTheDeadlineIsNotASecondAnswer() async throws {
+        let front = try await TLSFront()
+        defer { front.close() }
+        let reached = expectation(description: "the front's key is being checked")
+        let gate = DispatchSemaphore(value: 0)
+        // Told of the key on the connection's queue, so this holds the queue.
+        let dialer = front.dialer(pin: TLSFront.pin) { _ in
+            reached.fulfill()
+            gate.wait()
+        }
+
+        let dial = Task { try await dialer.handshake(timeout: .seconds(1)) }
+        await fulfillment(of: [reached], timeout: 5)
+        try await Task.sleep(for: .milliseconds(1_300))   // the deadline is queued
+        dial.cancel()                                     // and `.cancelled` behind it
+        try await Task.sleep(for: .milliseconds(300))
+        gate.signal()
+
+        do {
+            _ = try await dial.value
+            XCTFail("the deadline had passed")
+        } catch VeilFrontExternalDialer.DialError.handshakeFailed(let why) {
+            XCTAssertTrue(why.hasPrefix("timeout"), why)
+        }
+        // The second answer would come right after the first.
+        try await Task.sleep(for: .milliseconds(300))
+    }
+
     /// Mutations: fall back to rustls on another key; do not tell the store what was met.
     @MainActor
     func testTheProxyLeavesSuchAFrontAndRemembersWhy() async throws {
