@@ -196,16 +196,12 @@ class SettingsViewModel {
     /// The server is not asked first whether the name is free: that answer does not know who asks,
     /// and after a recovery it refused people their own name (todo/476). Saving knows the owner.
     func saveUsername(_ newUsername: String, authViewModel: AuthViewModel) async {
-        let trimmed = newUsername.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let draft = UsernameDraft(newUsername)
+        let trimmed = draft.name
         guard !trimmed.isEmpty, trimmed != authViewModel.currentUsername else { return }
 
-        guard trimmed.count >= MessageSizeLimits.minUsernameCharacters,
-              trimmed.count <= MessageSizeLimits.maxUsernameCharacters else {
-            usernameSaveError = UserText("username_length_error").resolved
-            return
-        }
-        guard trimmed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else {
-            usernameSaveError = UserText("username_invalid_chars").resolved
+        if let problem = draft.problem {
+            usernameSaveError = UserText(problem).resolved
             return
         }
 

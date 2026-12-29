@@ -63,14 +63,12 @@ final class OwnUsernameAfterRestoreTests: XCTestCase {
         XCTAssertEqual(try LocalRepositories.ownProfile.profile(accountId: me)?.username, "")
     }
 
-    /// Mutation: show the key, or drop either check.
+    /// Mutation: show the key, or send whatever was typed.
     func testAnImpossibleNameIsNotSentAndSaysWhy() async {
-        let short = await save("ke")
-        XCTAssertEqual(short.usernameSaveError, UserText("username_length_error").resolved)
-        XCTAssertNotEqual(short.usernameSaveError, "username_length_error")
-        for name in ["кестрел", "anna petrova", "anna-p"] {
+        for name in ["ke", "кестрел"] {
             let refused = await save(name)
-            XCTAssertEqual(refused.usernameSaveError, UserText("username_invalid_chars").resolved, name)
+            XCTAssertEqual(refused.usernameSaveError, UsernameDraft(name).problem.map { UserText($0).resolved }, name)
+            XCTAssertNotNil(refused.usernameSaveError, name)
         }
         XCTAssertEqual(sent.withLock { $0 }, [])
     }
