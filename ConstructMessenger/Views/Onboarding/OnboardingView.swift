@@ -14,18 +14,18 @@ struct OnboardingView: View {
     #endif
 
     @State private var username: String = ""
-    @State private var usernameErrorKey: String? = nil
-    @State private var isCheckingUsername = false
-    @State private var usernameIsAvailable: Bool? = nil
+    @State private var usernameAnswer: UsernameDraft.Answer?
     @State private var showingRegistration = false
     @State private var showingExistingIdentity = false
     @State private var showingNetworkSettings = false
     @State private var showingVeilBootstrap = false
     @State private var showingLegal = false
-    @State private var availabilityTask: Task<Void, Never>? = nil
-    
+
+    private var draft: UsernameDraft { UsernameDraft(username) }
+
     var body: some View {
-        NavigationStack {
+        let name = draft.name
+        return NavigationStack {
             VStack(spacing: 0) {
                 Spacer()
 
@@ -55,32 +55,15 @@ struct OnboardingView: View {
                         alignment: .center
                     )
                     .accessibilityIdentifier(A11y.Onboarding.username)
-                    .onChange(of: username) { _, newValue in
-                        let lowered = newValue.lowercased()
-                        if newValue != lowered {
-                            username = lowered
-                            return
-                        }
-                        validateUsername()
-                        scheduleUsernameAvailabilityCheck()
-                    }
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    // By the name, not by `onChange`, and the field is never rewritten under the
+                    // person typing: a change SwiftUI skipped left "Checking…" for good (todo/476).
+                    .task(id: name) { await askWhetherFree(name) }
 
-                    if let errorKey = usernameErrorKey {
-                        Text(NSLocalizedString(errorKey, comment: ""))
-                            .font(CTFont.caption)
-                            .foregroundColor(Color.CT.danger)
-                    } else if isCheckingUsername {
-                        Text(NSLocalizedString("username_checking", comment: ""))
-                            .font(CTFont.caption)
-                            .foregroundColor(Color.CT.textDim)
-                    } else if let available = usernameIsAvailable {
-                        Text(NSLocalizedString(
-                            available ? "username_available" : "username_unavailable",
-                            comment: ""
-                        ))
-                            .font(CTFont.caption)
-                            .foregroundColor(available ? Color.CT.accentDim : Color.CT.danger)
-                    }
+                    usernameStanding
                 }
                 .frame(maxWidth: 360)
                 .padding(.horizontal, 24)
@@ -92,7 +75,7 @@ struct OnboardingView: View {
                 VStack(spacing: 8) {
                     CTButton(
                         label: NSLocalizedString("onboarding_create_identity", comment: ""),
-                        isEnabled: canProceed
+                        isEnabled: draft.standing(usernameAnswer).allowsAccount
                     ) {
                         showingRegistration = true
                     }
@@ -165,7 +148,7 @@ struct OnboardingView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .navigationDestination(isPresented: $showingRegistration) {
-                RegistrationFlowView(username: username.isEmpty ? nil : username)
+                RegistrationFlowView(username: name.isEmpty ? nil : name)
             }
             .sheet(isPresented: $showingExistingIdentity) {
                 ExistingIdentityChooserView()
@@ -184,79 +167,40 @@ struct OnboardingView: View {
         }
     }
 
-    private var canProceed: Bool {
-        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return usernameErrorKey == nil
-        }
-        return usernameErrorKey == nil && usernameIsAvailable == true
-    }
-
-    private func validateUsername() {
-        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            usernameErrorKey = nil
-            usernameIsAvailable = nil
-            return
-        }
-
-        if trimmed.count < 3 {
-            usernameErrorKey = "username_too_short"
-            usernameIsAvailable = nil
-            return
-        }
-
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_"))
-        if trimmed.rangeOfCharacter(from: allowed.inverted) != nil {
-            usernameErrorKey = "username_invalid_chars"
-            usernameIsAvailable = nil
-        } else {
-            usernameErrorKey = nil
+    @ViewBuilder
+    private var usernameStanding: some View {
+        switch draft.standing(usernameAnswer) {
+        case .empty:
+            EmptyView()
+        case .checking:
+            standingText("username_checking", Color.CT.textDim)
+        case .free:
+            standingText("username_available", Color.CT.accentDim)
+        case .refused(let key):
+            standingText(key, Color.CT.danger)
         }
     }
 
-    private func scheduleUsernameAvailabilityCheck() {
-        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, usernameErrorKey == nil else {
-            availabilityTask?.cancel()
-            isCheckingUsername = false
-            usernameIsAvailable = nil
-            return
-        }
+    private func standingText(_ key: String, _ color: Color) -> some View {
+        Text(NSLocalizedString(key, comment: ""))
+            .font(CTFont.caption)
+            .foregroundColor(color)
+    }
 
-        isCheckingUsername = true
-        usernameIsAvailable = nil
-        availabilityTask?.cancel()
-
-        let requestedUsername = trimmed
-        availabilityTask = Task {
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            if Task.isCancelled {
-                return
-            }
-            do {
-                let result = try await UserServiceClient.shared.checkUsernameAvailability(username: requestedUsername)
-                await MainActor.run {
-                    if username.trimmingCharacters(in: .whitespacesAndNewlines) != requestedUsername {
-                        return
-                    }
-                    isCheckingUsername = false
-                    usernameIsAvailable = result.available
-                    if !result.available, let reason = result.reason {
-                        usernameErrorKey = reason
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    if username.trimmingCharacters(in: .whitespacesAndNewlines) != requestedUsername {
-                        return
-                    }
-                    isCheckingUsername = false
-                    usernameIsAvailable = nil
-                    usernameErrorKey = "username_check_failed"
-                }
-            }
+    private func askWhetherFree(_ name: String) async {
+        guard !name.isEmpty, UsernameDraft(name).problem == nil else { return }
+        // Until the typing pauses.
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        let answer: UsernameDraft.Answer
+        do {
+            let said = try await UserServiceClient.shared.checkUsernameAvailability(username: name)
+            answer = .init(name: name, available: said.available, reason: said.reason)
+        } catch {
+            answer = .init(name: name, refusal: "username_check_failed")
         }
+        guard !Task.isCancelled else { return }
+        usernameAnswer = answer
     }
 }
 

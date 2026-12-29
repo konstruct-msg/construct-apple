@@ -326,6 +326,7 @@
 "username_unavailable" = "Le nom d'utilisateur est déjà pris.";
 "username_check_failed" = "Impossible de vérifier le nom d'utilisateur pour l'instant. Réessayez.";
 "username_hint" = "Votre identifiant public unique.";
+"username_hint_restored" = "Si vous avez restauré ce compte, votre nom d’utilisateur est toujours à vous. Saisissez-le à nouveau.";
 "username_length_error" = "Le nom d'utilisateur doit comporter 3 à 20 caractères";
 "display_name_hint" = "Affiché à vos contacts.";
 "new_messages" = "Nouveaux messages";
