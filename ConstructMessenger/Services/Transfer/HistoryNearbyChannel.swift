@@ -196,7 +196,8 @@ final class HistoryNearbyChannel {
     }
 
     /// Spec §6 race after ConfirmDeviceLink: the directory may not list the new device's keys
-    /// yet. 2 s × 15, then the caller offers a file.
+    /// yet. 2 s × 15, then the caller offers a file. A refusal by rate says nothing about the keys:
+    /// it is waited out and costs no attempt.
     static let peerKeysAttempts = 15
     static let peerKeysRetryDelay: Duration = .seconds(2)
 
@@ -209,24 +210,39 @@ final class HistoryNearbyChannel {
         peerDeviceId: String,
         pinnedIdentity: Data?
     ) async throws -> HistoryPeer {
-        var lastError: Error = HistoryChannelError.peerNotInDirectory
-        for attempt in 1...peerKeysAttempts {
+        try await waitForPeerKeys(sleep: { try await Task.sleep(for: $0) }) {
+            try await HistoryChannel.fetchPeerKeys(
+                ownUserId: ownUserId,
+                peerDeviceId: peerDeviceId,
+                pinnedIdentity: pinnedIdentity
+            )
+        }
+    }
+
+    static func waitForPeerKeys(
+        sleep: (Duration) async throws -> Void,
+        fetch: () async throws -> HistoryPeer
+    ) async throws -> HistoryPeer {
+        var attempt = 0
+        var throttledWaits = 0
+        while true {
             try Task.checkCancellation()
             do {
-                return try await HistoryChannel.fetchPeerKeys(
-                    ownUserId: ownUserId,
-                    peerDeviceId: peerDeviceId,
-                    pinnedIdentity: pinnedIdentity
-                )
+                return try await fetch()
             } catch HistoryError.QrPinMismatch(let message) {
                 throw HistoryError.QrPinMismatch(message: message) // a hard stop, never a retry
+            } catch where SessionInitializationService.isRateLimited(error) {
+                guard throttledWaits < SessionInitializationService.maxThrottledWaits else { throw error }
+                throttledWaits += 1
+                Log.info("history_peer_keys_wait throttled wait=\(throttledWaits)", category: "HistorySync")
+                try await sleep(SessionInitializationService.pause(after: error, usual: peerKeysRetryDelay))
             } catch {
-                lastError = error
+                attempt += 1
                 Log.info("history_peer_keys_wait attempt=\(attempt) reason=\(error)", category: "HistorySync")
-                if attempt < peerKeysAttempts { try await Task.sleep(for: peerKeysRetryDelay) }
+                guard attempt < peerKeysAttempts else { throw error }
+                try await sleep(peerKeysRetryDelay)
             }
         }
-        throw lastError
     }
 
     /// Advertise, run the CTT1 v2 opening/reply with whoever answers, then stream one phase.
