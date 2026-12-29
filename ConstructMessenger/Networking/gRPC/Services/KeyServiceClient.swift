@@ -75,10 +75,41 @@ final class KTStore: Sendable {
 }
 
 
+/// Under what name the key server is asked for an account's keys.
+///
+/// Another account's: none. The fetch right before a first sealed send would otherwise name the
+/// pair the send hides, and key-service reads nothing off the caller but the rate bucket.
+///
+/// Our own: this device's. There is no pair to hide, and the bucket is then this device's alone.
+/// Unnamed, it is the address's, and two devices of one account at home spend one budget of ten a
+/// minute between them: the first history transfer after a link was refused for that (todo/475).
+/// `decisions/own-keys-are-asked-under-own-name.md`.
+enum KeyCaller: Equatable {
+    case thisDevice
+    case unnamed
+
+    static func asking(about account: String, session: AuthSnapshot) -> KeyCaller {
+        guard session.token != nil, let own = session.userId, !own.isEmpty else { return .unnamed }
+        return own.caseInsensitiveCompare(account) == .orderedSame ? .thisDevice : .unnamed
+    }
+}
+
 final class KeyServiceClient: Sendable {
     static let shared = KeyServiceClient()
 
     private init() {}
+
+    /// Every read of an account's keys goes through here (`KeyCaller`).
+    private func read<Result: Sendable>(
+        keysOf account: String,
+        timeout: TimeInterval,
+        _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
+    ) async throws -> Result {
+        switch KeyCaller.asking(about: account, session: GRPCAuthCache.shared.snapshot) {
+        case .thisDevice: try await GRPCChannelManager.shared.performRPC(timeout: timeout, operation)
+        case .unnamed: try await GRPCChannelManager.shared.performSealedRPC(timeout: timeout, operation)
+        }
+    }
 
     // MARK: - Get Pre-Key Bundles (multi-device)
 
@@ -102,11 +133,7 @@ final class KeyServiceClient: Sendable {
         deviceIds: [String] = [],
         consumeOneTimePrekey: Bool
     ) async throws -> (devices: [DeviceBundleData], accountKey: NamedAccountKey?) {
-        // Over the sealed channel, so the server/gateway does not learn who is fetching whose
-        // bundle — the fetch right before a first sealed send would otherwise name the pair the
-        // send hides. Bundles are public keys, and key-service reads no caller identity here
-        // beyond the rate bucket (per IP when unnamed), so the unauthenticated fetch is safe.
-        let (bundles, activeDevices, accountKey) = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+        let (bundles, activeDevices, accountKey) = try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_GetPreKeyBundlesRequest()
@@ -171,9 +198,9 @@ final class KeyServiceClient: Sendable {
     }
 
     /// The account's key and what its devices say of each other. An account without a key is an
-    /// answer. Over the sealed channel for the reason the bundles are.
+    /// answer.
     func getAccountKey(userId: String) async throws -> Shared_Proto_Services_V1_GetAccountKeyResponse {
-        try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+        try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
             var request = Shared_Proto_Services_V1_GetAccountKeyRequest()
             request.userID = userId
@@ -209,9 +236,7 @@ final class KeyServiceClient: Sendable {
         deviceId: String? = nil,
         consumeOneTimePrekey: Bool
     ) async throws -> PublicKeyBundleData {
-        // See getPreKeyBundles: the sealed (unauthenticated) channel, so the server/gateway
-        // can't correlate (caller, target) at session-init time.
-        let fetched = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundle) { grpcClient -> PreKeyBundleFetchResult in
+        let fetched = try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundle) { grpcClient -> PreKeyBundleFetchResult in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_GetPreKeyBundleRequest()

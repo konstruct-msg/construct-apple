@@ -139,7 +139,7 @@ class SessionInitializationService {
     }
 
     /// The key service refusing to answer *for now*, as opposed to failing to answer.
-    static func isRateLimited(_ error: Error) -> Bool {
+    nonisolated static func isRateLimited(_ error: Error) -> Bool {
         (error as? RPCError)?.code == .resourceExhausted
     }
 
@@ -150,11 +150,17 @@ class SessionInitializationService {
     /// `resource_exhausted` carries a message and no `retry-after`. Two thirds of the window is
     /// the point where waiting again is cheaper than waiting longer up front: it clears most
     /// refusals in one wait, and `maxThrottledWaits` covers the rest.
-    static let throttleWindowWait: TimeInterval = 40
+    nonisolated static let throttleWindowWait: TimeInterval = 40
 
     /// Two waits, because a session init that has held for eighty seconds should hand the
     /// decision back rather than keep holding.
     static let maxThrottledWaits = 2
+
+    /// How long to wait before asking the key service again. A refusal by rate is waited out: asked
+    /// again every few seconds, it would find the budget spent each time.
+    nonisolated static func pause(after error: Error, usual: Duration) -> Duration {
+        isRateLimited(error) ? .seconds(throttleWindowWait) : usual
+    }
     
     /// The checks a bundle passes before any init opens from it, whoever asked for the init: a
     /// PQ_HYBRID bundle must name a Kyber SPK epoch. Shared by `initializeSession` and

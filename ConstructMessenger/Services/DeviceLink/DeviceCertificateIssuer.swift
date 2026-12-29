@@ -106,7 +106,7 @@ final class DeviceCertificateIssuer {
                 )
             } catch {
                 Log.debug("device_cert fetch \(deviceId.prefix(8))…: \(error)", category: "DeviceLink")
-                try? await Task.sleep(for: Self.pollInterval)
+                try? await Task.sleep(for: SessionInitializationService.pause(after: error, usual: Self.pollInterval))
                 continue
             }
             guard let subject = bundles.first(where: { $0.deviceId == deviceId })
