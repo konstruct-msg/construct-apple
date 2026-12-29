@@ -97,7 +97,7 @@ final class SharedChatTests: XCTestCase {
                 id: id, chatId: chat, fromUserId: mine ? device.account : peer, toUserId: mine ? peer : device.account,
                 isSentByMe: mine, timestamp: Date(unixMs: n),
                 orderKey: try XCTUnwrap(ServerMessageOrder.key(serverTimestampMilliseconds: n, sequence: 0)),
-                // What we send is stored as its bare text, what we receive as CTM1 (`saveMessage`).
+                // Include an outgoing row written before outgoing texts switched to CTM1 (314).
                 body: body ?? (mine ? Data("text \(id)".utf8) : LocalMessagePayload.encodeText("text \(id)")), contentType: body == nil ? .regular : .media,
                 deliveryStatus: .delivered, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
                 replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil

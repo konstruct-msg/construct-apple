@@ -26,7 +26,7 @@ enum IncomingEdit {
         if let edited = MediaWireCodec.editedCaptionPayload(storedPlaintext: target.body, newCaption: newText) {
             return edited.storagePayload
         }
-        return Data(newText.utf8)
+        return target.isSentByMe ? LocalMessagePayload.encodeText(newText) : Data(newText.utf8)
     }
 
     /// Apply an edit to the stored message it names. `carrier` is for the log only. Throws when the

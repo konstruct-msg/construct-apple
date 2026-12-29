@@ -119,7 +119,7 @@ final class SendsLeaveInOrderTests: XCTestCase {
             await chat.sendTextWithExistingSession(text: text, senderId: me) { _ in false }?.value
         }
         let queued = try LocalRepositories.messages.pendingSends(inChat: chatId, retryCeiling: 1, limit: 100)
-        XCTAssertEqual(queued.map { String(decoding: $0.body, as: UTF8.self) }, texts)
+        XCTAssertEqual(queued.map(\.payload.displayString), texts)
 
         let keys = (0..<1_000).map { _ in ServerMessageOrder.composing(localMessageId: UUID().uuidString) }
         XCTAssertEqual(keys, keys.sorted())

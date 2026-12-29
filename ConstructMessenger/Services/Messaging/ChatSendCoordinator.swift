@@ -484,7 +484,8 @@ final class ChatSendCoordinator {
                     id: id, chatId: conversation.chatId, fromUserId: currentUserId, toUserId: recipientId,
                     isSentByMe: true, timestamp: queued.timestamp,
                     orderKey: ServerMessageOrder.pending(localMessageId: id, composedAt: queued.timestamp),
-                    body: Data(queued.text.utf8), contentType: .regular, deliveryStatus: .failed,
+                    body: queued.text.isEmpty ? Data() : LocalMessagePayload.encodeText(queued.text),
+                    contentType: .regular, deliveryStatus: .failed,
                     retryCount: 0, suiteId: 0, isEdited: false, editedAt: nil, replyToMessageId: nil,
                     replyQuote: nil, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
                 ), searchText: queued.text)

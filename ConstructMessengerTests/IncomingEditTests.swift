@@ -32,7 +32,7 @@ final class IncomingEditTests: XCTestCase {
     func testAnEditFromOurOtherDeviceChangesOurMessage() throws {
         let ours = row(from: me, body: LocalMessagePayload.encodeText("before"))
         let body = try XCTUnwrap(IncomingEdit.editedBody(of: ours, by: me, newText: "after"))
-        XCTAssertEqual(LocalMessagePayload.decode(body).plainText, "after")
+        XCTAssertEqual(LocalMessagePayload.decode(body), .text("after"))
     }
 
     /// Neither carrier reaches someone else's message: our device cannot rewrite what the person
