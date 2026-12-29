@@ -30,13 +30,17 @@ class MessagePersistenceService {
         replyToContentOverride: String? = nil,
         localThumbnails: [Data] = [],
         suiteId: UInt16,
-        /// Optional CTM1 / binary local payload (E1). When nil, stores UTF-8 of `decryptedContent`.
+        /// Explicit local payload for content such as albums. Outgoing text uses CTM1 by default.
         storagePayload: Data? = nil,
         in context: NSManagedObjectContext
     ) throws -> Bool {
         Log.debug("Saving message \(message.id), isSentByMe: \(isSentByMe), status: \(status)", category: "MessagePersistence")
 
-        let payload = storagePayload ?? Data(decryptedContent.utf8)
+        let payload = storagePayload ?? (
+            isSentByMe && !decryptedContent.isEmpty
+                ? LocalMessagePayload.encodeText(decryptedContent)
+                : Data(decryptedContent.utf8)
+        )
         let messageTimestamp = Date(timeIntervalSince1970: TimeInterval(message.timestamp))
         let store = LocalRepositories.messages
 
@@ -133,7 +137,8 @@ class MessagePersistenceService {
     ) {
         // `isEdited` is always true at the callers; an edit marks the message, as the crate's does.
         do {
-            try Self.applyEdit(messageId, body: storagePayload ?? Data(newContent.utf8), editedAt: editedAt)
+            let payload = storagePayload ?? (newContent.isEmpty ? Data() : LocalMessagePayload.encodeText(newContent))
+            try Self.applyEdit(messageId, body: payload, editedAt: editedAt)
         } catch {
             Log.error("Content of \(messageId.prefix(8))… not written: \(error)", category: "MessagePersistence")
         }
