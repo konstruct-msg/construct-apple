@@ -49,6 +49,7 @@
 		DD5541DF807C06D2B40247EA /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; };
 		E1116245B437A841B1067B39 /* ConstructTransport.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC6F98B0C3691C35F17194D3 /* ConstructTransport.xcframework */; };
 		E26244F0638D3D4B9A067DAA /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 294D54FD21A4550FBEE9D6E7 /* SwiftProtobuf */; };
+		6D1F0A3B9C2E4F7081A5B6C8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -122,6 +123,7 @@
 		EFE05E5D0228AA8842AFB44B /* envelope.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = envelope.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/core/envelope.pb.swift; sourceTree = SOURCE_ROOT; };
 		F5781CECBCA2E5FB8866E17D /* NotificationService-Bridging-Header.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "NotificationService-Bridging-Header.h"; sourceTree = "<group>"; };
 		FC6F98B0C3691C35F17194D3 /* ConstructTransport.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; path = ConstructTransport.xcframework; sourceTree = "<group>"; };
+		6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -346,6 +348,7 @@
 			children = (
 				A16BC8E3CB4A389C0E7CFF2E /* NotificationService.swift */,
 				EFA1A37D17E9A7D4557EE9CA /* Info.plist */,
+				6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */,
 				E7A70662FB36326215776D2D /* ConstructNotifications.entitlements */,
 				A8F734356F8B330F7BA68866 /* AlertDecision.swift */,
 				478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */,
@@ -580,6 +583,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6D1F0A3B9C2E4F7081A5B6C8 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

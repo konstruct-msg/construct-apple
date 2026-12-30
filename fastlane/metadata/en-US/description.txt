@@ -9,6 +9,8 @@ WHY IT IS PRIVATE
 
 • Keys stay on the device. They are not uploaded to an account in the cloud and they are not tied to a SIM card.
 
+• Your address book is not touched. The app never asks for access to the contacts on your phone.
+
 • Nobody writes to you uninvited. A new person reaches you through a QR code, a link, or a search by @alias — and that search is off until you turn it on.
 
 • Access is yours. Your recovery phrase belongs to you, not to a carrier.
