@@ -128,6 +128,7 @@ enum LegacyBodyUpgrade {
             // use that unprocessed row as the start of the next page.
             var from = (orderKey: "", id: "")
             while true {
+                try Task.checkCancellation()
                 let rows = try messages.messages(inChat: chat.id, from: from, limit: page + 1)
                 for row in rows.prefix(page) where row.contentType == .regular {
                     guard let body = convertedText(row.body) else { continue }

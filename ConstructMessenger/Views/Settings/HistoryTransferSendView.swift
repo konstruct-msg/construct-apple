@@ -23,12 +23,13 @@ struct HistoryTransferSendView: View {
     var peerDeviceId: String
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.managedObjectContext) private var context
     @State private var coordinator = HistoryTransferCoordinator()
     @State private var channel = HistoryNearbyChannel()
     @State private var errorMessage: String?
     @State private var showsCode = false
     @State private var isWritingFile = false
+    @State private var needsExportDeviceCode = false
+    @State private var scansExportDeviceCode = false
     @State private var exportedFile: URL?
 
     /// How long the other device may go unseen before the screen says what is needed and
@@ -95,6 +96,18 @@ struct HistoryTransferSendView: View {
         }
         .screenTitle(NSLocalizedString(isSkip ? "history_sync_skip_title" : "history_sync_send_title", comment: ""))
         .task { await run() }
+        .task(id: isWritingFile) {
+            if isWritingFile { await saveFile() }
+        }
+        .sheet(isPresented: $scansExportDeviceCode) {
+            DeviceCodeScanView(userId: userId) { isWritingFile = true }
+        }
+        .alert(NSLocalizedString("history_sync_title_not_verified", comment: ""), isPresented: $needsExportDeviceCode) {
+            Button(NSLocalizedString("device_check_scan", comment: "")) { scansExportDeviceCode = true }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("history_sync_check_export_device", comment: ""))
+        }
         .sheet(isPresented: $showsCode) { DeviceCodeShowView().sheetNavigation() }
         .task {
             try? await Task.sleep(for: Self.notSeenAfter)
@@ -143,7 +156,7 @@ struct HistoryTransferSendView: View {
                     systemImage: "square.and.arrow.down",
                     title: LocalizedStringKey("history_sync_save_file")
                 ) {
-                    Task { await saveFile() }
+                    isWritingFile = true
                 }
             }
         }
@@ -238,30 +251,24 @@ struct HistoryTransferSendView: View {
 
     // MARK: - File
 
-    /// Seal a phase-3 snapshot to the new device and hand it to the share sheet. The new
-    /// device's keys come from our own account's directory entry, checked against the Flow B
-    /// QR pin when we hold one. Written on a background context; nothing here touches the
-    /// view context.
     private func saveFile() async {
-        isWritingFile = true
         defer { isWritingFile = false }
         do {
-            let local = try HistoryChannel.localKeys()
-            let peer = try await HistoryChannel.fetchPeerKeys(
-                ownUserId: userId,
-                peerDeviceId: peerDeviceId,
-                pinnedIdentity: DeviceLinkPendingPin.peerIdentity(forDeviceId: peerDeviceId)
-            )
-            let background = PersistenceController.shared.container.newBackgroundContext()
-            HistoryFiles.removeLeftovers()
-            let staging = HistoryFiles.temporary("konstruct-history-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
-            let result = try await HistoryChannel.writeFile(to: staging, peer: peer, local: local, context: background)
-            let named = HistoryFiles.temporary(HistoryChannel.suggestedFileName(forSnapshot: result.snapshotId))
-            try? FileManager.default.removeItem(at: named)
-            try FileManager.default.moveItem(at: staging, to: named)
-            exportedFile = named
+            let device = try HistoryCoreTransfer.Device.current()
+            guard device.account.caseInsensitiveCompare(userId) == .orderedSame else {
+                throw HistoryChannelError.localKeysUnavailable
+            }
+            let file = HistoryFiles.temporary("konstruct-history-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
+            _ = try await HistoryChannel.writeFile(to: file, peerDeviceId: peerDeviceId, on: device)
+            exportedFile = file
+        } catch is CancellationError {
+            // The screen closed while the file was being made.
         } catch {
-            errorMessage = HistoryTransferUserMessage.text(for: error)
+            if HistoryTransferUserMessage.asksForTheCode(error) {
+                needsExportDeviceCode = true
+            } else {
+                errorMessage = HistoryTransferUserMessage.text(for: error)
+            }
         }
     }
 }

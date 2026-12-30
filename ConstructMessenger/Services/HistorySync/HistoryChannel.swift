@@ -4,11 +4,10 @@
 //
 //  The glue between the core and the device for a history transfer: which of our devices the
 //  directory says the other side is, and the file path — the offering device writes a CTHF
-//  file for the new device, the new device opens one. The core seals it (`HistorySender`),
+//  file for the new device, the new device opens one. The core writes it (`HistoryExport`),
 //  and verifies and imports it on the new device (`HistoryImport`).
 //
 
-import CoreData
 import Foundation
 import Network
 
@@ -124,56 +123,38 @@ enum HistoryChannel {
 
     // MARK: - File: offering side
 
-    /// Seal a phase-3 snapshot of `context` for `peer` into `url`, streaming: records and media
-    /// pieces go through the core and its sealed chunks straight to disk, so memory holds one
-    /// chunk, not the snapshot. Written to a sibling temporary and moved into place, so a failure
-    /// leaves no half-sealed file for an importer to find.
+    /// Seal the account's history for the device named by the directory and the core's trust rules.
+    @concurrent
     static func writeFile(
         to url: URL,
-        peer: HistoryPeer,
-        local: HistoryLocalKeys,
-        context: NSManagedObjectContext
-    ) async throws -> (snapshotId: Data, counters: HistoryEncodeCounters) {
-        let sender = try CryptoManager.shared.historyCore().historyOfferFile(
-            userId: local.userIdRaw,
-            peer: peer.coreKeys
+        peerDeviceId: String,
+        on device: HistoryCoreTransfer.Device,
+        listed: @Sendable (String) async throws -> [DeviceBundleData] = {
+            try await KeyServiceClient.shared.getPreKeyBundles(userId: $0, consumeOneTimePrekey: false)
+        }
+    ) async throws -> HistoryExportSummary {
+        let bundles = try await listed(device.account)
+        let target = try HistoryCoreTransfer.target(
+            deviceId: peerDeviceId, among: bundles, pins: DeviceLinkPendingPin.trust(forUserId: device.account).core
         )
-        let identity = HistorySnapshotIdentity.make(
-            userId: local.userIdDashed,
-            sourceDeviceId: local.deviceIdHex,
-            snapshotId: sender.snapshotId()
+        let export = try device.core.historyExport(
+            store: device.session.store, userId: device.accountBytes(), toFile: true, contents: .all,
+            target: target, mediaKey: device.mediaKey, blobCache: nil, elsewhere: []
         )
-        let (items, counters) = try await context.perform {
-            let encoder = HistorySnapshotEncoder(identity: identity)
-            return (try encoder.collect(phase: 3, context: context), encoder.counters)
-        }
-
-        let fm = FileManager.default
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(HistoryFiles.partExtension)")
-        guard fm.createFile(atPath: tmp.path, contents: nil) else {
-            throw HistoryError.Malformed(message: "malformed")
-        }
-        defer { try? fm.removeItem(at: tmp) }   // a no-op once the move below succeeded
-        let handle = try FileHandle(forWritingTo: tmp)
-        do {
-            try handle.write(contentsOf: sender.firstFrame())
-            try await HistoryCoreStream.send(items, through: sender) { try handle.write(contentsOf: $0) }
-            try handle.close()
-        } catch {
-            try? handle.close()
-            throw error
-        }
-        if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
-        try fm.moveItem(at: tmp, to: url)
+        // Construction verifies the receiver; the core starts reading rows when it is driven.
+        // The launch pass may still be running, so finish the text upgrade before the first block.
+        let converted = try await LegacyBodyUpgrade.convertTexts(
+            chats: LocalStoreChatStore(session: device.session), messages: LocalStoreMessageStore(session: device.session)
+        )
+        if converted > 0 { Log.info("history_file texts converted=\(converted)", category: "HistorySync") }
+        let result = try await HistoryCoreTransfer.writeFile(export, to: url)
         Log.info(
-            "history_file_written snapshot=\(HistorySnapshotIdentity.tag(sender.snapshotId())) records=\(items.count) to=\(peer.deviceIdHex.prefix(8))…",
+            "history_file_written to=\(peerDeviceId.prefix(8))… messages=\(result.messages) reactions=\(result.reactions)"
+                + " calls=\(result.calls) media=\(result.media) unsent=\(result.messagesUnsent) unreadable=\(result.messagesUnreadable)"
+                + " invalid=\(result.rowsInvalid) media_missing=\(result.mediaMissing) media_too_large=\(result.mediaTooLarge)",
             category: "HistorySync"
         )
-        return (sender.snapshotId(), counters)
-    }
-
-    static func suggestedFileName(forSnapshot snapshotId: Data) -> String {
-        "konstruct-history-" + HistorySnapshotIdentity.tag(snapshotId) + "." + HistoryFiles.fileExtension
+        return result
     }
 
     // MARK: - File: new device
@@ -239,20 +220,21 @@ enum HistoryTransferUserMessage {
     /// The receiving side did not believe the other device's keys: its code settles that
     /// (`DeviceCodeCheck`), another try does not.
     static func asksForTheCode(_ error: Error) -> Bool {
-        if case HistoryImportError.Protocol(let reason) = error { return asksForTheCode(reason) }
-        switch error as? HistoryError {
-        case .QrPinMismatch, .QrPinAbsent: return true
+        switch error {
+        case HistoryImportError.Protocol(let reason), HistoryExportError.Protocol(let reason):
+            return asksForTheCode(reason)
+        case HistoryError.QrPinMismatch, HistoryError.QrPinAbsent: return true
         default: return false
         }
     }
 
     static func text(for error: Error) -> String {
         switch error {
-        case HistoryImportError.Protocol(let reason):
+        case HistoryImportError.Protocol(let reason), HistoryExportError.Protocol(let reason):
             return text(for: reason)
-        case HistoryImportError.UnknownSender:
+        case HistoryImportError.UnknownSender, HistoryExportError.UnknownReceiver:
             return NSLocalizedString("history_sync_peer_not_found", comment: "")
-        case HistoryImportError.Storage, HistoryImportError.StoreClosed:
+        case HistoryImportError.Storage, HistoryImportError.StoreClosed, HistoryExportError.Storage, HistoryExportError.StoreClosed:
             return NSLocalizedString("shared_chat_failed_storage", comment: "")
         case let e as HistoryError:
             switch e {

@@ -1187,6 +1187,7 @@
 "history_sync_importing" = "Importing history…";
 "history_sync_title_not_verified" = "Device Not Checked";
 "history_sync_body_not_verified" = "This device does not know the one that is sending. Open “Code of This Device” on the other device, then scan it here.";
+"history_sync_check_export_device" = "Open “Code of This Device” on the device receiving the file, then scan it here.";
 "device_check_scan" = "Scan Code";
 "device_check_show" = "Code of This Device";
 "device_check_show_body" = "Scan this code with your other device, and it will know this one.";

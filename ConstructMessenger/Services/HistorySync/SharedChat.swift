@@ -41,7 +41,8 @@ enum SharedChat {
         }
         return try device.core.historyShareChat(
             store: device.session.store, userId: device.accountBytes(), chatId: chat.id, withMedia: withMedia,
-            target: target(of: code, among: listed), codeSecret: code.secret,
+            target: HistoryCoreTransfer.target(deviceId: code.deviceId, among: listed, pins: code.fingerprint),
+            codeSecret: code.secret,
             mediaKey: device.mediaKey, blobCache: nil, elsewhere: []
         )
     }
@@ -55,23 +56,6 @@ enum SharedChat {
         )
         if converted > 0 { Log.info("shared_chat texts converted=\(converted)", category: "HistorySync") }
         return chat
-    }
-
-    /// The directory's answer about the device that showed `code`, as the core takes it.
-    static func target(of code: TakeChatCode, among listed: [DeviceBundleData]) throws -> HistoryTarget {
-        guard let device = listed.first(where: { $0.deviceId == code.deviceId }) else {
-            throw HistoryExportError.UnknownReceiver
-        }
-        let bundle = device.bundle
-        guard let prekey = bundle.kyberPreKeyPublic, let prekeyId = bundle.kyberPreKeyId,
-              let createdAt = bundle.kyberPreKeyCreatedAt, let signature = bundle.kyberPreKeyHybridSignature,
-              DeviceCertificateIssuer.subjectKeys(from: device) != nil
-        else { throw HistoryError.NoHybridKey(message: "no_hybrid_key") }
-        return HistoryTarget(
-            deviceId: code.deviceId, account: PeerDeviceVetting.offered(listed), pins: code.fingerprint,
-            kyberPrekeyId: prekeyId, kyberPrekeyPublic: prekey, kyberPrekeyCreatedAt: createdAt,
-            kyberPrekeyHybridSignature: signature
-        )
     }
 
     // MARK: - Taking

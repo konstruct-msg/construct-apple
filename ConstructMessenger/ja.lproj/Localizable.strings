@@ -1042,6 +1042,7 @@
 "history_sync_importing" = "履歴をインポート中…";
 "history_sync_title_not_verified" = "デバイスが未確認です";
 "history_sync_body_not_verified" = "このデバイスは送信元のデバイスを知りません。もう一方のデバイスで「このデバイスのコード」を開き、ここでスキャンしてください。";
+"history_sync_check_export_device" = "ファイルを受け取るデバイスで「このデバイスのコード」を開き、ここで読み取ってください。";
 "device_check_scan" = "コードをスキャン";
 "device_check_show" = "このデバイスのコード";
 "device_check_show_body" = "もう一方のデバイスでこのコードをスキャンすると、このデバイスが認識されます。";
