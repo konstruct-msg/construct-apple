@@ -31,8 +31,8 @@ struct SynapsView: View {
     @State private var searchText      = ""
     @FocusState private var isSearchFocused: Bool
     @State private var selectedContact: ContactRecord? = nil
-    @State private var pruneTarget:     ContactRecord? = nil
-    @State private var showPruneConfirm = false
+    /// Confirmed on the card; removed once the card has closed, so it does not empty while it leaves.
+    @State private var pruneTarget: String? = nil
     // Shared canvas transform — owned here so SynapsCloud can read them for
     // the lens while ZoomableCloud drives them via gestures.
     @State private var canvasScale:  CGFloat  = 1.0   // recalculated on appear
@@ -185,15 +185,12 @@ struct SynapsView: View {
             .sheet(isPresented: $showingQRScanner) {
                 RecoveryGated { QRScannerView { contactURL in handleScannedQR(contactURL) } }
             }
-            .sheet(item: $selectedContact) { user in
+            .sheet(item: $selectedContact, onDismiss: pruneConfirmed) { user in
                 UserProfileView(
                     userId: user.id,
                     showMessageButton: true,
                     onOpenChat: { chatsViewModel.openOrCreateChat(withContact: user.id) },
-                    onPrune: {
-                        pruneTarget = user
-                        showPruneConfirm = true
-                    }
+                    onPrune: { pruneTarget = user.id }
                 )
                 .sheetNavigation()
                 .environment(\.managedObjectContext, context)
@@ -217,23 +214,12 @@ struct SynapsView: View {
                 }
             }
         }
-        .confirmationDialog(
-            LocalizedStringKey("synapses_prune_title"),
-            isPresented: $showPruneConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(LocalizedStringKey("synapses_prune_action"), role: .destructive) {
-                if let user = pruneTarget {
-                    Task { await chatsViewModel.pruneContact(userId: user.id) }
-                }
-                pruneTarget = nil
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { pruneTarget = nil }
-        } message: {
-            if let name = pruneTarget?.displayName {
-                Text(String(format: NSLocalizedString("synapses_prune_message", comment: ""), name))
-            }
-        }
+    }
+
+    private func pruneConfirmed() {
+        guard let userId = pruneTarget else { return }
+        pruneTarget = nil
+        Task { await chatsViewModel.pruneContact(userId: userId) }
     }
 
     // MARK: - Cloud

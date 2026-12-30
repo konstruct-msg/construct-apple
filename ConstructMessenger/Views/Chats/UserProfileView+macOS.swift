@@ -133,9 +133,9 @@ extension UserProfileView {
                 macRowButton(NSLocalizedString("report_spam", comment: ""), color: Color.CT.danger) {
                     showingReportConfirmation = true
                 }
-                if let prune = onPrune {
+                if onPrune != nil {
                     macRowButton(NSLocalizedString("synapses_prune_action", comment: ""), color: Color.CT.danger) {
-                        prune(); dismiss()
+                        showingPruneConfirmation = true
                     }
                 }
             }
