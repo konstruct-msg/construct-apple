@@ -2,7 +2,7 @@
 //  AuthViewModel+PostAuth.swift
 //  Construct Messenger
 //
-//  Part of AuthViewModel: post-auth maintenance: OTPK/Kyber/hybrid publishing, MLS refresh, push registration,
+//  Part of AuthViewModel: post-auth maintenance: OTPK/Kyber/hybrid publishing, push registration,
 //  the own-device-set report and the once-per-process app-launch announce.
 //
 
