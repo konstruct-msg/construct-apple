@@ -294,6 +294,8 @@ final class MessageRouter {
                     // refresh it off the hot path so the next message re-vouches.
                     refreshBundleKeyIfStale()
                 }
+                // The open that may follow waits for this ask instead of making its own.
+                if reason == .noKey { Task { await ServerTrustRefresh.shared.ifDue(.keyMissing) } }
             }
 
             // The unseal boundary. `contentType` is the only type the message carries, so the

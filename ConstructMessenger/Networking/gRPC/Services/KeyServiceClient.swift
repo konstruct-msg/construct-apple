@@ -276,7 +276,10 @@ final class KeyServiceClient: Sendable {
                     KTStore.shared.recordVerified()
                     Log.info("KT: inclusion proof verified for device \(response.deviceID)", category: "KT")
                     ktStatus = .verified
-                case .unavailable, nil:
+                case .unavailable:
+                    // The proof stays unjudged; the next bundle's is judged with the key.
+                    Task { await ServerTrustRefresh.shared.ifDue(.keyMissing) }
+                case nil:
                     break
                 case let failure?:
                     KTStore.shared.recordFailure()

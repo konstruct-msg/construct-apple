@@ -1,0 +1,37 @@
+# When the server is asked for its key delegations, and the open that waits for one (vault todo 479).
+
+name: the delegations go by the token key's age again
+file: ConstructMessenger/Networking/gRPC/Services/ServerKeyManager.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: (UserDefaults.standard.object(forKey: trustAnsweredKey) as? NSNumber)?.int64Value
+replace: (UserDefaults.standard.object(forKey: cacheAgeKey) as? NSNumber)?.int64Value
+
+name: a missing key waits for the routine's time
+file: ConstructMessenger/Networking/gRPC/Services/ServerTrustClient.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: need: need,
+replace: need: .routine,
+
+name: every need makes its own ask
+file: ConstructMessenger/Networking/gRPC/Services/ServerTrustClient.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: inFlight = task
+replace: inFlight = nil
+
+name: an empty answer is not an answer
+file: ConstructMessenger/Networking/gRPC/Services/ServerTrustClient.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: ServerKeyManager.noteServerTrustAnswered()
+replace: if !response.delegations.isEmpty { ServerKeyManager.noteServerTrustAnswered() }
+
+name: the open that waited is not made again
+file: ConstructMessenger/Networking/gRPC/Services/ServerTrustClient.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: return held() == before ? first : try open()
+replace: return first
+
+name: the open is made again whatever came
+file: ConstructMessenger/Networking/gRPC/Services/ServerTrustClient.swift
+tests: ConstructMessengerTests/ServerTrustClientTests
+find: return held() == before ? first : try open()
+replace: return try open()

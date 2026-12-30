@@ -3210,6 +3210,11 @@ RustBuffer uniffi_construct_core_fn_func_sealed_copy_name(RustBuffer message, Ru
 RustBuffer uniffi_construct_core_fn_func_sealed_seal_sender_cert(RustBuffer cert_bytes, RustBuffer recipient_identity_key, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SERVER_TRUST_ASK_DUE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SERVER_TRUST_ASK_DUE
+int8_t uniffi_construct_core_fn_func_server_trust_ask_due(RustBuffer need, RustBuffer answered_at_s, int64_t now_s, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SESSION_TOKEN_CLAIMS
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_FN_FUNC_SESSION_TOKEN_CLAIMS
 RustBuffer uniffi_construct_core_fn_func_session_token_claims(RustBuffer token, RustCallStatus *_Nonnull out_status
@@ -4504,6 +4509,12 @@ uint16_t uniffi_construct_core_checksum_func_sealed_copy_name(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_SEAL_SENDER_CERT
 #define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SEALED_SEAL_SENDER_CERT
 uint16_t uniffi_construct_core_checksum_func_sealed_seal_sender_cert(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SERVER_TRUST_ASK_DUE
+#define UNIFFI_FFIDEF_UNIFFI_CONSTRUCT_CORE_CHECKSUM_FUNC_SERVER_TRUST_ASK_DUE
+uint16_t uniffi_construct_core_checksum_func_server_trust_ask_due(void
     
 );
 #endif

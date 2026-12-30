@@ -461,7 +461,10 @@ final class SessionCoordinator: MessageRouterDelegate {
         }
         let result: ReceivingOpenResult
         do {
-            result = try CryptoManager.shared.openReceiving(device: device)
+            // Nothing is spent by an open that waits for a server key, so it can be made again.
+            result = try await ServerTrustRefresh.openHoldingTheKey {
+                try CryptoManager.shared.openReceiving(device: device)
+            }
         } catch {
             Log.error("SESSION_STATE[open_receiving_unreachable]: \(peer) — \(error); the redelivery retries", category: "SessionInit")
             return .unreachable

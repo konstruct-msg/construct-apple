@@ -27865,6 +27865,78 @@ public func FfiConverterTypeSendFailureKind_lower(_ value: SendFailureKind) -> R
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
+public enum ServerTrustNeed: Equatable, Hashable {
+    
+    /**
+     * The connection is up, and nothing is known to be missing.
+     */
+    case routine
+    /**
+     * The core could not check a signature for want of the key: `awaiting_server_key` of a
+     * receiving open, or the verdict `Unavailable` on a transparency proof.
+     */
+    case keyMissing
+
+
+
+}
+
+#if compiler(>=6)
+extension ServerTrustNeed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServerTrustNeed: FfiConverterRustBuffer {
+    typealias SwiftType = ServerTrustNeed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServerTrustNeed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .routine
+        
+        case 2: return .keyMissing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ServerTrustNeed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .routine:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .keyMissing:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerTrustNeed_lift(_ buf: RustBuffer) throws -> ServerTrustNeed {
+    return try FfiConverterTypeServerTrustNeed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerTrustNeed_lower(_ value: ServerTrustNeed) -> RustBuffer {
+    return FfiConverterTypeServerTrustNeed.lower(value)
+}
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 public enum ShareDraftStage: Equatable, Hashable {
     
     case importing
@@ -34046,6 +34118,21 @@ public func sealedSealSenderCert(certBytes: Data, recipientIdentityKey: Data)thr
 })
 }
 /**
+ * Whether to call `ServerTrustService.GetServerTrust` now. `answered_at_s` is the Unix second
+ * of the last answer, an empty one included, and null when there was none: a failed ask does
+ * not count. One ask at a time. What came goes to `admit_server_delegations`, and after
+ * `KeyMissing` the open is tried again once.
+ */
+public func serverTrustAskDue(need: ServerTrustNeed, answeredAtS: Int64?, nowS: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_construct_core_fn_func_server_trust_ask_due(
+        FfiConverterTypeServerTrustNeed_lower(need),
+        FfiConverterOptionInt64.lower(answeredAtS),
+        FfiConverterInt64.lower(nowS),$0
+    )
+})
+}
+/**
  * The claims a client reads in its own access token (PASETO v4.public, signature not checked);
  * null when it is not one.
  */
@@ -34815,6 +34902,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_sealed_seal_sender_cert() != 23474) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_construct_core_checksum_func_server_trust_ask_due() != 43573) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_func_session_token_claims() != 18331) {
