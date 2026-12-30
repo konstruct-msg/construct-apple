@@ -54,6 +54,42 @@ check SystemBootTime 'systemUptime'
 check DiskSpace      'volumeAvailableCapacity|systemFreeSize|NSFileSystemFreeSize|volumeTotalCapacity'
 check ActiveKeyboard 'activeInputModes'
 
+# The notification extension is a bundle of its own and Apple reads a manifest of its own for it.
+# Its sources are what its target compiles: its folder and the files it shares with the app, taken
+# from the project, so a file added to the target is read without anyone listing it here.
+EXT_MANIFEST="$ROOT/ConstructNotifications/PrivacyInfo.xcprivacy"
+PROJECT="$ROOT/ConstructMessenger.xcodeproj/project.pbxproj"
+EXT_PHASE="36E36DE4B561ACFB44D6BCEE"
+if ! plutil -lint "$EXT_MANIFEST" >/dev/null 2>&1; then
+    echo "✗ extension — no valid manifest at ConstructNotifications/PrivacyInfo.xcprivacy"
+    STATUS=1
+elif ! awk '/2C801ABFD8186349AB3E314C \/\* Resources \*\/ = \{/,/};/' "$PROJECT" | grep -q 'PrivacyInfo.xcprivacy in Resources'; then
+    echo "✗ extension — the manifest exists but its target does not copy it into the bundle"
+    STATUS=1
+else
+    ext_files=$(awk "/$EXT_PHASE \\/\\* Sources \\*\\/ = \\{/,/};/" "$PROJECT" \
+        | sed -nE 's|.*/\* (.*\.swift) in Sources \*/.*|\1|p' \
+        | while read -r f; do find "$ROOT/ConstructNotifications" "$SRC" -name "$f" -type f; done)
+    [ "$(echo "$ext_files" | grep -c .)" -ge 10 ] || { echo "✗ extension — its source list was not found in the project"; STATUS=1; }
+    ext_check() {
+        # A comment that names the API does not put the symbol in the binary.
+        local hits
+        hits=$(echo "$ext_files" | tr '\n' '\0' | xargs -0 grep -En "$2" | grep -vE ':[0-9]+:[[:space:]]*//' || true)
+        if [ -n "$hits" ] && ! plutil -p "$EXT_MANIFEST" | grep -q "NSPrivacyAccessedAPICategory$1"; then
+            echo "✗ extension $1 — USED BUT NOT DECLARED (ITMS-91053 on upload):"
+            echo "$hits" | sed "s|$ROOT/||" | head -5 | sed 's/^/    /'
+            STATUS=1
+        elif [ -n "$hits" ]; then
+            echo "✓ extension $1 — used and declared"
+        fi
+    }
+    ext_check UserDefaults   'UserDefaults'
+    ext_check FileTimestamp  '\.contentModificationDate|\.creationDate|attributesOfItem|\.modificationDate'
+    ext_check SystemBootTime 'systemUptime|mach_absolute_time'
+    ext_check DiskSpace      'volumeAvailableCapacity|systemFreeSize|NSFileSystemFreeSize|volumeTotalCapacity'
+    ext_check ActiveKeyboard 'activeInputModes'
+fi
+
 # NSPrivacyTracking=false and a non-empty domain list is a contradiction Apple enforces by blocking
 # the connections at runtime rather than by failing the upload — a far worse way to find out.
 TRACKING=$(plutil -extract NSPrivacyTracking raw "$MANIFEST" 2>/dev/null || echo "missing")

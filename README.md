@@ -243,7 +243,7 @@ See [`docs/TESTING.md`](docs/TESTING.md) for the tooling and
 
 ## Status
 
-**App:** v0.20.0 (686) — Alpha, TestFlight · **Core:** construct-core v0.25.0
+**App:** beta, TestFlight · **Core:** the version in [`construct-core.lock`](construct-core.lock)
 
 ### Working
 - [x] Rust crypto core — X3DH + Double Ratchet, versioned suites
@@ -256,22 +256,21 @@ See [`docs/TESTING.md`](docs/TESTING.md) for the tooling and
 - [x] VEIL obfuscation (obfs4 + WebTunnel pluggable transports, opt-in)
 - [x] 1:1 messaging, session healing, account recovery (BIP39)
 - [x] Offline delivery — ephemeral per-device Redis-Streams mailbox (no DB persistence, TTL-bounded), drained on reconnect; Redpanda/Kafka bus with 2-phase-commit send; APNs silent-push wake-up
-- [x] Voice calls (WebRTC + CallKit) — video is not implemented (`CallsFeature.isVideoEnabled`)
+- [x] Voice and video calls (WebRTC + CallKit), post-quantum DTLS when both apps offer it
+- [x] Linking your own devices and moving history between them — early beta
+- [x] macOS Desktop — beta builds in [Releases](https://github.com/konstruct-msg/construct-apple/releases)
 - [x] App-lock (PIN + biometrics, duress PIN)
 
 ### In progress / planned
-- [ ] Multi-device. Linking and transcript sync (SENDER_SYNC) are implemented and unit-tested,
-      and that is not the same as working: the two-simulator stand has not yet carried a copy
-      through to a second device's transcript, so nothing here has been confirmed on hardware.
-      It stays out of the Working list until it has.
 - [ ] Post-quantum beyond message content: a hybrid sealed-sender box, call keys derived from
       the post-quantum session, a hybrid MLS ciphersuite before groups ship (`PQC-1`, `PQC-4`,
       `PQC-5` in the protocol book)
 - [ ] Take the last classical step out of the hybrid signature chain — the hybrid key is bound to
       a device by an Ed25519 cross-signature and held by a first-use pin
 - [ ] Cluster (group) messaging
-- [ ] macOS Desktop — direct core + gRPC path builds; no public build
-- [ ] Android client
+- [ ] App Store release
+
+The Android client lives in [construct-android](https://github.com/konstruct-msg/construct-android).
 
 ---
 

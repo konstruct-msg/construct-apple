@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The extension is a bundle of its own, so App Store Connect reads a manifest of its own
+	     (ITMS-91053 names the bundle). What the product collects is declared once, in the app's
+	     ConstructMessenger/PrivacyInfo.xcprivacy: the extension fetches and opens waiting
+	     messages and sends nothing that is kept. -->
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<!-- MessageAlertSettings is compiled into both bundles and its initializer takes
+			     UserDefaults. The extension uses the Keychain copy, but the check is on the
+			     symbol in the binary, not on whether it runs. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
