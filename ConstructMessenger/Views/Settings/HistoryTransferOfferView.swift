@@ -21,7 +21,7 @@ struct HistoryTransferOfferView: View {
     @State private var showImporter = false
     @State private var isImporting = false
     @State private var errorMessage: String?
-    @State private var importedSummary: HistoryAppliedSummary?
+    @State private var importedSummary: HistoryImportSummary?
     /// The file whose source this device does not know, and the same one while its code is being
     /// read: it is imported again after that.
     @State private var unknownSource: URL?
@@ -109,10 +109,10 @@ struct HistoryTransferOfferView: View {
         defer { isImporting = false }
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
-        let local: HistoryLocalKeys
+        let device: HistoryCoreTransfer.Device
         let staging: URL
         do {
-            local = try HistoryChannel.localKeys()
+            device = try .current()
             staging = HistoryFiles.temporary("konstruct-import-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
             try FileManager.default.copyItem(at: picked, to: staging)
         } catch {
@@ -123,7 +123,7 @@ struct HistoryTransferOfferView: View {
         do {
             let summary = try await HistoryChannel.importFile(
                 at: staging,
-                local: local
+                on: device
             )
             importedSummary = summary
         } catch {

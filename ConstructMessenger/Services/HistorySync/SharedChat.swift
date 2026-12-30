@@ -13,34 +13,6 @@ import Foundation
 
 enum SharedChat {
 
-    /// What the core takes from this device.
-    struct Device: Sendable {
-        let account: String
-        let deviceId: String
-        let core: OrchestratorCore
-        let session: LocalStoreSession
-        /// Seals the media files beside the store.
-        let mediaKey: Data
-
-        static func current() throws -> Device {
-            let keys = try HistoryChannel.localKeys()
-            guard let session = LocalRepositories.session, let mediaKey = LocalStoreKey.currentBytes() else {
-                throw HistoryChannelError.localKeysUnavailable
-            }
-            // The core signs a transfer with the hybrid key, and only with one it holds.
-            _ = try CryptoManager.shared.ensureHybridIdentityPublicKey()
-            return Device(
-                account: keys.userIdDashed, deviceId: keys.deviceIdHex, core: try CryptoManager.shared.historyCore(),
-                session: session, mediaKey: mediaKey
-            )
-        }
-
-        fileprivate func accountBytes() throws -> Data {
-            guard let raw = HistoryAccountID.raw(account) else { throw HistoryChannelError.localKeysUnavailable }
-            return raw
-        }
-    }
-
     /// What the one who gives advertises and the one who takes looks for: the same on both sides.
     static func placeName(receiver account: String, device: String) -> String {
         historyDiscoveryInstanceName(tag: historyDiscoveryTag(userIdDashed: account, deviceIdHex: device))
@@ -50,7 +22,7 @@ enum SharedChat {
 
     /// What there is to hand over to `peer`; nil for nothing.
     @concurrent
-    static func size(for peer: String, on device: Device) async throws -> SharedChatSize? {
+    static func size(for peer: String, on device: HistoryCoreTransfer.Device) async throws -> SharedChatSize? {
         guard let chat = try chat(with: peer, on: device) else { return nil }
         let size = try sharedChatSize(
             store: device.session.store, userId: device.accountBytes(), chatId: chat.id,
@@ -62,7 +34,7 @@ enum SharedChat {
     /// The messages exchanged with the past accounts of `peer`, for the device that showed `code`.
     @concurrent
     static func export(
-        for peer: String, withMedia: Bool, code: TakeChatCode, listed: [DeviceBundleData], on device: Device
+        for peer: String, withMedia: Bool, code: TakeChatCode, listed: [DeviceBundleData], on device: HistoryCoreTransfer.Device
     ) async throws -> HistoryExport {
         guard let chat = try chat(with: peer, on: device) else {
             throw HistoryExportError.NothingToShare
@@ -76,7 +48,7 @@ enum SharedChat {
 
     /// The chat with `peer`, its past messages in the form the core reads: it passes over the rest
     /// without a word, and that is every text we sent.
-    private static func chat(with peer: String, on device: Device) throws -> ChatRecord? {
+    private static func chat(with peer: String, on device: HistoryCoreTransfer.Device) throws -> ChatRecord? {
         guard let chat = try LocalStoreChatStore(session: device.session).chat(withPeer: peer) else { return nil }
         let converted = try LegacyBodyUpgrade.convertPastTexts(
             inChat: chat.id, messages: LocalStoreMessageStore(session: device.session)
@@ -105,28 +77,11 @@ enum SharedChat {
     // MARK: - Taking
 
     /// The import of what `contact`, who scanned `code`, hands over: one for each connection.
-    static func `import`(from contact: String, code: String, on device: Device) throws -> HistoryImport {
+    static func `import`(from contact: String, code: String, on device: HistoryCoreTransfer.Device) throws -> HistoryImport {
         try device.core.historyTakeChat(
             store: device.session.store, userId: device.accountBytes(), fromAccount: contact, code: code,
             mediaKey: device.mediaKey, blobCache: nil, nowMs: Date().unixMs
         )
-    }
-
-    /// What an import leaves to the app, a stopped one too: the chats' last lines and the media index.
-    @concurrent
-    static func settle(_ chats: [String], on device: Device) async {
-        guard !chats.isEmpty else { return }
-        let messages = LocalStoreMessageStore(session: device.session)
-        for id in chats {
-            MessagePersistenceService.refreshPreview(
-                ofChat: id, store: messages, chats: LocalStoreChatStore(session: device.session)
-            )
-        }
-        do {
-            _ = try messages.indexUnindexedMedia()
-        } catch {
-            Log.error("shared_chat media not indexed, again at the next open: \(error)", category: "HistorySync")
-        }
     }
 }
 

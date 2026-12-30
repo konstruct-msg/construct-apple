@@ -10,6 +10,7 @@
 //
 
 import CoreData
+import CryptoKit
 import SwiftProtobuf
 import XCTest
 @testable import Construct_Messenger
@@ -17,7 +18,7 @@ import XCTest
 @MainActor
 class HistoryCoreStreamTests: XCTestCase {
 
-    private nonisolated static let userId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    private nonisolated static let userId = "3a14c7af-0000-4000-8000-000000000001"
     private var userId: String { Self.userId }
     private nonisolated var userRaw: Data { HistoryAccountID.raw(Self.userId)! }
 
@@ -26,11 +27,14 @@ class HistoryCoreStreamTests: XCTestCase {
         let core: OrchestratorCore
         let deviceId: String
         let keys: HistoryPeerKeys
+        let entry: DeviceBundleData
+        var fingerprint: Data { historyQrFingerprint(identityPublic: keys.identityPublic, hybridPublic: keys.hybridPublic) }
         var known: HistoryKnownKeys { HistoryKnownKeys(identityPublic: keys.identityPublic, hybridPublic: keys.hybridPublic) }
     }
 
     private func device() throws -> Device {
-        let (core, deviceId) = try makeTestDevice()
+        let made = try HistorySourceTests.device()
+        let core = made.core
         if try core.currentKyberSpkUpload() == nil {
             _ = try core.beginKyberSpkRotation()
             XCTAssertTrue(core.commitKyberSpkRotation())
@@ -38,13 +42,14 @@ class HistoryCoreStreamTests: XCTestCase {
         let spk = try XCTUnwrap(try core.currentKyberSpkUpload())
         return Device(
             core: core,
-            deviceId: deviceId,
+            deviceId: made.id,
             keys: HistoryPeerKeys(
                 identityPublic: try core.getRegistrationBundleFields().identityPublic,
                 hybridPublic: try XCTUnwrap(core.hybridSignaturePublicKey()),
                 kyberPrekeyPublic: spk.publicKey,
                 kyberPrekeyId: spk.keyId
-            )
+            ),
+            entry: made.entry
         )
     }
 
@@ -181,6 +186,154 @@ class HistoryCoreStreamTests: XCTestCase {
         XCTAssertTrue(SealedFile.isSealed(fileAt: MediaManager.onDiskURL(for: media.id)))
         XCTAssertEqual(MediaManager.loadOnDisk(mediaId: media.id), media.data)
         XCTAssertEqual(try partFiles(), [])
+    }
+
+    // MARK: - HistoryImport: the file picker path
+
+    private func localStore(on device: Device) throws -> (HistoryCoreTransfer.Device, URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("history-import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let key = SymmetricKey(size: .bits256)
+        let session = try LocalStoreSession.open(at: folder.appendingPathComponent("construct.db"), key: key).get()
+        addTeardownBlock {
+            try? session.wipe()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let account = userId
+        addTeardownBlock { DeviceLinkPendingPin.forget(account) }
+        return (
+            HistoryCoreTransfer.Device(
+                account: account, deviceId: device.deviceId, core: device.core, session: session,
+                mediaKey: key.withUnsafeBytes { Data($0) }
+            ),
+            folder
+        )
+    }
+
+    private func takeFile(_ file: URL, on target: HistoryCoreTransfer.Device, from source: Device) async throws -> HistoryImportSummary {
+        let entry = source.entry
+        let account = userId
+        return try await HistoryChannel.importFile(at: file, on: target) {
+            XCTAssertEqual($0, account, "look up the receiving device's own account")
+            return [entry]
+        }
+    }
+
+    /// The pre-HistoryExport Apple file keeps what already arrived when cut inside a blob.
+    /// The whole file then supplies the missing blob and does not add the message again.
+    func testAppleFileResumesAfterTruncatedMedia() async throws {
+        let old = try device(), new = try device()
+        let (target, folder) = try localStore(on: new)
+        let media = try mediaFile(bytes: 200_000)
+        let file = try await writeFile(from: old, to: new, contactCount: 1, media: media)
+        let bytes = try Data(contentsOf: file)
+        let cut = folder.appendingPathComponent("cut.cthf")
+        try bytes.dropLast(30_000).write(to: cut)
+        DeviceLinkPendingPin.markBundleOnly(userId: userId)
+
+        do {
+            _ = try await takeFile(cut, on: target, from: old)
+            XCTFail("the incomplete file returned success")
+        } catch {
+            guard case HistoryImportError.Protocol(.Truncated) = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: cut), bytes.dropLast(30_000))
+        XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .bundleOnly)
+        let mediaDir = folder.appendingPathComponent("media")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: mediaDir.path), [])
+        let chats = LocalStoreChatStore(session: target.session)
+        let peer = "01010101-0101-0101-0101-010101010101"
+        let chat = try XCTUnwrap(try chats.chat(withPeer: peer))
+        XCTAssertNotNil(chat.lastMessageText, "refresh the preview of the message that survived")
+
+        let result = try await takeFile(file, on: target, from: old)
+        XCTAssertEqual(result.messagesAdded, 0)
+        XCTAssertEqual(result.messagesKept, 1)
+        XCTAssertEqual(result.mediaAdded, 1)
+        XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .pinned(old.fingerprint))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let blob = try Data(contentsOf: mediaDir.appendingPathComponent(media.id))
+        XCTAssertEqual(
+            try SealedFile.open(blob, under: SymmetricKey(data: target.mediaKey), context: MediaManager.sealContext(for: media.id)),
+            media.data
+        )
+        XCTAssertEqual(try target.session.store.unindexedMediaMessages(limit: 10), [])
+    }
+
+    /// Protocol completion and the end of the document must agree.
+    func testTrailingBytesDoNotVerifyTheFile() async throws {
+        let old = try device(), new = try device()
+        let (target, _) = try localStore(on: new)
+        let file = try await writeFile(from: old, to: new, contactCount: 1, media: mediaFile(bytes: 8))
+        var bytes = try Data(contentsOf: file)
+        bytes.append(0x01)
+        try bytes.write(to: file)
+        DeviceLinkPendingPin.markBundleOnly(userId: userId)
+        do {
+            _ = try await takeFile(file, on: target, from: old)
+            XCTFail("the bytes after the last frame were ignored")
+        } catch {
+            guard case HistoryImportError.Protocol(.Malformed) = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(DeviceLinkPendingPin.trust(forUserId: userId), .bundleOnly)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
+    /// HistoryExport is the writer Android uses. A device with no QR pin gets the same code
+    /// prompt as before, and the same file succeeds once those keys have been checked.
+    func testCoreExportedFileImportsAfterTheCode() async throws {
+        let old = try device(), new = try device()
+        let (source, folder) = try localStore(on: old)
+        let (target, _) = try localStore(on: new)
+        let peer = "01010101-0101-0101-0101-010101010101"
+        _ = try LocalStoreContactStore(session: source.session).insert(.new(id: peer, isContact: true, addedAt: nil))
+        let chat = try LocalStoreChatStore(session: source.session).openChat(withPeer: peer, now: nil).chat
+        let id = UUID().uuidString.lowercased()
+        XCTAssertTrue(try LocalStoreMessageStore(session: source.session).insert(MessageRecord(
+            id: id, chatId: chat.id, fromUserId: userId, toUserId: peer, isSentByMe: true,
+            timestamp: Date(unixMs: 1_700_000_000_000),
+            orderKey: try XCTUnwrap(ServerMessageOrder.key(serverTimestampMilliseconds: 1_700_000_000_000, sequence: 0)),
+            body: LocalMessagePayload.encodeText("history from Android"), contentType: .regular,
+            deliveryStatus: .delivered, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
+            replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
+        ), searchText: nil))
+        let prekey = try XCTUnwrap(try new.core.currentKyberSpkUpload())
+        let export = try old.core.historyExport(
+            store: source.session.store, userId: userRaw, toFile: true, contents: .all,
+            target: HistoryTarget(
+                deviceId: new.deviceId, account: PeerDeviceVetting.offered([new.entry]), pins: new.fingerprint,
+                kyberPrekeyId: prekey.keyId, kyberPrekeyPublic: prekey.publicKey,
+                kyberPrekeyCreatedAt: prekey.createdAt, kyberPrekeyHybridSignature: prekey.hybridSignature
+            ),
+            mediaKey: source.mediaKey, blobCache: nil, elsewhere: []
+        )
+        var bytes = Data()
+        writing: while true {
+            switch try export.next() {
+            case .write(let data): bytes.append(data)
+            case .done: break writing
+            default: return XCTFail("the file exporter asked the platform for an answer")
+            }
+        }
+        let file = folder.appendingPathComponent("export.cthf")
+        try bytes.write(to: file)
+        do {
+            _ = try await takeFile(file, on: target, from: old)
+            XCTFail("the device had no pin")
+        } catch {
+            XCTAssertTrue(HistoryTransferUserMessage.asksForTheCode(error))
+            XCTAssertEqual(
+                HistoryTransferUserMessage.text(for: error),
+                HistoryTransferUserMessage.text(for: HistoryError.QrPinAbsent(message: ""))
+            )
+        }
+        let chats = LocalStoreChatStore(session: target.session)
+        XCTAssertNil(try chats.chat(withPeer: peer))
+        DeviceLinkPendingPin.keep(old.fingerprint, forUserId: userId)
+        let result = try await takeFile(file, on: target, from: old)
+        XCTAssertEqual(result.messagesAdded, 1)
+        XCTAssertEqual(try chats.chat(withPeer: peer)?.lastMessageText, "history from Android")
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
     /// A blob no message of the transfer names is not written: the core drops it whole and says

@@ -35,7 +35,7 @@ final class SharedChatViewModel {
 
     /// The local network, the directory and this device; a test brings its own.
     struct World {
-        var device: @MainActor () throws -> SharedChat.Device
+        var device: @MainActor () throws -> HistoryCoreTransfer.Device
         var listed: @Sendable (_ account: String) async throws -> [DeviceBundleData]
         var offer: @MainActor (_ name: String, @escaping LocalNetworkReport) throws -> HistoryNearbyChannel.Place
         var connect: @MainActor (_ name: String, @escaping LocalNetworkReport) async throws -> HistoryByteTransport
@@ -179,12 +179,12 @@ final class SharedChatViewModel {
                     consent: { try await self.ask($0) },
                     progress: { await self.moved($0.messagesAdded + $0.messagesKept, bytes: $0.mediaBytesReceived, of: $0.mediaBytesTotal) }
                 )
-                await SharedChat.settle(transfer.summary().chats, on: device)
+                await HistoryCoreTransfer.settle(transfer.summary().chats, on: device)
                 Log.info("shared_chat taken messages=\(got?.messagesAdded ?? 0) kept=\(got?.messagesKept ?? 0) media=\(got?.mediaAdded ?? 0) refused=\(got?.mediaRefused ?? 0) accepted=\(got != nil)", category: "HistorySync")
                 return got.map(Step.taken) ?? .refused
             } catch {
                 let arrived = transfer.summary()
-                await SharedChat.settle(arrived.chats, on: device)
+                await HistoryCoreTransfer.settle(arrived.chats, on: device)
                 throw arrived.messagesAdded > 0 ? Partly(reason: error) : error
             }
         }

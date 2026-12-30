@@ -55,7 +55,7 @@ final class SharedChatTests: XCTestCase {
 
     /// One device: its core, its store on disk and its directory entry.
     private struct Phone {
-        let device: SharedChat.Device
+        let device: HistoryCoreTransfer.Device
         let folder: URL
         let key: SymmetricKey
         var entry: DeviceBundleData
@@ -75,7 +75,7 @@ final class SharedChatTests: XCTestCase {
             try FileManager.default.createDirectory(at: folder.appendingPathComponent("media"), withIntermediateDirectories: true)
             let key = SymmetricKey(size: .bits256)
             self.key = key
-            device = SharedChat.Device(
+            device = HistoryCoreTransfer.Device(
                 account: account, deviceId: made.id, core: made.core,
                 session: try LocalStoreSession.open(at: folder.appendingPathComponent("construct.db"), key: key).get(),
                 mediaKey: key.withUnsafeBytes { Data($0) }
