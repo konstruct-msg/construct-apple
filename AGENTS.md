@@ -140,7 +140,7 @@ the same change, or is removed; a handler no producer reaches is wired up or del
   (`.queued` rows, `pendingSends`) while the bundle is fetched; whether and which session to open
   is `plan_initiation`.
 - **Ask the core for the operation, never for the key**: `signWithDeviceKey`,
-  `openSealedToDevice`, `deviceCopyTag*`, `newMlsStore`/`importMlsStore`. The Keychain holds the
+  `openSealedToDevice`, `deviceCopyTag*`, `openMlsStore`. The Keychain holds the
   device keys once, in the key record the core loads from.
 - **History transfer is the core's protocol** (`HistorySender` / `HistoryReceiver`); this app
   moves bytes. `HistoryChannelTests` fails on a CryptoKit import on that path.

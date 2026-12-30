@@ -93,6 +93,7 @@ struct Construct_DesktopApp: App {
                     // Media from before 2026-09-30 lies in the clear in the container; seal it.
                     Task.detached(priority: .utility) {
                         HistoryFiles.removeLeftovers()
+                        LegacyMlsStore.remove()
                         MediaManager.sealClearFiles()
                     }
                     Log.debug("Desktop launch bootstrap — storage migration complete", category: "Desktop")

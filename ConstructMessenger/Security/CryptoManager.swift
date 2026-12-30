@@ -415,10 +415,7 @@ class CryptoManager: @unchecked Sendable {
     func deleteAllCryptoKeys() {
         Log.info("Deleting all cryptographic data from Keychain...", category: "CryptoManager")
 
-        // Nullify the in-memory core and keys so next registration generates a fresh keypair. Only these
-        // three under the lock: `MlsStoreManager.reset()` below takes its own lock, and
-        // `MlsStoreManager` takes that one before `coreLock` — holding `coreLock` across it would
-        // invert the order.
+        // Nullify the in-memory core and keys so next registration generates a fresh keypair.
         withCoreLock {
             orchestratorCore = nil
             keyRecord = nil
@@ -444,9 +441,7 @@ class CryptoManager: @unchecked Sendable {
         // / the orchestrator state this teardown already clears.
         KeychainManager.shared.deleteData(forKey: "construct.healing_queue_state")
 
-        // MLS store is signed by the identity key being deleted — a fresh identity
-        // can never operate the old groups, so drop the snapshot with the keys.
-        MlsStoreManager.shared.reset()
+        LegacyMlsStore.remove()
 
         Log.info("All cryptographic keys and sessions deleted from Keychain", category: "CryptoManager")
         Log.info("On next app launch, fresh cryptographic keys will be generated", category: "CryptoManager")

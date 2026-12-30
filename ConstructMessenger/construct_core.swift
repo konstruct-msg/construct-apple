@@ -5524,23 +5524,21 @@ public func FfiConverterTypeMailboxGapState_lower(_ value: MailboxGapState) -> U
  * decrypted by the store that generated the KeyPackage it addresses, so key
  * package generation, joining and all group operations share this object.
  *
- * Persistence contract: after every mutating call, persist `export_cfe()`
- * in the platform secure store. In particular, persist BEFORE uploading a
- * generated key package — otherwise an inviter's Welcome will reference
- * private keys the device no longer holds.
+ * Every call is kept in the local store before it returns, whole or not at all, so what it
+ * returns may be sent at once. `StoreUnavailable`: it could not be written and did not happen.
  */
 public protocol MlsStoreProtocol: AnyObject, Sendable {
     
     /**
      * Accept an invite: a KeyPackage good for this group and this invite only
-     * (both ids are the 16 bytes of a UUID). Persist before sending the answer.
+     * (both ids are the 16 bytes of a UUID).
      * It can be used for 84 days; the person is asked again after that.
      */
     func acceptInvite(groupId: Data, inviteId: Data) throws  -> InviteAcceptance
     
     /**
      * Add the devices that accepted, in one commit. The commit is not applied:
-     * persist, SubmitCommit with `epoch()`, then `confirm_commit` or
+     * SubmitCommit with `epoch()`, then `confirm_commit` or
      * `discard_commit`. `NoConsent` if an answer is for another group or
      * invite; `CommitPending` while an earlier commit waits.
      */
@@ -5581,17 +5579,6 @@ public protocol MlsStoreProtocol: AnyObject, Sendable {
     func epoch(groupId: Data) throws  -> UInt64
     
     /**
-     * Snapshot the entire MLS storage as a CFE blob (msg_type 0x44).
-     */
-    func exportCfe() throws  -> Data
-    
-    /**
-     * Generate a KeyPackage for publishing (PublishKeyPackage). Writes its
-     * private material into this store — persist before uploading.
-     */
-    func generateKeyPackage() throws  -> Data
-    
-    /**
      * Join a group from a Welcome message addressed to a KeyPackage
      * made by this store with `accept_invite`. `NoConsent` if it leads into
      * another group than the one accepted. Returns the joined group's id.
@@ -5630,10 +5617,8 @@ public protocol MlsStoreProtocol: AnyObject, Sendable {
  * decrypted by the store that generated the KeyPackage it addresses, so key
  * package generation, joining and all group operations share this object.
  *
- * Persistence contract: after every mutating call, persist `export_cfe()`
- * in the platform secure store. In particular, persist BEFORE uploading a
- * generated key package — otherwise an inviter's Welcome will reference
- * private keys the device no longer holds.
+ * Every call is kept in the local store before it returns, whole or not at all, so what it
+ * returns may be sent at once. `StoreUnavailable`: it could not be written and did not happen.
  */
 open class MlsStore: MlsStoreProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -5685,7 +5670,7 @@ open class MlsStore: MlsStoreProtocol, @unchecked Sendable {
     
     /**
      * Accept an invite: a KeyPackage good for this group and this invite only
-     * (both ids are the 16 bytes of a UUID). Persist before sending the answer.
+     * (both ids are the 16 bytes of a UUID).
      * It can be used for 84 days; the person is asked again after that.
      */
 open func acceptInvite(groupId: Data, inviteId: Data)throws  -> InviteAcceptance  {
@@ -5700,7 +5685,7 @@ open func acceptInvite(groupId: Data, inviteId: Data)throws  -> InviteAcceptance
     
     /**
      * Add the devices that accepted, in one commit. The commit is not applied:
-     * persist, SubmitCommit with `epoch()`, then `confirm_commit` or
+     * SubmitCommit with `epoch()`, then `confirm_commit` or
      * `discard_commit`. `NoConsent` if an answer is for another group or
      * invite; `CommitPending` while an earlier commit waits.
      */
@@ -5787,29 +5772,6 @@ open func epoch(groupId: Data)throws  -> UInt64  {
     uniffi_construct_core_fn_method_mlsstore_epoch(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(groupId),$0
-    )
-})
-}
-    
-    /**
-     * Snapshot the entire MLS storage as a CFE blob (msg_type 0x44).
-     */
-open func exportCfe()throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
-    uniffi_construct_core_fn_method_mlsstore_export_cfe(
-            self.uniffiCloneHandle(),$0
-    )
-})
-}
-    
-    /**
-     * Generate a KeyPackage for publishing (PublishKeyPackage). Writes its
-     * private material into this store — persist before uploading.
-     */
-open func generateKeyPackage()throws  -> Data  {
-    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
-    uniffi_construct_core_fn_method_mlsstore_generate_key_package(
-            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -6304,11 +6266,6 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
     
     func importKyberPrekeys(data: Data) throws 
     
-    /**
-     * An MLS store restored from `MlsStore.export_cfe()`, signing with this device's key.
-     */
-    func importMlsStore(data: Data) throws  -> MlsStore
-    
     func importOneTimePrekeys(data: Data) throws 
     
     /**
@@ -6366,12 +6323,13 @@ public protocol OrchestratorCoreProtocol: AnyObject, Sendable {
      */
     func mintInvite(userId: String, server: String, addr: Data, purpose: InviteUse, nowS: Int64) throws  -> Invite
     
-    /**
-     * A fresh MLS store signing with this device's Ed25519 key.
-     */
-    func newMlsStore() throws  -> MlsStore
-    
     func oneTimePrekeyCount()  -> UInt32
+    
+    /**
+     * The MLS state of this device, kept in `store`, signing with this device's Ed25519 key. One
+     * at a time: two would each hold their own copy of a group.
+     */
+    func openMlsStore(store: LocalStore)  -> MlsStore
     
     func openReceiving(device: String) throws  -> ReceivingOpenResult
     
@@ -7116,18 +7074,6 @@ open func importKyberPrekeys(data: Data)throws   {try rustCallWithError(FfiConve
 }
 }
     
-    /**
-     * An MLS store restored from `MlsStore.export_cfe()`, signing with this device's key.
-     */
-open func importMlsStore(data: Data)throws  -> MlsStore  {
-    return try  FfiConverterTypeMlsStore_lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_import_mls_store(
-            self.uniffiCloneHandle(),
-        FfiConverterData.lower(data),$0
-    )
-})
-}
-    
 open func importOneTimePrekeys(data: Data)throws   {try rustCallWithError(FfiConverterTypeCryptoError_lift) {
     uniffi_construct_core_fn_method_orchestratorcore_import_one_time_prekeys(
             self.uniffiCloneHandle(),
@@ -7259,21 +7205,23 @@ open func mintInvite(userId: String, server: String, addr: Data, purpose: Invite
 })
 }
     
-    /**
-     * A fresh MLS store signing with this device's Ed25519 key.
-     */
-open func newMlsStore()throws  -> MlsStore  {
-    return try  FfiConverterTypeMlsStore_lift(try rustCallWithError(FfiConverterTypeMlsError_lift) {
-    uniffi_construct_core_fn_method_orchestratorcore_new_mls_store(
+open func oneTimePrekeyCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_one_time_prekey_count(
             self.uniffiCloneHandle(),$0
     )
 })
 }
     
-open func oneTimePrekeyCount() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_construct_core_fn_method_orchestratorcore_one_time_prekey_count(
-            self.uniffiCloneHandle(),$0
+    /**
+     * The MLS state of this device, kept in `store`, signing with this device's Ed25519 key. One
+     * at a time: two would each hold their own copy of a group.
+     */
+open func openMlsStore(store: LocalStore) -> MlsStore  {
+    return try!  FfiConverterTypeMlsStore_lift(try! rustCall() {
+    uniffi_construct_core_fn_method_orchestratorcore_open_mls_store(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeLocalStore_lower(store),$0
     )
 })
 }
@@ -25151,6 +25099,8 @@ public enum MlsError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErro
     
     case CommitPending(message: String)
     
+    case StoreUnavailable(message: String)
+    
     case EncryptionError(message: String)
     
 
@@ -25212,7 +25162,11 @@ public struct FfiConverterTypeMlsError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
         
-        case 9: return .EncryptionError(
+        case 9: return .StoreUnavailable(
+            message: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 10: return .EncryptionError(
             message: try FfiConverterString.read(from: &buf)
         )
         
@@ -25243,8 +25197,10 @@ public struct FfiConverterTypeMlsError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(7))
         case .CommitPending(_ /* message is ignored*/):
             writeInt(&buf, Int32(8))
-        case .EncryptionError(_ /* message is ignored*/):
+        case .StoreUnavailable(_ /* message is ignored*/):
             writeInt(&buf, Int32(9))
+        case .EncryptionError(_ /* message is ignored*/):
+            writeInt(&buf, Int32(10))
 
         
         }
@@ -35587,12 +35543,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_mlsstore_epoch() != 36436) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_mlsstore_export_cfe() != 58130) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_construct_core_checksum_method_mlsstore_generate_key_package() != 26940) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_mlsstore_join_from_welcome() != 58231) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35743,9 +35693,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_import_kyber_prekeys() != 16146) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_import_mls_store() != 61532) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_construct_core_checksum_method_orchestratorcore_import_one_time_prekeys() != 20260) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -35776,10 +35723,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_construct_core_checksum_method_orchestratorcore_mint_invite() != 27883) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_new_mls_store() != 46483) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_one_time_prekey_count() != 21478) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_construct_core_checksum_method_orchestratorcore_one_time_prekey_count() != 21478) {
+    if (uniffi_construct_core_checksum_method_orchestratorcore_open_mls_store() != 20966) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_construct_core_checksum_method_orchestratorcore_open_receiving() != 45752) {
