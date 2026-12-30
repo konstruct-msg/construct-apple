@@ -672,19 +672,30 @@ class SessionInitializationService {
     private let atRiskUpgradeCooldown: TimeInterval = 3600 // 1 hour
     private static let atRiskUpgradeAttemptPrefix = "session.atRiskUpgrade.lastAttempt."
 
-    /// Whether a session with any device of `peer` was opened from a stale SPK and not re-keyed yet.
-    static func isSessionAtRisk(withPeer peer: String) -> Bool {
-        SessionAddressing.deviceIds(ofPeer: peer).contains { KeychainManager.shared.loadSessionAtRiskFlag(forDevice: $0) }
+    /// The current devices of `peer` whose session was opened from a stale SPK and not re-keyed yet.
+    static func atRiskDevices(ofPeer peer: String) -> [String] {
+        SessionAddressing.deviceIds(ofPeer: peer).filter { KeychainManager.shared.loadSessionAtRiskFlag(forDevice: $0) }
     }
 
-    /// If the session with `userId` was established via a degraded (stale-SPK) init AND the peer has
-    /// since rotated their SPK (now fresh), re-key cleanly to a fresh session and clear the at-risk
-    /// flag — restoring full forward secrecy. No-op if the session isn't at-risk, the peer is still
-    /// stale (keeps the working degraded session — no churn), or we attempted recently. See the
-    /// `stale-peer-reachability` decision record (Phase 2).
+    /// Whether the chat says the contact is away: **every** device of theirs is at risk. One phone
+    /// in a drawer says nothing about a person who writes from another (todo/283). Android's rule
+    /// is the same (`ContactsRepositoryImpl.contacts`).
+    static func isSessionAtRisk(withPeer peer: String) -> Bool {
+        let devices = SessionAddressing.deviceIds(ofPeer: peer)
+        return !devices.isEmpty && atRiskDevices(ofPeer: peer).count == devices.count
+    }
+
+    /// Re-key each session with `userId` that was opened from a stale SPK, once **that device** has
+    /// rotated its SPK, and clear its at-risk flag. A device that is still stale keeps its working
+    /// degraded session; one that is not at risk is not touched. See the `stale-peer-reachability`
+    /// decision record (Phase 2).
+    ///
+    /// Until 2026-12-29 the bundle was asked for by account alone. The server answers that with one
+    /// device of its choosing, so with a stale second device the healthy session was replaced on
+    /// every pass, a one-time prekey spent each time, and the flag that started it stayed (todo/283).
     func upgradeAtRiskSessionIfPeerFresh(userId: String) async {
-        guard Self.isSessionAtRisk(withPeer: userId) else { return }
-        guard CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: userId) else { return }
+        let atRisk = Self.atRiskDevices(ofPeer: userId)
+        guard !atRisk.isEmpty else { return }
 
         // Rate-limit per contact.
         let attemptKey = Self.atRiskUpgradeAttemptPrefix + userId
@@ -693,33 +704,55 @@ class SessionInitializationService {
         if last > 0, now - last < atRiskUpgradeCooldown { return }
         UserDefaults.standard.set(now, forKey: attemptKey)
 
-        do {
-            // Freshness PROBE — reads spk_uploaded_at only. Two of the three outcomes below
-            // return without re-initialising, so a consuming fetch here would burn one of the
-            // peer's one-time pre-keys purely to look at a timestamp. This runs per at-risk
-            // contact on every foreground sweep, so it must be non-destructive.
-            let probe = try await fetchPublicKeyWithRetry(userId: userId, consumeOneTimePrekey: false)
-            // spk_uploaded_at == 0 means a legacy server that doesn't report freshness — we can't
-            // tell if the peer rotated, so leave the degraded session in place.
-            guard probe.spkUploadedAt > 0 else { return }
-            let ageDays = (now - Double(probe.spkUploadedAt)) / 86400.0
-            guard ageDays < atRiskUpgradeFreshnessDays else {
-                Log.info("SESSION_STATE[at_risk_upgrade_skip]: peer \(userId.prefix(8))… SPK still \(String(format: "%.1f", ageDays))d old — keeping degraded session", category: "SessionInit")
-                return
-            }
-
-            // Peer is fresh again → clean strict re-init. Re-fetch WITH an OTPK: the probe
-            // above deliberately carries none, and a re-key should get full X3DH forward
-            // secrecy. Rare and self-throttled (1 h per contact), so the extra RPC is cheap.
-            let bundle = try await fetchPublicKeyWithRetry(userId: userId, consumeOneTimePrekey: true)
-            try initializeSession(userId: userId, bundle: bundle)
-            Log.info("SESSION_STATE[at_risk_upgraded]: re-keyed to fresh session for \(userId.prefix(8))…", category: "SessionInit")
-            await MainActor.run {
-                NotificationCenter.default.post(name: .sessionAtRiskChanged, object: nil, userInfo: ["userId": userId])
-            }
-        } catch {
-            Log.info("SESSION_STATE[at_risk_upgrade_failed]: \(error.localizedDescription) for \(userId.prefix(8))… — will retry later", category: "SessionInit")
+        let rekeyed = await rekeyAtRiskDevices(atRisk, of: userId, now: now) { device, consumeOneTimePrekey in
+            try await self.fetchPublicKeyWithRetry(
+                userId: userId, deviceId: device, consumeOneTimePrekey: consumeOneTimePrekey
+            )
         }
+        if !rekeyed.isEmpty {
+            NotificationCenter.default.post(name: .sessionAtRiskChanged, object: nil, userInfo: ["userId": userId])
+        }
+    }
+
+    /// The upgrade itself, `fetch` apart so a test can stand in for the key server. Returns the
+    /// devices re-keyed. One device's failure does not cost the others.
+    func rekeyAtRiskDevices(
+        _ devices: [String],
+        of userId: String,
+        now: TimeInterval,
+        fetch: (_ device: String, _ consumeOneTimePrekey: Bool) async throws -> PublicKeyBundleData
+    ) async -> [String] {
+        var rekeyed: [String] = []
+        for device in devices where CryptoManager.shared.hasSession(for: device) {
+            do {
+                // Freshness PROBE — reads spk_uploaded_at only. Two of the three outcomes below
+                // return without re-initialising, so a consuming fetch here would burn one of the
+                // peer's one-time pre-keys purely to look at a timestamp. This runs per at-risk
+                // device on every foreground sweep, so it must be non-destructive.
+                let probe = try await fetch(device, false)
+                // spk_uploaded_at == 0 means a legacy server that doesn't report freshness — we
+                // can't tell if the peer rotated, so leave the degraded session in place.
+                guard probe.spkUploadedAt > 0 else { continue }
+                let ageDays = (now - Double(probe.spkUploadedAt)) / 86400.0
+                guard ageDays < atRiskUpgradeFreshnessDays else {
+                    Log.info("SESSION_STATE[at_risk_upgrade_skip]: device \(device.prefix(8))… SPK still \(String(format: "%.1f", ageDays))d old — keeping degraded session", category: "SessionInit")
+                    continue
+                }
+
+                // Fresh again → clean strict re-init. Re-fetch WITH an OTPK: the probe above
+                // deliberately carries none, and a re-key should get full X3DH forward secrecy.
+                let bundle = try await fetch(device, true)
+                guard SessionAddressing.cryptoIdentity(ofIdentityKey: bundle.identityPublic) == device else {
+                    throw SessionError.bundleForAnotherDevice
+                }
+                try initializeSession(userId: userId, bundle: bundle)
+                rekeyed.append(device)
+                Log.info("SESSION_STATE[at_risk_upgraded]: re-keyed to fresh session with device \(device.prefix(8))…", category: "SessionInit")
+            } catch {
+                Log.info("SESSION_STATE[at_risk_upgrade_failed]: \(error.localizedDescription) for device \(device.prefix(8))… — will retry later", category: "SessionInit")
+            }
+        }
+        return rekeyed
     }
 
     /// Foreground sweep: try to upgrade every at-risk (degraded-init) session whose peer has since
@@ -736,10 +769,10 @@ class SessionInitializationService {
         let rows = (try? LocalRepositories.contacts.everyContact(except: AuthSessionManager.shared.currentUserId)) ?? []
         let contactIds = rows.filter(\.isContact).map(\.id).filter { !$0.isEmpty }
 
-        let atRisk = contactIds.filter { Self.isSessionAtRisk(withPeer: $0) }
+        let atRisk = contactIds.filter { !Self.atRiskDevices(ofPeer: $0).isEmpty }
         guard !atRisk.isEmpty else { return }
 
-        Log.info("SESSION_STATE[at_risk_sweep]: \(atRisk.count) at-risk session(s) on foreground — checking peer freshness", category: "SessionInit")
+        Log.info("SESSION_STATE[at_risk_sweep]: \(atRisk.count) contact(s) with an at-risk session on foreground — checking peer freshness", category: "SessionInit")
         for userId in atRisk {
             await upgradeAtRiskSessionIfPeerFresh(userId: userId)
         }
