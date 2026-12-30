@@ -15,9 +15,32 @@
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
+			<!-- File metadata inside the app group container: stat/fstat/lstat in SQLCipher and the
+			     Rust standard library, both inside the core library, on the message store's files. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- SQLCipher, linked statically inside the core library, calls statfs/fstatfs. It reads
+			     the file system's type and flags to choose file locking, not the free space, but Apple
+			     lists the call under disk space. The reason is the one SQLCipher declares for itself
+			     (sqlcipher-resources/PrivacyInfo.xcprivacy); a static library brings no manifest, so
+			     the bundle that links it repeats the declaration. Nothing of it leaves the device. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
+			</array>
+		</dict>
+		<dict>
 			<!-- MessageAlertSettings is compiled into both bundles and its initializer takes
-			     UserDefaults. The extension uses the Keychain copy, but the check is on the
-			     symbol in the binary, not on whether it runs. -->
+			     UserDefaults. The extension uses the Keychain copy, and a Release link drops the
+			     symbol; it stays declared because the source keeps it one call away. -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>

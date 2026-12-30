@@ -90,6 +90,19 @@
 			</array>
 		</dict>
 		<dict>
+			<!-- SQLCipher, linked statically inside the core library, calls statfs/fstatfs. It reads
+			     the file system's type and flags to choose file locking, not the free space, but Apple
+			     lists the call under disk space. The reason is the one SQLCipher declares for itself
+			     (sqlcipher-resources/PrivacyInfo.xcprivacy); a static library brings no manifest, so
+			     the bundle that links it repeats the declaration. Nothing of it leaves the device. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
+			</array>
+		</dict>
+		<dict>
 			<!-- System boot time: `ProcessInfo.processInfo.systemUptime`, used ONLY as a
 			     monotonic clock for measuring intervals inside the app — never read as a
 			     device characteristic and never sent anywhere.
