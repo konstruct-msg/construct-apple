@@ -16,8 +16,8 @@ enum HistoryFiles {
         FileManager.default.temporaryDirectory.appendingPathComponent(name)
     }
 
-    /// Whoever got the file has a copy, so what is found here is of no use to anybody. Called at
-    /// launch and before a new one is written, not when the screen closes: AirDrop may still read it.
+    /// Sweep abandoned files at launch. An export in this launch may still be writing or shared
+    /// through AirDrop, which can read the file after the screen closes.
     static func removeLeftovers(in directory: URL = FileManager.default.temporaryDirectory) {
         let fm = FileManager.default
         let entries = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []

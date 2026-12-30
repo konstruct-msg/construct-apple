@@ -41,6 +41,54 @@ enum HistoryCoreTransfer {
         }
     }
 
+    /// The directory's answer about the receiving device, as the core takes it. The core
+    /// checks the pins, certificate chain and signed prekey.
+    static func target(deviceId: String, among listed: [DeviceBundleData], pins: Data?) throws -> HistoryTarget {
+        guard let device = listed.first(where: { $0.deviceId == deviceId }) else {
+            throw HistoryExportError.UnknownReceiver
+        }
+        let bundle = device.bundle
+        guard let prekey = bundle.kyberPreKeyPublic, let prekeyId = bundle.kyberPreKeyId,
+              let createdAt = bundle.kyberPreKeyCreatedAt, let signature = bundle.kyberPreKeyHybridSignature,
+              DeviceCertificateIssuer.subjectKeys(from: device) != nil
+        else { throw HistoryError.NoHybridKey(message: "no_hybrid_key") }
+        return HistoryTarget(
+            deviceId: deviceId, account: PeerDeviceVetting.offered(listed), pins: pins,
+            kyberPrekeyId: prekeyId, kyberPrekeyPublic: prekey, kyberPrekeyCreatedAt: createdAt,
+            kyberPrekeyHybridSignature: signature
+        )
+    }
+
+    /// Keep a file private to the writer until the core finishes and the handle closes.
+    @concurrent
+    static func writeFile(_ export: any HistoryExportProtocol, to url: URL) async throws -> HistoryExportSummary {
+        let files = FileManager.default
+        let part = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(HistoryFiles.partExtension)")
+        guard files.createFile(atPath: part.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: part])
+        }
+        defer { try? files.removeItem(at: part) }
+        let handle = try FileHandle(forWritingTo: part)
+        defer { try? handle.close() }
+        while true {
+            try Task.checkCancellation()
+            switch try export.next() {
+            case .write(let bytes):
+                try handle.write(contentsOf: bytes)
+            case .needMedia:
+                // Apple keeps no original outside the store's media directory for the core to request.
+                try export.supplyMedia(bytes: nil)
+            case .done:
+                try handle.close()
+                try Task.checkCancellation()
+                try files.moveItem(at: part, to: url)
+                return export.summary()
+            case .awaitReply, .awaitConsent:
+                throw HistoryError.Malformed(message: "malformed")
+            }
+        }
+    }
+
     /// Off the main actor: the core reads the store and seals files on the caller's thread.
     ///
     /// `next` is the next connection somebody opens to us; the core's opening goes to each until one

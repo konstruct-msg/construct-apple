@@ -1128,6 +1128,7 @@
 "history_sync_importing" = "Importation de l’historique…";
 "history_sync_title_not_verified" = "Appareil non vérifié";
 "history_sync_body_not_verified" = "Cet appareil ne connaît pas celui qui envoie. Ouvrez « Code de cet appareil » sur l’autre appareil, puis scannez-le ici.";
+"history_sync_check_export_device" = "Ouvrez « Code de cet appareil » sur l’appareil qui recevra le fichier, puis scannez-le ici.";
 "device_check_scan" = "Scanner le code";
 "device_check_show" = "Code de cet appareil";
 "device_check_show_body" = "Scannez ce code avec votre autre appareil pour qu’il reconnaisse celui-ci.";

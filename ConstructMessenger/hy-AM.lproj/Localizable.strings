@@ -1187,6 +1187,7 @@
 "history_sync_importing" = "Պատմության ներմուծում…";
 "history_sync_title_not_verified" = "Սարքը ստուգված չէ";
 "history_sync_body_not_verified" = "Այս սարքը չի ճանաչում ուղարկողին։ Մյուս սարքում բացեք «Այս սարքի կոդը» և սկանավորեք այն այստեղ։";
+"history_sync_check_export_device" = "Ֆայլը ստացող սարքում բացեք «Այս սարքի կոդը» և սկանավորեք այն այստեղ։";
 "device_check_scan" = "Սկանավորել կոդը";
 "device_check_show" = "Այս սարքի կոդը";
 "device_check_show_body" = "Սկանավորեք այս կոդը ձեր մյուս սարքով, և այն կճանաչի այս սարքը։";
