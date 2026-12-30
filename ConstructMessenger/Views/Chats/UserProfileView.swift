@@ -8,7 +8,7 @@
 //  Parameters:
 //    showMessageButton: false when opened from an active chat (prevents loop)
 //    onOpenChat:        closure to open/create chat (nil = no message action)
-//    onPrune:           closure to remove contact (nil = action hidden)
+//    onPrune:           closure to remove contact, called once confirmed (nil = action hidden)
 //
 
 import SwiftUI
@@ -42,6 +42,7 @@ struct UserProfileView: View {
     @State private var callManager: (any CallUIManaging)? = CallRuntimeProvider.makeUIManager()
     @State var showingBlockConfirmation = false
     @State var showingReportConfirmation = false
+    @State var showingPruneConfirmation = false
     @State private var showingShareAlert = false
     @State private var shareAlertMessage = ""
     @State var showAvatarViewer = false
@@ -75,6 +76,12 @@ struct UserProfileView: View {
             Button(LocalizedStringKey("report_spam"), role: .destructive) { handleReportSpam() }
         } message: {
             Text(LocalizedStringKey("report_spam_confirmation_message"))
+        }
+        .alert(LocalizedStringKey("synapses_prune_title"), isPresented: $showingPruneConfirmation) {
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+            Button(LocalizedStringKey("synapses_prune_action"), role: .destructive) { onPrune?(); dismiss() }
+        } message: {
+            Text(String(format: NSLocalizedString("synapses_prune_message", comment: ""), user.resolvedDisplayName))
         }
         .alert(LocalizedStringKey("share_my_data_alert"), isPresented: $showingShareAlert) {
             Button(LocalizedStringKey("ok")) {}
@@ -502,10 +509,10 @@ struct UserProfileView: View {
                 color: Color.CT.danger
             ) { showingReportConfirmation = true }
 
-            if let prune = onPrune {
+            if onPrune != nil {
                 ConstructRowDivider(indent: 20)
                 actionRow(label: NSLocalizedString("synapses_prune_action", comment: ""), color: Color.CT.danger) {
-                    prune(); dismiss()
+                    showingPruneConfirmation = true
                 }
             }
             }
