@@ -12,11 +12,27 @@ import UIKit
 #endif
 import Observation
 
+/// The contacts our profile is on its way to. Apart from the card that began it: the card is closed
+/// and opened again while an avatar uploads, and with the guard inside its view model the switch
+/// stood off and free, so on 2026-12-30 one contact was sent the avatar twice (todo 480).
+@MainActor
+@Observable
+final class ProfileSharesUnderWay {
+    static let shared = ProfileSharesUnderWay()
+    private var contacts: Set<String> = []
+
+    func contains(_ userId: String) -> Bool { contacts.contains(userId) }
+
+    /// False when one with this contact is under way.
+    func begin(_ userId: String) -> Bool { contacts.insert(userId).inserted }
+
+    func end(_ userId: String) { contacts.remove(userId) }
+}
+
 @MainActor
 @Observable
 class ProfileShareViewModel {
     private var viewContext: NSManagedObjectContext?
-    private var isSharingProfile = false
     /// Who sends a profile to one contact: `deliver` unless a test stands in, so a rebroadcast can
     /// be checked to reach every contact without a server.
     typealias Deliver = (OutgoingProfile, String) async -> (Bool, String?)
@@ -156,24 +172,24 @@ class ProfileShareViewModel {
     /// Share profile (displayName and avatar) with another user via E2E encrypted message.
     /// Avatar is uploaded via Media Upload API to avoid size limitations.
     ///
-    /// The toggle's entry point. A second tap while the first is under way is ignored — and now
-    /// says so through `completion`, which it used to skip, leaving its caller waiting forever.
-    func shareProfile(with userId: String, completion: @escaping (Bool, String?) -> Void) {
-        guard !isSharingProfile else {
+    /// The toggle's entry point. False when a share with this contact is already under way: nothing
+    /// is begun, and `completion` belongs to the first.
+    @discardableResult
+    func shareProfile(with userId: String, completion: @escaping (Bool, String?) -> Void) -> Bool {
+        guard ProfileSharesUnderWay.shared.begin(userId) else {
             Log.info("Profile share already in progress, ignoring duplicate", category: "ProfileShare")
-            completion(false, nil)
-            return
+            return false
         }
-        isSharingProfile = true
         Task { @MainActor in
-            defer { self.isSharingProfile = false }
+            defer { ProfileSharesUnderWay.shared.end(userId) }
             guard let profile = await self.prepareProfile() else {
                 completion(false, NSLocalizedString("user_not_found", comment: ""))
                 return
             }
-            let (success, error) = await self.deliver(profile, to: userId)
+            let (success, error) = await (self.deliverOverride ?? self.deliver)(profile, userId)
             completion(success, error)
         }
+        return true
     }
 
     /// Snapshot our name and avatar, and upload the avatar. Nil when there is no signed-in user.
@@ -191,7 +207,7 @@ class ProfileShareViewModel {
     /// weakly (`463a8533`, 2026-04-10), and `rebroadcastProfileToSharedContacts` runs on a view
     /// model made for that one call and released as soon as it returned — so every send found
     /// `self` gone and returned without a word. A changed name or avatar reached no contact at
-    /// all; before April, the `isSharingProfile` guard let it reach the first one only.
+    /// all; before April, the one-share-at-a-time guard let it reach the first one only.
     func prepareProfile() async -> OutgoingProfile? {
         guard viewContext != nil,
               let currentUserId = AuthSessionManager.shared.currentUserId,

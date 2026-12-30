@@ -7,8 +7,8 @@
       "upstream": "grpc/grpc-swift-nio-transport",
       "base": "2.11.0",
       "branch": "construct/2.11.0",
-      "pin": "2.11.0-construct.1",
-      "why": "ALPN offers only h2; keepalive jitter (vault TODO 162 A, B2). Our commits are the ones titled 'Construct:'.",
+      "pin": "2.11.0-construct.2",
+      "why": "ALPN offers only h2; keepalive jitter (vault TODO 162 A, B2); a connection that never becomes ready ends (437). Our commits are the ones titled 'Construct:'.",
       "spm": true
     }
   ]

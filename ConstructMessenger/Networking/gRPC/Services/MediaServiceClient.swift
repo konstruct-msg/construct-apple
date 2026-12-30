@@ -127,6 +127,7 @@ extension MediaServiceClient {
         try await GRPCChannelManager.shared.performRPC(lane: .media) { grpcClient in
             try await TransferSilence.ends(replaced: { !GRPCChannelManager.shared.mediaHolds(grpcClient) }) { moved in
                 let client = Shared_Proto_Services_V1_MediaService.Client(wrapping: grpcClient)
+                let began = ContinuousClock.now
 
                 var tokenRequest = Shared_Proto_Services_V1_GenerateUploadTokenRequest()
                 tokenRequest.expectedSize = Int64(ciphertext.count)
@@ -138,6 +139,9 @@ extension MediaServiceClient {
                 let uploadToken = tokenResponse.uploadToken
                 GRPCChannelManager.shared.noteUploadAnswer(on: grpcClient)
                 moved()
+                // Which of the three a slow upload stood in — no answer at all, the bytes, or the
+                // server's last word — could not be told from the log of 2026-12-30.
+                Log.debug("Upload token after \(began.duration(to: .now))", category: "MediaManager")
 
                 let chunkSize = 64 * 1024
                 let totalBytes = ciphertext.count
@@ -164,6 +168,7 @@ extension MediaServiceClient {
                                 onProgress(min(0.95, Double(end) / Double(totalBytes)))
                             }
                         }
+                        Log.debug("Upload bytes handed over after \(began.duration(to: .now))", category: "MediaManager")
                     }
                 )
 

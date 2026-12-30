@@ -72,6 +72,14 @@ enum NetworkTiming {
         static let keepaliveTimeVEILSeconds: Int64 = 120
         static let keepaliveTimeoutSeconds: Int64 = 5
         static let keepaliveTimeoutVEILSeconds: Int64 = 30
+        /// How long a connection that is up may wait for the server's first word (HTTP/2 SETTINGS).
+        /// The ping starts only with it, so a connection frozen at that point was ended by nobody:
+        /// on 2026-12-30 a 200 KB upload stood 60 s on each of two such, and went on the third in a
+        /// second. The word comes one round trip after TLS. Through VEIL the local proxy accepts
+        /// first and dials after, so there it is grpc-go's whole `minConnectTimeout`. Needs the
+        /// construct fork (`Connection.readyTimeout`).
+        static let readyTimeoutDirectSeconds: Int64 = 10
+        static let readyTimeoutVEILSeconds: Int64 = 20
 
         enum Timeouts {
             // Authentication

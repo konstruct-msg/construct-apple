@@ -44,7 +44,6 @@ struct UserProfileView: View {
     @State var showingReportConfirmation = false
     @State private var showingShareAlert = false
     @State private var shareAlertMessage = ""
-    @State var isSharingInProgress = false
     @State var showAvatarViewer = false
     @State var showingSafetyNumbers = false
     @State var hasSession = false
@@ -315,7 +314,7 @@ struct UserProfileView: View {
             CTSectionGroup {
 
             Toggle(isOn: Binding(
-                get: { user.amISharingWith },
+                get: { user.amISharingWith || isSharingInProgress },
                 set: { handleShareToggle($0) }
             )) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -575,12 +574,13 @@ struct UserProfileView: View {
         sessionSuiteLabel = summary.suiteLabel
     }
 
+    /// Our profile is on its way to this contact, begun from this card or an earlier one.
+    var isSharingInProgress: Bool { ProfileSharesUnderWay.shared.contains(userId) }
+
     func handleShareToggle(_ share: Bool) {
         guard !isSharingInProgress else { return }
         if share {
-            isSharingInProgress = true
-            viewModel.shareProfile(with: user.id) { success, error in
-                isSharingInProgress = false
+            viewModel.shareProfile(with: userId) { success, error in
                 if success {
                     write { try $0.setSharingWith(userId, true) }
                     shareAlertMessage = NSLocalizedString("profile_shared_successfully", comment: "")

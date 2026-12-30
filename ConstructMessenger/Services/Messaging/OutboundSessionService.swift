@@ -31,37 +31,19 @@ final class OutboundSessionService {
 
     // MARK: - Rust Timer Support
 
-    private var rustTimers: [String: Task<Void, Never>] = [:]
-    private let rustTimersLock = NSLock()
+    private let rustTimers = CoreTimers { timerId in
+        do {
+            SessionActionExecutor.shared.execute(
+                try CryptoManager.shared.handleOrchestratorEvent(.timerFired(timerId: timerId), tag: "rust_timer")
+            )
+        } catch {
+            Log.error("Timer \(timerId.prefix(24))… not delivered to the core: \(error)", category: "OutboundSession")
+        }
+    }
 
     /// Schedules (or reschedules) a Rust-requested timer. Fires `timerFired` after `delayMs`.
     func scheduleRustTimer(timerId: String, delayMs: UInt64) {
-        cancelRustTimer(timerId: timerId)
-        let task = Task { @MainActor [weak self] in
-            let ns = UInt64(delayMs) * 1_000_000
-            try? await Task.sleep(nanoseconds: ns)
-            guard !Task.isCancelled, let self else { return }
-            do {
-                SessionActionExecutor.shared.execute(
-                    try CryptoManager.shared.handleOrchestratorEvent(.timerFired(timerId: timerId), tag: "rust_timer")
-                )
-            } catch {
-                Log.error("Timer \(timerId.prefix(24))… not delivered to the core: \(error)", category: "OutboundSession")
-            }
-            _ = self.rustTimersLock.withLock { self.rustTimers.removeValue(forKey: timerId) }
-        }
-        rustTimersLock.withLock { rustTimers[timerId] = task }
-        Log.debug("Rust timer scheduled: \(timerId) in \(delayMs)ms", category: "OutboundSession")
-    }
-
-    /// Cancels a pending Rust-requested timer.
-    func cancelRustTimer(timerId: String) {
-        rustTimersLock.withLock {
-            if let existing = rustTimers.removeValue(forKey: timerId) {
-                existing.cancel()
-                Log.debug("Rust timer cancelled: \(timerId)", category: "OutboundSession")
-            }
-        }
+        rustTimers.schedule(timerId, delayMs: delayMs)
     }
 
     // MARK: - Outgoing Encryption

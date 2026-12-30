@@ -409,7 +409,7 @@ final class GRPCChannelManager: Sendable {
     /// The message and sealed-sender connections. Keepalive is essential on cellular: carrier NAT
     /// drops idle TCP connections after ~30-60s, so pings go between calls too.
     nonisolated static func messageConnection(overVEIL: Bool) -> HTTP2ClientTransport.Config.Connection {
-        .init(
+        var connection = HTTP2ClientTransport.Config.Connection(
             maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
             keepalive: .init(
                 time: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeVEILSeconds : NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
@@ -418,12 +418,19 @@ final class GRPCChannelManager: Sendable {
                 jitter: NetworkTiming.GRPC.keepaliveJitter
             )
         )
+        connection.readyTimeout = readyTimeout(overVEIL: overVEIL)
+        return connection
+    }
+
+    /// Every connection's: what is being carried has no part in the server's first word.
+    private nonisolated static func readyTimeout(overVEIL: Bool) -> Duration {
+        .seconds(overVEIL ? NetworkTiming.GRPC.readyTimeoutVEILSeconds : NetworkTiming.GRPC.readyTimeoutDirectSeconds)
     }
 
     /// Media's connections: patient with a ping that waits behind a photo
     /// (`NetworkTiming.Media.keepaliveTimeoutSeconds`), and quiet when nothing is being carried.
     nonisolated static func mediaConnection(overVEIL: Bool) -> HTTP2ClientTransport.Config.Connection {
-        .init(
+        var connection = HTTP2ClientTransport.Config.Connection(
             maxIdleTime: .seconds(NetworkTiming.Media.maxIdleTimeSeconds),
             keepalive: .init(
                 time: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeVEILSeconds : NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
@@ -432,6 +439,8 @@ final class GRPCChannelManager: Sendable {
                 jitter: NetworkTiming.GRPC.keepaliveJitter
             )
         )
+        connection.readyTimeout = readyTimeout(overVEIL: overVEIL)
+        return connection
     }
 
     // MARK: - Media channels

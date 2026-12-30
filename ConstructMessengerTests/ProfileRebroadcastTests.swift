@@ -151,6 +151,41 @@ final class ProfileRebroadcastTests: XCTestCase {
         XCTAssertEqual(held.profileEditedAtMs, heldVersion, "the blank device's profile is not a newer version")
     }
 
+    /// The card is closed and opened again while the avatar uploads: its new view model knows that a
+    /// share with this contact is under way, and the contact gets one. Another contact is not held up.
+    /// Mutation: keep the guard in the view model, as until 2026-12-30 — two uploads.
+    func testACardOpenedAgainDoesNotShareTwice() async throws {
+        let container = PersistenceController(inMemory: true).container
+        LocalRepositories.useContactsForTesting(container)
+        let ids = sharedContacts(2, avatar: jpeg(), in: container.viewContext)
+        var uploads = 0
+        var delivered: [String] = []
+        let done = expectation(description: "both shares ended")
+        done.expectedFulfillmentCount = 2
+        func card() -> ProfileShareViewModel {
+            ProfileShareViewModel(context: container.viewContext, deliver: { _, contactId in
+                delivered.append(contactId)
+                return (true, nil)
+            }, uploadAvatar: { _ in
+                uploads += 1
+                try await Task.sleep(for: .milliseconds(200))
+                return AvatarUploadResult(mediaUrl: "u", encryptionKey: Data([1]), mediaId: "m\(uploads)", hash: "h")
+            })
+        }
+
+        XCTAssertTrue(card().shareProfile(with: ids[0]) { _, _ in done.fulfill() })
+        XCTAssertTrue(ProfileSharesUnderWay.shared.contains(ids[0]), "the reopened card shows it")
+        XCTAssertFalse(card().shareProfile(with: ids[0]) { _, _ in XCTFail("the second one was begun") })
+        XCTAssertTrue(card().shareProfile(with: ids[1]) { _, _ in done.fulfill() })
+        await fulfillment(of: [done], timeout: 5)
+        for _ in 0..<100 where ids.contains(where: ProfileSharesUnderWay.shared.contains) { await Task.yield() }
+
+        XCTAssertEqual(uploads, 2, "one for each contact")
+        XCTAssertEqual(Set(delivered), Set(ids))
+        XCTAssertEqual(delivered.count, 2)
+        XCTAssertFalse(ProfileSharesUnderWay.shared.contains(ids[0]), "it can be shared again")
+    }
+
     // MARK: - TODO 144: the avatar must not show whom we share the profile with
 
     private func sharedContacts(_ count: Int, avatar: Data?, in context: NSManagedObjectContext) -> [String] {
