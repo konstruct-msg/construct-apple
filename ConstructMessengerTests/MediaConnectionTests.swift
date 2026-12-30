@@ -9,6 +9,7 @@
 
 import GRPCCore
 import GRPCNIOTransportHTTP2TransportServices
+import Network
 import XCTest
 @testable import Construct_Messenger
 
@@ -63,6 +64,59 @@ final class MediaConnectionTests: XCTestCase {
         let veil = try XCTUnwrap(GRPCChannelManager.messageConnection(overVEIL: true).keepalive)
         XCTAssertEqual(veil.time, .seconds(120))
         XCTAssertEqual(veil.timeout, .seconds(30))
+    }
+
+    /// Every connection gives the server's first word a limit: the ping starts only with that word.
+    /// Mutation: leave `readyTimeout` out of either connection — this reddens.
+    func testNoConnectionWaitsForeverForTheServersFirstWord() throws {
+        for overVEIL in [false, true] {
+            let limit = Duration.seconds(overVEIL ? 20 : 10)
+            XCTAssertEqual(GRPCChannelManager.messageConnection(overVEIL: overVEIL).readyTimeout, limit)
+            XCTAssertEqual(GRPCChannelManager.mediaConnection(overVEIL: overVEIL).readyTimeout, limit)
+        }
+    }
+
+    /// The connection is up and the server never speaks, as on 2026-12-30. A call on it fails when
+    /// the limit passes, as a dropped connection, which an upload tries again on a new one. Before the fork had
+    /// `readyTimeout` the call stood for as long as it was let. Mutation: `readyTimeout` nil — this reddens.
+    func testACallOnAConnectionFrozenAtTheStartFails() async throws {
+        let accepted = expectation(description: "the connection was accepted")
+        let listener = try NWListener(using: .tcp, on: .any)
+        let ready = expectation(description: "listening")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            accepted.fulfill()
+        }
+        accepted.assertForOverFulfill = false
+        listener.start(queue: .global())
+        defer { listener.cancel() }
+        await fulfillment(of: [ready], timeout: 5)
+
+        var connection = GRPCChannelManager.mediaConnection(overVEIL: false)
+        connection.readyTimeout = connection.readyTimeout.map { _ in .milliseconds(500) }
+        let config = connection
+        let client = GRPCClient(transport: try HTTP2ClientTransport.TransportServices(
+            target: .ipv4(address: "127.0.0.1", port: Int(try XCTUnwrap(listener.port).rawValue)),
+            transportSecurity: .plaintext,
+            config: .defaults { $0.connection = config }
+        ))
+        let running = Task { try await client.runConnections() }
+        defer { running.cancel() }
+
+        let began = ContinuousClock.now
+        do {
+            _ = try await TransferSilence.ends(after: .seconds(8), replaced: { false }) { _ in
+                try await Shared_Proto_Services_V1_MediaService.Client(wrapping: client)
+                    .generateUploadToken(request: .init(message: .init()))
+            }
+            XCTFail("a call was answered by a server that says nothing")
+        } catch let error as RPCError {
+            XCTAssertEqual(error.code, .unavailable)
+            XCTAssertTrue(MediaManager.isDroppedTransfer(error), "the upload goes again")
+        }
+        XCTAssertLessThan(began.duration(to: .now), .seconds(5))
+        await fulfillment(of: [accepted], timeout: 1)
     }
 
     // MARK: - Whose it is

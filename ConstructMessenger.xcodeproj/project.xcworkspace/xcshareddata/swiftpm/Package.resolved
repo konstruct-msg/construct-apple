@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maxeliseyev/grpc-swift-nio-transport",
       "state" : {
-        "revision" : "cbd815ba39884a2c9f99fb85aed422d1a82a8884",
-        "version" : "2.11.0-construct.1"
+        "revision" : "2dcdedc83bbd16282a0f796df50fbefc86835116",
+        "version" : "2.11.0-construct.2"
       }
     },
     {

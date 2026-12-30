@@ -71,7 +71,7 @@ extension UserProfileView {
 
             Section(Self.sectionTitle("profile_sharing_section")) {
                 Toggle(isOn: Binding(
-                    get: { user.amISharingWith },
+                    get: { user.amISharingWith || isSharingInProgress },
                     set: { handleShareToggle($0) }
                 )) {
                     Text(NSLocalizedString("share_my_profile", comment: ""))

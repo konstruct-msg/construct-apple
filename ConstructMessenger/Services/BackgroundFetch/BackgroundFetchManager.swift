@@ -226,7 +226,7 @@ final class BackgroundFetchManager: NSObject, @unchecked Sendable {
             performQuickMessageFetch { result in
                 switch result {
                 case .success(let messageCount):
-                    Log.info("Background fetch completed: \(messageCount) new messages")
+                    Log.info("Background fetch completed: \(messageCount) entries read")
                     self.lastFetchDate = Date()
                     self.lastFetchResult = .success(messageCount)
                     task.setTaskCompleted(success: true)
@@ -397,8 +397,6 @@ final class BackgroundFetchManager: NSObject, @unchecked Sendable {
         }
 
         let context = PersistenceController.shared.container.viewContext
-        let countRequest = Message.fetchRequest()
-        let before = (try? context.count(for: countRequest)) ?? 0
 
         // Routed through the shared SessionLifecycleController facade — the app's single
         // MessageRouter instance — so in-flight dedup, the pending-session queue and the
@@ -412,15 +410,12 @@ final class BackgroundFetchManager: NSObject, @unchecked Sendable {
             context.saveAndLog()
         }
 
-        let after = (try? context.count(for: countRequest)) ?? before
-        let saved = max(0, after - before)
         // Notifications are posted by whoever SAVED each message (InAppNotificationService on
         // this path); a backlog collapses to one banner per chat by the notification's stable
         // per-chat identifier. It is not a flood: IncomingFloodGuard counts by server queue time
         // since 2026-10-15. The batch "N messages from M contacts" banner is gone with the
         // duplicate pipeline.
-        Log.info("Saved \(saved) new messages to Core Data", category: "BackgroundFetch")
-        completion(.success(saved))
+        completion(.success(messages.count))
     }
 
     private func cleanupFetch() {
