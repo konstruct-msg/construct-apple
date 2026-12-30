@@ -456,6 +456,7 @@ final class StreamLifecycleCoordinator {
                 sessionCoordinator.prewarmSessions(for: prewarmEligibleContactIds())
             }
             Task { await SuspendedAccount.askServer() }
+            Task { await ServerTrustRefresh.shared.ifDue(.routine) }
             // Within an epoch it asks nothing of the server.
             Task { await IntakeCredentialService.shared.publishTagWindowIfNeeded() }
             retryKeyRotationIfOwed()

@@ -2,7 +2,8 @@
 //  ServerTrustClientTests.swift
 //  ConstructMessengerTests
 //
-//  What a `ServerTrustService` answer changes in the cache. The RPC is the VEIL-`on` carrier of
+//  When the server is asked for its key delegations, and what a `ServerTrustService` answer changes
+//  in the cache. The RPC is the VEIL-`on` carrier of
 //  what `/.well-known` serves (vault decisions/veil-on-never-goes-direct.md), so it must store by
 //  the same rules and trust nothing for having arrived over it.
 //
@@ -14,20 +15,26 @@ import GRPCCore
 final class ServerTrustClientTests: XCTestCase {
 
     private let delegationsKey = "construct.server.trust_delegations"
+    private let answeredKey = "construct.server.trust_answered_at"
+    private let tokenKey = "construct.server.token_enc_pub"
+    private let tokenAgeKey = "construct.server.token_enc_pub.fetched_at"
     private let bundleKey = VeilCertFetcher.cachedBundleSigningKeyKey
     private let acceptedKey = VeilCertFetcher.lastAcceptedKey
+    private var touched: [String] {
+        [delegationsKey, answeredKey, tokenKey, tokenAgeKey, bundleKey, acceptedKey, VeilCertFetcher.cachedSignedAtKey]
+    }
     private var saved: [String: Any] = [:]
 
     override func setUp() {
         super.setUp()
-        for key in [delegationsKey, bundleKey, acceptedKey, VeilCertFetcher.cachedSignedAtKey] {
+        for key in touched {
             saved[key] = UserDefaults.standard.object(forKey: key)
         }
     }
 
     override func tearDown() {
         for (key, value) in saved { UserDefaults.standard.set(value, forKey: key) }
-        for key in [delegationsKey, bundleKey, acceptedKey, VeilCertFetcher.cachedSignedAtKey] where saved[key] == nil {
+        for key in touched where saved[key] == nil {
             UserDefaults.standard.removeObject(forKey: key)
         }
         super.tearDown()
@@ -85,6 +92,124 @@ final class ServerTrustClientTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.data(forKey: bundleKey), original)
         XCTAssertNil(UserDefaults.standard.string(forKey: VeilCertFetcher.cachedSignedAtKey))
     }
+
+    // MARK: - When it is asked (vault todo 479)
+
+    /// Counts asks, and answers each as the server does: with a stamp.
+    private actor Server {
+        private(set) var asks = 0
+        func answer(slowly: Bool = false) async {
+            asks += 1
+            if slowly { try? await Task.sleep(for: .milliseconds(200)) }
+            ServerKeyManager.noteServerTrustAnswered()
+        }
+    }
+
+    private func answered(secondsAgo: Int64) {
+        UserDefaults.standard.set(Int64(Date().timeIntervalSince1970) - secondsAgo, forKey: answeredKey)
+    }
+
+    /// The defect: the token key had just come with a sender certificate, and its age answered for
+    /// the delegations, which had never come. Mutation: go by the token key's age.
+    func testAFreshTokenKeySaysNothingAboutTheDelegations() async {
+        UserDefaults.standard.removeObject(forKey: answeredKey)
+        await ServerKeyManager.shared.cacheFromGRPC(Data(repeating: 1, count: 32))
+        let server = Server()
+        await ServerTrustRefresh(ask: { await server.answer() }).ifDue(.routine)
+        let asks = await server.asks
+        XCTAssertEqual(asks, 1)
+    }
+
+    /// Mutation: ask for a missing key by the routine's time.
+    func testAMissingKeyIsAskedForThoughTheLastAnswerIsRecent() async {
+        answered(secondsAgo: 3_600)
+        let server = Server()
+        let refresh = ServerTrustRefresh(ask: { await server.answer() })
+        await refresh.ifDue(.routine)
+        var asks = await server.asks
+        XCTAssertEqual(asks, 0, "nothing is missing, and the answer is an hour old")
+        await refresh.ifDue(.keyMissing)
+        asks = await server.asks
+        XCTAssertEqual(asks, 1)
+        await refresh.ifDue(.keyMissing)
+        asks = await server.asks
+        XCTAssertEqual(asks, 1, "the server has just answered")
+    }
+
+    /// The unseal asks and the open behind it asks again while the first is on its way.
+    /// Mutation: drop the ask under way.
+    func testAnAskUnderWayServesBothNeeds() async {
+        UserDefaults.standard.removeObject(forKey: answeredKey)
+        let server = Server()
+        let refresh = ServerTrustRefresh(ask: { await server.answer(slowly: true) })
+        async let first: Void = refresh.ifDue(.keyMissing)
+        async let second: Void = refresh.ifDue(.keyMissing)
+        _ = await (first, second)
+        let asks = await server.asks
+        XCTAssertEqual(asks, 1)
+    }
+
+    /// An empty answer is an answer, or a server with no delegations is asked on every connection.
+    func testAnEmptyAnswerIsStamped() {
+        UserDefaults.standard.removeObject(forKey: answeredKey)
+        ServerTrustClient.apply(response())
+        XCTAssertNotNil(ServerKeyManager.serverTrustAnsweredAt())
+    }
+
+    // MARK: - The open that waited for a key
+
+    private func opened(awaiting: Bool) -> ReceivingOpenResult {
+        ReceivingOpenResult(
+            openedDevice: awaiting ? nil : "d", openerMessageId: awaiting ? nil : "m", actions: [],
+            triedMessageIds: [], lastError: nil, kyberPrekeys: nil, awaitingServerKey: awaiting
+        )
+    }
+
+    /// Mutation: return the first result.
+    @MainActor
+    func testAnOpenThatWaitedIsMadeAgainOnceTheKeyCame() async {
+        var opens = 0
+        var held = [Data([1])]
+        let result = await ServerTrustRefresh.openHoldingTheKey(
+            { opens += 1; return opened(awaiting: held.count == 1) },
+            held: { held },
+            askForMissing: { held.append(Data([2])) }
+        )
+        XCTAssertEqual(opens, 2)
+        XCTAssertEqual(result.openedDevice, "d")
+    }
+
+    /// Mutation: try again whatever came.
+    @MainActor
+    func testAnOpenIsNotMadeAgainForTheSameKeys() async {
+        var opens = 0
+        let result = await ServerTrustRefresh.openHoldingTheKey(
+            { opens += 1; return opened(awaiting: true) }, held: { [Data([1])] }, askForMissing: {}
+        )
+        XCTAssertEqual(opens, 1)
+        XCTAssertTrue(result.awaitingServerKey)
+    }
+
+    @MainActor
+    func testAnOpenThatNeededNoKeyAsksNothing() async {
+        var asked = false
+        _ = await ServerTrustRefresh.openHoldingTheKey(
+            { opened(awaiting: false) }, held: { [] }, askForMissing: { asked = true }
+        )
+        XCTAssertFalse(asked)
+    }
+
+    /// Both occasions are wired: the connection, and the open.
+    func testTheConnectionAndTheOpenAsk() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent("ConstructMessenger/Services/\(path)"), encoding: .utf8)
+        }
+        XCTAssertTrue(try source("Messaging/StreamLifecycleCoordinator.swift").contains("ServerTrustRefresh.shared.ifDue(.routine)"))
+        XCTAssertTrue(try source("Session/SessionCoordinator.swift").contains("ServerTrustRefresh.openHoldingTheKey {"))
+    }
+
+    // MARK: - The call
 
     /// Asked before there is a session, so the interceptor must not demand one.
     func testTheRPCNeedsNoSession() {

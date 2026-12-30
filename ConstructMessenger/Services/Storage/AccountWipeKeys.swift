@@ -303,6 +303,8 @@ enum AccountWipeKeys {
         "construct.server.token_enc_pub.fetched_at",
         // Delegations of the server's hybrid keys — root-signed public data, the same for everyone.
         "construct.server.trust_delegations",
+        // When the server was last asked for them; wiped, the next connection asks again early.
+        "construct.server.trust_answered_at",
 
         // Which store this install stands on: construct-store once iOS has moved to it
         // (`LocalStoreImport`). A wipe replaces the store with an empty one and stays on it.
