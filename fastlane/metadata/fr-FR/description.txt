@@ -9,6 +9,8 @@ POURQUOI C’EST PRIVÉ
 
 • Les clés restent sur l’appareil. Elles ne partent pas vers un compte dans le cloud et ne sont liées à aucune carte SIM.
 
+• Votre carnet d’adresses reste fermé. L’app ne demande jamais l’accès aux contacts de votre téléphone.
+
 • Personne ne vous écrit sans y avoir été invité. Une nouvelle personne arrive par un code QR, un lien, ou une recherche par @alias — et cette recherche est désactivée tant que vous ne l’activez pas.
 
 • L’accès vous appartient. Votre phrase de récupération est à vous, pas à un opérateur.

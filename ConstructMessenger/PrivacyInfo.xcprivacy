@@ -64,6 +64,21 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Not the phone's address book: the app never asks for it. Apple counts a social graph
+			     as Contacts, and the server keeps who added whom (both ids hashed under a key the
+			     server holds) and who blocked whom (plain ids). The App Privacy label says the same. -->
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeContacts</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
 	</array>
 	<!-- Required Reason APIs actually used (audited 2026-07-24). -->
 	<key>NSPrivacyAccessedAPITypes</key>

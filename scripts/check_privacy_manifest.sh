@@ -132,6 +132,20 @@ if [ -n "$PUSH" ]; then
     fi
 fi
 
+# Who added or blocked whom goes to the server and stays there: a social graph, which Apple counts
+# as Contacts even though the address book is never read.
+GRAPH=$(grep -rEn '\.(blockUser|acceptInvite|sendContactRequest)\(' "$SRC" --include='*.swift' 2>/dev/null \
+        | grep -v '/Generated/' || true)
+if [ -n "$GRAPH" ]; then
+    if collects 'Contacts"'; then
+        echo "✓ Contacts — contact links and blocks sent and declared"
+    else
+        echo "✗ Contacts — the app sends contact links or blocks but declares no Contacts collection:"
+        echo "$GRAPH" | sed "s|$ROOT/||" | head -3 | sed 's/^/    /'
+        STATUS=1
+    fi
+fi
+
 # A type flagged as used for tracking while NSPrivacyTracking=false is a contradiction inside one
 # file. Apple resolves it against us, and the nutrition labels would disagree with the binary.
 if plutil -p "$MANIFEST" | grep -A1 'NSPrivacyCollectedDataTypeTracking' | grep -q '=> 1'; then
