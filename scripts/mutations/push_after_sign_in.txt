@@ -1,0 +1,19 @@
+# A new account asks for notifications at once; lifecycle work runs on the notifications.
+
+name: registration does not report the sign-in
+file: ConstructMessenger/ViewModels/AuthViewModel.swift
+tests: ConstructMessengerTests/PushAfterSignInTests
+find: loadUserFromCoreData(userId: userId, username: username)\n        onSignedIn()
+replace: loadUserFromCoreData(userId: userId, username: username)
+
+name: foreground work waits for another notification
+file: ConstructMessenger/Platform/AppLifecycleObserver.swift
+tests: ConstructMessengerTests/PushAfterSignInTests
+find: UIApplication.didBecomeActiveNotification
+replace: UIApplication.willEnterForegroundNotification
+
+name: termination work waits for another notification
+file: ConstructMessenger/Platform/AppLifecycleObserver.swift
+tests: ConstructMessengerTests/PushAfterSignInTests
+find: UIApplication.willTerminateNotification
+replace: UIApplication.didEnterBackgroundNotification
