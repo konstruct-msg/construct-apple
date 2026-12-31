@@ -100,6 +100,27 @@ final class TransferSilenceTests: XCTestCase {
         XCTAssertEqual(moves, 8)
     }
 
+    /// It moves, and the connection is replaced, while the watch is asking about the connection.
+    /// Mutation: read `last` before asking `replaced` — it ends as one that never moved.
+    func testAMoveJustBeforeTheReplacementCounts() async throws {
+        let hasMoved = OSAllocatedUnfairLock(initialState: false)
+        let result = try await TransferSilence.ends(
+            after: .seconds(30), afterReplaced: .seconds(10),
+            replaced: {
+                let deadline = ContinuousClock.now + .seconds(5)
+                while !hasMoved.withLock({ $0 }), ContinuousClock.now < deadline { usleep(1000) }
+                return true
+            }
+        ) { moved in
+            try await Task.sleep(for: .milliseconds(50))
+            moved()
+            hasMoved.withLock { $0 = true }
+            try await Task.sleep(for: .milliseconds(200))
+            return 1
+        }
+        XCTAssertEqual(result, 1)
+    }
+
     /// The rule itself. Mutations: `min` dropped; `moved` ignored; `replaced` ignored.
     func testHowLongATransferMaySayNothing() {
         func allowed(replaced: Bool, moved: Bool, limit: Duration = .seconds(60)) -> Duration {

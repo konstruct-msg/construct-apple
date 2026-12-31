@@ -34,8 +34,11 @@ enum TransferSilence {
         }
         let silence = Task<Void, Error> {
             while true {
+                // Asked before `last` is read: a transfer that moved and then lost its connection
+                // between the two would count as one that never moved, and end at once.
+                let isReplaced = replaced()
                 let (move, moved) = last.withLock { $0 }
-                let end = move + Self.allowed(limit, afterReplaced, replaced: replaced(), moved: moved)
+                let end = move + Self.allowed(limit, afterReplaced, replaced: isReplaced, moved: moved)
                 let now = ContinuousClock.now
                 if end <= now { return }
                 // Looked at again each second: nobody tells a transfer that its route moved.
