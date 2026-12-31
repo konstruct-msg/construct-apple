@@ -52,10 +52,19 @@ struct MessagePhotoPreviewBar: View {
                                 lineWidth: draggingIndex == index ? 1.5 : 0.5
                             ))
                             .contentShape(CTShape.card())
+                            // A tap opens the editor, and nothing else said so.
+                            .overlay(alignment: .bottomTrailing) {
+                                if onOpen != nil, attachment.isEditable {
+                                    EditMark(isEdited: attachment.editedFrom != nil).padding(CTSpace.xs)
+                                }
+                            }
                             .onTapGesture { onOpen?(index) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(LocalizedStringKey(attachment.kind == .video ? "video" : "photo")))
                             .accessibilityAddTraits(onOpen == nil ? [] : .isButton)
+                            .accessibilityHint(
+                                onOpen != nil && attachment.isEditable ? NSLocalizedString("edit", comment: "") : ""
+                            )
 
                         removeButton { onRemove(index) }
                             .offset(x: 6, y: -6)
@@ -99,6 +108,20 @@ struct MessagePhotoPreviewBar: View {
                     .foregroundColor(Color.CT.textDim)
             }
         }
+    }
+}
+
+/// A pencil on a photo: it opens in the editor, or has been through it.
+struct EditMark: View {
+    var isEdited = false
+
+    var body: some View {
+        Image(systemName: "pencil")
+            .font(CTIcon.font(CTIcon.caption, weight: .semibold))
+            .foregroundStyle(isEdited ? Color.CT.bg : Color.CT.onMedia)
+            .frame(width: CTSpace.xl, height: CTSpace.xl)
+            .background(isEdited ? Color.CT.accent : Color.CT.mediaBadge, in: Circle())
+            .accessibilityHidden(true)
     }
 }
 

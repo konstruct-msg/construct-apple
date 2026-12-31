@@ -8,6 +8,7 @@
 
 #if os(iOS)
 import Foundation
+import AVFoundation
 import Photos
 import UIKit
 import Observation
@@ -45,6 +46,10 @@ final class MediaPickerViewModel {
     var isLoadingLibrary = false
     var isExporting = false
     var statusMessage: String?
+
+    /// Photos that went through the editor here, by asset. They go to the composer in place of the
+    /// library's own, and stay when the photo is deselected and selected again.
+    private(set) var edited: [String: MediaAttachment] = [:]
 
     /// Defaults for newly selected items (synced from AppStorage / HD chrome).
     var defaultImageQuality: MediaQuality = .compressed
@@ -212,6 +217,26 @@ final class MediaPickerViewModel {
         return selection.first(where: { $0.kind == .video })?.videoQuality ?? defaultVideoQuality
     }
 
+    // MARK: - Editing
+
+    /// Whether the photo editor takes it: not a video, and not an animation, which it would leave one frame of.
+    static func isEditable(_ asset: PHAsset) -> Bool {
+        asset.mediaType == .image && asset.playbackStyle != .imageAnimated
+    }
+
+    /// The photo as the editor should open it: as it was left there, or from the library.
+    func attachmentToEdit(_ asset: PHAsset) async throws -> MediaAttachment {
+        if let edited = edited[asset.localIdentifier] { return edited }
+        let exported = try await MediaAssetExporter.exportImage(asset: asset)
+        return MediaAttachment(originalData: exported.data, mimeType: exported.mimeType, displayImage: exported.display)
+    }
+
+    /// Who edits a photo means to send it, so it is selected.
+    func keepEdited(_ attachment: MediaAttachment, for asset: PHAsset) {
+        edited[asset.localIdentifier] = attachment.editedFrom == nil ? nil : attachment
+        if !isSelected(asset) { toggle(asset) }
+    }
+
     // MARK: - Size estimates
 
     /// Estimated upload payload for the whole selection (heuristic).
@@ -286,6 +311,34 @@ final class MediaPickerViewModel {
         }
     }
 
+    /// The picture for a full screen: a quick one first, then as sharp as `side` pixels.
+    func requestPicture(
+        for asset: PHAsset, side: CGFloat, completion: @escaping (UIImage?) -> Void
+    ) -> PHImageRequestID {
+        let opts = PHImageRequestOptions()
+        opts.deliveryMode = .opportunistic
+        opts.resizeMode = .fast
+        opts.isNetworkAccessAllowed = true
+        return imageManager.requestImage(
+            for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFit, options: opts
+        ) { image, info in
+            if (info?[PHImageCancelledKey] as? Bool) == true { return }
+            completion(image)
+        }
+    }
+
+    func player(for asset: PHAsset) async -> AVPlayer? {
+        let opts = PHVideoRequestOptions()
+        opts.isNetworkAccessAllowed = true
+        return await withCheckedContinuation { done in
+            imageManager.requestPlayerItem(forVideo: asset, options: opts) { item, _ in
+                // Handed to this one callback, and nothing else keeps it.
+                nonisolated(unsafe) let item = item
+                Task { @MainActor in done.resume(returning: item.map(AVPlayer.init(playerItem:))) }
+            }
+        }
+    }
+
     func cancelThumbnailRequest(_ id: PHImageRequestID) {
         imageManager.cancelImageRequest(id)
     }
@@ -315,6 +368,9 @@ final class MediaPickerViewModel {
                             videoQuality: item.videoQuality
                         )
                     )
+                } else if var photo = edited[item.id] {
+                    photo.quality = item.imageQuality
+                    result.append(photo)
                 } else {
                     let exported = try await MediaAssetExporter.exportImage(asset: asset)
                     result.append(

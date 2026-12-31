@@ -6,6 +6,9 @@
 "edit" = "編集";
 "editor_rotate" = "回転";
 "editor_mirror" = "反転";
+"editor_reset" = "リセット";
+"editor_aspect_free" = "自由";
+"media_picker_open" = "全画面で開く";
 "unknown" = "不明";
 "construct_title" = "KONSTRUCT";
      

@@ -95,12 +95,12 @@ struct IOSMessageInputView: View {
 
     /// Where a tap on the queued attachment at `index` goes.
     ///
-    /// An image is opened in the editor directly; the review pager is for video, which has no
-    /// editor. An index the strip and the store disagree about (the strip drops attachments with no
+    /// A photo is opened in the editor directly; the review pager is for a video or an animation,
+    /// which have no editor. An index the strip and the store disagree about (the strip drops attachments with no
     /// poster frame) falls back to the review rather than opening an editor on the wrong photo.
     private func tapTarget(at index: Int) -> AttachmentTapTarget {
         guard attachments.selectedAttachments.indices.contains(index),
-              attachments.selectedAttachments[index].kind == .image else {
+              attachments.selectedAttachments[index].isEditable else {
             return .review(index: index)
         }
         return .edit(index: index)
@@ -110,16 +110,16 @@ struct IOSMessageInputView: View {
     private func attachmentDestination(_ target: AttachmentTapTarget) -> some View {
         switch target {
         case .edit(let index):
-            if attachments.selectedAttachments.indices.contains(index),
-               let image = attachments.selectedAttachments[index].displayImage {
+            if attachments.selectedAttachments.indices.contains(index) {
                 MediaEditorView(
-                    image: image,
+                    attachment: attachments.selectedAttachments[index],
                     onConfirm: { edited in
                         attachments.replaceImage(at: index, with: edited)
                         attachmentTap = nil
                     },
                     onCancel: { attachmentTap = nil }
                 )
+                .sheetNavigation(closes: false)
             }
         case .review(let index):
             AttachmentReviewView(

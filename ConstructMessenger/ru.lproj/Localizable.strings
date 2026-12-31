@@ -6,6 +6,9 @@
 "edit" = "Изменить";
 "editor_rotate" = "Повернуть";
 "editor_mirror" = "Отразить";
+"editor_reset" = "Сбросить";
+"editor_aspect_free" = "Свободно";
+"media_picker_open" = "Открыть на весь экран";
 "unknown" = "Неизвестно";
 "construct_title" = "KONSTRUCT";
 
