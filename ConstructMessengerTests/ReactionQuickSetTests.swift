@@ -88,9 +88,7 @@ final class ReactionQuickSetTests: XCTestCase {
         let store = ReactionQuickSetStore(defaults: defaults)
         XCTAssertEqual(store.slots, ["❤️", "👍", "😮", "😢", "🔥", "😂"])
         for _ in 0..<3 { store.record("🦄") }
-        XCTAssertTrue(store.slots.contains("🦄"))
-        XCTAssertEqual(Array(store.slots.prefix(3)), ["❤️", "👍", "😮"])
-        XCTAssertEqual(store.slots[4], "🔥")
+        XCTAssertEqual(store.slots, ["❤️", "👍", "😮", "😢", "🔥", "🦄"], "a learned one gave way")
     }
 
     @MainActor

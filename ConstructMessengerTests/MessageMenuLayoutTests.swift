@@ -68,7 +68,8 @@ final class MessageMenuLayoutTests: XCTestCase {
 
     /// Mutation: line ours up on the left as well.
     func testOursLinesUpOnTheRight() {
-        let source = CGRect(x: 238, y: 300, width: 150, height: 40)
+        // Off the edge: against it, the bounds alone would line the menu up.
+        let source = CGRect(x: 200, y: 300, width: 150, height: 40)
         let layout = place(source, trailing: true)
         XCTAssertEqual(layout.menu.maxX, source.maxX)
         XCTAssertEqual(layout.message.maxX, source.maxX)
