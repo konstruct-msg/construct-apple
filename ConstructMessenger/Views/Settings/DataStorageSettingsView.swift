@@ -356,9 +356,7 @@ struct DataStorageSettingsView: View {
                     ?? (quotaOptions.count - 1)
             )
         }
-        .confirmationDialog("storage_clear_confirm_title",
-                            isPresented: $showClearConfirm,
-                            titleVisibility: .visible) {
+        .alert("storage_clear_confirm_title", isPresented: $showClearConfirm) {
             Button("storage_clear_media_cache", role: .destructive) {
                 Task { await clearCache() }
             }
