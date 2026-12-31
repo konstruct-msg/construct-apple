@@ -120,6 +120,16 @@ class PushNotificationManager: NSObject {
         }
     }
     
+    /// An account is signed in on this device (`AuthViewModel.onSignedIn`). The token goes first: it
+    /// needs no permission, and the question may stay unanswered on the screen.
+    ///
+    /// From 2026-02-24 to build 841 nothing asked after registration, only the next launch did. A
+    /// new account got no notifications until the app was closed and opened again.
+    func accountSignedIn() async {
+        await ensureTokenRegistered()
+        await requestPermission()
+    }
+
     /// Check current authorization status
     func checkAuthorizationStatus() async {
         
@@ -430,6 +440,7 @@ final class PushNotificationManager {
     func unregisterDeviceToken() async {}
     func forgetServerRegistration() {}
     func handleRegistrationError(_ error: Error) {}
+    func accountSignedIn() async {}
     func requestPermission() async -> Bool { true }
     func checkAuthorizationStatus() async {}
 }
