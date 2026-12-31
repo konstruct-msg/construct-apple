@@ -18,7 +18,7 @@ struct KeysRecoveryView: View {
         /// Server rejected this device as unregistered (UNAUTHENTICATED / "device not found");
         /// keys are still present locally, so nothing is wiped until the user chooses.
         case deviceDeregistered
-        /// This device's store would not open (macOS, `LocalRepositories.storeFailure`). Nothing
+        /// This device's store would not open (`LocalRepositories.storeFailure`). Nothing
         /// is created over it; the seed phrase restores the account, not the store, so it is
         /// not offered.
         case storeUnreadable

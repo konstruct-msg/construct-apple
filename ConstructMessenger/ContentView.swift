@@ -37,7 +37,7 @@ struct ContentView: View {
     }
 
     private var root: AppRoot {
-        authViewModel.root(storeOpen: storeFailure == nil, orientationCompleted: orientationCompletedForCurrentUser)
+        authViewModel.root(storeFailure: storeFailure, orientationCompleted: orientationCompletedForCurrentUser)
     }
 
     private func provisionRecoveryKey(promptIfNeeded: Bool) async {
@@ -59,6 +59,8 @@ struct ContentView: View {
                     }
                 }
                 .environment(authViewModel)
+            case .storeTooNew:
+                StoreTooNewView()
             case .receiveHistory:
                 // A screen of its own. As a cover over the linking screen it went with onboarding
                 // the moment the account was signed in, and the history had nobody to receive it.

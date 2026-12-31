@@ -973,6 +973,8 @@
 "local_store_unreadable_title" = "THE CHATS ON THIS DEVICE CAN'T BE OPENED";
 "local_store_unreadable_body" = "The chats, messages and people kept on this device could not be opened. Nothing has been deleted, and nothing new is saved until they open again.\n\nUsually the Keychain is not answering yet — for example before the device has been unlocked.";
 "local_store_unreadable_retry_hint" = "Try opening them again, for example after unlocking.";
+"store_too_new_title" = "Update Konstruct";
+"store_too_new_body" = "The chats on this device were saved by a newer version of the app, and this one cannot read them.\n\nNothing has been deleted. You will not see new messages until you update. Do not delete the app: your chats would be deleted with it.";
 
 // MARK: - Logout
 "logout_row" = "Sign Out";
