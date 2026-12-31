@@ -85,6 +85,17 @@ enum MediaKind: Sendable {
     case video
 }
 
+/// Where an edited photo came from, so that the editor opened again can give back what was cut.
+final class EditedPhoto: Sendable {
+    let original: MediaAttachment
+    let edit: PhotoEdit
+
+    init(original: MediaAttachment, edit: PhotoEdit) {
+        self.original = original
+        self.edit = edit
+    }
+}
+
 // @unchecked Sendable: the only non-Sendable field is the immutable display image
 // (UIImage/NSImage are safe to read across threads); all other fields are value types.
 // Lets attachments be captured by concurrent upload tasks.
@@ -116,6 +127,11 @@ struct MediaAttachment: Identifiable, @unchecked Sendable {
     var isForwarded = false
     /// A GIF or WebP of more than one frame. Sent as it is, whatever the quality: re-encoding keeps one.
     let isAnimated: Bool
+    /// The photo this one was made from in the editor, and how. It stays on this device.
+    var editedFrom: EditedPhoto?
+
+    /// Whether the photo editor takes it: it gives back one frame, so not a video and not an animation.
+    var isEditable: Bool { kind == .image && !isAnimated && displayImage != nil }
 
     // MARK: - Image initializers
 

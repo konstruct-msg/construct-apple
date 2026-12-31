@@ -130,6 +130,15 @@ enum ChatUIConstants {
     }
 
     /// The menu of a held message (`MessageMenuOverlay`).
+    enum PhotoEditor {
+        /// The picture drawn while editing; the cut is made in the photo itself.
+        static let previewSide: CGFloat = 2400
+        /// Over what will be cut away.
+        static let outsideOpacity = 0.6
+        /// How far from an edge of the frame a finger takes hold of it.
+        static let handleReach: CGFloat = 24
+    }
+
     enum MessageMenu {
         static let holdDuration: TimeInterval = 0.35
         static let closeDuration: TimeInterval = 0.18

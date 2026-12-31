@@ -70,19 +70,15 @@ final class MessageInputAttachmentStore: ObservableObject {
         min(max(destination, 0), max(0, count - 1))
     }
 
-    /// Swap in an edited image, keeping everything else about the attachment.
-    ///
-    /// The edit replaces `displayImage` **and** `originalData`: leaving the original bytes in
-    /// place would send the uncropped picture while the composer showed the cropped one, and
-    /// the sender would only find out by looking at the transcript. Quality falls back to
-    /// compressed — "original" means the file as picked, and this is no longer that file.
-    func replaceImage(at index: Int, with image: PlatformImage) {
+    /// Put the edited photo in the place of the one it was made from. It is a whole attachment and
+    /// not a picture to swap in: the bytes that are sent and the picture that is shown change
+    /// together, or the uncropped photo would go out while the composer showed the cropped one.
+    func replaceImage(at index: Int, with replacement: MediaAttachment) {
         guard selectedAttachments.indices.contains(index),
               selectedAttachments[index].kind == .image else { return }
-        let replacement = MediaAttachment(image: image, quality: .compressed)
         selectedAttachments[index] = replacement
         Log.debug(
-            "Edited attachment replaced at index \(index): \(Int(image.size.width))x\(Int(image.size.height)), \(replacement.originalData.count) bytes",
+            "Edited attachment replaced at index \(index): \(Int(replacement.displayImage?.size.width ?? 0))x\(Int(replacement.displayImage?.size.height ?? 0)), \(replacement.originalData.count) bytes",
             category: "MessageInput"
         )
     }

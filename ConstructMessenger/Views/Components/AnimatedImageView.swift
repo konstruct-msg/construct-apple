@@ -210,6 +210,11 @@ struct AnimatedPictureSource {
         }
     }
 
+    init(id: String, load: @escaping @MainActor () async -> Data?) {
+        self.id = id
+        self.load = load
+    }
+
     init?(attachment: MediaAttachment) {
         guard attachment.isAnimated else { return nil }
         id = attachment.id.uuidString

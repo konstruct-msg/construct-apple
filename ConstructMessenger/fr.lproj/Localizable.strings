@@ -6,6 +6,9 @@
 "edit" = "Modifier";
 "editor_rotate" = "Pivoter";
 "editor_mirror" = "Retourner";
+"editor_reset" = "Réinitialiser";
+"editor_aspect_free" = "Libre";
+"media_picker_open" = "Ouvrir en plein écran";
 "unknown" = "Inconnu";
 "construct_title" = "KONSTRUCT";
 "search_prompt" = "Rechercher";

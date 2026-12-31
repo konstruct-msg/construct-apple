@@ -6,6 +6,9 @@
 "edit" = "Խմբագրել";
 "editor_rotate" = "Պտտել";
 "editor_mirror" = "Շրջել";
+"editor_reset" = "Վերակայել";
+"editor_aspect_free" = "Ազատ";
+"media_picker_open" = "Բացել ամբողջ էկրանով";
 "unknown" = "Անհայտ";
 "construct_title" = "KONSTRUCT";
 "search_prompt" = "Որոնել";

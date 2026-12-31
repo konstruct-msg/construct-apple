@@ -2,10 +2,11 @@
 //  MediaEditorView.swift
 //  Construct Messenger
 //
-//  Crop, rotate and mirror a picked photo before it is sent. CT chrome throughout —
-//  there is no public API for the Photos app editor (`PHContentEditingController` is
-//  the protocol a Photo Editing *extension* implements to be hosted by Photos, not
-//  something an app can present), so this is ours.
+//  Crop, turn and mirror a picked photo before it is sent. There is no public API for the Photos
+//  app editor (`PHContentEditingController` is the protocol a Photo Editing *extension* implements
+//  to be hosted by Photos, not something an app can present), so this is ours; it behaves as that
+//  one does: the frame is dragged by its edges and corners, the picture moves and zooms under it,
+//  and the frame fills the screen again when the finger lifts.
 //
 
 #if os(iOS)
@@ -13,316 +14,338 @@ import SwiftUI
 import UIKit
 
 struct MediaEditorView: View {
-    /// The picture exactly as it was handed in. Returned untouched when the edit is a no-op,
-    /// so opening the editor and changing nothing costs no re-encode.
-    private let source: UIImage
-    /// The same picture with its EXIF turn baked in — every measurement below is in this one
-    /// space. See `normalizedUp()` for why that matters.
-    private let base: UIImage
-    let onConfirm: (UIImage) -> Void
+    let attachment: MediaAttachment
+    /// The edited attachment, or the one it was made from when nothing is left of the edit.
+    let onConfirm: (MediaAttachment) -> Void
     let onCancel: () -> Void
 
-    @State private var aspect: CropAspect = .free
-    @State private var orientation: CropOrientation = .identity
+    @State private var edit: PhotoEdit
+    /// The part of the picture that fills the stage. The frame, except while its edge is dragged:
+    /// the picture stands still under the finger then.
+    @State private var viewport: CGRect
+    /// The photo, upright and small enough to redraw on every move.
+    @State private var small: UIImage?
+    /// `small` as the turns leave it.
+    @State private var turned: UIImage?
+    @State private var held: Held?
+    @State private var pinched: PhotoEdit?
+    @State private var isRendering = false
 
-    @State private var scale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var committedScale: CGFloat = 1
-    @State private var committedOffset: CGSize = .zero
+    /// A drag under way: where it began, on what, and the edit as it was then.
+    private struct Held {
+        let start: CGPoint
+        /// How far it had gone when it was taken up: a finger left over from a pinch has gone far.
+        let gone: CGSize
+        let handle: CropHandle?
+        let edit: PhotoEdit
+        let map: CropMap
+    }
 
-    /// The area the crop window may occupy, as the last layout actually measured it.
-    ///
-    /// Held rather than re-derived on confirm: the output must be cut from the geometry the
-    /// user was looking at. `rendered()` used to rebuild it from `UIScreen.main.bounds`, which
-    /// is the screen including the safe areas the editor never had, so for a tall picture the
-    /// crop was computed against a window that was never on screen.
-    @State private var container: CGSize = .zero
-
-    /// The image as the turns leave it. Recomputed only when a turn is tapped, so pinching
-    /// and dragging never resample.
-    @State private var oriented: UIImage
-
-    init(image: UIImage, onConfirm: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
-        let normalized = image.normalizedUp()
-        self.source = image
-        self.base = normalized
+    init(
+        attachment: MediaAttachment,
+        onConfirm: @escaping (MediaAttachment) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        self.attachment = attachment
         self.onConfirm = onConfirm
         self.onCancel = onCancel
-        _oriented = State(initialValue: normalized)
+        let start = attachment.editedFrom?.edit ?? PhotoEdit(sourceSize: attachment.displayImage?.pixelSize ?? .zero)
+        _edit = State(initialValue: start)
+        _viewport = State(initialValue: start.crop)
     }
+
+    private var original: MediaAttachment { attachment.editedFrom?.original ?? attachment }
 
     var body: some View {
-        GeometryReader { geo in
-            VStack(spacing: 0) {
-                header
-                stage
-                controls
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .onAppear {
-                let measured = stageSize(in: geo.size)
-                container = measured
-                reset(for: measured)
-            }
-            .onChange(of: geo.size) { _, new in
-                let measured = stageSize(in: new)
-                container = measured
-                reset(for: measured)
-            }
-            .onChange(of: aspect) { _, _ in reset() }
-            .onChange(of: orientation) { _, new in
-                oriented = base.applying(new)
-                reset()
-            }
+        VStack(spacing: .zero) {
+            GeometryReader { geometry in stage(geometry.size) }
+            controls
         }
-        .background(Color.CT.bg.ignoresSafeArea())
-    }
-
-    // MARK: - Chrome
-
-    private var header: some View {
-        HStack {
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(CTIcon.font(CTIcon.nav))
-                    .foregroundColor(Color.CT.text)
-                    .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
-                    .contentShape(Rectangle())
+        .ctBackground()
+        .inlineNavTitle()
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(NSLocalizedString("cancel", comment: ""), action: onCancel).barItem()
             }
-            .accessibilityLabel(NSLocalizedString("cancel", comment: ""))
-
-            Spacer()
-
-            Button {
-                let result = rendered()
-                Log.debug(
-                    "Media editor confirmed: scale=\(scale), output=\(Int(result.size.width))x\(Int(result.size.height))",
-                    category: "MediaEditor"
-                )
-                onConfirm(result)
-            } label: {
-                Text(NSLocalizedString("done", comment: ""))
-                    .font(CTFont.ui(13, weight: .medium))
-                    .tracking(2)
-                    .foregroundColor(Color.CT.accent)
-                    .frame(height: CTLayout.hitTarget)
-                    .padding(.horizontal, CTLayout.edgePad)
-                    .contentShape(Rectangle())
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private var stage: some View {
-        ZStack {
-            Image(uiImage: oriented)
-                .resizable()
-                .scaledToFit()
-                .frame(width: displayed.width * scale, height: displayed.height * scale)
-                .offset(CropGeometry.clampedOffset(
-                    offset, displayedImageSize: displayed, scale: scale, window: window
-                ))
-                .frame(width: window.width, height: window.height)
-                .clipped()
-                .gesture(SimultaneousGesture(
-                    MagnificationGesture()
-                        .onChanged { value in
-                            scale = CropGeometry.scaleAfterMagnification(
-                                committedScale, gestureValue: value, minimum: minScale
-                            )
-                        }
-                        .onEnded { value in
-                            let finalScale = CropGeometry.scaleAfterMagnification(
-                                committedScale, gestureValue: value, minimum: minScale
-                            )
-                            scale = finalScale
-                            committedScale = finalScale
-                            committedOffset = CropGeometry.clampedOffset(
-                                offset, displayedImageSize: displayed, scale: finalScale, window: window
-                            )
-                            offset = committedOffset
-                            Log.debug(
-                                "Media editor pinch committed: scale=\(finalScale)",
-                                category: "MediaEditor"
-                            )
-                        },
-                    DragGesture()
-                        .onChanged { value in
-                            offset = CGSize(
-                                width: committedOffset.width + value.translation.width,
-                                height: committedOffset.height + value.translation.height
-                            )
-                        }
-                        .onEnded { value in
-                            let finalOffset = CGSize(
-                                width: committedOffset.width + value.translation.width,
-                                height: committedOffset.height + value.translation.height
-                            )
-                            committedOffset = CropGeometry.clampedOffset(
-                                finalOffset, displayedImageSize: displayed, scale: scale, window: window
-                            )
-                            offset = committedOffset
-                        }
-                ))
-
-            CropFrame(size: window).allowsHitTesting(false)
-        }
-        .frame(width: container.width, height: container.height)
-    }
-
-    private var controls: some View {
-        VStack(spacing: CTLayout.inlinePad) {
-            HStack(spacing: CTLayout.inlinePad) {
-                iconButton("rotate.left", label: "editor_rotate") { orientation.rotateClockwise() }
-                iconButton("arrow.left.and.right.righttriangle.left.righttriangle.right",
-                           label: "editor_mirror") { orientation.mirror() }
-
-                Rectangle()
-                    .fill(Color.CT.noise)
-                    .frame(width: 0.5, height: 22)
-                    .padding(.horizontal, 4)
-
-                ForEach(CropAspect.allCases) { option in
-                    Button { aspect = option } label: {
-                        Text(option.label)
-                            .font(CTFont.secondary)
-                            .foregroundColor(aspect == option ? Color.CT.bg : Color.CT.textDim)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
-                            .background(
-                                CTShape.badge()
-                                    .fill(aspect == option ? Color.CT.accent : Color.clear)
-                            )
-                            .contentShape(CTShape.badge())
+            ToolbarItem(placement: .principal) {
+                if !edit.changesNothing {
+                    Button(NSLocalizedString("editor_reset", comment: "")) {
+                        change { $0 = PhotoEdit(sourceSize: $0.sourceSize) }
                     }
-                    .buttonStyle(.plain)
+                    .barItem()
                 }
             }
-            .padding(.horizontal, CTLayout.edgePad)
+            ToolbarItem(placement: .confirmationAction) {
+                ConfirmButton(title: NSLocalizedString("done", comment: ""), action: confirm)
+                    .disabled(isRendering || turned == nil)
+            }
         }
-        .frame(height: CTLayout.controlHeight * 1.6)
+        .task {
+            guard small == nil, let image = original.displayImage else { return }
+            let loaded = await Task.detached(priority: .userInitiated) {
+                image.uprightCopy(longestSide: ChatUIConstants.PhotoEditor.previewSide)
+            }.value
+            small = loaded
+            turned = loaded.applying(edit.orientation)
+        }
+    }
+
+    // MARK: - Stage
+
+    private func stage(_ size: CGSize) -> some View {
+        let map = CropMap(viewport: viewport, stage: Self.room(in: size))
+        let picture = map.toStage(CGRect(origin: .zero, size: edit.size))
+        let frame = map.toStage(edit.crop)
+        return ZStack {
+            if let turned {
+                Image(uiImage: turned)
+                    .resizable()
+                    .frame(width: picture.width, height: picture.height)
+                    .position(x: picture.midX, y: picture.midY)
+                    .accessibilityLabel(NSLocalizedString("photo", comment: ""))
+            } else {
+                ProgressView().tint(Color.CT.accent)
+            }
+            OutsideFrame(frame: frame)
+                .fill(Color.CT.bg.opacity(ChatUIConstants.PhotoEditor.outsideOpacity), style: FillStyle(eoFill: true))
+            CropFrame()
+                .frame(width: frame.width, height: frame.height)
+                .position(x: frame.midX, y: frame.midY)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(Rectangle())
+        .gesture(drag(map, frame))
+        .simultaneousGesture(pinch(size, frame))
+    }
+
+    /// Room for the frame, with its handles clear of the edges of the screen.
+    private static func room(in size: CGSize) -> CGRect {
+        CGRect(origin: .zero, size: size).insetBy(dx: CTSpace.xl, dy: CTSpace.xl)
+    }
+
+    private func drag(_ map: CropMap, _ frame: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { value in
+                guard pinched == nil else { return }
+                // A drag the system took away never ended: tell the new one by where it began.
+                if held?.start != value.startLocation {
+                    held = Held(
+                        start: value.startLocation, gone: value.translation,
+                        handle: CropGeometry.handle(
+                            at: value.startLocation, frame: frame, reach: ChatUIConstants.PhotoEditor.handleReach
+                        ),
+                        edit: edit, map: map
+                    )
+                }
+                guard let held else { return }
+                var next = held.edit
+                let distance = held.map.toPicture(CGSize(
+                    width: value.translation.width - held.gone.width,
+                    height: value.translation.height - held.gone.height
+                ))
+                if let handle = held.handle {
+                    next.drag(handle, by: distance)
+                } else {
+                    next.move(by: distance)
+                    viewport = next.crop
+                }
+                edit = next
+            }
+            .onEnded { _ in
+                held = nil
+                settle()
+            }
+    }
+
+    private func pinch(_ size: CGSize, _ frame: CGRect) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                // The first finger may have begun a drag; the pinch goes on from what it left.
+                let start = pinched ?? edit
+                pinched = start
+                let point = CGPoint(x: value.startAnchor.x * size.width, y: value.startAnchor.y * size.height)
+                let anchor = CGPoint(
+                    x: min(max((point.x - frame.minX) / max(frame.width, 1), 0), 1),
+                    y: min(max((point.y - frame.minY) / max(frame.height, 1), 0), 1)
+                )
+                var next = start
+                next.zoom(by: value.magnification, at: anchor)
+                edit = next
+                viewport = next.crop
+            }
+            .onEnded { _ in
+                pinched = nil
+                held = nil
+                settle()
+            }
+    }
+
+    private func settle() {
+        withAnimation(.snappy) { viewport = edit.crop }
+    }
+
+    private func change(_ body: (inout PhotoEdit) -> Void) {
+        let before = edit.orientation
+        var next = edit
+        body(&next)
+        guard next.orientation == before else {
+            // The picture itself changes, and its sides change places: nothing to move between.
+            edit = next
+            viewport = next.crop
+            turned = small?.applying(next.orientation)
+            return
+        }
+        withAnimation(.snappy) {
+            edit = next
+            viewport = next.crop
+        }
+    }
+
+    // MARK: - Controls
+
+    private var controls: some View {
+        HStack(spacing: .zero) {
+            iconButton("rotate.right", label: "editor_rotate") { change { $0.turn() } }
+            iconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", label: "editor_mirror") {
+                change { $0.mirror() }
+            }
+            Rectangle()
+                .fill(Color.CT.noise)
+                .frame(width: 1, height: CTSpace.xl)
+                .padding(.horizontal, CTSpace.xs)
+            ForEach(CropAspect.allCases) { option in aspectButton(option) }
+        }
+        // Four labels share one line: at the largest sizes only their first letters were left.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, CTSpace.s)
+        .padding(.vertical, CTSpace.s)
+    }
+
+    private func aspectButton(_ option: CropAspect) -> some View {
+        let isChosen = edit.aspect == option
+        let upright = isChosen ? edit.isUpright : edit.size.height > edit.size.width
+        return Button { change { $0.choose(option) } } label: {
+            Text(option.label(upright: upright))
+                .font(CTFont.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(isChosen ? Color.CT.bg : Color.CT.textDim)
+                .padding(.horizontal, CTSpace.s)
+                .frame(minHeight: CTSpace.xxl)
+                .background(CTShape.badge().fill(isChosen ? Color.CT.accent : Color.clear))
+                .frame(maxWidth: .infinity, minHeight: CTLayout.hitTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     private func iconButton(_ system: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
-                .font(CTIcon.font(CTIcon.row))
-                .foregroundColor(Color.CT.text)
-                .frame(width: CTLayout.hitTarget, height: 30)
+                .font(CTIcon.font(CTIcon.nav))
+                .foregroundStyle(Color.CT.text)
+                .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(turned == nil)
         .accessibilityLabel(NSLocalizedString(label, comment: ""))
-    }
-
-    // MARK: - Geometry glue
-
-    /// One derivation, read by the layout and by the output alike.
-    private var window: CGSize {
-        CropGeometry.cropWindow(container: container, aspect: aspect, imageAspect: orientedAspect)
-    }
-
-    private var displayed: CGSize { displayedSize(window: window) }
-
-    /// Floor for pinch: below it the window would show empty space.
-    private var minScale: CGFloat {
-        CropGeometry.minimumScale(displayedImageSize: displayed, window: window)
-    }
-
-    /// Taken from the intent rather than from the rendered bitmap, so it is right on the pass
-    /// where the turn has been applied but `oriented` has not caught up yet.
-    private var orientedAspect: CGFloat {
-        let size = orientation.apply(to: base.size)
-        return size.height > 0 ? size.width / size.height : 1
-    }
-
-    /// The area the crop window may occupy: the editor's own bounds minus the two bars.
-    private func stageSize(in total: CGSize) -> CGSize {
-        CGSize(
-            width: total.width - CTLayout.edgePad * 2,
-            height: total.height - CTLayout.hitTarget - CTLayout.controlHeight * 1.6 - CTLayout.edgePad * 2
-        )
-    }
-
-    /// The image at scale 1: exactly covering the window, so the default view is the
-    /// largest crop the aspect allows.
-    private func displayedSize(window: CGSize) -> CGSize {
-        let a = orientedAspect
-        guard window.width > 0, window.height > 0, a > 0 else { return window }
-        let windowAspect = window.width / window.height
-        return a > windowAspect
-            ? CGSize(width: window.height * a, height: window.height)
-            : CGSize(width: window.width, height: window.width / a)
-    }
-
-    /// Back to the default framing. Touches only the gesture state — the geometry it used to
-    /// carry is derived from `container`, so there is nothing here that can go stale.
-    private func reset(for measuredContainer: CGSize? = nil) {
-        let measured = measuredContainer ?? container
-        let measuredWindow = CropGeometry.cropWindow(
-            container: measured,
-            aspect: aspect,
-            imageAspect: orientedAspect
-        )
-        let measuredDisplayed = displayedSize(window: measuredWindow)
-        let initialScale = CropGeometry.minimumScale(
-            displayedImageSize: measuredDisplayed,
-            window: measuredWindow
-        )
-        scale = initialScale
-        committedScale = initialScale
-        offset = .zero
-        committedOffset = .zero
     }
 
     // MARK: - Output
 
-    private func rendered() -> UIImage {
-        let turned = base.applying(orientation)
-        let pixels = CGSize(width: turned.size.width * turned.scale,
-                            height: turned.size.height * turned.scale)
-        let rect = CropGeometry.cropRect(
-            imagePixelSize: pixels,
-            displayedImageSize: displayed,
-            scale: scale,
-            offset: offset,
-            window: window
-        )
-
-        // Opening the editor and pressing Done must return the picture untouched. Re-encoding
-        // costs a generation for nothing, and on a transparent PNG a needless round trip is
-        // the difference between a sticker and a black rectangle.
-        if CropGeometry.isNoOp(cropRect: rect, imagePixelSize: pixels, orientation: orientation) {
-            return source
+    private func confirm() {
+        isRendering = true
+        let edit = edit, original = original, quality = attachment.quality
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                original.applying(edit, quality: quality)
+            }.value
+            onConfirm(result)
         }
-        return turned.cropped(to: rect)
     }
 }
 
 // MARK: - Crop frame
 
-private struct CropFrame: View {
-    let size: CGSize
+/// Everything but the frame.
+private struct OutsideFrame: Shape {
+    var frame: CGRect
 
+    var animatableData: CGRect.AnimatableData {
+        get { frame.animatableData }
+        set { frame.animatableData = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        path.addRect(frame)
+        return path
+    }
+}
+
+/// The frame: its outline, thirds, and thick corners and edges to take hold of.
+private struct CropFrame: View {
     var body: some View {
         ZStack {
-            Rectangle()
-                .stroke(Color.CT.text.opacity(0.9), lineWidth: 1)
-                .frame(width: size.width, height: size.height)
-
-            // Rule of thirds, drawn inside the window rather than over the whole stage.
-            Path { path in
-                let thirdW = size.width / 3, thirdH = size.height / 3
-                for i in 1...2 {
-                    path.move(to: CGPoint(x: thirdW * CGFloat(i), y: 0))
-                    path.addLine(to: CGPoint(x: thirdW * CGFloat(i), y: size.height))
-                    path.move(to: CGPoint(x: 0, y: thirdH * CGFloat(i)))
-                    path.addLine(to: CGPoint(x: size.width, y: thirdH * CGFloat(i)))
-                }
-            }
-            .stroke(Color.CT.text.opacity(0.22), lineWidth: 0.5)
-            .frame(width: size.width, height: size.height)
+            Thirds().stroke(Color.CT.onMedia.opacity(0.3), lineWidth: 0.5)
+            Rectangle().strokeBorder(Color.CT.onMedia, lineWidth: 1)
+            Handles().stroke(Color.CT.onMedia, style: StrokeStyle(lineWidth: 3, lineCap: .square))
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private struct Thirds: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            for part in [1.0 / 3, 2.0 / 3] {
+                path.move(to: CGPoint(x: rect.width * part, y: 0))
+                path.addLine(to: CGPoint(x: rect.width * part, y: rect.height))
+                path.move(to: CGPoint(x: 0, y: rect.height * part))
+                path.addLine(to: CGPoint(x: rect.width, y: rect.height * part))
+            }
+            return path
+        }
+    }
+
+    private struct Handles: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            let arm = min(CTSpace.l, rect.width / 4, rect.height / 4)
+            for (x, inward) in [(rect.minX, 1.0), (rect.maxX, -1.0)] {
+                for (y, down) in [(rect.minY, 1.0), (rect.maxY, -1.0)] {
+                    path.move(to: CGPoint(x: x + inward * arm, y: y))
+                    path.addLine(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: x, y: y + down * arm))
+                }
+                path.move(to: CGPoint(x: x, y: rect.midY - arm / 2))
+                path.addLine(to: CGPoint(x: x, y: rect.midY + arm / 2))
+            }
+            for y in [rect.minY, rect.maxY] {
+                path.move(to: CGPoint(x: rect.midX - arm / 2, y: y))
+                path.addLine(to: CGPoint(x: rect.midX + arm / 2, y: y))
+            }
+            return path
+        }
+    }
+}
+
+// MARK: - The edited attachment
+
+extension MediaAttachment {
+    /// This photo with `edit` done to it, in the photo's own resolution. Edited again, it goes back
+    /// to this one.
+    func applying(_ edit: PhotoEdit, quality: MediaQuality) -> MediaAttachment {
+        var result = self
+        if !edit.changesNothing, let displayImage {
+            result = MediaAttachment(image: displayImage.applying(edit.orientation).cropped(to: edit.cut))
+            result.editedFrom = EditedPhoto(original: self, edit: edit)
+        }
+        result.quality = quality
+        return result
     }
 }
 
@@ -350,6 +373,25 @@ extension UIImage {
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// The size in pixels, as it is seen.
+    var pixelSize: CGSize {
+        CGSize(width: size.width * scale, height: size.height * scale)
+    }
+
+    /// The same picture, upright, its longest side no more than `longestSide` pixels.
+    func uprightCopy(longestSide: CGFloat) -> UIImage {
+        let pixels = pixelSize
+        let factor = min(1, longestSide / max(pixels.width, pixels.height, 1))
+        guard factor < 1 || imageOrientation != .up else { return self }
+        let target = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: target))
         }
     }
 

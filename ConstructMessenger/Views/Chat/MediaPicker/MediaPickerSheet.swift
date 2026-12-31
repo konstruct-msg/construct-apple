@@ -26,11 +26,14 @@ struct MediaPickerSheet: View {
     @State private var vm: MediaPickerViewModel
     @State private var showCamera = false
     @State private var showFilePicker = false
+    @State private var opened: OpenedAsset?
     @State private var tab: PickerTab = .gallery
     @State private var stickers = StickerLibrary()
 
     @AppStorage("composer.sendOriginalPhotos") private var sendOriginal = false
     @AppStorage("composer.videoQuality") private var videoQualityRaw = VideoQuality.p1080.rawValue
+
+    private struct OpenedAsset: Identifiable { let id: String }
 
     private enum PickerTab: Hashable {
         case gallery, stickers, camera, files
@@ -119,6 +122,13 @@ struct MediaPickerSheet: View {
                 dismiss()
             }
             .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $opened) { asset in
+            MediaPickerPreview(vm: vm, opened: asset.id) {
+                opened = nil
+                Task { await confirmSelection() }
+            }
+            .sheetNavigation()
         }
         .fileImporter(
             isPresented: $showFilePicker,
@@ -270,10 +280,11 @@ struct MediaPickerSheet: View {
                                 asset: asset,
                                 isSelected: vm.isSelected(asset),
                                 selectionIndex: vm.selectionIndex(for: asset),
-                                imageManager: vm
-                            ) {
-                                vm.toggle(asset)
-                            }
+                                edited: vm.edited[asset.localIdentifier]?.displayImage,
+                                imageManager: vm,
+                                onSelect: { vm.toggle(asset) },
+                                onOpen: { opened = OpenedAsset(id: asset.localIdentifier) }
+                            )
                             .aspectRatio(1, contentMode: .fit)
                         }
                     }
@@ -440,12 +451,15 @@ struct MediaPickerSheet: View {
 
 // MARK: - Cell
 
+/// The picture opens it on the full screen; its corner selects it.
 private struct MediaPickerCell: View {
     let asset: PHAsset
     let isSelected: Bool
     let selectionIndex: Int?
+    let edited: UIImage?
     let imageManager: MediaPickerViewModel
-    let onTap: () -> Void
+    let onSelect: () -> Void
+    let onOpen: () -> Void
 
     @State private var image: UIImage?
     @State private var requestId: PHImageRequestID = PHInvalidImageRequestID
@@ -455,7 +469,7 @@ private struct MediaPickerCell: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Group {
-                if let image {
+                if let image = edited ?? image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -483,17 +497,27 @@ private struct MediaPickerCell: View {
                 }
             }
 
-            selectionBadge
-                .padding(6)
+            if edited != nil {
+                EditMark(isEdited: true)
+                    .padding(CTSpace.xs)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+
+            SelectionBadge(index: selectionIndex)
+                .padding(CTSpace.s)
+                .frame(width: CTLayout.hitTarget + CTSpace.s, height: CTLayout.hitTarget + CTSpace.s, alignment: .topTrailing)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onSelect)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture(perform: onOpen)
         // A tap gesture is not a control to VoiceOver: without these the grid was a set of
         // unlabeled images nobody using it could select, and UI automation could not find them.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(LocalizedStringKey(asset.mediaType == .video ? "video" : "photo")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { onTap() }
+        .accessibilityAction { onSelect() }
+        .accessibilityAction(named: Text(LocalizedStringKey("media_picker_open"))) { onOpen() }
         .accessibilityIdentifier(A11y.MediaPicker.asset(asset.localIdentifier))
         .onAppear { loadThumb() }
         .onDisappear {
@@ -502,22 +526,6 @@ private struct MediaPickerCell: View {
                 requestId = PHInvalidImageRequestID
             }
         }
-    }
-
-    private var selectionBadge: some View {
-        ZStack {
-            Circle()
-                .strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)
-                .background(
-                    Circle().fill(isSelected ? Color.CT.accent : Color.black.opacity(0.25))
-                )
-            if let selectionIndex {
-                Text("\(selectionIndex)")
-                    .font(CTFont.badge)
-                    .foregroundStyle(Color.CT.bg)
-            }
-        }
-        .frame(width: 24, height: 24)
     }
 
     private func loadThumb() {
@@ -534,6 +542,25 @@ private struct MediaPickerCell: View {
         let m = s / 60
         let r = s % 60
         return String(format: "%d:%02d", m, r)
+    }
+}
+
+/// The place in the selection, or an empty ring.
+struct SelectionBadge: View {
+    let index: Int?
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(Color.CT.onMedia, lineWidth: 1.5)
+                .background(Circle().fill(index == nil ? Color.CT.mediaBadge : Color.CT.accent))
+            if let index {
+                Text("\(index)")
+                    .font(CTFont.badge)
+                    .foregroundStyle(Color.CT.bg)
+            }
+        }
+        .frame(width: CTSpace.xl, height: CTSpace.xl)
     }
 }
 #endif
