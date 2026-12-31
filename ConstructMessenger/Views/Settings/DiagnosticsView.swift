@@ -437,10 +437,9 @@ struct DiagnosticsView: View {
             logPreviewGeneration += 1
         }
         #if DEBUG
-        .confirmationDialog(
+        .alert(
             LocalizedStringKey("diagnostics_force_silent_reinit"),
-            isPresented: $showReinitPicker,
-            titleVisibility: .visible
+            isPresented: $showReinitPicker
         ) {
             ForEach(reinitTargets) { target in
                 Button(target.name) { forceSilentReinit(target) }

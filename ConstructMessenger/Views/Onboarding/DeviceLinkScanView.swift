@@ -61,28 +61,22 @@ struct DeviceLinkScanView: View {
             }
         }
         // MARK: Confirmation — phone approves laptop's join request
-        .confirmationDialog(
+        .alert(
             approvalTitle,
             isPresented: Binding(
                 get: { vm.pendingApproval != nil },
                 set: { if !$0 { vm.pendingApproval = nil } }
             ),
-            titleVisibility: .visible
-        ) {
+            presenting: vm.pendingApproval
+        ) { info in
             Button(LocalizedStringKey("device_link_approve")) {
-                guard let info = vm.pendingApproval else { return }
-                vm.pendingApproval = nil
                 Task { await vm.approveJoinRequest(info) }
             }
-            Button(LocalizedStringKey("cancel"), role: .cancel) {
-                vm.pendingApproval = nil
-            }
-        } message: {
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+        } message: { _ in
             Text(LocalizedStringKey("device_link_approve_message"))
         }
         // MARK: History-sync offer — phone (history owner) chooses to send after linking.
-        // .alert (not confirmationDialog): two stacked confirmationDialogs on one view drop
-        // buttons on iOS, and AGENTS.md prefers .alert — it reliably renders both choices.
         .alert(
             LocalizedStringKey("history_sync_send_offer_title"),
             isPresented: $showHistorySyncOffer

@@ -211,10 +211,9 @@ extension NoteSummary {
 extension View {
     /// A note holds what may exist nowhere else: deleting one is asked about.
     func noteDeletion(_ note: Binding<Note?>, delete: @escaping (Note) -> Void) -> some View {
-        confirmationDialog(
+        alert(
             NSLocalizedString("notes_delete_title", comment: ""),
             isPresented: Binding(get: { note.wrappedValue != nil }, set: { if !$0 { note.wrappedValue = nil } }),
-            titleVisibility: .visible,
             presenting: note.wrappedValue
         ) { doomed in
             Button(NSLocalizedString("delete", comment: ""), role: .destructive) { delete(doomed) }

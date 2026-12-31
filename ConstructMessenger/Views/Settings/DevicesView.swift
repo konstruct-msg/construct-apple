@@ -283,13 +283,12 @@ struct DevicesView: View {
                 .sheetNavigation()
         }
         .sheet(isPresented: $showingQRSheet) { DeviceLinkQRSheet().sheetNavigation() }
-        .confirmationDialog(
+        .alert(
             LocalizedStringKey("history_sync_choose_device"),
             isPresented: Binding(
                 get: { historyKindAwaitingDevice != nil },
                 set: { if !$0 { historyKindAwaitingDevice = nil } }
             ),
-            titleVisibility: .visible,
             presenting: historyKindAwaitingDevice
         ) { kind in
             ForEach(devices.filter { !$0.isCurrent }) { device in
@@ -299,10 +298,9 @@ struct DevicesView: View {
         }
 
         // MARK: Confirmations — revoke device
-        .confirmationDialog(
+        .alert(
             LocalizedStringKey("device_revoke_confirm_title"),
-            isPresented: $showRevokeConfirm,
-            titleVisibility: .visible
+            isPresented: $showRevokeConfirm
         ) {
             if let device = deviceToRevoke {
                 Button(LocalizedStringKey("device_revoke"), role: .destructive) {
@@ -323,10 +321,9 @@ struct DevicesView: View {
         }
 
         // MARK: Confirmations — sign out other devices
-        .confirmationDialog(
+        .alert(
             LocalizedStringKey("sign_out_other_devices"),
-            isPresented: $showSignOutOthersConfirm,
-            titleVisibility: .visible
+            isPresented: $showSignOutOthersConfirm
         ) {
             Button(LocalizedStringKey("sign_out_other_devices"), role: .destructive) {
                 Task { await revokeAllOtherDevices() }
