@@ -62,3 +62,30 @@ struct MessageMenuLayout: Equatable {
         )
     }
 }
+
+/// The finger that opened the menu and has not lifted. It takes what it lies on when it does,
+/// as in a system menu; one that never went anywhere only opened the menu.
+struct MessageMenuSlide: Equatable {
+    enum Target: Hashable {
+        case reaction(String)
+        case more
+        case action(String)
+    }
+
+    /// A finger held still moves by a few points.
+    static let threshold: CGFloat = 10
+
+    private let start: CGPoint
+    private var isUnderway = false
+    private(set) var target: Target?
+
+    init(start: CGPoint) {
+        self.start = start
+    }
+
+    /// - Parameter frames: where each target is seen, in the coordinates of `point`.
+    mutating func move(to point: CGPoint, over frames: [Target: CGRect]) {
+        if hypot(point.x - start.x, point.y - start.y) > Self.threshold { isUnderway = true }
+        target = isUnderway ? frames.first { $0.value.contains(point) }?.key : nil
+    }
+}

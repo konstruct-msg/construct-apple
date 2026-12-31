@@ -143,6 +143,10 @@ enum ChatUIConstants {
         static let groundOpacity = 0.4
         /// Behind the reaction already set.
         static let currentOpacity = 0.35
+        /// Behind the action under a sliding finger.
+        static let slideOpacity = 0.12
+        /// The reaction under a sliding finger.
+        static let raisedScale: CGFloat = 1.35
     }
 
     /// Left to reply, right to edit; only the rightward action shares the direction of Back.
