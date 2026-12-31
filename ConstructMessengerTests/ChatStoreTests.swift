@@ -9,6 +9,7 @@
 //
 
 import CoreData
+import Synchronization
 import XCTest
 @testable import Construct_Messenger
 
@@ -24,15 +25,15 @@ class ChatStoreTests: XCTestCase {
     private var store: (any ChatStore)!
     private var contacts: (any ContactStore)!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         (store, contacts) = makeStores()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store = nil
         contacts = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func contact(_ id: String) throws {
@@ -112,7 +113,7 @@ class ChatStoreTests: XCTestCase {
         XCTAssertTrue(opened.created)
         XCTAssertNil(try store.chat(opened.chat.id)?.lastMessageTime)
         let sent = Date(timeIntervalSince1970: 1_000)
-        XCTAssertTrue(try store.advancePreview(opened.chat.id, text: "hi", time: sent))
+        XCTAssertTrue(try store.setPreview(opened.chat.id, text: "hi", time: sent))
         XCTAssertEqual(try store.chat(opened.chat.id)?.lastMessageTime, sent)
     }
 
@@ -127,13 +128,12 @@ class ChatStoreTests: XCTestCase {
         for peer in peers { try contact(peer) }
         let store = self.store!
         for peer in peers {
-            let lock = NSLock()
-            var opened: [Result<String, Error>] = []
+            let opened = Mutex<[Result<String, Error>]>([])
             DispatchQueue.concurrentPerform(iterations: 6) { _ in
                 let result = Result { try store.openChat(withPeer: peer, now: nil).chat.id }
-                lock.lock(); opened.append(result); lock.unlock()
+                opened.withLock { $0.append(result) }
             }
-            let ids = try opened.map { try $0.get() }
+            let ids = try opened.withLock { $0 }.map { try $0.get() }
             XCTAssertEqual(Set(ids).count, 1, peer)
         }
         let byPeer = Dictionary(grouping: try store.chats(), by: \.peerId)
@@ -142,22 +142,12 @@ class ChatStoreTests: XCTestCase {
         }
     }
 
-    /// Messages arrive out of order: the preview moves forward and on an equal time, never back.
-    /// Mutation: compare with `<=` — the equal time is dropped; drop the comparison — an older
-    /// message replaces the newer preview.
-    func testThePreviewMovesOnlyForward() throws {
+    /// The preview is set whatever it was — which message it shows is the transcript's to say —
+    /// and cleared when nothing is left.
+    func testThePreviewIsSetAndCleared() throws {
         try contact("p")
         let t = Date(timeIntervalSince1970: 100)
         try store.insert(record("c", peer: "p"))
-        XCTAssertTrue(try store.advancePreview("c", text: "one", time: t))
-        XCTAssertFalse(try store.advancePreview("c", text: "older", time: t.addingTimeInterval(-1)))
-        XCTAssertEqual(try store.chat("c")?.lastMessageText, "one")
-        XCTAssertTrue(try store.advancePreview("c", text: "same second", time: t))
-        XCTAssertEqual(try store.chat("c")?.lastMessageText, "same second")
-        XCTAssertTrue(try store.advancePreview("c", text: "newer", time: t.addingTimeInterval(1)))
-        XCTAssertEqual(try store.chat("c")?.lastMessageTime, t.addingTimeInterval(1))
-
-        // After a deletion it is set whatever it was, and cleared when nothing is left.
         XCTAssertTrue(try store.setPreview("c", text: "back", time: t.addingTimeInterval(-50)))
         XCTAssertEqual(try store.chat("c")?.lastMessageText, "back")
         XCTAssertTrue(try store.setPreview("c", text: nil, time: nil))
@@ -183,7 +173,7 @@ class ChatStoreTests: XCTestCase {
     func testAWriteToNoChatIsReportedAndCreatesNothing() throws {
         XCTAssertFalse(try store.incrementUnread("nothing"))
         XCTAssertFalse(try store.setPinned("nothing", true))
-        XCTAssertFalse(try store.advancePreview("nothing", text: "x", time: Date()))
+        XCTAssertFalse(try store.setPreview("nothing", text: "x", time: Date()))
         XCTAssertTrue(try store.chats().isEmpty)
     }
 
@@ -228,6 +218,7 @@ class ChatStoreTests: XCTestCase {
 }
 
 /// The same cases on the crate.
+@MainActor
 final class LocalStoreChatStoreTests: ChatStoreTests {
     override func makeStores() -> (chats: any ChatStore, contacts: any ContactStore) {
         let session = LocalStoreSession.inMemoryForTesting()
@@ -245,18 +236,18 @@ final class CoreDataChatStoreTests: XCTestCase {
     private var store: CoreDataChatStore!
     private var contacts: CoreDataContactStore!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         container = PersistenceController(inMemory: true).container
         store = CoreDataChatStore(container: container)
         contacts = CoreDataContactStore(container: container)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store = nil
         contacts = nil
         container = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func contact(_ id: String) throws {

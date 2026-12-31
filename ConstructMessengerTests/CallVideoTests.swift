@@ -29,6 +29,45 @@ final class CallVideoTests: XCTestCase {
         XCTAssertFalse(state.announcedCameraOn)
     }
 
+    // MARK: - Our own picture
+
+    /// Mutation: `shownFacing == .back` — the self-view moves the wrong way, as Desktop's did.
+    func testTheSelfViewIsAMirrorOnlyFacingUs() {
+        XCTAssertTrue(CallVideoState(shownFacing: .front).mirrorsSelfView)
+        XCTAssertFalse(CallVideoState(shownFacing: .back).mirrorsSelfView)
+    }
+
+    /// A flip keeps the picture as it is until the other camera's first one comes, both ways.
+    /// Mutation: mirror by `facing` — the face on the screen turns over first.
+    func testAFlipDoesNotTurnTheOldPictureOver() {
+        var state = CallVideoState(canSend: true, localCameraOn: true)
+        _ = state.apply({ $0.facing = $0.facing.flipped }, canSend: true)
+        XCTAssertEqual(state.facing, .back)
+        XCTAssertTrue(state.mirrorsSelfView, "the front camera's last picture is still on the screen")
+
+        state.shownFacing = .back
+        XCTAssertFalse(state.mirrorsSelfView)
+
+        _ = state.apply({ $0.facing = $0.facing.flipped }, canSend: true)
+        XCTAssertFalse(state.mirrorsSelfView, "the back camera's last picture is still on the screen")
+    }
+
+    /// Desktop's call window is not built into the tests, so the self-view is read from its file:
+    /// it mirrors by the same rule as iOS. Mutation: drop the `scaleEffect` — this reddens.
+    func testTheDesktopSelfViewMirrors() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Construct Desktop/Views/DesktopCallViews.swift")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        guard let start = text.range(of: "CallVideoView(side: .local)") else {
+            return XCTFail("the Desktop self-view moved; point this test at it")
+        }
+        let modifiers = text[start.upperBound...].prefix(300)
+        XCTAssertTrue(modifiers.contains(".scaleEffect(x: model.mirrorsSelfView ? -1 : 1)"),
+                      "Desktop draws our own picture unmirrored")
+    }
+
     /// The build 716 desync: the callee turns the camera on and the caller must hear of it.
     /// Mutation: read "before" after the change in `apply` — this returns nil and the caller keeps
     /// showing the callee's avatar.
@@ -187,7 +226,7 @@ final class CallVideoNegotiationTests: XCTestCase {
     /// mid-call would need an offer.
     /// Mutation: put `"OfferToReceiveVideo": "false"` back — the section goes out `sendonly`.
     func testEveryCallOffersVideoBothWays() async throws {
-        let caller = try WebRTCSession(role: .caller, turn: nil, video: true, veilOn: false)
+        let caller = try WebRTCSession(loopbackRole: .caller, video: true)
         defer { caller.close() }
         XCTAssertTrue(caller.canSendVideo)
         let offer = try await caller.createOffer()
@@ -197,8 +236,8 @@ final class CallVideoNegotiationTests: XCTestCase {
 
     /// Mutation: drop `adoptOfferedVideo()` — the callee answers `recvonly` and can never send.
     func testTheCalleeTakesUpTheOfferedVideo() async throws {
-        let caller = try WebRTCSession(role: .caller, turn: nil, video: true, veilOn: false)
-        let callee = try WebRTCSession(role: .callee, turn: nil, video: true, veilOn: false)
+        let caller = try WebRTCSession(loopbackRole: .caller, video: true)
+        let callee = try WebRTCSession(loopbackRole: .callee, video: true)
         defer { caller.close(); callee.close() }
         XCTAssertFalse(callee.canSendVideo, "nothing to take up before the offer")
 
@@ -213,8 +252,8 @@ final class CallVideoNegotiationTests: XCTestCase {
     /// An audio-only caller — Android today, or this app with video off — gets an audio-only
     /// answer, and the callee has no camera to offer.
     func testAnAudioOnlyOfferStaysAudioOnly() async throws {
-        let caller = try WebRTCSession(role: .caller, turn: nil, video: false, veilOn: false)
-        let callee = try WebRTCSession(role: .callee, turn: nil, video: true, veilOn: false)
+        let caller = try WebRTCSession(loopbackRole: .caller, video: false)
+        let callee = try WebRTCSession(loopbackRole: .callee, video: true)
         defer { caller.close(); callee.close() }
 
         let offer = try await caller.createOffer()
@@ -228,8 +267,8 @@ final class CallVideoNegotiationTests: XCTestCase {
     /// A callee with video off still answers a video offer — receiving only, as every build
     /// before this one did — so a call from a video-capable build connects.
     func testAVideoOfferToAnAudioOnlyCalleeIsAnsweredWithoutSending() async throws {
-        let caller = try WebRTCSession(role: .caller, turn: nil, video: true, veilOn: false)
-        let callee = try WebRTCSession(role: .callee, turn: nil, video: false, veilOn: false)
+        let caller = try WebRTCSession(loopbackRole: .caller, video: true)
+        let callee = try WebRTCSession(loopbackRole: .callee, video: false)
         defer { caller.close(); callee.close() }
 
         try await callee.setRemoteOffer(sdp: caller.createOffer())

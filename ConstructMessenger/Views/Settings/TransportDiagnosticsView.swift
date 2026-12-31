@@ -8,8 +8,8 @@
 //
 
 #if DEBUG
-// TestFlight builds compile with DEBUG and show this screen: every line of it passes the same
-// front-name rule as the log (`LogRedaction`, TODO 135) — a screenshot travels as a log does.
+// Debug only. Every line passes the same front-name rule as the log (`LogRedaction`, TODO 135):
+// a screenshot travels as a log does.
 
 import SwiftUI
 import Combine
@@ -49,7 +49,7 @@ struct TransportDiagnosticsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(LogRedaction.redact(stateHeadline))
                     .font(CTFont.mono(18, weight: .bold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.CT.debug)
                     .textSelection(.enabled)
                 ForEach(stateDetailLines, id: \.self) { line in
                     Text(LogRedaction.redact(line))
@@ -85,13 +85,13 @@ struct TransportDiagnosticsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("veil-front native TLS")
                         .font(CTFont.mono(13))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.CT.debug)
                     Text("Terminate the veil-front TLS in Network.framework (native Apple ClientHello) instead of rustls-Chrome131. Toggle VEIL off/on to apply. Opt-in / debug.")
                         .font(CTFont.mono(11))
                         .foregroundStyle(Color.CT.textDim)
                 }
             }
-            .tint(.orange)
+            .tint(Color.CT.debug)
             .padding(.horizontal, 20)
         }
     }
@@ -105,14 +105,14 @@ struct TransportDiagnosticsView: View {
                 } label: {
                     Text("[ MANUAL RESET ]")
                         .font(CTFont.mono(12))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.CT.debug)
                 }
                 Button {
                     mirror.clearHistory()
                 } label: {
                     Text("[ CLEAR LOG ]")
                         .font(CTFont.mono(12))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.CT.debug)
                 }
                 Spacer()
             }
@@ -154,7 +154,7 @@ struct TransportDiagnosticsView: View {
                     .foregroundStyle(Color.CT.text)
                 Text(arrow)
                     .font(CTFont.mono(11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.CT.debug)
                 Text(LogRedaction.redact(entry.to.shortLabel))
                     .font(CTFont.mono(11, weight: .bold))
                     .foregroundStyle(entry.from == entry.to ? Color.CT.textDim : .orange)
@@ -196,13 +196,14 @@ struct TransportDiagnosticsView: View {
         switch mirror.state {
         case .offline:
             return ["network unreachable"]
-        case .direct(let f):
-            return ["consecutive direct failures: \(f)"]
+        case .direct(let f, let s):
+            return ["consecutive direct failures: \(f), the stream's: \(s)"]
         case .veilProbing:
             return ["probing"]
-        case .veilActive(let r, let p, let since):
+        case .veilActive(let r, let p, let since, let soft, _, _, let method):
             let s = Int(now.timeIntervalSince(since))
-            return ["relay: \(r)", "local port: \(p)", "active for: \(s)s"]
+            return ["relay: \(r)", "local port: \(p)", "active for: \(s)s",
+                    "method: \(method?.label ?? "unknown")", "soft failures: auth \(soft.auth), sealed \(soft.sealed)"]
         case .veilCooldown(let until):
             let s = max(0, Int(until.timeIntervalSinceNow))
             return ["cooldown ends in: \(s)s"]

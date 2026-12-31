@@ -109,11 +109,7 @@ struct DeviceLinkQRSheet: View {
                 guard let devices = try? await AuthServiceClient.shared.listDevices() else { continue }
                 if let fresh = devices.first(where: { !$0.isCurrent && !baselineDeviceIds.contains($0.id) }) {
                     newlyLinkedDeviceId = fresh.id
-                    if DeviceLinkHistorySyncPolicy.isOffered {
-                        showHistorySyncOffer = true
-                    } else {
-                        dismiss()
-                    }
+                    showHistorySyncOffer = true
                     return
                 }
             }
@@ -189,7 +185,7 @@ struct DeviceLinkQRSheet: View {
             .scaledToFit()
             .frame(width: DeviceLinkQRLayout.qrSize, height: DeviceLinkQRLayout.qrSize)
             .padding(DeviceLinkQRLayout.qrPadding)
-            .background(Color.white)
+            .background(Color.CT.qrPaper)
             .clipShape(CTShape.card())
             .overlay(CTShape.card().stroke(Color.CT.noise, lineWidth: DeviceLinkQRLayout.qrBorderWidth))
         #else
@@ -199,7 +195,7 @@ struct DeviceLinkQRSheet: View {
             .scaledToFit()
             .frame(width: DeviceLinkQRLayout.qrSize, height: DeviceLinkQRLayout.qrSize)
             .padding(DeviceLinkQRLayout.qrPadding)
-            .background(Color.white)
+            .background(Color.CT.qrPaper)
             .clipShape(CTShape.card())
             .overlay(CTShape.card().stroke(Color.CT.noise, lineWidth: DeviceLinkQRLayout.qrBorderWidth))
         #endif
@@ -237,7 +233,7 @@ struct DeviceLinkQRSheet: View {
         VStack(spacing: DeviceLinkQRLayout.expiredStateSpacing) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(CTFont.ui(DeviceLinkQRLayout.statusIconSize))
-                .foregroundColor(.orange)
+                .foregroundColor(Color.CT.warning)
             Text(message)
                 .font(CTFont.body)
                 .foregroundColor(Color.CT.textDim)
@@ -265,8 +261,9 @@ struct DeviceLinkQRSheet: View {
     private func startCountdown() {
         stopCountdown()
         updateCountdown()
+        // Scheduled on the main run loop, so the tick is on the main actor.
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            updateCountdown()
+            MainActor.assumeIsolated { updateCountdown() }
         }
     }
 

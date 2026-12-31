@@ -6,8 +6,11 @@
 "edit" = "編集";
 "editor_rotate" = "回転";
 "editor_mirror" = "反転";
+"editor_reset" = "リセット";
+"editor_aspect_free" = "自由";
+"media_picker_open" = "全画面で開く";
 "unknown" = "不明";
-"construct_title" = "コンストラクト";
+"construct_title" = "KONSTRUCT";
      
 // MARK: - Main Tabs
 "chats" = "チャット";
@@ -70,10 +73,11 @@
     
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "枠内にQRコードを合わせてください";
+"scanner_camera_resting" = "本体が熱くならないよう、カメラをオフにしました。";
 "camera_access_required" = "カメラへのアクセスが必要です";
 "open_settings" = "設定を開く";
 "allow_camera_access_for_qr" = "QRコードをスキャンするために、設定からカメラへのアクセスを許可してください";
-"invalid_qr_code_construct" = "無効なQRコードです。コンストラクトの連絡先コードをスキャンしてください。";
+"invalid_qr_code_construct" = "無効なQRコードです。Konstructの連絡先コードをスキャンしてください。";
 
 // MARK: - Settings Main
 "user" = "ユーザー";
@@ -128,7 +132,7 @@
 
 // MARK: - Settings -> Appearance
 "theme" = "テーマ";
-"theme_footer" = "コンストラクトの外観を選択します。「自動」はシステムの設定に合わせて調整されます。";
+"theme_footer" = "Konstructの外観を選択します。「自動」はシステムの設定に合わせて調整されます。";
 "automatic" = "自動";
 "light" = "ライト";
 "dark" = "ダーク";
@@ -151,25 +155,18 @@
 "custom_server" = "カスタムサーバー";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "通知を有効にする";
-"notifications_footer" = "通知の受信方法とタイミングを制御します";
 "message_notifications" = "メッセージ通知";
 "show_message_notifications" = "メッセージ通知を表示";
-"preview_name_and_message" = "名前とメッセージ";
-"preview_name_only" = "名前のみ";
-"preview_none" = "プレビューなし";
+"message_notifications_footer" = "通知をオフにしても、メッセージは届きますが、バナーと音は出ません。通話とコンタクトリクエストは、これまでどおり通知されます。";
 "sound_and_haptics" = "サウンドと触覚";
 "notification_sound" = "通知音";
-"vibration" = "バイブレーション";
 "sound_haptics_footer" = "通知音とバイブレーションをカスタマイズします";
 "push_notifications" = "プッシュ通知";
-"enable_push_notifications" = "プッシュ通知を有効にする";
-"push_notifications_footer" = "アプリがバックグラウンドにあるときに通知を受け取ります。メッセージはエンドツーエンドで暗号化されたままです。";
 "push_privacy_notice" = "プライバシーに関する注意";
-"push_privacy_notice_text" = "プッシュ通知は暗号化された匿名トークンで配信されます。コンストラクトはメッセージを読んだり、誰と話しているかを特定したりできません。";
+"push_privacy_notice_text" = "プッシュ通知は暗号化された匿名トークンで配信されます。Konstructはメッセージを読んだり、誰と話しているかを特定したりできません。";
 "system_notification_settings" = "システムの通知設定";
 "open_system_settings" = "システム設定を開く";
-"system_settings_footer" = "iOSの設定で通知の許可を管理します";
+"system_settings_footer" = "システム設定で通知の許可を管理します";
 "notification_permissions_required" = "アラートを受信するには通知の許可が必要です";
 "grant_permission" = "許可を与える";
 "not_determined" = "未設定";
@@ -177,7 +174,7 @@
 "denied" = "拒否";
 
 // MARK: - Background Fetch & Local Notifications
-"construct_app_name" = "コンストラクト";
+"construct_app_name" = "Konstruct";
 "construct_new_message" = "新着メッセージ";
 "construct_new_messages" = "新着メッセージ";
 "construct_new_messages_count" = "%d件の新着メッセージがあります";
@@ -210,7 +207,7 @@
 "sharing_with_you" = "あなたと共有中";
 "not_sharing_with_you" = "あなたと共有していません";
 "profile_sharing_info" = "アイデンティティ共有について";
-"profile_sharing_info_footer" = "この相手は、暗号化メッセージ経由でアイデンティティ情報（表示名とアバター）を共有できます。これらの情報はコンストラクトに保存されません。";
+"profile_sharing_info_footer" = "この相手は、暗号化メッセージ経由でアイデンティティ情報（表示名とアバター）を共有できます。これらの情報はKonstructに保存されません。";
 "share_my_data" = "自分のデータを共有";
 "block_user" = "ユーザーをブロック";
 "unblock_user" = "ユーザーのブロックを解除";
@@ -246,16 +243,16 @@
 "reachable" = "接続可能";
 "unreachable" = "接続不可";
 "delete_my_account" = "アイデンティティを削除";
-"delete_account_warning" = "コンストラクトからあなたのアイデンティティを永久に削除します。削除が成功すると、このデバイスからすべてのローカル暗号化キーとアプリデータが自動的に消去されます。";
+"delete_account_warning" = "Konstructからあなたのアイデンティティを永久に削除します。削除が成功すると、このデバイスからすべてのローカル暗号化キーとアプリデータが自動的に消去されます。";
 "delete_account_warning_title" = "アイデンティティを削除しますか？";
-"delete_account_warning_message" = "これにより、コンストラクトからあなたのアイデンティティが永久に削除されます。コンストラクトが削除を確認すると、このデバイス上のすべてのローカルキーとデータが自動的に消去されます。この操作は取り消せません。";
-"delete_account_confirmation_message" = "最終確認：あなたのアイデンティティはコンストラクトから削除され、確認後にすべてのローカル暗号化キーが消去されます。この操作は元に戻せません。";
-"delete_account_irreversible_warning" = "この操作は元に戻せません。すべてのデータはコンストラクトから永久に削除され、復元できません。";
+"delete_account_warning_message" = "これにより、Konstructからあなたのアイデンティティが永久に削除されます。Konstructが削除を確認すると、このデバイス上のすべてのローカルキーとデータが自動的に消去されます。この操作は取り消せません。";
+"delete_account_confirmation_message" = "最終確認：あなたのアイデンティティはKonstructから削除され、確認後にすべてのローカル暗号化キーが消去されます。この操作は元に戻せません。";
+"delete_account_irreversible_warning" = "この操作は元に戻せません。すべてのデータはKonstructから永久に削除され、復元できません。";
 "delete_account" = "アイデンティティを削除";
 "delete_account_countdown" = "%d秒後に削除";
 "delete_account_local_only" = "ローカルデータのみ削除";
 "delete_account_local_only_title" = "ローカルデータのみ削除しますか？";
-"delete_account_local_only_warning" = "ネットワークリクエストが失敗した場合、コンストラクト上のアイデンティティは残る可能性があります。このデバイス上のローカル暗号化キーとアプリデータはすべて永久に削除されます。";
+"delete_account_local_only_warning" = "ネットワークリクエストが失敗した場合、Konstruct上のアイデンティティは残る可能性があります。このデバイス上のローカル暗号化キーとアプリデータはすべて永久に削除されます。";
 "delete_account_local_only_confirm" = "ローカルで削除";
 "warning" = "警告";"DANGER_ZONE" = "危険地帯";
 "account_recovery" = "アイデンティティ復旧";
@@ -273,7 +270,7 @@
 "duress_pin_change" = "破壊PINを変更";
 "create_duress_pin" = "破壊PINを作成";
 "confirm_duress_pin" = "破壊PINを確認";
-"duress_pin_setup_warning" = "ロック画面でこのPINを入力すると、すべてのローカルデータが密かに消去され、コンストラクトからのアイデンティティ削除が試行されます。この操作は取り消せません。";
+"duress_pin_setup_warning" = "ロック画面でこのPINを入力すると、すべてのローカルデータが密かに消去され、Konstructからのアイデンティティ削除が試行されます。この操作は取り消せません。";
 "duress_pin_matches_main" = "破壊PINをメインのPINと同じにすることはできません。別のコードを選択してください。";
 "duress_pin_disable_warning" = "破壊PINが削除されます。ロック画面でのサイレント消去は実行されなくなります。";
 "duress_pin_requires_main_pin" = "破壊PINを使用するには、まずメインのPINを有効にしてください。";
@@ -298,6 +295,7 @@
 "username_unavailable" = "このユーザー名は既に使用されています。";
 "username_check_failed" = "現在ユーザー名を検証できません。もう一度お試しください。";
 "username_hint" = "あなた固有の公開識別子。";
+"username_hint_restored" = "アカウントを復元した場合、ユーザー名は引き続きあなたのものです。もう一度入力してください。";
 "username_length_error" = "ユーザー名は3〜20文字である必要があります";
 "display_name_hint" = "相手に表示されます。";
 "new_messages" = "新着メッセージ";
@@ -306,7 +304,7 @@
 // Network Settings
 "server" = "サーバー";
 "port" = "ポート";
-"server_applied_title" = "コンストラクト接続先を更新しました";
+"server_applied_title" = "Konstruct の接続先を更新しました";
 "server_applied_message" = "今後のすべての接続で新しいgRPC接続先を使用します。";
 "close" = "閉じる";
 "back" = "戻る";
@@ -320,9 +318,9 @@
 "onboarding_existing_title" = "既存のアイデンティティを使う";
 "onboarding_existing_intro" = "このデバイスへ持ち込む方法を選んでください。";
 "onboarding_restore_title" = "復旧フレーズから復元";
-"onboarding_restore_subtitle" = "コンストラクトのある他のデバイスがない場合。12語のフレーズを使います。";
+"onboarding_restore_subtitle" = "Konstructのある他のデバイスがない場合。12語のフレーズを使います。";
 "onboarding_link_title" = "このデバイスを連携";
-"onboarding_link_subtitle" = "別のスマホやパソコンにコンストラクトが残っている場合。";
+"onboarding_link_subtitle" = "別のスマホやパソコンにKonstructが残っている場合。";
 "onboarding_restore" = "復旧キーから復元";
 "onboarding_recovery_coming_soon" = "復旧機能は近日公開";
 "onboarding_network_settings" = "ネットワーク設定";
@@ -331,10 +329,10 @@
 "orientation_section_label" = "> ご案内";
 "orientation_skip" = "スキップ";
 "orientation_next" = "続ける";
-"orientation_enter" = "コンストラクトに入る";
+"orientation_enter" = "Konstructに入る";
 "orientation_or" = "または";
 "orientation_page_a11y" = "%d / %d ページ";
-"orientation_settings_replay" = "コンストラクトの使い方";
+"orientation_settings_replay" = "Konstructの使い方";
 "orientation_page1_title" = "アイデンティティ";
 "orientation_page1_body" = "電話番号もメールも本名も不要。アイデンティティはこの端末上でゼロから作られ、外の何ものも指し示しません。ここでの自分は、自分で作るものです。";
 "orientation_page1_caption" = "公開 @エイリアスは任意。鍵はこの端末から出ません。";
@@ -390,6 +388,9 @@
 
 // QR Scanner
 "paste_invite_link" = "招待リンクを貼り付け";
+"qr_from_photo" = "写真から";
+"qr_from_image" = "画像を開く";
+"qr_no_code_in_image" = "この画像にQRコードが見つかりません。";
 "clipboard_no_valid_invite" = "クリップボードに有効な招待リンクが見つかりませんでした。";
 
 // iPad Split View
@@ -413,16 +414,33 @@
 "recovery_gate_setup_note" = "約1分で終わります。12語を書き留め、そのうち3語を確認します。";
 "recovery_gate_setup_action" = "復旧フレーズを設定";
 "recovery_gate_confirm_note" = "このアカウントにはすでに復旧フレーズがありますが、このデバイスはまだ知りません。一度だけ入力してください。フレーズはこのデバイスに残り、送信されることはありません。";
+"recovery_upgrade_title" = "復旧フレーズを確認してください";
+"recovery_upgrade_why" = "復旧キーの保護が強化されます。将来の量子コンピューターへの対策も含まれます。12語を一度だけ入力してください。フレーズはこのデバイスに残り、送信されることはありません。控えが正しいことも確認できます。";
+"recovery_upgrade_needed" = "一度入力して保護を強化";
 "recovery_gate_later" = "後で";
 "recovery_confirm_placeholder" = "12語をスペースで区切って入力";
 "recovery_confirm_action" = "確認";
 "recovery_confirm_invalid_phrase" = "有効な12語のフレーズではありません。各単語のつづりを確認してください。";
-"recovery_confirm_other_account" = "このフレーズは別のアカウントのものです。";
+"recovery_confirm_other_account" = "このアカウントの復旧フレーズではありません。単語を確認してください。";
 "invite_error_recovery_key_required" = "連絡先を追加する前に復旧フレーズを設定してください。";
 "recovery_generate" = "復旧フレーズを生成";
-"recovery_write_down" = "これらの12語を順番に書き留めてください。安全な場所に保管し、決して共有しないでください。";
-"recovery_never_share" = "復旧フレーズを決して誰にも教えないでください。";
+"recovery_write_down" = "この12語を順番どおりに、紙またはパスワードマネージャーに書き留めてください。";
+"recovery_never_share" = "この12語を持つ人は、あなたのアカウントを奪えます。また、このデバイスだけに保管しないでください。故障すると、言葉も一緒に失われます。";
 "recovery_wrote_it_down" = "書き留めました";
+"recovery_account_opened" = "この言葉で開くアカウント：";
+"recovery_account_id" = "アカウントID";
+"recovery_file_save" = "ファイルに保存";
+"recovery_file_ask_title" = "12語をファイルに保存しますか？";
+"recovery_file_ask_body" = "ファイルを開いた人は、あなたのアカウントを奪えます。自分だけが開ける、このデバイス以外の場所（自分のクラウドやUSBメモリ）を選んでください。";
+"recovery_file_ask_action" = "保存先を選ぶ";
+"recovery_file_unreadable" = "ファイルを読み戻せませんでした。もう一度保存するか、12語を書き留めてください。";
+"recovery_file_saved_title" = "ファイルを保存しました";
+"recovery_file_saved_body" = "読み戻して、12語がそろっていることを確認しました。このデバイスにある場合は、別の場所にコピーしてください。デバイスが故障すると、ファイルも一緒に失われます。";
+"recovery_file_elsewhere" = "ここ以外にもあります";
+"recovery_file_again" = "12語に戻る";
+"recovery_file_heading" = "Konstruct：復旧フレーズ";
+"recovery_file_how" = "アカウントを復元するには、Konstructをインストールして「復旧キーから復元」を選び、12語を入力してください。";
+"recovery_file_warning" = "この12語を持つ人は、アカウントを奪えます。このファイルを誰にも送らないでください。";
 "recovery_quiz_title" = "復旧フレーズの確認";
 "recovery_quiz_word_n" = "%d番目の単語";
 "recovery_quiz_placeholder" = "単語を入力";
@@ -430,17 +448,15 @@
 "recovery_quiz_failed" = "いくつかの単語が正しくありません。復旧フレーズを確認してください。";
 "recovery_uploading" = "復旧キーを有効化中...";
 "recovery_done_title" = "復旧フレーズを有効化しました";
-"recovery_done_body" = "アイデンティティが保護されました。復旧フレーズを安全に保管してください。";
+"recovery_done_body" = "アカウントが保護されました。フレーズはこのデバイス以外の場所に保管してください。";
 "recovery_fingerprint" = "キーフィンガープリント";
 "recovery_error_title" = "エラーが発生しました";
-"recovery_error_not_found" = "アイデンティティが見つからないか、復旧が有効になっていません。";
+"recovery_error_not_found" = "この復旧フレーズのアカウントはありません。単語と順番を確認してください。";
 "recovery_error_not_configured" = "このアイデンティティに復旧フレーズは設定されていません。";
 "recovery_error_wrong_phrase" = "復旧フレーズが正しくありません。";
 "recovery_error_cooldown" = "復旧機能が最近使用されました。後でもう一度お試しください。";
 "recovery_error_already_set" = "復旧キーは既に設定されています (変更不可)。";
 "recovery_entry_instructions" = "12語の復旧フレーズを入力して、このデバイスでアイデンティティを復元します。";
-"recovery_identifier_label" = "アイデンティティIDまたはユーザー名";
-"recovery_identifier_placeholder" = "ユーザー名またはUUID";
 "recovery_enter_phrase" = "復旧フレーズ (12語)";
 "recovery_invalid_phrase" = "無効な復旧フレーズです。単語を確認して、もう一度お試しください。";
 "recovery_restore_account" = "アイデンティティを復元";
@@ -451,8 +467,6 @@
 "recovery_banner_subtitle" = "アクセスできなくなるのを防ぐため、復旧フレーズを設定してください。";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "デスクトップではプッシュ通知を利用できません";
-"push_not_available_mac_hint" = "デスクトップアプリはリアルタイム配信のために常時接続を使用します。プッシュ通知はiOSアプリで利用可能です。";
 
 // Profile sharing
 "failed_to_establish_session" = "安全な接続の確立に失敗しました。もう一度お試しください。";
@@ -475,9 +489,16 @@
 
 // 検閲対策（本番向け soft-control — VEIL / リレー住所は出さない）
 "censorship_protection" = "検閲対策";
-"censorship_protection_footer_off" = "オフ。コンストラクトへ直接接続します。";
+"censorship_protection_footer_off" = "オフ。Konstructへ直接接続します。";
 "censorship_protection_footer_auto" = "遮断が検出されると自動で有効になります。設定はバックグラウンドで行われます。";
 "censorship_protection_footer_on" = "常にネットワーク遮断を回避します。設定はバックグラウンドで行われます。";
+"access_get" = "アクセスを取得";
+"access_getting" = "アクセスを取得中…";
+"access_get_failed" = "アクセスを取得できませんでした。接続を確認して、もう一度お試しください。";
+"access_quota" = "本日はすでに何度かアクセスを申請しています。時間をおいてお試しください。";
+"access_paste_link" = "アクセスリンクを貼り付け";
+"censorship_protection_footer_auto_no_access" = "アクセスがないと遮断を回避できません。接続できるうちに取得するか、アクセスリンクを開いてください。";
+"censorship_protection_footer_on_no_access" = "まだアクセスがないため、このモードではKonstructはオフラインのままです。アクセスリンクを貼り付けるか、「自動」を選んでアクセスを取得してください。";
 
 // VEIL mode (tri-state)
 "veil_mode_off" = "オフ";
@@ -487,6 +508,7 @@
 "veil_footer_auto" = "ネットワークの遮断が検出されると、VEILが自動的に有効になります。";
 "veil_footer_on" = "すべてのトラフィックがVEILリレーを経由します。";
 "veil_footer_on_no_front" = "リレーが応答していません。応答するまで送受信は行われません。「オン」ではVEILが直接接続することはありません。リレーに届かない間も直接接続するには「自動」を選んでください。";
+"veil_tunnel_not_up" = "応答している VEIL リレーがありません — 直接は接続しません。";
 "veil_auto_active" = "自動有効化中 ・ 直接接続遮断";
 "veil_direct_probe_ok" = "直接接続: OK (%@)";
 "veil_direct_probe_blocked" = "直接接続: 遮断";
@@ -494,7 +516,7 @@
 // Data & Storage
 "data_and_storage" = "データとストレージ";
 "storage_media_cache" = "メディアキャッシュ";
-"storage_media_cache_footer" = "キャッシュされたメディアファイルにより、再ダウンロードせずに写真やファイルをすぐに表示できます。システムのキャッシュフォルダに保存され、ストレージが少なくなるとiOSによって自動的に消去される場合があります。";
+"storage_media_cache_footer" = "キャッシュされたメディアファイルにより、再ダウンロードせずに写真やファイルをすぐに表示できます。システムのキャッシュフォルダに保存され、ストレージが少なくなるとシステムによって自動的に消去される場合があります。";
 "media_cache" = "メディアキャッシュ";
 "storage_of_quota" = "%2$@中%1$@使用";
 "storage_clearing" = "消去中...";
@@ -504,7 +526,7 @@
 "storage_limit" = "ストレージ制限";
 "storage_limit_footer" = "キャッシュがこの制限を超えると、最も古いファイルから自動的に削除されます。";
 "storage_no_limit" = "無制限";
-"storage_no_limit_footer" = "メディアファイルは、手動で消去するかiOSが領域を回収するまで保持されます。";
+"storage_no_limit_footer" = "メディアファイルは、手動で消去するかシステムが領域を回収するまで保持されます。";
 "storage_auto_clear" = "メディアの保持期間";
 "storage_auto_clear_footer" = "選択した期間より古いメディアは、アプリの起動時に毎回削除されます。";
 "storage_keep_forever" = "永久";
@@ -532,6 +554,8 @@
 "emoji_group_travel" = "旅行";
 "emoji_group_objects" = "もの";
 "emoji_group_symbols" = "記号";
+"reaction_yours" = "あなたのリアクション";
+"reaction_recent" = "最近使った絵文字";
 "reaction_remove" = "リアクションを消す";
 
 // MARK: - Network Settings — Connection Route
@@ -570,6 +594,13 @@
 "sticker_catalog_failed" = "パックを読み込めませんでした。";
 "sticker_catalog_retry" = "再試行";
 "sticker_pack_remove" = "パックを削除";
+"sticker_pack_add" = "パックを追加";
+"sticker_pack_unavailable" = "このパックは現在利用できません。";
+"sticker_packs_add" = "ステッカーを追加";
+"sticker_packs_title" = "ステッカーパック";
+"sticker_packs_mine" = "マイパック";
+"sticker_packs_all_added" = "すべてのパックを追加済みです。";
+"sticker_packs_remove_short" = "削除";
 
 // MARK: - Attachments
 "attach" = "添付";
@@ -583,13 +614,27 @@
 "loading" = "読み込み中...";
 "failed_to_load" = "読み込みに失敗しました";
 "media_unavailable" = "メディアを利用できません";
+"media_download" = "ダウンロード";
 "shared_profile" = "共有プロフィール";
 
 // MARK: - Drafts
-"save_draft" = "下書きを保存";
-"drafts" = "下書き";
-"drafts_empty_title" = "下書きはありません";
-"drafts_stored_locally" = "下書きはこのデバイスにローカルに保存されます。";
+"notes_title" = "メモ";
+"notes_note" = "メモ";
+"notes_new" = "新規メモ";
+"notes_pin" = "ピン留め";
+"notes_unpin" = "ピン留めを解除";
+"notes_pinned" = "ピン留め済み";
+"notes_send" = "チャットに送る";
+"notes_from" = "%1$@、%2$@";
+"notes_empty_title" = "メモはありません";
+"notes_stay_here" = "メモはこのデバイスに暗号化されて保存され、送信されることはありません。";
+"notes_delete_title" = "このメモを削除しますか？";
+"notes_save_message" = "メモに保存";
+"notes_saved" = "メモに保存しました";
+"notes_saved_without_files" = "メモに保存しましたが、一部のファイルをダウンロードできませんでした";
+"notes_not_saved" = "メモを保存できませんでした";
+"storage_notes" = "メモのファイル";
+"storage_notes_footer" = "上の上限と保存期間は適用されません。空き容量を増やすにはメモを削除してください。";
 
 // MARK: - QR Code
 "code_expired" = "コードの期限が切れました";
@@ -606,15 +651,23 @@
 "diagnostics_apns_token" = "APNsトークン";
 "diagnostics_apns_token_missing" = "未取得";
 "diagnostics_apns_token_received_format" = "取得済み (%@…)";
-"diagnostics_registered_with_server" = "コンストラクトへの登録";
+"diagnostics_registered_with_server" = "Konstructへの登録";
 "diagnostics_yes" = "はい";
 "diagnostics_not_registered_with_server" = "いいえ — 通知は届きません";
-"diagnostics_server_token_warning" = "トークンがコンストラクトに登録されていません。チャット画面に戻ると、アプリがアクティブになったタイミングで自動再登録します。";
+"diagnostics_server_token_warning" = "トークンがKonstructに登録されていません。チャット画面に戻ると、アプリがアクティブになったタイミングで自動再登録します。";
 "diagnostics_log_collection" = "ログ収集";
-"diagnostics_status_active" = "有効";
 "diagnostics_status_off" = "無効";
+"diagnostics_record_days" = "3日間";
+"diagnostics_record_open" = "オフにするまで";
+"diagnostics_record_hint" = "オフの間、端末には何も書き込まれません。最新の行だけがメモリに保持され、アプリを閉じると消えます。オンにして問題を再現し、ログを共有してください。";
+"diagnostics_record_until" = "%@まで記録します。その時点で、または記録をオフにすると、ログは削除されます。";
+"diagnostics_record_open_hint" = "ログの保存期間は最長3日間です。記録をオフにすると削除されます。";
+"diagnostics_record_off_title" = "記録をオフにしてログを削除しますか？";
+"diagnostics_record_off_confirm" = "オフにして削除";
 "diagnostics_size" = "サイズ";
 "diagnostics_share_logs" = "ログを共有";
+"diagnostics_send_logs_to_chat" = "ログをチャットに送信";
+"diagnostics_log_contents" = "ログにメッセージの本文や名前は含まれません。ただし、どの端末といつやり取りしたか（識別子の先頭8文字）と、お使いの端末の機種がわかります。知られてもよい相手にだけ送信してください。";
 "diagnostics_clear_logs" = "ログを消去";
 "diagnostics_stealth_override_title" = "ステルス送信者（デバッグ用オーバーライド）";
 "diagnostics_stealth_override_hint" = "リリースビルドでは常に有効。開発中に従来の身元開示送信経路を試す場合はここで無効化します。";
@@ -623,13 +676,9 @@
 "diagnostics_dev_tools_footer" = "Keychain内の全キー、セッション、UserDefaultsを削除します。再インストールせずに初期化フローをテストするために使用します。";
 "diagnostics_recent_logs" = "最近のログ";
 "diagnostics_empty" = "空";
-"preview_desc_name_and_message" = "送信者名とメッセージ内容を表示";
-"preview_desc_name_only" = "送信者名のみ表示";
-"preview_desc_none" = "「新着メッセージ」のみ表示";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "既存のアイデンティティを連携";
-"device_link_scan_title" = "スキャンして連携";
 "device_link_scan_instructions" = "既存のデバイスを開く → 設定 → 連携済みデバイス → 新しいデバイスを連携 を選択し、QRコードをスキャンしてください。";
 "device_link_linking" = "デバイスを連携中...";
 "device_link_success" = "デバイスを正常に連携しました";
@@ -649,17 +698,17 @@
 
 // MARK: - Device Join Request (Desktop onboarding)
 "device_link_request_title" = "既存のアイデンティティに連携";
-"device_link_request_instruction" = "iPhoneのコンストラクトでこのコードをスキャンしてください";
-"device_link_request_steps" = "iPhoneでコンストラクトを開き、設定 → 連携済みデバイス → 「新しいデバイスを連携」を選択して、このコードをスキャンしてください。";
+"device_link_request_instruction" = "iPhoneのKonstructでこのコードをスキャンしてください";
+"device_link_request_steps" = "iPhoneでKonstructを開き、設定 → 連携済みデバイス → 「新しいデバイスを連携」を選択して、このコードをスキャンしてください。";
 "device_link_waiting_approval" = "iPhoneでの承認を待機中...";
-"device_link_scan_on_phone" = "iPhoneのコンストラクトでこのコードをスキャンしてください";
+"device_link_scan_on_phone" = "iPhoneのKonstructでこのコードをスキャンしてください";
 "device_link_request_timeout" = "連携リクエストがタイムアウトしました。もう一度お試しください。";
 "device_link_feature_unavailable" = "この機能にはサーバーのアップデートが必要です。後でもう一度お試しください。";
-"device_link_invalid_qr" = "無効なQRコードです。コンストラクトのリンク用コードをスキャンしていることを確認してください。";
+"device_link_invalid_qr" = "無効なQRコードです。Konstructのリンク用コードをスキャンしていることを確認してください。";
 "device_link_approve_title" = "\"%@\" をアイデンティティに連携しますか？";
 "device_link_approve_title_fallback" = "新しいデバイスをアイデンティティに連携しますか？";
 "device_link_approve" = "デバイスを連携";
-"device_link_approve_message" = "このデバイスは、あなたのコンストラクトアイデンティティにフルアクセスできます。";
+"device_link_approve_message" = "このデバイスは、あなたのKonstruct アイデンティティにフルアクセスできます。";
 "device_link_approved_title" = "デバイスを連携しました";
 "device_link_approved_message" = "デバイスが正常にアイデンティティに連携されました。";
 
@@ -667,11 +716,10 @@
 "session_management" = "セッション管理";
 "sign_out_this_device" = "このデバイスからサインアウト";
 "sign_out_this_device_message" = "チャット・メディア・連絡先など、このデバイス上のすべてが消去されます。他のリンク済みデバイスはそのまま使えます。";
-"sign_out_other_devices" = "他のデバイスからサインアウト";
+"sign_out_other_devices" = "このデバイス以外のすべてからサインアウト";
+"sign_out_others_primary_only" = "他のデバイスのサインアウトは、IDを作成したメインのデバイスからのみ行えます。";
+"sign_out_others_failed" = "次のデバイスはサインアウトされませんでした: %@。もう一度お試しください。";
 "sign_out_other_devices_message" = "他のすべての連携済みデバイスからサインアウトします。このデバイスはアクティブなままです。";
-"sign_out_all_devices" = "すべてのデバイスからサインアウト";
-"sign_out_all_devices_message" = "すべてのデバイスから同時にサインアウトします。デバイスを紛失したり盗まれたりした場合は、これを使用してください。";
-"sign_out_all_hint" = "すべてのデバイスからサインアウトすると、すべてのセッションが即座に無効化されます。すべてのデバイスで再認証が必要になります。";
 "sign_out" = "サインアウト";
 "device_scan_to_approve" = "スキャンして新しいデバイスを承認";
 "device_revoke_confirm_message" = "「%@」を削除しますか？次に接続したときにサインアウトし、保存しているすべてを消去します。";
@@ -684,6 +732,7 @@
 "flood_alert_body" = "短時間に %d 件のメッセージが送信されました。通知が抑制されています。";
 "flood_banner_title" = "メッセージが多すぎます";
 "flood_banner_subtitle" = "この相手からの通知が一時停止されています。確認して判断してください。";
+"flood_banner_block" = "ブロック";
 "lockdown_mode" = "ロックダウン・モード";
 "lockdown_active_since" = "%@ から有効";
 "lockdown_mode_hint" = "有効化前につながった相手のみ通知を受信します。新しい送信者は密かに保存され、いつでも確認できます。";
@@ -704,7 +753,11 @@
 "chats_empty_scan_qr" = "QRをスキャン";
 "chats_empty_show_qr" = "自分のQR";
 "chats_empty_open_synaps" = "Synaps を開く";
-"chat_search_results" = "%d 件";
+"chat_search_position" = "%1$@ / %2$@";
+"chat_search_none" = "見つかりません";
+"chat_search_older" = "前の一致";
+"chat_search_newer" = "次の一致";
+"chat_new_below" = "下に新着 %d 件";
 "synapses_open_chat" = "チャットを開く";
 "synapses_prune_title" = "このシナプスを切断しますか？";
 "synapses_prune_action" = "切断";
@@ -752,6 +805,15 @@
 "call_incoming" = "着信";
 "call_missed" = "不在着信";
 "call_declined" = "拒否";
+/* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "新しいバージョンのKonstructから届いたメッセージです。表示するにはアプリをアップデートしてください。";
+"call_row_missed" = "不在着信";
+"call_row_unanswered" = "応答なし";
+"call_row_declined" = "拒否した通話";
+"call_row_failed" = "通話失敗";
+"call_row_incoming" = "着信";
+"call_row_outgoing" = "発信";
+"profile_calls" = "通話";
 "call_failed" = "失敗";
 "call_ended" = "通話終了";
 "call_busy" = "お話し中";
@@ -770,7 +832,6 @@
 "joined" = "参加日";
 "changes_encrypted_footer" = "変更はエンドツーエンドで暗号化されます。";
 "delete_account_row" = "アイデンティティを削除";
-"delete_action" = "削除";
 "add_action" = "追加";
 "call_voice" = "音声通話";
 "invite" = "招待";
@@ -788,37 +849,35 @@
 "keys_recovery_warning_body" = "キーチェーンからデバイスの暗号化キーを読み込めませんでした。一時的なシステム問題か、キーが失われた可能性があります。\n\n解決するまで、メッセージやセッションにアクセスできません。";
 "keys_recovery_section_retry" = "再試行";
 "keys_recovery_retry_hint" = "システムの問題により、キーが一時的に利用できない場合があります。再読み込みをお試しください。";
-"keys_recovery_retry_action" = "キーチェーンの読み込みを再試行 [→]";
+"keys_recovery_retry_action" = "キーチェーンの読み込みを再試行";
 "keys_recovery_retry_failed" = "依然として利用不可";
 "keys_recovery_section_seed" = "シードフレーズから復元";
 "keys_recovery_seed_hint" = "12語の復旧フレーズを保存している場合は、それを使用して既存のアイデンティティへのアクセスを復元してください。";
-"keys_recovery_seed_action" = "復旧フレーズを入力 [→]";
+"keys_recovery_seed_action" = "復旧フレーズを入力";
 "keys_recovery_section_new" = "新しいアイデンティティを作成";
 "keys_recovery_new_hint" = "完全に新しいアイデンティティを作成します。既存のアイデンティティとメッセージは永久に失われます。";
-"keys_recovery_new_action" = "新しいアイデンティティを作成 [→]";
+"keys_recovery_new_action" = "新しいアイデンティティを作成";
 "keys_recovery_wipe_confirm_title" = "新しいアイデンティティを作成しますか？";
 "keys_recovery_wipe_confirm_body" = "これにより、現在のアイデンティティとすべてのローカルデータが永久に削除されます。この操作は取り消せません。";
 "keys_recovery_wipe_confirm_action" = "削除して続行";
 
-// MARK: - Device Deregistered (コンストラクトがこのデバイスを認識しない)
+// MARK: - Device Deregistered (Konstructがこのデバイスを認識しない)
 "device_deregistered_warning_title" = "⚠ デバイスが未登録です";
-"device_deregistered_warning_body" = "コンストラクトはこのデバイスを認識できなくなりました。サーバーの問題が発生した後や、他の端末でデバイスが取り消された場合に起こります。\n\n鍵はこの端末に残っており、何も削除されていません。下で再試行するか、シードフレーズからアイデンティティを復元してください。";
+"device_deregistered_warning_body" = "Konstructはこのデバイスを認識できなくなりました。サーバーの問題が発生した後や、他の端末でデバイスが取り消された場合に起こります。\n\n鍵はこの端末に残っており、何も削除されていません。下で再試行するか、シードフレーズからアイデンティティを復元してください。";
 "device_deregistered_retry_hint" = "拒否は一時的なサーバーの問題かもしれません。もう一度認証してみてください。";
+"mailbox_gap_title" = "届かなかったメッセージがあるかもしれません";
+"mailbox_gap_body" = "%1$@ から %2$@ までに送られたメッセージは、このデバイスが受け取る前にサーバーから削除されました。サーバーは未配信のメッセージを一定期間しか保存しません。";
+"mailbox_gap_body_open" = "%@ 以降に送られたメッセージは、このデバイスが受け取る前にサーバーから削除されました。サーバーは未配信のメッセージを一定期間しか保存しません。";
 "store_import_title" = "チャットを移しています";
-"store_import_body" = "アップデート後に一度だけ行います。コンストラクトを開いたままにしてください。数秒で終わります。";
+"store_import_body" = "アップデート後に一度だけ行います。Konstructを開いたままにしてください。数秒で終わります。";
 "local_store_unreadable_title" = "このデバイスのチャットを開けません";
 "local_store_unreadable_body" = "このデバイスに保存されているチャット、メッセージ、人を開けませんでした。何も削除されておらず、再び開けるまで新しいものは保存されません。\n\n多くの場合、キーチェーンがまだ応答していないことが原因です（デバイスのロック解除前など）。";
 "local_store_unreadable_retry_hint" = "ロック解除後などに、もう一度開いてみてください。";
+"store_too_new_title" = "Konstructをアップデートしてください";
+"store_too_new_body" = "このデバイスのチャットは新しいバージョンのアプリで保存されているため、このバージョンでは読み込めません。\n\n何も削除されていません。アップデートするまで新しいメッセージは表示されません。アプリは削除しないでください。チャットも一緒に削除されます。";
 
 // MARK: - Logout
 "logout_row" = "サインアウト";
-"logout_all_row" = "すべてのデバイスからサインアウト";
-"logout_confirm_title" = "サインアウトしますか？";
-"logout_confirm_message" = "このデバイスからサインアウトし、チャット・メディア・連絡先など、このデバイス上のすべてを消去します。シードフレーズで再度サインインでき、履歴は他のデバイスから送れます。";
-"logout_confirm_action" = "サインアウト";
-"logout_all_confirm_title" = "すべてのデバイスからサインアウトしますか？";
-"logout_all_confirm_message" = "すべてのデバイス上のすべてのセッションが即座に無効化されます。シードフレーズを使用して、すべてのデバイスで再認証が必要になります。";
-"logout_all_confirm_action" = "すべてサインアウト";
 "logout_no_backup_title" = "復旧フレーズが保存されていません";
 "logout_no_backup_message" = "復旧フレーズがまだ保存されていません。これなしでサインアウトすると、アイデンティティとメッセージへのアクセスを永久に失います。";
 "logout_no_backup_setup_action" = "まず復旧を設定する";
@@ -827,6 +886,8 @@
 // MARK: - Discoverable / User Search
 "searchable_toggle_title" = "ユーザー名で検索可能";
 "searchable_toggle_footer" = "有効にすると、正確なユーザー名を知っている人があなたを見つけられます。ユーザー名の推測や列挙はできず、完全一致の場合のみ機能します。既定ではオフです。";
+"delivery_receipts_toggle_title" = "配信通知";
+"delivery_receipts_toggle_footer" = "メッセージがこの端末に届いたことを送信者に知らせます。オフにすると、送信者には配信済みと表示されず、そのために送信者の端末が起こされることもありません。この設定をオンにしている相手からは、引き続きあなたのメッセージに配信済みが表示されます。";
 "searchable_confirm_title" = "検索を有効にしますか？";
 "searchable_confirm_message" = "あなたのユーザー名を正確に入力した人は、誰でもあなたを見つけることができるようになります。セキュリティ設定でいつでも無効にできます。";
 "searchable_confirm_action" = "有効にする";
@@ -834,9 +895,11 @@
 "username_not_set" = "ユーザー名未設定";
 "searchable_indicator" = "検索可能";
 "searchable_indicator_off" = "検索不可";
-"synapses_remote_result_header" = "コンストラクトで見つかりました";
+"synapses_remote_result_header" = "Konstructで見つかりました";
 "synapses_searching" = "検索中...";
 "synapses_not_found" = "見つかりませんでした";
+"synapses_find_username" = "@%@ を検索";
+"synapses_search_limit" = "検索回数が多すぎます。1時間後にもう一度お試しください。";
 
 // Contact Requests
 "contact_requests_section" = "リクエスト";
@@ -935,7 +998,8 @@
 "backup_restore_success_message" = "バックアップが検証され、準備が整いました。アプリを閉じて再度開くと、復元が完了します。";
 
 "backup_error_invalid_mnemonic" = "復旧フレーズが無効です。12語すべてを確認して、もう一度お試しください。";
-"backup_error_invalid_file" = "これは有効なコンストラクトバックアップではないか、復旧フレーズが正しくありません。";
+"backup_error_invalid_file" = "これは有効なKonstruct バックアップではないか、復旧フレーズが正しくありません。";
+"backup_error_unsupported_version" = "このバックアップは、このバージョンのKonstructでは読み込めないバージョンで作成されています。この端末のデータは変更されていません。";
 
 // Transfer (P2P nearby)
 "transfer_send_nearby" = "近くのデバイスに送信";
@@ -971,9 +1035,6 @@
 "history_sync_send_offer_yes" = "履歴を同期";
 "history_sync_send_offer_skip" = "スキップ";
 "history_sync_user_mismatch" = "履歴の転送に失敗しました：この履歴は別のアイデンティティのものです。";
-"history_sync_chats_transferred" = "チャットを転送しました。写真とファイルを送信しています…";
-"history_sync_media_incomplete" = "チャットは転送済みです。一部の写真とファイルは届きませんでした。";
-"history_sync_save_file_instead" = "転送が中断しました。代わりにファイルで履歴を移せます。";
 "history_sync_empty_explanation" = "スキップすると、この端末には新しいメッセージだけが表示されます。";
 "history_sync_receive_wifi" = "Wi‑Fiで受信";
 "history_sync_import_file" = "ファイルを読み込む";
@@ -982,22 +1043,85 @@
 "history_sync_settings_chats" = "チャット";
 "history_sync_settings_media" = "メディアのみ";
 "history_sync_settings_hint" = "すでにリンクした端末にチャット、または残りの写真とファイルを送ります。";
+"history_sync_choose_device" = "どの端末に送りますか？";
+"history_sync_no_other_device" = "先に別の端末をリンクしてください。";
 "history_sync_composer_connecting" = "この端末はまだこの相手に接続しています。";
 "history_sync_importing" = "履歴をインポート中…";
-"history_sync_qr_pin_absent" = "リンクコードに指紋が含まれていません。もう一方の端末を更新して、再度リンクしてください。";
+"history_sync_title_not_verified" = "デバイスが未確認です";
+"history_sync_body_not_verified" = "このデバイスは送信元のデバイスを知りません。もう一方のデバイスで「このデバイスのコード」を開き、ここでスキャンしてください。";
+"history_sync_check_export_device" = "ファイルを受け取るデバイスで「このデバイスのコード」を開き、ここで読み取ってください。";
+"device_check_scan" = "コードをスキャン";
+"device_check_show" = "このデバイスのコード";
+"device_check_show_body" = "もう一方のデバイスでこのコードをスキャンすると、このデバイスが認識されます。";
+"device_check_not_a_code" = "これはデバイスのコードではありません。もう一方のデバイスで「このデバイスのコード」を開いてください。";
+"device_check_this_device" = "これはこのデバイス自身のコードです。もう一方のデバイスに表示されるコードをスキャンしてください。";
+"device_check_not_listed" = "このコードのデバイスはアカウントにありません。";
+"device_check_other_keys" = "サーバーが示すこのデバイスの鍵が、コードの鍵と異なります。すり替えの可能性があるため、このデバイスから履歴を受け取らないでください。";
+"device_check_scan_again" = "もう一度スキャン";
+"device_check_mac_hint" = "もう一方のデバイスで「このデバイスのコード」を開き、スクリーンショットを撮ってここで開いてください。";
+"device_unverified" = "このデバイスは未確認です";
+"device_verify" = "コードを確認";
+"device_outdated" = "アプリのバージョンが古い";
+"device_unverified_hint" = "自分のデバイスなら、そのデバイスで「このデバイスのコード」を開き、ここでスキャンしてください。知らないデバイスは解除してください。";
+"device_outdated_hint" = "古いバージョンのデバイスでKonstructを更新してください。更新するまで、連絡先はそれがあなたのデバイスだと確認できません。";
+"account_key_disputed" = "サーバーが示すアカウントの鍵が、このデバイスの鍵と異なり、復元フレーズでも確認できません。一覧を確認し、知らないデバイスを解除してください。";
+"device_lost" = "デバイスの紛失・盗難";
+"device_lost_hint" = "デバイスを紛失したり盗まれたりした場合、メインのデバイスであっても、自分のどのデバイスからでもサインアウトさせられます。復旧フレーズが必要です。";
+"device_lost_note" = "手元にないデバイスを選んでください。選んだデバイスはサインアウトされ、アカウントの鍵が新しくなります。そこに残っている古い鍵は使えなくなります。";
+"device_lost_which" = "手元にないデバイス";
+"device_lost_unverified" = "未確認のため、サインアウトされます。残すには、先にコードを確認してください。";
+"device_lost_outdated" = "アプリのバージョンが古いため、サインアウトされます。残すには、先にそのデバイスでKonstructを更新してください。";
+"device_lost_held_note" = "復旧フレーズはまだこのデバイスにあるため、入力は不要です。";
+"device_lost_auth_reason" = "復旧フレーズを使用";
+"device_lost_action" = "サインアウトして鍵を変更";
+"device_lost_refused" = "残すデバイスのうち1台をKonstructが確認できません。デバイス一覧でコードを確認するか、手元にないデバイスとして選んでください。";
+"device_lost_no_phrase" = "復旧フレーズが必要ですが、このアカウントにはまだ設定されていません。";
+"account_key_new" = "新しいアカウントの鍵";
+"account_key_new_note" = "アカウントの鍵は、手元にないデバイスにありました。復旧フレーズを入力すると、このデバイスが新しい鍵を作成します。";
+"account_key_change" = "鍵を変更";
+"account_key_needs_words" = "このデバイスにはアカウントの鍵がなく、渡せるデバイスもありません。復旧フレーズを入力するまで、連絡先はこれがあなたのデバイスだと確認できません。";
+"account_key_enter_words" = "復旧フレーズを入力";
 "history_sync_local_keys_unavailable" = "この端末はまだ準備中です。しばらくしてからもう一度お試しください。";
 "history_sync_peer_not_found" = "もう一方の端末はこのアカウントに存在しません。";
 "history_sync_file_ready" = "ファイルの準備ができました。もう一方の端末に共有して、今すぐインポートしてください。有効期限は1週間以内です。";
 "history_sync_share_file" = "ファイルを共有";
 "history_sync_preparing_file" = "ファイルを準備中…";
 "history_sync_looking" = "もう一方のデバイスを探しています…";
-"history_sync_not_seen_hint" = "もう一方のデバイスがまだ見つかりません。そちらでコンストラクトを開いたままにし、両方を同じWi‑Fiにつないでください。またはファイルを保存してください。";
 "history_sync_stage_chats" = "チャット";
 "history_sync_stage_media" = "写真とファイル";
+"history_sync_body_looking" = "もう一方のデバイスでKonstructを開いてください。両方のデバイスを同じWi‑Fiにつないでください。";
+"history_sync_title_not_seen" = "もう一方のデバイスが見つかりません";
+"history_sync_body_not_seen" = "そちらでKonstructを開いたままにし、両方を同じWi‑Fiにつないでください。検索を続けています。";
+"history_sync_title_waiting" = "もう一方のデバイスを待っています";
+"history_sync_body_waiting" = "転送は履歴があるデバイスで開始します。";
+"history_sync_title_sending_chats" = "チャットを送信中…";
+"history_sync_title_sending_media" = "写真とファイルを送信中…";
+"history_sync_title_receiving_chats" = "チャットを受信中…";
+"history_sync_title_receiving_media" = "写真とファイルを受信中…";
+"history_sync_chats_done" = "チャットを転送しました";
+"history_sync_step_of" = "ステップ %1$d/%2$d";
+"history_sync_amount" = "%1$@ / %2$@";
+"history_sync_eta_seconds" = "残り約%d秒";
+"history_sync_eta_minutes" = "残り約%d分";
+"history_sync_next_media" = "次は写真とファイル";
+"history_sync_title_media_incomplete" = "一部の写真とファイルが届きませんでした";
+"history_sync_body_media_retry_here" = "あとで送信できます：連携済みデバイス → チャット履歴の転送 → メディアのみ。";
+"history_sync_body_media_retry_other" = "あとでもう一方のデバイスから送信できます。";
+"history_sync_body_chats_only" = "写真とファイルは届いていません。あとでもう一方のデバイスから送信できます。";
+"history_sync_title_stopped" = "転送が中断しました";
+"history_sync_body_file" = "代わりにファイルで履歴を移せます。";
+"history_sync_footer_order" = "まずチャット、次に写真とファイルを転送します。";
+"history_sync_footer_keep_open" = "転送が終わるまで、両方のデバイスでKonstructを開いたままにしてください。";
+"history_sync_footer_file" = "共通のネットワークがない場合は、ファイルで履歴を移せます。";
+"history_sync_device_this" = "このデバイス";
+"history_sync_device_other" = "もう一方";
+"history_sync_title_local_network" = "ローカルネットワークにアクセスできません";
+"history_sync_body_local_network" = "履歴は Wi‑Fi で転送されますが、Konstruct にローカルネットワークの使用が許可されていません。設定で Konstruct の「ローカルネットワーク」をオンにしてください。";
+"history_sync_body_local_network_mac" = "履歴は Wi‑Fi で転送されますが、Konstruct にローカルネットワークの使用が許可されていません。システム設定 → プライバシーとセキュリティ → ローカルネットワーク で Konstruct をオンにしてください。";
+"history_sync_open_settings" = "設定を開く";
 "history_sync_done" = "履歴を転送しました。";
 "history_sync_imported_done" = "チャットはこの端末で使えます。";
 "history_sync_auto_connecting" = "履歴を受信中…";
-"history_sync_waiting_for_other_device" = "もう一方のデバイスを待っています。転送はそちらで開始します。";
 "history_sync_auto_sending" = "もう一方のデバイスに履歴を送信中…";
 "history_sync_skip_title" = "履歴をスキップ";
 "history_sync_skip_sending" = "履歴なしで完了中…";
@@ -1026,10 +1150,10 @@
 "send_on_enter" = "⏎で送信（Shift+⏎で改行）";
 "send_on_enter_help" = "送信（Return）・改行（Shift-Return）";
 "send_action" = "送信";
+"media_previous" = "前へ";
+"media_next" = "次へ";
+"recovery_word_a11y" = "単語 %d";
 "show_timestamps" = "すべてのメッセージに時刻を表示";
-"sign_out_confirm_title" = "サインアウトしますか？";
-"sign_out_confirm_message" = "このMacのみサインアウトします。";
-"sign_out_confirm_action" = "サインアウト";
 "session_section" = "セッション";
 "encryption_section" = "暗号化";
 "e2e_protocol" = "プロトコル";
@@ -1044,7 +1168,7 @@
 "stt_language_auto" = "自動検出";
 "stt_models_on_disk" = "保存済みモデル";
 "stt_no_models" = "なし";
-"stt_footer" = "WhisperKitによるオンデバイス文字起こし。音声はデバイス外に送信されません。";
+"stt_footer" = "文字起こしはこの端末内で行われます。音声が端末を離れることはありません。";
 "stt_download" = "ダウンロード";
 "stt_delete_model" = "モデルを削除";
 "stt_delete_confirm_title" = "このモデルを削除しますか？";
@@ -1085,7 +1209,7 @@
 
 // MARK: - Identity edit
 "edit_identity" = "アイデンティティを編集";
-"delete_account_abort_hint" = "タップで中止 · %d秒";
+"undo_abort_hint" = "タップで中止 · %d秒";
 
 // MARK: - Media quality / picker
 "send_original_quality" = "オリジナル画質";
@@ -1115,7 +1239,7 @@
 
 // MARK: - Link device method picker
 "link_method_title" = "デバイスを連携";
-"link_method_intro" = "既存のコンストラクトアイデンティティにこのデバイスを追加します。カメラを向けやすい方のデバイスを選んでください。";
+"link_method_intro" = "既存のKonstruct アイデンティティにこのデバイスを追加します。カメラを向けやすい方のデバイスを選んでください。";
 "link_method_scan_title" = "コードをスキャン";
 "link_method_scan_subtitle" = "もう一方のデバイスがQRコードを表示";
 "link_method_show_title" = "コードを表示";
@@ -1153,7 +1277,7 @@
 /* Bootstrap voucher — 受け取り側（オンボーディングの「接続できない?」入口） */
 "onboarding_cant_connect" = "接続できませんか?";
 "veil_bootstrap_title" = "接続できない";
-"veil_bootstrap_intro" = "ここでコンストラクトがネットワークに接続できない場合、すでに接続できている人が一回限りのアクセスコードを発行できます。それをもらって、下でスキャンするか貼り付けてください。";
+"veil_bootstrap_intro" = "ここでKonstructがネットワークに接続できない場合、すでに接続できている人が一回限りのアクセスコードを発行できます。それをもらって、下でスキャンするか貼り付けてください。";
 "veil_bootstrap_scan_subtitle" = "相手のコードにカメラを向けます";
 "veil_bootstrap_paste_subtitle" = "コードをテキストで受け取った場合";
 "veil_bootstrap_ok" = "接続を設定しました";
@@ -1170,9 +1294,10 @@
 
 // Synced with en.lproj 2026-08-16.
 "invite_error_invalid_url" = "指定されたURLが無効です。";
-"invite_error_unsupported_link" = "コンストラクトの招待リンクではありません。";
+"invite_error_unsupported_link" = "Konstructの招待リンクではありません。";
 "invite_error_expired" = "この招待は期限切れです。新しいものをもらってください。";
 "invite_error_already_used" = "この招待は使用済みです。新しいものをもらってください。";
+"invite_error_own" = "これは自分の招待です。";
 "invite_error_legacy_unsupported" = "このリンク形式はサポートされなくなりました。新しい招待QRかリンクをもらってください。";
 "invite_error_malformed" = "招待データが壊れています";
 "invite_redeem_safety_message" = "招待から連絡先を追加しました。名前は相手が共有すると表示されます。";
@@ -1182,21 +1307,38 @@
 "media_autodownload_never" = "しない";
 "media_autodownload_unmetered" = "Wi-Fiのみ";
 "media_autodownload_always" = "常に";
-"media_autodownload_footer" = "添付ファイルはメッセージの到着時に取得されます。サーバーはファイルを7日間だけ保持するため、1週間開かなかったチャットのメディアは後からダウンロードできません。";
+"media_autodownload_footer" = "オフの場合、ファイルはチャットを開いたときにダウンロードされ、いつ受け取ったかがサーバーに伝わりにくくなります。サーバーはファイルを7日間保存するため、1週間開かなかったチャットのメディアは失われます。オンの場合、メッセージの到着から30秒以内にファイルを取得します。";
 "diagnostics_force_silent_reinit" = "サイレント再初期化（相手には通知しない）";
 "diagnostics_replace_otpk_pool" = "OTPKプールを置き換え（一度きりの復旧）";
 "diagnostics_silent_reinit_footer" = "END_SESSIONを送らずにINITIATORとしてセッションを作り直すため、相手は古いセッションを保持したままになります。次のメッセージは既存セッション上のX3DHキャリアとして届きます。実行後は2通送ってください。PQ寄与が対称に混ざったことを示すのは2通目です。";
 "stealth_title" = "送信者の匿名性";
-"stealth_always_on_hint" = "コンストラクトが、誰がメッセージを送ったのかを知ることはありません。常時有効です — 切り替えるものはなく、補充も必要ありません。";
-"stealth_off_hint" = "オフ — 送信すると、あなたが誰であるかがコンストラクトに開示されます。デバッグ用の上書きのみ。";
+"stealth_always_on_hint" = "Konstructが、誰がメッセージを送ったのかを知ることはありません。常時有効です — 切り替えるものはなく、補充も必要ありません。";
+"stealth_off_hint" = "オフ — 送信すると、あなたが誰であるかがKonstructに開示されます。デバッグ用の上書きのみ。";
 "key_change_banner_title_failed" = "アイデンティティを確認できません";
 "key_change_banner_subtitle_failed" = "この相手のセキュリティキーを透明性ログで確認できませんでした。可能であれば対面で確認してください。";
 "key_change_verify" = "照合";
 "address_change_toast_fmt" = "%@が以前とは異なるアドレスを名乗っています。チャットを開いて照合してください。";
 "security_notice_address_title" = "異なるアドレス";
-"security_notice_address_body_fmt" = "%@が以前とは異なるアドレスを名乗っています。このチャットを信頼する前に安全番号を照合してください。";
+"security_notice_address_body_fmt" = "%@が以前とは異なるアドレスを名乗っています。このチャットを信頼する前にセーフティナンバーを照合してください。";
+"security_notice_device_title" = "未確認のデバイス";
+"security_notice_device_body_fmt" = "%@に、ほかのどのデバイスも確認していないデバイスがあります。本人が新しいデバイスを追加したばかりでなければ、このチャットを信頼する前にセーフティナンバーを照合してください。";
+"unvouched_device_toast_fmt" = "%@に、ほかのどのデバイスも確認していないデバイスがあります。チャットを開いて照合してください。";
 "security_notice_acknowledge" = "確認しました";
 "safety_numbers_device_fmt" = "デバイス %@";
+"security_notice_key_title" = "セキュリティキーが変わりました";
+"security_notice_key_body_fmt" = "%@さんのアカウントのセキュリティキーが新しくなりましたが、本人が変更したことを確認できません。会ったときか通話でセーフティナンバーを比べてください。";
+"security_notice_hide" = "隠す";
+"account_key_toast_fmt" = "%@さんのセキュリティキーが変わりました。チャットを開いてセーフティナンバーを比べてください。";
+"account_restored_row_fmt" = "%@さんがアカウントを復元しました";
+"safety_numbers_yours" = "あなたの番号";
+"safety_numbers_theirs_fmt" = "%@さんの番号";
+"safety_numbers_instruction_key_fmt" = "%@さんと会うか通話して、相手にもこのチャットのセーフティナンバーを開いてもらってください。一方の画面の「あなたの番号」が、もう一方の画面の相手の番号と同じでなければなりません。番号をこのチャットで送らないでください。";
+"safety_numbers_own_missing" = "このデバイスはまだアカウントのセキュリティキーを受け取っていません。別のデバイスでKonstructを開き、少し待ってから戻ってください。";
+"safety_numbers_match" = "番号が一致した";
+"safety_numbers_checked_fmt" = "確認しました。%@さんのセキュリティキーが変わったらKonstructがお知らせします。";
+"safety_numbers_checked_device_fmt" = "番号は一致しましたが、%@さんにはこのキーで確認できないデバイスがあります。本人のものか聞いてください。";
+"safety_numbers_check_failed" = "確認を保存できませんでした。もう一度お試しください。";
+"safety_numbers_load_failed_fmt" = "%@さんのアカウントにセキュリティキーがあるか確認できませんでした。以下はデバイスごとの番号です。";
 "key_change_toast_open" = "開く";
 "identity_fingerprint" = "フィンガープリント";
 "identity_fingerprint_unknown" = "まだ固定されていません";
@@ -1205,6 +1347,9 @@
 "file" = "ファイル";
 "audio_file" = "オーディオ";
 "audio_play" = "再生";
+"audio_position" = "再生位置";
+"audio_stop" = "停止";
+"now_playing_open_hint" = "このメッセージの位置でチャットを開きます";
 "audio_pause" = "一時停止";
 "forward" = "転送";
 "forward_to" = "転送先";
@@ -1231,8 +1376,8 @@
 "invite_already_used" = "使用済みです — このリンクは誰かが使いました。";
 "invite_revoke_unconfirmed" = "確認できませんでした。リンクはまだ有効かもしれません。もう一度お試しください。";
 "invite_revoke_confirm_title" = "このリンクを取り消しますか？";
-"invite_revoke_confirm_message" = "リンクを持っている人には、予告なく使えなくなります。新しいリンクはいつでもコピーできます。";
-"issued_invites_revoke_scope" = "リンクは取り消せます。QRコードは期限が切れると自動で使えなくなります。";
+"invite_revoke_confirm_message" = "持っている人には、予告なく使えなくなります。新しい招待はいつでも作れます。";
+"issued_invites_revoke_scope" = "リンクやQRコードの表示は、期限が切れるまで取り消せます。その表示で出したコードはすべて同時に使えなくなります。";
 "scroll_to_newest" = "最新のメッセージへ";
 
 "diagnostics_owned_inset_title" = "自前インセットの履歴";
@@ -1252,7 +1397,7 @@
 
 /* Appearance — message font */
 "chat_font" = "メッセージのフォント";
-"chat_font_mono" = "JetBrains Mono";
+"chat_font_mono" = "OpenMono";
 "chat_font_system" = "システム";
 "chat_font_footer" = "メッセージの本文と入力欄に適用されます。ほかの画面は等幅のままです。";
 
@@ -1265,7 +1410,7 @@
 /* VEIL bootstrap voucher — まだ接続手段のない相手にアクセスを渡す。 */
 "veil_voucher_row" = "アクセスを渡す";
 "veil_voucher_title" = "アクセスを渡す";
-"veil_voucher_instructions" = "相手にコンストラクトでこのコードをスキャンしてもらってください。接続の設定であり、連絡先の招待ではありません。";
+"veil_voucher_instructions" = "相手にKonstructでこのコードをスキャンしてもらってください。接続の設定であり、連絡先の招待ではありません。";
 "veil_voucher_expires_in" = "残り %@ 有効";
 "veil_voucher_expired" = "このコードは期限切れです";
 "veil_voucher_new" = "新しいコードを作成";
@@ -1274,7 +1419,7 @@
 "veil_voucher_unavailable" = "現在アクセスの発行は利用できません。";
 "veil_voucher_err_generic" = "コードを作成できませんでした";
 "veil_voucher_privacy_hint" = "このコードは渡す相手にだけ見せてください。公開したり、オープンな経路で送らないでください。";
-"veil_voucher_intro" = "まだコンストラクトに接続できない相手のために、接続を設定する使い捨てコードを作ります。有効時間は短く、1日に3つまで作成できます。";
+"veil_voucher_intro" = "まだKonstructに接続できない相手のために、接続を設定する使い捨てコードを作ります。有効時間は短く、1日に3つまで作成できます。";
 "veil_voucher_create" = "コードを作成";
 
 /* Desktop chrome — D2–D7 */
@@ -1284,6 +1429,11 @@
 "desktop_close_chat" = "チャットを閉じる";
 "desktop_new_conversation" = "新しいチャット";
 "desktop_sync_messages" = "メッセージを同期";
+"desktop_check_for_updates" = "アップデートを確認…";
+"desktop_background_section" = "バックグラウンド";
+"desktop_open_at_login" = "ログイン時に開く";
+"desktop_open_at_login_footer" = "ウインドウを閉じてもKonstructは動作し続け、メッセージを受信します。再起動後もそうなるよう、ログイン時に開いてください。";
+"desktop_login_item_needs_approval" = "システム設定 → ログイン項目でKonstructを許可してください。";
 "desktop_menu_navigate" = "移動";
 "desktop_next_chat" = "次のチャット";
 "desktop_previous_chat" = "前のチャット";
@@ -1300,12 +1450,12 @@
 "desktop_add_show_qr" = "相手に見せてスキャンしてもらってください";
 "desktop_add_device_unregistered" = "このデバイスは登録されていません";
 "desktop_add_qr_failed" = "QRコードを作成できませんでした";
-"desktop_add_point_camera" = "カメラをコンストラクトのQRコードに向けてください";
+"desktop_add_point_camera" = "カメラをKonstructのQRコードに向けてください";
 "desktop_add_camera_privacy" = "システム設定 → プライバシーとセキュリティ → カメラ でカメラを許可してください";
 "desktop_add_drop_image" = "画像をここにドロップ";
 "desktop_add_drop_types" = "PNG、JPG、スクリーンショット";
 "desktop_add_choose_file" = "ファイルを選択…";
-"desktop_add_choose_file_panel" = "コンストラクトのQRコードが写った画像を選んでください";
+"desktop_add_choose_file_panel" = "KonstructのQRコードが写った画像を選んでください";
 "desktop_add_cannot_read_file" = "ファイルを読めません";
 "desktop_add_cannot_decode_image" = "画像を解読できません";
 "desktop_add_cannot_load_image" = "画像を読み込めません";
@@ -1316,16 +1466,11 @@
 "desktop_add_supported" = "konstruct://add?invite=… または https://konstruct.cc/add?invite=…";
 
 "backup_restore_required_title" = "再起動が必要です";
-"backup_restore_required_message" = "復元を終えるには、コンストラクトを閉じて開き直してください。";
-"spam_warning_title" = "送信中…";
-"spam_warning_wait" = "%d秒お待ちください";
-"spam_strong_warning_title" = "いつもと違う操作";
-"spam_strong_warning_body" = "いつもより速くメッセージを送っています。少し待ってください。";
-"spam_seconds" = "秒";
-"spam_force_send" = "危険を理解したうえで送信する";
-"spam_force_banned" = "あと%d分は待機を省略できません";
+"backup_restore_required_message" = "復元を終えるには、Konstructを閉じて開き直してください。";
 "stt_error_no_model" = "文字起こしのモデルがまだダウンロードされていません。";
 "stt_error_unavailable" = "この端末では文字起こしを利用できません。";
+"stt_error_nothing_heard" = "このメッセージには音声が聞き取れませんでした。";
+"stt_model_downloading" = "システムがこの言語の音声モデルをダウンロードしています。完了すると文字起こしが表示されます。";
 "call_status_calling" = "発信中…";
 "call_status_connected" = "通話中";
 "mic_denied_title" = "マイクへのアクセスが拒否されました";
@@ -1336,20 +1481,27 @@
 // Recovery key made silently, copied later (decisions/recovery-key-backup-is-deferred-not-skipped.md)
 "recovery_backup_auth_reason" = "リカバリーキーを表示";
 "recovery_backup_intro_title" = "リカバリーキーを保存";
-"recovery_backup_intro_body" = "コンストラクトはあなたの電話番号もメールアドレスも持っていません。すべての端末を失ったとき、アカウントを取り戻す方法はこのキーだけです。12個の単語を書き留め、安全な場所に保管してください。";
+"recovery_backup_intro_body" = "Konstructはあなたの電話番号もメールアドレスも持っていません。すべての端末を失ったとき、アカウントを取り戻す方法はこのキーだけです。12個の単語を書き留め、このデバイス以外の場所に保管してください。";
 "recovery_backup_show" = "キーを表示";
 "recovery_backup_pending_title" = "リカバリーキーが未保存です";
 "recovery_backup_pending_subtitle" = "リカバリーキーを書き留めてください。すべての端末を失ったときに戻れる唯一の方法です。";
 "recovery_backup_pending" = "未保存";
 "recovery_reminder_lost_title" = "リカバリーキーを表示できなくなりました";
 "recovery_reminder_lost_body" = "キーを保存する前にデバイスのパスコードがオフにされたため、iOSがキーを削除しました。この端末ではアカウントを使えますが、端末を失うかサインアウトすると、アカウントは復元できません。";
+"recovery_set_title" = "リカバリーフレーズは設定済みです";
+"recovery_set_body" = "このアカウントにはリカバリーフレーズがあります。Konstructはフレーズを保存しません。12個の単語を書き留めた場所にだけあり、もう一度表示することはできません。アカウントの鍵は置き換えられないため、新しいフレーズは作成できません。";
+"recovery_status_unavailable_title" = "リカバリーを確認できませんでした";
+"recovery_status_unavailable_body" = "Konstructがサーバーに接続できず、このアカウントにリカバリーフレーズがあるか確認できませんでした。接続を確認して、もう一度お試しください。";
 "logout_backup_pending_message" = "リカバリーキーはこの端末にあり、まだ保存されていません。サインアウトするとキーは削除され、キーがないとアカウントは復元できません。";
 "qr_scanning_unavailable_mac" = "Mac では QR コードを読み取れません";
-"qr_scanning_unavailable_mac_hint" = "相手に招待リンクを送ってもらってください。";
+"qr_scanning_unavailable_mac_hint" = "コードの画像を開くか、相手に招待リンクを送ってもらってください。";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "サーバーに接続できません。インターネット接続を確認して、もう一度お試しください。";
 "error_server" = "サーバーが今この操作を実行できませんでした。しばらくしてからお試しください。";
+"account_suspended" = "アカウントは停止されています。送信と通話はできません。";
+"account_suspended_title" = "アカウントは停止されています";
+"account_suspended_body" = "メッセージは引き続き届き、読むことができます。送信と通話はできません。誤りだと思われる場合は、こちらにご連絡ください：";
 "error_rate_limited" = "試行回数が多すぎます。少し待ってからもう一度お試しください。";
 "error_sign_in_again" = "続けるには、もう一度サインインしてください。";
 "error_generic" = "問題が発生しました。もう一度お試しください。";
@@ -1368,14 +1520,190 @@
 "validation_unsupported_type" = ".%@ 形式のファイルは送信できません。";
 "validation_total_too_large" = "メッセージが大きすぎます: %1$@(上限 %2$@)。";
 "validation_empty" = "メッセージが空です。";
-"validation_self_send" = "自分へのメモは下書きに保存してください。";
+"validation_self_send" = "自分へのメモは設定の「メモ」に保存してください。";
 "invite_error_invalid" = "この招待は無効です。新しいものをもらってください。";
 "invite_error_verification_failed" = "この招待を確認できませんでした。接続を確認して、もう一度お試しください。";
-"backup_error_wrong_password" = "パスワードが違うか、バックアップが破損しています。";
 "device_link_error_keys" = "このデバイスの鍵を作成できませんでした。もう一度お試しください。";
-"device_link_error_invalid_qr" = "これはコンストラクトのデバイスコードではありません。";
+"device_link_error_invalid_qr" = "これはKonstructのデバイスコードではありません。";
 "device_link_error_rejected" = "もう一方のデバイスがリクエストを拒否しました。";
 "device_link_error_expired" = "リクエストの有効期限が切れました。新しいコードを表示してください。";
+"device_link_error_sign_in_refused" = "もう一方のデバイスは承認しましたが、サインインが拒否されました。このデバイスの日付と時刻を確認し、新しいコードを表示してください。";
+"device_link_error_let_in_unreachable" = "もう一方のデバイスは承認しましたが、サーバーに接続できません。接続を確認し、新しいコードを表示してください。";
 "device_link_error_token" = "このコードは期限切れです。新しいコードをスキャンしてください。";
 "device_link_error_already_linked" = "このデバイスはすでにリンクされています。";
 "voice_playback_speed" = "再生速度";
+
+/* Desktop call surfaces */
+"call_status_ringing" = "呼び出し中…";
+"call_reconnecting_title" = "再接続中…";
+"call_ended_after" = "通話終了 · %@";
+"call_no_answer" = "応答なし";
+"call_not_connected" = "接続できませんでした";
+"call_detail_reconnecting" = "接続が切れました。ネットワークが戻ると通話が再開します。";
+"call_detail_declined" = "通話が拒否されました。";
+"call_detail_busy" = "相手は別の通話中です。";
+"call_detail_no_answer" = "誰も応答しませんでした。";
+"call_detail_failed" = "通話が接続されませんでした。ネットワークを確認してもう一度かけてください。";
+"call_audio_devices" = "マイクと出力";
+"call_incoming_from" = "%@からの着信";
+"call_with" = "通話 · %@";
+"call_open_window" = "通話ウインドウを開く";
+"call_mic_off" = "マイクオフ";
+"call_window_title" = "通話";
+"call_microphone" = "マイク";
+"call_sound" = "サウンド";
+"call_mic_denied" = "マイクへのアクセスがありません。相手にはあなたの声が聞こえません。システム設定 → プライバシーとセキュリティ → マイク で許可してください。";
+"call_open_settings" = "設定を開く";
+"call_encrypted_via_relay" = "エンドツーエンド暗号化 · Konstruct サーバー経由";
+"call_mic_level" = "マイクのレベル";
+"call_mic_level_hint" = "何か話してください。バーが動けば大丈夫です。";
+"call_audio_output" = "出力";
+"call_device_system" = "システムのデフォルト";
+"call_studio" = "Studio";
+"call_studio_start" = "Studio を開始";
+"studio_source" = "音声と画面の取得元";
+"studio_source_none" = "DAW が起動していません";
+"studio_source_hint" = "DAW を開いてください。Studio はその音声とウインドウを送ります。";
+"studio_screen" = "画面";
+"studio_screen_off" = "表示しない";
+"studio_screen_app_windows" = "%@ のウインドウ";
+"studio_screen_displays" = "画面全体";
+"studio_screen_windows" = "ウインドウ1つ";
+"studio_screen_display_hint" = "この画面のすべてが表示されます。通知も含みます。Konstruct のウインドウは表示されません。";
+"studio_problem_program" = "Studio を停止しました：%@ から音声を取得できませんでした。一度再生してから、もう一度開始してください。";
+"studio_problem_screen" = "%@ のウインドウは表示されていません：Konstruct に画面収録を許可し、ウインドウを開いたままにしてください。音声は続いています。";
+"studio_open_screen_settings" = "画面収録の設定を開く";
+"studio_source_generic" = "DAW";
+"studio_check_window_title" = "Studio のチェック";
+"studio_check_menu" = "Studio をチェック…";
+"studio_check_subtitle" = "音声・画面・マイクをこの Mac でチェックします。何も送信されません。";
+"studio_check_in_call" = "通話中はチェックできません：マイクを通話が使用しています。";
+"studio_check_again" = "もう一度チェック";
+"studio_check_program" = "プログラムの音声";
+"studio_check_left" = "L";
+"studio_check_right" = "R";
+"studio_check_clip" = "クリップ";
+"studio_check_clip_reset" = "リセット";
+"studio_check_screen" = "画面";
+"studio_check_screen_waiting" = "ウインドウを待っています…";
+"studio_check_screen_none" = "表示するウインドウがありません";
+"studio_check_key_held" = "%@ が押されています";
+"studio_check_key_up" = "%@ を押し続けてトークキーを試してください";
+"studio_check_all_good" = "Studio の準備ができました。";
+"studio_allow_microphone" = "マイクを許可";
+"studio_finding_no_source" = "DAW が起動していません。DAW を開いて上で選択してください。";
+"studio_finding_never_played" = "%@ は起動後まだ何も再生していません。再生してからもう一度チェックしてください。";
+"studio_finding_sample_rate" = "出力デバイスは %ld Hz で動作していますが、Studio は 48,000 Hz のみ送信します。DAW または Audio MIDI 設定で 48 kHz にしてください。";
+"studio_finding_capture_failed" = "%@ の音声を取得できませんでした。詳細はログにあります。";
+"studio_finding_silent" = "%@ から無音しか届きません。再生中であれば、「プライバシーとセキュリティ → 画面収録とシステムオーディオ録音」で Konstruct を許可してください。";
+"studio_finding_clipping" = "プログラムが 0 dBFS に達しています：相手側でもクリップします。マスターを下げてください。";
+"studio_finding_screen_permission" = "画面収録の許可がありません：相手には DAW のウインドウが見えません。";
+"studio_finding_screen_no_window" = "%@ のウインドウが画面にありません。";
+"studio_finding_mic_permission" = "マイクへのアクセスがありません：トークバックは聞こえません。";
+"studio_talkback" = "Studio 中のマイク";
+"studio_talkback_hold" = "押して話す";
+"studio_talkback_always" = "常にオン";
+"studio_talkback_always_menu" = "Studio 中はマイクを常にオン";
+"studio_talk" = "話す";
+"studio_talk_hint" = "ボタンまたはどのアプリでも %@ を押し続けます。双方がヘッドホンなら「常にオン」を選んでください。";
+"studio_talking" = "送話中";
+"studio_talk_waiting" = "押して話す";
+"call_studio_stop" = "Studio を終了";
+"studio_screen_window_title" = "ホストの画面";
+"studio_screen_waiting" = "ホストの画面を待っています…";
+
+/* Chat media gallery (todo 327) */
+"profile_media_section" = "メディア";
+"chat_media_title" = "チャットのメディア";
+"chat_media_tab_visual" = "写真と動画";
+"chat_media_tab_files" = "ファイル";
+"chat_media_empty_visual" = "このチャットにはまだ写真や動画がありません";
+"chat_media_empty_files" = "このチャットにはまだファイルがありません";
+
+/* Privacy and rules (LegalView) */
+"legal_title" = "プライバシーとルール";
+"legal_privacy_section" = "プライバシー";
+"legal_privacy_content" = "メッセージを読み、通話を聞けるのは、あなたと相手だけです。当方にはできません。";
+"legal_privacy_identity" = "電話番号、メール、名前は不要です。広告も追跡もありません。";
+"legal_privacy_server" = "サーバーではメッセージは暗号化された状態でのみ保管され、約1週間で削除されます。";
+"legal_privacy_device" = "チャットの履歴と鍵は、お使いの端末に保存されます。";
+"legal_privacy_full" = "ポリシー全文";
+"legal_rules_section" = "ルール";
+"legal_rules_age" = "Konstructは16歳以上の方を対象としています。";
+"legal_rules_people" = "人を脅したり、嫌がらせをしたり、だましたりしないでください。";
+"legal_rules_content" = "児童が関わる性的コンテンツや、本人の同意のない私的な画像を共有しないでください。";
+"legal_rules_law" = "スパムやマルウェアを送ったり、法律に違反したりしないでください。";
+"legal_rules_consequence" = "迷惑行為は容認しません。ルールに反するアカウントは制限または閉鎖することがあります。";
+"legal_rules_full" = "利用規約全文";
+"legal_report_section" = "ルールに反する人がいたら";
+"legal_report_how" = "相手のプロフィールを開き、「%@」を選んでください。どのアカウントかが当方に伝わり、相手からのメッセージや通話は届かなくなります。メッセージの内容は送信されません。";
+"legal_report_write" = "深刻な場合はご連絡ください：";
+"licenses_section" = "オープンソース";
+"licenses_title" = "オープンソースライセンス";
+"licenses_intro" = "Konstructはオープンソースで、以下のプロジェクトを使用しています。タップするとライセンスを表示します。";
+"licenses_source" = "Konstructのソースコード";
+"onboarding_legal" = "続行すると、ルールとプライバシーポリシーに同意したことになります";
+
+"chat_continue_section" = "チャット";
+"chat_continue_action" = "新しいアカウントで続ける";
+"chat_continue_hint" = "相手がアカウントを失い、新しく作り直した場合";
+"chat_continue_picker_title" = "新しいアカウント";
+"chat_continue_picker_note" = "一覧にない場合は、先に新しいアカウントをQRコードで追加してください。";
+"chat_continue_added" = "追加日：%@";
+"chat_continue_title" = "%@とのチャットとして続けますか？";
+"chat_continue_message" = "同じ人だと確信できる場合だけ行ってください（会った、または電話で話したなど）。メッセージはここに残り、新しいメッセージは新しいアカウントに送られます。以前のメッセージへの返信と編集はできなくなります。この操作は取り消せます。";
+"chat_continue_confirm" = "続ける";
+"chat_continue_failed" = "チャットは変更されませんでした。もう一度お試しください。";
+"chat_continues_line" = "ここから新しいアカウント";
+"chat_continues_with" = "現在は%@と継続中";
+"chat_past_account_until" = "%1$@（%2$@まで）";
+"chat_past_account_deleted" = "削除した連絡先";
+"chat_separate_action" = "以前のアカウントを分ける";
+"chat_separate_title" = "チャットを分けますか？";
+"chat_separate_message" = "以前のアカウントとそのメッセージは別のチャットに戻ります。新しいアカウントのメッセージはここに残ります。";
+"chat_separate_confirm" = "分ける";
+
+"shared_chat_give_action" = "メッセージを渡す";
+"shared_chat_give_hint" = "相手の新しいアカウントに以前のメッセージを渡します";
+"shared_chat_take_action" = "チャットを受け取る";
+"shared_chat_take_hint" = "自分のアカウントを失い、相手にメッセージが残っている場合";
+"shared_chat_remove_action" = "コピーを削除";
+"shared_chat_copy_detail" = "%1$@から、メッセージ：%2$d件、%3$@〜%4$@";
+"shared_chat_remove_title" = "コピーを削除しますか？";
+"shared_chat_remove_message" = "この方法で受け取ったメッセージ、写真、ファイルはすべてこのデバイスから消えます。自分で送受信したものは残ります。";
+"shared_chat_remove_confirm" = "削除";
+"shared_chat_copy_line" = "%@からのコピー";
+"shared_chat_copy_end" = "コピーはここまで";
+"shared_chat_copy_mark" = "コピー";
+"shared_chat_give_intro" = "%@は、新しいアカウントになる前にやり取りしたメッセージを受け取ります。ほかのチャットや通話は渡されません。";
+"shared_chat_give_how" = "同じWi‑Fiにつなぎ、近くにいてください。相手のデバイスであなたのプロフィール →「チャットを受け取る」を開き、表示されたコードをスキャンします。";
+"shared_chat_size" = "メッセージ：%1$d件、%2$@〜%3$@";
+"shared_chat_nothing" = "渡すメッセージはありません。";
+"shared_chat_looking" = "相手のデバイスを探しています…";
+"shared_chat_not_seen" = "まだお互いのデバイスが見つかりません。両方が同じWi‑Fiにあるか確認してください。ゲスト用や公共のネットワークではデバイス同士がつながらないことが多く、どちらかのスマートフォンのテザリングが役立ちます。";
+"shared_chat_awaiting_title" = "返事を待っています";
+"shared_chat_awaiting" = "%@が渡される量を見て決めています。メッセージはまだ送信されていません。";
+"shared_chat_declined_title" = "受け取られませんでした";
+"shared_chat_declined" = "相手のデバイスで受け取りが断られました。何も送信されていません。";
+"shared_chat_given_title" = "渡しました";
+"shared_chat_take_intro" = "このコードを%@に直接見せてください。相手はあなたのプロフィール →「メッセージを渡す」を開いてスキャンします。両方のデバイスを同じWi‑Fiにつないでください。";
+"shared_chat_take_note" = "コードを誰にも送らないでください。あなたにメッセージを渡せるようになります。";
+"shared_chat_asked_title" = "このメッセージを受け取りますか？";
+"shared_chat_asked_from" = "%@から";
+"shared_chat_asked_media" = "写真とファイル：%@";
+"shared_chat_asked_note" = "内容が変更されていないかを確かめる方法はありません。コピーとして表示され、あとでこの人のプロフィールからまとめて削除できます。";
+"shared_chat_take" = "受け取る";
+"shared_chat_refuse" = "受け取らない";
+"shared_chat_taken_title" = "チャットを受け取りました";
+"shared_chat_count_messages" = "メッセージ：%d件";
+"shared_chat_count_media" = "写真とファイル：%d件";
+"shared_chat_media_missing" = "含まれなかった写真とファイル：%d件。このデバイスにもうないか、サイズが大きすぎます。";
+"shared_chat_added" = "追加されたメッセージ：%d件";
+"shared_chat_kept" = "すでにあったもの：%d件";
+"shared_chat_media_refused" = "追加できなかった写真とファイル：%d件";
+"shared_chat_partly" = "すでに届いた分は残ります。もう一度転送すると残りが追加されます。";
+"shared_chat_failed_not_theirs" = "これは%@のデバイスのコードではありません。何も送信されていません。";
+"shared_chat_failed_not_a_code" = "必要なコードではありません。相手のデバイスであなたのプロフィール →「チャットを受け取る」を開いてもらってください。";
+"shared_chat_failed_other_keys" = "サーバーが示すこのデバイスの鍵が、コードの鍵と一致しません。鍵が差し替えられた可能性があります。メッセージを渡さないでください。";
+"shared_chat_failed_not_from_them" = "メッセージを渡そうとしたのは%@のデバイスではありません。何も追加されていません。";
+"shared_chat_failed_storage" = "このデバイスの空き容量が足りないか、ストレージが応答しません。";

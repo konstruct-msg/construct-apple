@@ -35,6 +35,9 @@ enum MessageStreamParser {
             // SESSION_RESET_INIT: atomic END_SESSION + new X3DH session init in one delivery.
             // Identified path only — sealed deliveries carry a generic outer content_type and
             // are handled below (real type recovered post-unseal via ContentTypeRouting).
+            // Receive guard until `RetiredSessionControl.removeAfter`: without it an identified
+            // END_SESSION falls to the generic guard below, is never yielded, and the cursor does
+            // not pass it.
             if envelope.contentType == .sessionResetInit {
                 let message = ChatMessage(
                     id: envelope.messageID,
@@ -42,7 +45,7 @@ enum MessageStreamParser {
                     to: envelope.recipient.userID,
                     timestamp: UInt64(envelope.timestamp),
                     serverOrderKey: serverOrderKey,
-                    contentType: 24,
+                    contentType: Shared_Proto_Core_V1_ContentType.sessionResetInit.byte,
                     rawPayload: envelope.encryptedPayload
                 )
                 guard message.wire != nil else {
@@ -63,7 +66,7 @@ enum MessageStreamParser {
                     to: envelope.recipient.userID,
                     timestamp: UInt64(envelope.timestamp),
                     serverOrderKey: serverOrderKey,
-                    contentType: 21,
+                    contentType: Shared_Proto_Core_V1_ContentType.sessionReset.byte,
                     // Preserve the raw payload so the END_SESSION handler can read a typed
                     // SessionControl reason hint (e.g. .otpkUnreproducible → 3-DH re-init).
                     // Legacy senders put a 16-byte sentinel here, which simply won't decode.
@@ -154,6 +157,11 @@ enum MessageStreamParser {
                 ConnectionStatusManager.shared.markRequestSucceeded()
             }
             return .heartbeat(cursor: cursor)
+        case .mailboxGap(let gap):
+            // The queue trimmed messages after our cursor before we came back for them: they are
+            // gone, and the person is told (`MailboxGapNotice`).
+            MailboxGapNotice.record(afterCursor: gap.afterCursor, resumesAt: gap.resumesAt)
+            return nil
         case .p2PHandoff(let request):
             // P2P handoff request from server — not yet handled at the stream layer.
             Log.debug("P2P handoff request: session=\(request.p2PSessionID)", category: "MessageStream")

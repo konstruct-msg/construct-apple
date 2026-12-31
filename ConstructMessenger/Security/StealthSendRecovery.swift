@@ -9,7 +9,7 @@
 //  (messaging-service TokenRejected; labels: missing_token / invalid_token /
 //  double_spent / decrypt_failed / redis_error / not_configured). The correct client
 //  reaction is: force a wallet replenish (the rejection proves any cooldown stale),
-//  rebuild the SealedInner — fresh token + fresh delivery tag; the Double-Ratchet
+//  rebuild the SealedInner — fresh token, the same delivery tag: the Double-Ratchet
 //  payload is reused, the ratchet does NOT advance — and retry the sealed path once.
 //
 //  INVARIANT (decisions/sealed-sender-anti-abuse-economics.md): NEVER downgrade to an
@@ -30,6 +30,13 @@ struct StealthDowngradeBlocked: Error {
     let reason: String
 }
 
+/// A first flight the core could not seal: the session it was written on has been replaced. It must
+/// not go any other way — its header names the sender — and can never be sealed later, so the
+/// message is encrypted again (`HeldCopyDelivery`).
+struct FirstFlightNotSealed: Error {
+    let reason: String
+}
+
 enum StealthSendRecovery {
 
     /// True when the error is the server's Privacy Pass enforce rejection.
@@ -41,11 +48,10 @@ enum StealthSendRecovery {
 
     /// The server-side rejection reason ("missing_token", "double_spent", …),
     /// or nil when the error is not a Privacy Pass rejection.
+    /// How it is read is the core's (`privacyPassRefusalLabel`).
     static func rejectionLabel(_ error: Error) -> String? {
-        guard let rpc = error as? RPCError,
-              rpc.code == .failedPrecondition,
-              rpc.message.hasPrefix("privacy_pass:") else { return nil }
-        return String(rpc.message.dropFirst("privacy_pass:".count))
+        guard let rpc = error as? RPCError else { return nil }
+        return privacyPassRefusalLabel(status: UInt32(rpc.code.rawValue), message: rpc.message)
     }
 
     /// Run `send` with the given SealedInner; on enforce rejection replenish the wallet
@@ -62,6 +68,7 @@ enum StealthSendRecovery {
     /// identical `missing_token` refusals, with the message marked failed at the end of it. A
     /// Privacy Pass refusal is proof the credential was not honoured, so the retry pays.
     static func sendSealed<R>(
+        isolation: isolated (any Actor)? = #isolation,
         _ sealedInner: Data,
         rebuild: (_ afterCredentialRejection: Bool) async throws -> Data?,
         send: (Data) async throws -> R

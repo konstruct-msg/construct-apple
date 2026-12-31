@@ -58,29 +58,28 @@ final class ConnectionLoopTests: XCTestCase {
     // MARK: - Reducer: direct-path escalation
 
     func testTransportReducer_DirectFailureDoesNotEscalateWhenVEILFallbackDisabled() {
-        let config = TransportConfig(
-            directFailThreshold: 2,
-            allowDirectToVeilEscalation: false,
-            veilCooldownDuration: 30
-        )
+        var config = TransportConfig.default
+        config.allowDirectToVeilEscalation = false
 
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .rpcFailed(kind: .transportUnknown, via: .direct(.h2), foreground: true),
+            mode: .auto,
             config: config,
             now: Date()
         )
 
         XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
-        XCTAssertFalse(outcome.effects.contains(.invalidateGRPCClient))
+        XCTAssertFalse(outcome.effects.contains(.invalidateGrpcClient))
     }
 
     /// With escalation enabled (the default), reaching the threshold flips to VEIL.
     func testTransportReducer_DirectFailureEscalatesAtThreshold() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .rpcFailed(kind: .transportUnknown, via: .direct(.h2), foreground: true),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -94,16 +93,17 @@ final class ConnectionLoopTests: XCTestCase {
 
     func testTransportReducer_AutoOnCensoredNetwork_StartsDirectNotVeil() {
         // A device in a "censored" timezone/region must still begin on direct.
-        let initial = TransportState.initial(mode: .auto, censored: true, reachable: true)
+        let initial = TransportState.initial(mode: .auto, reachable: true)
         XCTAssertEqual(initial, .direct(consecutiveFails: 0))
     }
 
     func testTransportReducer_AutoToggleOnCensored_DoesNotForceVeil() {
         // Toggling to .auto on a censored network must NOT force a VEIL probe; it
         // keeps the current (working) direct path and lets failures drive escalation.
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .veilModeChanged(.auto, censored: true),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -115,9 +115,10 @@ final class ConnectionLoopTests: XCTestCase {
     func testTransportReducer_NetworkPathChange_AutoCensored_DoesNotStartProxy() {
         // A network-path change on a censored network in auto mode recomputes the
         // starting state — it must land on direct without requesting a proxy start.
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
             event: .networkPathChanged(reachable: true, censored: true, mode: .auto),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -128,12 +129,13 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// Mode `.on` still force-activates VEIL regardless of the censored heuristic.
     func testTransportReducer_ModeOn_ForcesVeilProbing() {
-        let initial = TransportState.initial(mode: .on, censored: false, reachable: true)
+        let initial = TransportState.initial(mode: .on, reachable: true)
         XCTAssertEqual(initial, .veilProbing)
 
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .veilModeChanged(.on, censored: false),
+            mode: .on,
             config: .default,
             now: Date()
         )
@@ -146,16 +148,17 @@ final class ConnectionLoopTests: XCTestCase {
     /// later) must NOT re-activate VEIL. The reducer rejects the stale proxyStarted and tears
     /// the stray proxy down, so OFF stays OFF.
     func testTransportReducer_StaleProxyStartedWhileDirect_DoesNotReactivateVEIL() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .proxyStarted(relay: "relay.example:443", port: 49262, restarted: false),
+            mode: .auto,
             config: .default,
             now: Date()
         )
 
         XCTAssertEqual(outcome.state, .direct(consecutiveFails: 0))
         XCTAssertTrue(outcome.effects.contains(.requestProxyStop))
-        XCTAssertFalse(outcome.effects.contains(.invalidateGRPCClient))
+        XCTAssertFalse(outcome.effects.contains(.invalidateGrpcClient))
     }
 
     // MARK: - Router (async, with mock effectors)
@@ -181,7 +184,9 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertEqual(proxyStartCalls, 0)
     }
 
-    func testTransportRouter_AutoDeescalatesWhenDirectSucceedsUnderVEIL() async {
+    /// A call that left over the direct path answers after VEIL came up. iPhone, 2026-12-20 03:21:45:
+    /// VEIL was stopped 60 ms after it came up, and the stream opened 11 s later.
+    func testTransportRouter_ALateDirectAnswerLeavesVEILUp() async {
         VeilProxyStore.saveMode(.auto)
 
         let proxy = MockProxyEffector(startEvent: .proxyStarted(relay: "relay.example:443", port: 49262, restarted: false))
@@ -197,17 +202,28 @@ final class ConnectionLoopTests: XCTestCase {
 
         // Proxy start is an async follow-up off the router actor (6e86300a — the FSM must
         // stay responsive during a probe), so `send` returns while the state is still
-        // .veilProbing. De-escalation is guarded on .veilActive, so the success has to
-        // arrive after proxyStarted lands — which is also the real ordering on device.
+        // .veilProbing. The answer has to arrive after proxyStarted lands.
         let reachedActive = await waitForVeilActive(router)
         XCTAssertTrue(reachedActive, "Router never reached .veilActive — proxy start did not land")
 
         await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
 
         let snapshot = await router.snapshot()
-        XCTAssertEqual(snapshot.state, .direct(consecutiveFails: 0))
+        XCTAssertEqual(snapshot.state.currentRelay, "relay.example:443")
         let stopCalls = await proxy.stopCalls()
-        XCTAssertEqual(stopCalls, 1)
+        XCTAssertEqual(stopCalls, 0)
+    }
+
+    /// The pool is the effector's: what failed on one network is forgotten on the next.
+    func testTransportRouter_TellsTheEffectorOfAnotherNetwork() async {
+        let proxy = MockProxyEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: proxy, channelEffector: MockChannelEffector(), uiEffector: MockUIEffector()
+        )
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .off))
+        await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
+        let heard = await proxy.networkChangesHeard()
+        XCTAssertEqual(heard, 1)
     }
 
     func testTransportRouter_AutoCensored_StaysDirectUntilRealFailure() async {
@@ -243,17 +259,16 @@ final class ConnectionLoopTests: XCTestCase {
     /// `TransportConfig.midSessionDeathWeight`. The original point of the test (QUIC reaches the
     /// router at all) is preserved by moving it to the open-failure kind.
     func testTransportReducer_StreamFailedQuic_CountsTowardDirectFails() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(
-                method: .quic,
-                kind: .openTimeout,
-                via: .direct(.h3)
+            event: .streamFailed(kind: .openTimeout,
+                via: .direct(.quic)
             ),
+            mode: .auto,
             config: .default,
             now: Date()
         )
-        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 1))
+        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 1, streamFails: 1))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
     }
 
@@ -264,9 +279,10 @@ final class ConnectionLoopTests: XCTestCase {
     /// of two — `.streamOpened` and `.rpcSucceeded` both reset the counter, and this network keeps
     /// granting both. The device stayed on direct indefinitely and never escalated.
     func testTransportReducer_StreamDiedMidSession_EscalatesOnTheFirstOne() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.h3)),
+            event: .streamFailed(kind: .midSessionTimeout, via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -278,17 +294,19 @@ final class ConnectionLoopTests: XCTestCase {
     /// rpcFailed). Amended 2026-08-11: the first event was `.midSessionTimeout`, which now
     /// escalates on its own; the two-tick path this test exists for is the open-failure one.
     func testTransportReducer_StreamFailedTwice_EscalatesToVeilProbing() {
-        let first = TransportReducer.reduce(
+        let first = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
-            event: .streamFailed(method: .quic, kind: .openTimeout, via: .direct(.h3)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
-        XCTAssertEqual(first.state, .direct(consecutiveFails: 1))
+        XCTAssertEqual(first.state, .direct(consecutiveFails: 1, streamFails: 1))
 
-        let second = TransportReducer.reduce(
+        let second = TransportReducer.route(
             state: first.state,
-            event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.h2)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -296,28 +314,41 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertTrue(second.effects.contains(.requestProxyStart))
     }
 
+    /// The answer to a call between two streams that did not open forgives neither of them: a network
+    /// that filters lets the small answers through. Mutation: drop `streamFails` from the mapping.
+    func testTransportReducer_AnAnswerDoesNotForgiveAStream() {
+        var state = TransportState.direct(consecutiveFails: 0)
+        for event: TransportEvent in [
+            .streamFailed(kind: .openTimeout, via: .direct(.h2)),
+            .rpcSucceeded(via: .direct(.h2), latencyMs: 50),
+            .streamFailed(kind: .openTimeout, via: .direct(.h2))
+        ] {
+            state = TransportReducer.route(state: state, event: event, mode: .auto, config: .default, now: Date()).state
+        }
+        XCTAssertEqual(state, .veilProbing)
+    }
+
     /// mode=off must not escalate on stream failures either.
     func testTransportReducer_StreamFailed_DoesNotEscalateWhenVEILFallbackDisabled() {
-        let config = TransportConfig(
-            directFailThreshold: 2,
-            allowDirectToVeilEscalation: false,
-            veilCooldownDuration: 30
-        )
-        let outcome = TransportReducer.reduce(
+        var config = TransportConfig.default
+        config.allowDirectToVeilEscalation = false
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 1),
-            event: .streamFailed(method: .h2, kind: .openTimeout, via: .direct(.h2)),
+            event: .streamFailed(kind: .openTimeout, via: .direct(.h2)),
+            mode: .auto,
             config: config,
             now: Date()
         )
-        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2))
+        XCTAssertEqual(outcome.state, .direct(consecutiveFails: 2, streamFails: 1))
         XCTAssertFalse(outcome.effects.contains(.requestProxyStart))
     }
 
     /// Successful stream open clears the fail streak (data plane recovered).
     func testTransportReducer_StreamOpened_ResetsDirectFails() {
-        let outcome = TransportReducer.reduce(
-            state: .direct(consecutiveFails: 2),
-            event: .streamOpened(method: .quic, via: .direct(.h3)),
+        let outcome = TransportReducer.route(
+            state: .direct(consecutiveFails: 2, streamFails: 1),
+            event: .streamOpened(via: .direct(.quic)),
+            mode: .auto,
             config: .default,
             now: Date()
         )
@@ -326,14 +357,15 @@ final class ConnectionLoopTests: XCTestCase {
 
     /// Auto + censored still starts direct; stream failure is what escalates (not geography).
     func testTransportReducer_AutoCensored_StreamFailsEscalateNotGeography() {
-        let initial = TransportState.initial(mode: .auto, censored: true, reachable: true)
+        let initial = TransportState.initial(mode: .auto, reachable: true)
         XCTAssertEqual(initial, .direct(consecutiveFails: 0))
 
         var state = initial
         for _ in 0..<2 {
-            let o = TransportReducer.reduce(
+            let o = TransportReducer.route(
                 state: state,
-                event: .streamFailed(method: .quic, kind: .midSessionTimeout, via: .direct(.h3)),
+                event: .streamFailed(kind: .midSessionTimeout, via: .direct(.quic)),
+                mode: .auto,
                 config: .default,
                 now: Date()
             )
@@ -342,55 +374,77 @@ final class ConnectionLoopTests: XCTestCase {
         XCTAssertEqual(state, .veilProbing)
     }
 
-    func testTransportEvent_StreamLabels_AreStable() {
-        let fail = TransportEvent.streamFailed(
-            method: .quic,
-            kind: .midSessionTimeout,
-            via: .direct(.h3)
+    /// The stream hears of a new way once the channel manager would dial it, and of nothing else.
+    /// Mutations: tell it before the effects; tell it after every event; do not number the networks;
+    /// do not number the channels.
+    func testTheStreamHearsOfTheRouteOnceTheChannelTakesIt() async {
+        let channel = MockChannelEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: MockProxyEffector(), channelEffector: channel, uiEffector: MockUIEffector()
         )
-        XCTAssertTrue(fail.shortLabel.contains("stream-fail"))
-        XCTAssertTrue(fail.shortLabel.contains("quic"))
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        let before = await router.streamRoute
+        let told = Told()
+        await router.onStreamRouteMoved { told.add() }
 
-        let sup = TransportEvent.streamSuppressed(method: .quic, ttlSeconds: 300)
-        XCTAssertTrue(sup.shortLabel.contains("stream-suppress"))
-        XCTAssertTrue(sup.shortLabel.contains("300"))
+        await router.send(.rpcSucceeded(via: .direct(.h2), latencyMs: 50))
+        XCTAssertEqual(told.count, 0, "nothing moved")
+
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        var route = await router.streamRoute
+        XCTAssertEqual(route.network, before.network + 1)
+        XCTAssertEqual(told.count, 1)
+
+        await channel.duringInvalidation { [weak router] in await router?.streamRoute }
+        await router.send(.rpcFailed(kind: .wentSilent, via: .direct(.h2), foreground: true))
+        route = await router.streamRoute
+        XCTAssertEqual(route.state, .veilProbing)
+        XCTAssertGreaterThan(route.channel, before.channel)
+        let meanwhile = await channel.seen
+        XCTAssertNotEqual(meanwhile?.state, .veilProbing, "the channel still took the old way")
     }
 
-    // `mapStreamFailureKind` is a pure classifier but lives on the @MainActor
-    // `MessageStreamManager`, so the test has to be isolated to reach it synchronously.
-    @MainActor
-    func testMapStreamFailureKind_TimeoutAndWrite() {
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .streamTimeout,
-                error: nil,
-                wasConnected: false
-            ),
-            .openTimeout
+    /// A transfer asks the channel, not the router, whether it may start, so the two are told in an
+    /// order that leaves no gap to go directly in: "coming up" before the old port goes, "settled"
+    /// after the new one is there. Mutations: say either on the other side of the effects; never say it.
+    func testTheChannelHearsOfAFrontComingUpBeforeItsPortGoes() async {
+        let channel = MockChannelEffector()
+        let router = TransportRouter(
+            config: .default, proxyEffector: MockProxyEffector(startEvent: .proxyStarted(relay: "b", port: 2, restarted: true)),
+            channelEffector: channel, uiEffector: MockUIEffector()
         )
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .streamTimeout,
-                error: nil,
-                wasConnected: true
-            ),
-            .midSessionTimeout
-        )
-        let writeErr = RPCError(code: .unavailable, message: "Write failed.")
-        XCTAssertEqual(
-            MessageStreamManager.mapStreamFailureKind(
-                rpcKind: .transportUnknown,
-                error: writeErr,
-                wasConnected: true
-            ),
-            .writeFailed
-        )
+        await router.send(.networkPathChanged(reachable: true, censored: false, mode: .auto))
+        await router.send(.rpcFailed(kind: .wentSilent, via: .direct(.h2), foreground: true))
+        var state = await router.state
+        for _ in 0..<200 where state.veilPort == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+            state = await router.state
+        }
+        let up = await channel.told
+        XCTAssertEqual(up.suffix(3), ["coming up", "port 2", "settled"])
+
+        await channel.forget()
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        await router.send(.frontDialFailed(relay: "b", port: 2))
+        let down = await channel.told
+        XCTAssertTrue(down.contains("no port"), "\(down)")
+        XCTAssertLessThan(down.firstIndex(of: "coming up") ?? .max, down.firstIndex(of: "no port") ?? 0, "\(down)")
+    }
+
+    /// Mutation: one label for both carriers of the direct path.
+    func testTransportEvent_StreamLabels_NameTheCarrier() {
+        XCTAssertEqual(TransportEvent.streamFailed(kind: .midSessionTimeout, via: .direct(.quic)).shortLabel,
+                       "stream-fail(kind=midSessionTimeout, via=direct-quic)")
+        XCTAssertEqual(TransportEvent.streamOpened(via: .direct(.h2)).shortLabel, "stream-open(via=direct-h2)")
+        XCTAssertEqual(TransportEvent.streamOpened(via: .veil(port: 1, relay: "front")).shortLabel, "stream-open(via=veil)")
     }
 }
 
 private actor MockProxyEffector: ProxyEffector {
     private var starts = 0
     private var stops = 0
+    private var networkChanges = 0
     private let startEvent: TransportEvent
 
     init(startEvent: TransportEvent = .proxyStartFailed(relay: nil, reason: "unexpected")) {
@@ -405,14 +459,31 @@ private actor MockProxyEffector: ProxyEffector {
     func listenerIsAlive() async -> Bool { true }
 
     func stop() async { stops += 1 }
+    func demote(relay address: String) async { _ = address }
     func updateRelays(_ relays: [VeilRelay]) async { _ = relays }
+    func networkChanged() async { networkChanges += 1 }
+    func networkChangesHeard() -> Int { networkChanges }
     func startCalls() -> Int { starts }
     func stopCalls() -> Int { stops }
 }
 
+private final class Told: @unchecked Sendable {
+    private let lock = NSLock()
+    private var told = 0
+    func add() { lock.withLock { told += 1 } }
+    var count: Int { lock.withLock { told } }
+}
+
 private actor MockChannelEffector: ChannelEffector {
-    func invalidateClient() async {}
-    func setVeilPort(_ port: UInt16?) async { _ = port }
+    private var look: (@Sendable () async -> StreamRoute?)?
+    private(set) var seen: StreamRoute?
+    func duringInvalidation(_ look: @escaping @Sendable () async -> StreamRoute?) { self.look = look }
+    func invalidateClient() async { if let look { seen = await look() } }
+    /// What it was told of the port and of a front coming up, in order.
+    private(set) var told: [String] = []
+    func forget() { told = [] }
+    func setVeilPort(_ port: UInt16?) async { told.append(port.map { "port \($0)" } ?? "no port") }
+    func setVeilComingUp(_ comingUp: Bool) async { told.append(comingUp ? "coming up" : "settled") }
 }
 
 private actor MockUIEffector: UIEffector {

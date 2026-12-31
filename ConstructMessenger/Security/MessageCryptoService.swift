@@ -9,11 +9,6 @@
 import Foundation
 
 final class MessageCryptoService {
-    struct DecryptResult {
-        let plaintext: Data
-        let storageKey: Data  // 32-byte random key — store in MessageKeyStore keyed by message_id
-    }
-
     /// Encrypt one copy, for one device, and return the wire payload the core packed.
     ///
     /// The payload is sent as it is. This returned components until 2026-09-28, and whoever
@@ -32,8 +27,7 @@ final class MessageCryptoService {
         forDevice deviceId: String,
         core: OrchestratorCore?,
         restoreSession: (String) -> Bool,
-        saveSession: (String) -> Bool,
-        archiveSession: (String, ArchiveReason) -> Void
+        saveSession: (String) -> Bool
     ) throws -> Data {
         guard let core = core else {
             throw CryptoManagerError.coreNotInitialized
@@ -71,60 +65,6 @@ final class MessageCryptoService {
             return wire
         } catch {
             throw CryptoManagerError.encryptionFailed
-        }
-    }
-
-    func decryptMessage(
-        _ message: ChatMessage,
-        contactIdOverride: String? = nil,
-        core: OrchestratorCore?,
-        restoreSession: (String) -> Bool,
-        saveSession: (String) -> Void,
-        archiveSession: (String, ArchiveReason) -> Void,
-        tryDecryptWithArchived: (ChatMessage) throws -> Data
-    ) throws -> DecryptResult {
-        guard let core = core else {
-            throw CryptoManagerError.coreNotInitialized
-        }
-
-        // `contactIdOverride` is the sender's device when the envelope named one; `message.from`
-        // is a device on every path that reaches here, because the sealed-sender resolve and the
-        // candidate walk both hand one down. An account id is a defect, and `asDevice` says so
-        // rather than quietly decrypting against the pinned device — which is how a message from
-        // a peer's second device used to be fed to the first device's ratchet, failing to open
-        // and then archiving the healthy session it was never sent on.
-        let peerId = contactIdOverride ?? message.from
-        guard let contactId = SessionAddressing.asDevice(peerId) else {
-            throw CryptoManagerError.sessionNotFound
-        }
-
-        if !core.hasSession(contactId: contactId) {
-            if !restoreSession(contactId) {
-                throw CryptoManagerError.sessionNotFound
-            }
-        }
-
-        guard core.hasSession(contactId: contactId) else {
-            throw CryptoManagerError.sessionNotFound
-        }
-
-        // The whole payload, as it arrived: the core reads every field from it. Rebuilt from the
-        // parsed components, the PN field and the answer to our KEM identity key were lost.
-        guard !message.rawPayload.isEmpty else {
-            Log.error("decryptMessage: \(message.id.prefix(8))… has no wire payload", category: "CryptoManager")
-            throw CryptoManagerError.decryptionFailed
-        }
-        do {
-            let result = try core.decryptWirePayload(contactId: contactId, wirePayload: message.rawPayload)
-            saveSession(contactId)
-            return DecryptResult(plaintext: result.plaintext, storageKey: result.storageKey)
-        } catch {
-            if let plaintext = try? tryDecryptWithArchived(message) {
-                // Archived session decrypt — no storage key available; caller handles appropriately
-                return DecryptResult(plaintext: plaintext, storageKey: Data())
-            }
-            archiveSession(contactId, .decryptionFailed)
-            throw CryptoManagerError.decryptionFailed
         }
     }
 }

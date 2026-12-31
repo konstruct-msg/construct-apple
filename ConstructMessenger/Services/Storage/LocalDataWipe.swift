@@ -56,12 +56,11 @@ enum LocalDataWipe {
             PersistenceController.shared.replaceStoreWithEmpty { sweepContainer() }
         }
 
-        LogCollector.shared.clearLogs()
-        if let logs = directory(.documents)?.appendingPathComponent("Logs", isDirectory: true) {
-            try? FileManager.default.removeItem(at: logs.appendingPathComponent("crashes.log"))
-        }
+        LogCollector.shared.reset()
 
         AccountWipeKeys.wipe()
+        // Their Keychain copy, which the line above does not reach: the switches are back to on.
+        LocalNotificationManager.publishSettingsForExtension()
         // Read again now the journal's rows are gone: on iOS they live in `UserDefaults`, which
         // the line above clears after `.localStoreReplaced` was already posted.
         InviteJournal.shared.reload()
@@ -75,6 +74,7 @@ enum LocalDataWipe {
         RecoveryPhraseVault.shared.forgetPending()
         RecoveryPhraseVault.shared.forgetHeld()
         Task { await MediaSendCache.shared.clear() }
+        TokenWalletService.shared.forget()
         // The push tokens stay — they belong to the install — but their registration went with
         // the account; the next account registers them again.
         PushNotificationManager.shared.forgetServerRegistration()

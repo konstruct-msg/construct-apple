@@ -6,13 +6,19 @@
 
 import Combine
 import Foundation
-import UserNotifications
+@preconcurrency import UserNotifications
 #if canImport(UIKit)
 import UIKit
+#endif
+#if os(macOS)
+import AppKit
 #endif
 
 /// Manages local notifications for background message delivery
 /// Shows user-friendly notifications when messages arrive in background
+/// Main-actor: every caller already runs there; the notification center's own callbacks
+/// (arbitrary queue) hop back before touching state.
+@MainActor
 class LocalNotificationManager: NSObject {
 
     // MARK: - Properties
@@ -36,17 +42,19 @@ class LocalNotificationManager: NSObject {
 
     /// Request notification authorization from user
     /// Call this when user wants to enable notifications
-    func requestAuthorization(completion: @escaping (Bool) -> Void) {
+    func requestAuthorization(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         notificationCenter.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             DispatchQueue.main.async {
-                self.isAuthorized = granted
+                MainActor.assumeIsolated {
+                    self.isAuthorized = granted
 
-                if let error = error {
-                    Log.error("Notification authorization error: \(error)")
+                    if let error = error {
+                        Log.error("Notification authorization error: \(error)")
+                    }
+
+                    Log.info("Notification authorization: \(granted ? "granted" : "denied")")
+                    completion(granted)
                 }
-
-                Log.info("Notification authorization: \(granted ? "granted" : "denied")")
-                completion(granted)
             }
         }
     }
@@ -54,15 +62,18 @@ class LocalNotificationManager: NSObject {
     /// Check current authorization status
     func checkAuthorizationStatus() {
         notificationCenter.getNotificationSettings { settings in
+            let status = settings.authorizationStatus
             DispatchQueue.main.async {
-                self.isAuthorized = settings.authorizationStatus == .authorized
-                Log.debug("Notification authorization status: \(settings.authorizationStatus.rawValue)")
+                MainActor.assumeIsolated {
+                    self.isAuthorized = status == .authorized
+                    Log.debug("Notification authorization status: \(status.rawValue)")
+                }
             }
         }
     }
 
     /// Get detailed notification settings
-    func getNotificationSettings(completion: @escaping (UNNotificationSettings) -> Void) {
+    func getNotificationSettings(completion: @escaping @Sendable (UNNotificationSettings) -> Void) {
         notificationCenter.getNotificationSettings(completionHandler: completion)
     }
 
@@ -92,13 +103,14 @@ class LocalNotificationManager: NSObject {
         post(content, identifier: identifier, coveredByPushOf: "contact_request_received")
     }
 
-    /// Takes back the "New message" push banners when the fetch they woke found nothing to read
-    /// (`PushBannerReplacement.bannersToWithdraw`).
-    func withdrawPushBannersIfNothingUnread(unreadChats: Int) {
+    /// Takes back the "New message" push banners when the fetch they woke found nothing new to
+    /// read (`PushBannerReplacement.bannersToWithdraw`).
+    func withdrawPushBannersIfNothingNew(somethingNew: Bool, deliveredBefore cutoff: Date) {
         notificationCenter.getDeliveredNotifications { [notificationCenter] delivered in
             let ids = PushBannerReplacement.bannersToWithdraw(
                 among: delivered.map(PushBannerReplacement.Delivered.init),
-                unreadChats: unreadChats
+                somethingNew: somethingNew,
+                deliveredBefore: cutoff
             )
             guard !ids.isEmpty else { return }
             notificationCenter.removeDeliveredNotifications(withIdentifiers: ids)
@@ -115,17 +127,36 @@ class LocalNotificationManager: NSObject {
         // asynchronously, causing race conditions during background wakeup.
         // UNUserNotificationCenter silently drops the request if not authorized.
 
-        let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("construct_app_name", comment: "App name")
-        content.body = NSLocalizedString("construct_new_message", comment: "New message")
-        content.sound = .default
-        content.badge = NSNumber(value: 1)
-        content.userInfo = ["type": "newMessage"]
+        guard let content = Self.newMessageContent(MessageAlertSettings(defaults: .standard)) else { return }
 
         // Use a stable per-chat identifier so back-to-back messages in the same
         // conversation collapse to a single banner instead of spamming the lock screen.
-        let identifier = chatId.map { "msg-chat-\($0)" } ?? "msg-\(UUID().uuidString)"
+        let identifier = chatId.map(Self.chatBannerId) ?? "msg-\(UUID().uuidString)"
         post(content, identifier: identifier, coveredByPushOf: "new_message")
+    }
+
+    /// The banner for a new message as the person's switches have it; nil when they turned it off.
+    nonisolated static func newMessageContent(_ settings: MessageAlertSettings) -> UNMutableNotificationContent? {
+        guard settings.shows else { return nil }
+        let content = UNMutableNotificationContent()
+        content.title = NSLocalizedString("construct_app_name", comment: "App name")
+        content.body = NSLocalizedString("construct_new_message", comment: "New message")
+        content.sound = settings.sounds ? .default : nil
+        content.badge = NSNumber(value: 1)
+        content.userInfo = ["type": "newMessage"]
+        return content
+    }
+
+    /// Copies the switches to where the notification extension reads them. On every change, at
+    /// launch, and after a wipe, which puts them back to on.
+    static func publishSettingsForExtension(_ defaults: UserDefaults = .standard) {
+        #if os(iOS)
+        _ = KeychainManager.shared.saveData(
+            MessageAlertSettings(defaults: defaults).published,
+            forKey: KeychainSessionAccounts.messageAlertSettings,
+            accessible: KeychainManager.cryptoKeyAccessible
+        )
+        #endif
     }
 
     /// Posts `content`, unless the server's push banner for this message is already on screen.
@@ -226,33 +257,24 @@ class LocalNotificationManager: NSObject {
 
     // MARK: - Badge Management
 
-    /// Update app badge number
-    func updateBadge(_ count: Int) {
-        Task { @MainActor in
-            // iOS 16+ uses UNUserNotificationCenter.setBadgeCount
-            if #available(iOS 16.0, *) {
-                try? await UNUserNotificationCenter.current().setBadgeCount(count)
-            } else {
-                #if canImport(UIKit)
-                UIApplication.shared.applicationIconBadgeNumber = count
-                #endif
-            }
-            Log.debug("Badge updated to \(count)", category: "LocalNotifications")
-        }
+    /// Set the icon badge to the unread messages in the store. The one way the badge is set:
+    /// until 2026-10-19 nothing set it above zero — `updateBadge` had no caller, the server's push
+    /// carries no badge, and every foreground and every opened chat cleared it — so a person
+    /// could not tell from the icon whether anything was waiting (testers).
+    /// Called on foreground, on leaving it, after a push-woken fetch and when unread changes.
+    func syncBadge() {
+        Task { await syncBadgeNow() }
     }
 
-    /// Clear app badge
-    func clearBadge() {
-        Task { @MainActor in
-            if #available(iOS 16.0, *) {
-                try? await UNUserNotificationCenter.current().setBadgeCount(0)
-            } else {
-                #if canImport(UIKit)
-                UIApplication.shared.applicationIconBadgeNumber = 0
-                #endif
-            }
-            Log.debug("Badge cleared", category: "LocalNotifications")
-        }
+    /// `syncBadge()` for a caller that must not return before the badge is set: a push-woken
+    /// fetch, after which iOS may suspend the process before a detached task runs.
+    @MainActor
+    func syncBadgeNow() async {
+        // A store that cannot be read leaves the badge as it is rather than zeroing it.
+        guard let chats = try? LocalRepositories.chats.chats() else { return }
+        let count = BadgeCount.total(chats.map(\.unreadCount))
+        try? await UNUserNotificationCenter.current().setBadgeCount(count)
+        Log.debug("Badge set to \(count)", category: "LocalNotifications")
     }
 
     // MARK: - Notification Management
@@ -260,7 +282,15 @@ class LocalNotificationManager: NSObject {
     /// Remove all delivered notifications
     func removeAllNotifications() {
         notificationCenter.removeAllDeliveredNotifications()
-        clearBadge()
+    }
+
+    /// The one identifier a chat's "New message" banner carries, so a later read can take it back.
+    nonisolated static func chatBannerId(_ chatId: String) -> String { "msg-chat-\(chatId)" }
+
+    /// Take back the chat's banner once its messages were read on another device.
+    func withdrawChatBanner(chatId: String) {
+        notificationCenter.removeDeliveredNotifications(withIdentifiers: [Self.chatBannerId(chatId)])
+        notificationCenter.removePendingNotificationRequests(withIdentifiers: [Self.chatBannerId(chatId)])
     }
 
     /// Remove notification with specific identifier
@@ -269,12 +299,12 @@ class LocalNotificationManager: NSObject {
     }
 
     /// Get all pending notification requests
-    func getPendingNotifications(completion: @escaping ([UNNotificationRequest]) -> Void) {
+    func getPendingNotifications(completion: @escaping @Sendable ([UNNotificationRequest]) -> Void) {
         notificationCenter.getPendingNotificationRequests(completionHandler: completion)
     }
 
     /// Get all delivered notifications
-    func getDeliveredNotifications(completion: @escaping ([UNNotification]) -> Void) {
+    func getDeliveredNotifications(completion: @escaping @Sendable ([UNNotification]) -> Void) {
         notificationCenter.getDeliveredNotifications(completionHandler: completion)
     }
 }
@@ -283,8 +313,10 @@ class LocalNotificationManager: NSObject {
 
 extension LocalNotificationManager: UNUserNotificationCenterDelegate {
 
-    /// Handle notification when app is in foreground
-    func userNotificationCenter(
+    /// Handle notification when app is in foreground.
+    /// The delegate methods touch no state of ours, so they stay nonisolated and run on whatever
+    /// thread the system calls them on, as before.
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
@@ -299,12 +331,38 @@ extension LocalNotificationManager: UNUserNotificationCenterDelegate {
     }
 
     /// Handle notification tap
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
+
+        #if os(macOS)
+        if response.notification.request.content.categoryIdentifier == IncomingCallAlert.category {
+            let callId = userInfo[IncomingCallAlert.callIdKey] as? String
+            let action = response.actionIdentifier
+            Task { @MainActor in
+                let calls = CallManager.shared
+                let ringing = IncomingCallAlert.ringing(calls.state)?.id
+                switch IncomingCallAlert.response(action: action, notificationCallId: callId, ringingCallId: ringing) {
+                case .answer:
+                    NSApp.activate()
+                    calls.answerIncomingCall(withCamera: false)
+                case .decline:
+                    calls.declineIncomingCall()
+                case .open:
+                    NSApp.activate()
+                case .ignore:
+                    Log.info("Incoming call notification pressed for a call no longer ringing — ignored", category: "Calls")
+                }
+            }
+            // Before the task, not inside it: the system's handler is not Sendable, and it only
+            // needs to hear that the response was taken.
+            completionHandler()
+            return
+        }
+        #endif
 
         Log.debug("Notification tapped: \(userInfo)")
 
@@ -335,7 +393,7 @@ extension LocalNotificationManager: UNUserNotificationCenterDelegate {
     // MARK: - Deep Linking
 
     /// Handle opening specific chat
-    private func handleOpenChat(chatID: String) {
+    private nonisolated func handleOpenChat(chatID: String) {
         // TODO: Implement deep linking to specific chat
         // Post notification for ContentView to handle navigation
         NotificationCenter.default.post(
@@ -348,7 +406,7 @@ extension LocalNotificationManager: UNUserNotificationCenterDelegate {
     }
 
     /// Handle opening chats list
-    private func handleOpenChats() {
+    private nonisolated func handleOpenChats() {
         // TODO: Implement navigation to chats list
         NotificationCenter.default.post(
             name: .openChatsList,
@@ -379,6 +437,48 @@ extension Notification.Name {
 private extension String {
     var localized: String {
         return NSLocalizedString(self, comment: "")
+    }
+}
+
+/// How many unread each chat had when the app was last left. Unread above that is something the
+/// person has not seen, and a push banner may be its only sign; unread at or below it they saw.
+/// What an incoming message asks of the person. One decision for the unread count and the banner:
+/// a message read on another device of ours (ReadSync) is neither — until 2026-10-19 it skipped
+/// the count but still raised a banner, so writing on the Desktop kept the phone ringing.
+enum IncomingAttention {
+    struct Decision: Equatable {
+        let countsAsUnread: Bool
+        let notifies: Bool
+    }
+
+    /// The banner's own visibility test (`InAppNotificationService.isChatVisible`) still applies
+    /// after this; here only what the count and the banner share.
+    static func decide(chatVisible: Bool, readElsewhere: Bool) -> Decision {
+        Decision(countsAsUnread: !chatVisible && !readElsewhere, notifies: !readElsewhere)
+    }
+}
+
+/// The icon badge's number. Pure, so a test reaches it without a notification center.
+enum BadgeCount {
+    static func total(_ unreadByChat: [Int]) -> Int {
+        unreadByChat.reduce(0) { $0 + max($1, 0) }
+    }
+}
+
+enum UnreadSeen {
+    private static let key = "construct.notifications.unreadSeen"
+
+    static func record(_ counts: [String: Int], in defaults: UserDefaults = .standard) {
+        defaults.set(counts.filter { $0.value > 0 }, forKey: key)
+    }
+
+    /// Nil before the first record: then every unread counts as new, which keeps every banner.
+    static func load(from defaults: UserDefaults = .standard) -> [String: Int]? {
+        defaults.dictionary(forKey: key) as? [String: Int]
+    }
+
+    static func somethingNew(seen: [String: Int]?, now: [String: Int]) -> Bool {
+        now.contains { chat, unread in unread > (seen?[chat] ?? 0) }
     }
 }
 
@@ -416,16 +516,21 @@ enum PushBannerReplacement {
         }
     }
 
-    /// The push banners to take back after a push-woken fetch: every "New message" push banner,
-    /// when nothing is unread. The server cannot tell a delivery receipt from a message — on
-    /// purpose, `decisions/sealed-content-type-inside-the-plaintext-frame` — so a receipt arrives
-    /// with the same banner, and opening it found nothing (TODO 123, 2026-10-06). With anything
-    /// unread none is taken back: a receipt that lands just after a real message must not
-    /// withdraw that message's banner, and a blind banner names no chat to match it by.
-    static func bannersToWithdraw(among delivered: [Delivered], unreadChats: Int) -> [String] {
-        guard unreadChats == 0 else { return [] }
+    /// The push banners to take back after a push-woken fetch: every "New message" push banner
+    /// delivered before the fetch began, when nothing new is waiting to be read. The server
+    /// cannot tell a delivery receipt from a message — on purpose,
+    /// `decisions/sealed-content-type-inside-the-plaintext-frame` — so a receipt arrives with the
+    /// same banner, and opening it found nothing (TODO 123, 2026-10-06).
+    ///
+    /// "New" is unread that grew since the app was last left (`UnreadSeen`), not unread at all.
+    /// A real message's banner is the push's own — ours is not posted beside it, see `post` — so
+    /// it must stay while that message is unread; but until 2026-10-17 any unread chat kept every
+    /// banner, and one old unread chat is the usual state, so receipts kept their banners almost
+    /// always. A banner delivered after the fetch began may be for a message it did not see.
+    static func bannersToWithdraw(among delivered: [Delivered], somethingNew: Bool, deliveredBefore cutoff: Date) -> [String] {
+        guard !somethingNew else { return [] }
         return delivered
-            .filter { $0.fromPush && $0.activity == "new_message" }
+            .filter { $0.fromPush && $0.activity == "new_message" && $0.date <= cutoff }
             .map(\.identifier)
     }
 

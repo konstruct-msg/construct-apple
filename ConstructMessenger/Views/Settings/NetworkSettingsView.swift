@@ -5,6 +5,21 @@
 
 import SwiftUI
 
+/// The field an access link is pasted into.
+private struct AccessLinkPaste: ViewModifier {
+    @Binding var isPresented: Bool
+    @Binding var text: String
+    let take: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(NSLocalizedString("access_paste_link", comment: ""), isPresented: $isPresented) {
+            TextField(NSLocalizedString("access_paste_link", comment: ""), text: $text)
+            Button(NSLocalizedString("veil_config_import", comment: "")) { take(text) }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        }
+    }
+}
+
 struct NetworkSettingsView: View {
     var showNavBar: Bool = true
 
@@ -34,9 +49,10 @@ struct NetworkSettingsView: View {
     /// server reports the flow disabled — read once per appearance, not per redraw.
     @State private var showingVeilVoucher = false
     @State private var veilVoucherOffered = VeilVoucherAvailability.isOffered
-//    #if DEBUG
+    @State private var accessRequest = AccessRequest()
+    #if DEBUG
     @State private var engineQuicOn = FeatureFlags.engineQuicExperimental
-//    #endif
+    #endif
     #if DEBUG
     @State private var engineQuicObfOn = FeatureFlags.engineQuicObfuscated
     #endif
@@ -73,12 +89,12 @@ struct NetworkSettingsView: View {
                             Text(connectionManager.connectionStatus.text(localized: true))
                                 .font(CTFont.ui(14))
                                 .foregroundStyle(Color.CT.text)
-                            #if DEBUG || INTERNAL_TOOLS
+                            #if DEBUG
                             if connectionManager.connectionStatus != .connected,
                                let phase = connectionManager.connectingPhase {
                                 Text(phase)
                                     .font(CTFont.body)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.CT.debug)
                                     .textSelection(.enabled)
                                     .transition(.opacity)
                             }
@@ -93,14 +109,13 @@ struct NetworkSettingsView: View {
 
                         Spacer()
 
-                        #if DEBUG || INTERNAL_TOOLS
+                        #if DEBUG
                         let displayTransport = streamManager.activeTransport.isEmpty
                             ? streamManager.lastActiveTransport
                             : streamManager.activeTransport
                         let isLive = !streamManager.activeTransport.isEmpty
                         if !displayTransport.isEmpty {
-                            // "H3" = legacy native stack; "QUIC" = engine QUIC (construct-transport).
-                            let isQUIC = displayTransport == "H3" || displayTransport == "QUIC"
+                            let isQUIC = displayTransport == "QUIC"
                             // Lock when the live transport is obfuscated QUIC — at-a-glance proof
                             // the direct traffic is DPI-obfuscated. Production ships plain QUIC, so
                             // this only ever shows in DEBUG when obfuscation is explicitly enabled.
@@ -147,7 +162,7 @@ struct NetworkSettingsView: View {
                         .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
                     }
 
-                    #if DEBUG || INTERNAL_TOOLS
+                    #if DEBUG
                     if let error = connectionManager.lastError {
                         ConstructRowDivider(indent: CTLayout.edgePad)
                         Text(error)
@@ -170,15 +185,15 @@ struct NetworkSettingsView: View {
                 // Product-facing control: off / auto / on. No VEIL name, no relay coords, no
                 // path detail. Enabling auto/on silently fetches signed relay config from the
                 // server then starts if the mode requires it. Technical diagnostics stay under
-                // DEBUG || INTERNAL_TOOLS below (silent-transport-ui).
-                #if !DEBUG && !INTERNAL_TOOLS
+                // DEBUG below (silent-transport-ui); Beta shows what Release shows.
+                #if !DEBUG
                 censorshipProtectionSection
                 #endif
 
                 // Silent-transport (decisions/silent-transport-ui): the external build discloses
                 // NO reachability data — no relay address, path, transport badges, or manual
                 // import. Technical VEIL controls live only on internal builds.
-                #if DEBUG || INTERNAL_TOOLS
+                #if DEBUG
                 // MARK: - Traffic Protection (VEIL) — internal
                 CTSettingsSectionHeader(title: NSLocalizedString("traffic_protection", comment: ""))
                 CTSectionGroup {
@@ -186,7 +201,7 @@ struct NetworkSettingsView: View {
                     HStack {
                         Text(LocalizedStringKey("veil_title"))
                             .font(CTFont.body)
-                            .foregroundColor(Color.CT.textDim)
+                            .foregroundColor(SettingsLayout.rowLabel)
                         Spacer()
                         Picker(LocalizedStringKey("veil_title"), selection: veilModeBinding) {
                             ForEach(VeilMode.allCases, id: \.self) { mode in
@@ -221,18 +236,15 @@ struct NetworkSettingsView: View {
                                     .font(CTIcon.font(CTIcon.caption, weight: .semibold))
                                     .foregroundStyle(pathColor(veilManager.currentTrafficPath))
                                     .accessibilityHidden(true)
-                                Text(relay.address)
+                                Text(relay)
                                     .font(CTFont.mono(NetworkSettingsLayout.relayAddressFontSize))
                                     .foregroundColor(Color.CT.textDim)
                                     .textSelection(.enabled)
                                 Spacer()
-                                let quality = veilManager.qualityForRelay(relay.address)
+                                let quality = veilManager.qualityForRelay(relay)
                                 relayBadge(label: quality.badge, color: quality.badgeColor)
-                                if relay.tlsServerName != nil {
-                                    relayBadge(label: NetworkSettingsLabels.tls, color: Color.CT.accentDim)
-                                    relayBadge(label: NetworkSettingsLabels.obfs4, color: Color.CT.accentDim)
-                                } else {
-                                    relayBadge(label: NetworkSettingsLabels.obfs4, color: Color.CT.accentDim)
+                                if let method = veilManager.activeMethod {
+                                    relayBadge(label: method.label, color: Color.CT.accentDim)
                                 }
                             }
                             .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
@@ -257,31 +269,29 @@ struct NetworkSettingsView: View {
                 // user-facing toggle — confirm it's live via the transport badge in the STATUS
                 // section above ("QUIC" when active, "H2" otherwise).
                 //
-                // The QUIC kill-switch below is visible in DEBUG and on internal TestFlight builds
-                // (INTERNAL_TOOLS) so we can A/B QUIC vs H2 across networks; it is compiled out for
-                // the external release. The Salamander obfuscation toggle stays DEBUG-only: the
-                // production gateway is plain, so enabling obf on a TestFlight build would just get
-                // datagrams dropped (invalid CID) and fall back to H2. Direct path only — ignored
-                // when VEIL is active.
-//                #if DEBUG
+                // The QUIC kill-switch and the Salamander obfuscation toggle below are DEBUG only;
+                // Beta and Release have neither. Obfuscation against the plain production gateway
+                // just gets datagrams dropped (invalid CID) and falls back to H2. Direct path
+                // only — ignored when VEIL is active.
+                #if DEBUG
                 CTSettingsSectionHeader(title: "EXPERIMENTAL", color: .orange)
                 CTSectionGroup {
                     Toggle(isOn: $engineQuicOn) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("QUIC / HTTP-3 transport")
                                 .font(CTFont.ui(14))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.CT.debug)
                             Text("Route the message stream over QUIC instead of H2. Watch the transport badge above to confirm.")
                                 .font(CTFont.caption)
                                 .foregroundStyle(Color.CT.textDim)
                         }
                     }
-                    .tint(.orange)
+                    .tint(Color.CT.debug)
                     .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
                     .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
                     .onChange(of: engineQuicOn) { _, newValue in
                         FeatureFlags.engineQuicExperimental = newValue
-                        streamManager.reconnectForTransportChange()
+                        streamManager.reopen(reason: "QUIC switched")
                     }
 
                     #if DEBUG
@@ -294,26 +304,26 @@ struct NetworkSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("QUIC obfuscation (Salamander)")
                                 .font(CTFont.ui(14))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.CT.debug)
                             Text("Obfuscate QUIC datagrams to evade DPI. Needs a provisioned gateway PSK; otherwise stays plain QUIC.")
                                 .font(CTFont.caption)
                                 .foregroundStyle(Color.CT.textDim)
                         }
                     }
-                    .tint(.orange)
+                    .tint(Color.CT.debug)
                     .disabled(!engineQuicOn)
                     .opacity(engineQuicOn ? 1 : 0.4)
                     .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
                     .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
                     .onChange(of: engineQuicObfOn) { _, newValue in
                         FeatureFlags.engineQuicObfuscated = newValue
-                        streamManager.reconnectForTransportChange()
+                        streamManager.reopen(reason: "QUIC switched")
                     }
                     #endif
                 }
-//                #endif
+                #endif
 
-                #if DEBUG || INTERNAL_TOOLS
+                #if DEBUG
                 // Live FSM diagnostics (internal builds only). Every transport routing decision
                 // flows through one place; this screen is that place.
                 CTSettingsSectionHeader(title: "DIAGNOSTICS (INTERNAL)", color: .orange)
@@ -324,11 +334,11 @@ struct NetworkSettingsView: View {
                         HStack {
                             Text("Transport router state + log")
                                 .font(CTFont.body)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.CT.debug)
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(CTIcon.font(CTIcon.caption, weight: .semibold))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.CT.debug)
                         }
                         .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
                         .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
@@ -406,8 +416,7 @@ struct NetworkSettingsView: View {
         veilManager.mode = newMode
         switch newMode {
         case .off:
-            // didSet already stops + notifies the transport router.
-            veilManager.stop()
+            break // didSet stops discovery and notifies the transport router.
         case .auto, .on:
             // Fetch cert/relay addresses from the server, then connect if the mode requires it.
             // Fully automatic — no coordinates or errors surface in production UI.
@@ -425,7 +434,7 @@ struct NetworkSettingsView: View {
             HStack {
                 Text(LocalizedStringKey("censorship_protection"))
                     .font(CTFont.body)
-                    .foregroundColor(Color.CT.textDim)
+                    .foregroundColor(SettingsLayout.rowLabel)
                 Spacer()
                 Picker(LocalizedStringKey("censorship_protection"), selection: veilModeBinding) {
                     ForEach(VeilMode.allCases, id: \.self) { mode in
@@ -438,9 +447,12 @@ struct NetworkSettingsView: View {
             }
             .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
             .padding(.vertical, NetworkSettingsLayout.rowVerticalPadding)
-        }
 
-        Text(LocalizedStringKey(censorshipProtectionFooterKey))
+            if accessSetup.showsAccess { accessRows }
+        }
+        .modifier(accessLinkPaste)
+
+        Text(LocalizedStringKey(accessSetup.footerKey))
             .font(CTFont.caption)
             .foregroundStyle(Color.CT.textDim)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -448,12 +460,74 @@ struct NetworkSettingsView: View {
             .padding(.vertical, NetworkSettingsLayout.footerVerticalPadding)
     }
 
-    private var censorshipProtectionFooterKey: String {
-        switch veilManager.mode {
-        case .off:  return "censorship_protection_footer_off"
-        case .auto: return "censorship_protection_footer_auto"
-        case .on:   return "censorship_protection_footer_on"
+    /// Whether there is access, never where to (decisions/silent-transport-ui.md).
+    private var accessSetup: AccessSetup {
+        AccessSetup(
+            mode: veilManager.mode,
+            configured: hasVeilAccessConfigured,
+            signedIn: KeychainManager.shared.loadSessionToken() != nil,
+            serverGives: veilVoucherOffered
+        )
+    }
+
+    @ViewBuilder
+    private var accessRows: some View {
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Text(LocalizedStringKey(hasVeilAccessConfigured ? "veil_config_active" : "veil_config_none"))
+            .font(CTFont.body)
+            .foregroundColor(hasVeilAccessConfigured ? Color.CT.accent : Color.CT.textDim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
+            .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
+
+        getAccessRow
+
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Button { veilPasteText = ""; showingVeilPaste = true } label: {
+            veilAccessRow(icon: "doc.on.clipboard", title: NSLocalizedString("access_paste_link", comment: ""))
         }
+        .buttonStyle(.plain)
+
+        if let msg = veilImportMessage { accessNote(msg, isError: veilImportIsError) }
+    }
+
+    @ViewBuilder
+    private var getAccessRow: some View {
+        if accessSetup.offersRequest || accessRequest.state == .asking {
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            Button {
+                Task {
+                    await accessRequest.send()
+                    veilVoucherOffered = VeilVoucherAvailability.isOffered
+                    veilTicketRefresh += 1
+                }
+            } label: {
+                veilAccessRow(
+                    icon: "key",
+                    title: NSLocalizedString(accessRequest.state == .asking ? "access_getting" : "access_get", comment: "")
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(accessRequest.state == .asking)
+        }
+        if !hasVeilAccessConfigured, let key = accessRequest.messageKey {
+            accessNote(NSLocalizedString(key, comment: ""), isError: true)
+        }
+    }
+
+    @ViewBuilder
+    private func accessNote(_ text: String, isError: Bool) -> some View {
+        ConstructRowDivider(indent: CTLayout.edgePad)
+        Text(text)
+            .font(CTFont.caption)
+            .foregroundStyle(isError ? Color.CT.danger : Color.CT.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
+            .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
+    }
+
+    private var accessLinkPaste: AccessLinkPaste {
+        AccessLinkPaste(isPresented: $showingVeilPaste, text: $veilPasteText, take: handleVeilImport)
     }
 
     // MARK: - VEIL access (per-user ticket import)
@@ -487,6 +561,8 @@ struct NetworkSettingsView: View {
             .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
             .padding(.vertical, NetworkSettingsLayout.rowVerticalPadding)
 
+            getAccessRow
+
             ConstructRowDivider(indent: CTLayout.edgePad)
             Button { showingVeilScanner = true } label: {
                 veilAccessRow(icon: "qrcode.viewfinder", title: NSLocalizedString("veil_config_scan", comment: ""))
@@ -507,15 +583,7 @@ struct NetworkSettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            if let msg = veilImportMessage {
-                ConstructRowDivider(indent: CTLayout.edgePad)
-                Text(msg)
-                    .font(CTFont.caption)
-                    .foregroundStyle(veilImportIsError ? Color.CT.danger : Color.CT.accent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, NetworkSettingsLayout.rowHorizontalPadding)
-                    .padding(.vertical, NetworkSettingsLayout.compactRowVerticalPadding)
-            }
+            if let msg = veilImportMessage { accessNote(msg, isError: veilImportIsError) }
         }
         .sheet(isPresented: $showingVeilScanner) {
             QRScannerView { code in
@@ -530,11 +598,7 @@ struct NetworkSettingsView: View {
         }) {
             VeilVoucherQRSheet().sheetNavigation()
         }
-        .alert(NSLocalizedString("veil_config_paste", comment: ""), isPresented: $showingVeilPaste) {
-            TextField(NSLocalizedString("veil_config_paste", comment: ""), text: $veilPasteText)
-            Button(NSLocalizedString("veil_config_import", comment: "")) { handleVeilImport(veilPasteText) }
-            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
-        }
+        .modifier(accessLinkPaste)
     }
 
     private func veilAccessRow(icon: String, title: String) -> some View {
@@ -562,7 +626,7 @@ struct NetworkSettingsView: View {
         switch VeilVoucherRedemption.redeem(text) {
         case .success:
             veilImportIsError = false
-            veilImportMessage = NSLocalizedString("veil_config_import_ok", comment: "")
+            veilImportMessage = nil // the row above says that access is there now
             veilTicketRefresh += 1
         case .failure(let err):
             veilImportIsError = true
@@ -596,8 +660,8 @@ struct NetworkSettingsView: View {
             #if DEBUG
             if FeatureFlags.engineQuicExperimental && FeatureFlags.engineQuicObfuscated {
                 let live = streamManager.activeTransport
-                // "QUIC"/"H3" live → obfuscated right now; otherwise on the H2 fallback/connecting.
-                return (live == "QUIC" || live == "H3")
+                // "QUIC" live → obfuscated right now; otherwise on the H2 fallback/connecting.
+                return live == "QUIC"
                     ? "veil_footer_off_obf_active"
                     : "veil_footer_off_obf_fallback"
             }

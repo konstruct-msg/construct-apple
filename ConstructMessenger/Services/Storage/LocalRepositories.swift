@@ -25,12 +25,18 @@ enum LocalRepositories {
         let reactions: any ReactionStore
         let processedMessages: any ProcessedMessageStore
         let calls: any CallStore
-        let pendingChunks: any PendingChunkStore
+        let messageParts: any MessagePartStore
+        let heldCopies: any HeldCopyStore
         let keyValue: any KeyValueStore
         let issuedInvites: any IssuedInviteStore
+        let notes: any NotesStore
+        /// Where the core keeps what it opened and what it processed (`OrchestratorCore.keepOpenedIn`).
+        /// The same store as `messageParts`: handling a split message lets go of its parts too.
+        let core: LocalStore
 
-        /// iOS: Core Data, and the three service stores where they have always been — sealed files
-        /// for chunks, `UserDefaults` for the key-value pairs and the invite journal.
+        /// iOS before the move: Core Data, `UserDefaults` for the key-value pairs and the invite
+        /// journal, and what the core keeps in memory, the waiting parts with it
+        /// (`LocalStoreMessagePartStore.inMemory`).
         static func coreData(_ container: NSPersistentContainer) -> Backing {
             let contacts = CoreDataContactStore(container: container)
             return Backing(
@@ -42,9 +48,12 @@ enum LocalRepositories {
                 reactions: CoreDataReactionStore(container: container),
                 processedMessages: CoreDataProcessedMessageStore(container: container),
                 calls: CoreDataCallStore(container: container),
-                pendingChunks: FilePendingChunkStore(),
+                messageParts: LocalStoreMessagePartStore.inMemory,
+                heldCopies: LocalStoreHeldCopyStore(store: LocalStoreMessagePartStore.inMemory.store),
                 keyValue: DefaultsKeyValueStore(),
-                issuedInvites: DefaultsIssuedInviteStore()
+                issuedInvites: DefaultsIssuedInviteStore(),
+                notes: NoNotesStore(),
+                core: LocalStoreMessagePartStore.inMemory.store
             )
         }
 
@@ -59,9 +68,12 @@ enum LocalRepositories {
                 reactions: LocalStoreReactionStore(session: session),
                 processedMessages: LocalStoreProcessedMessageStore(session: session),
                 calls: LocalStoreCallStore(session: session),
-                pendingChunks: LocalStorePendingChunkStore(session: session),
+                messageParts: LocalStoreMessagePartStore(session: session),
+                heldCopies: LocalStoreHeldCopyStore(session: session),
                 keyValue: LocalStoreKeyValueStore(session: session),
-                issuedInvites: LocalStoreIssuedInviteStore(session: session)
+                issuedInvites: LocalStoreIssuedInviteStore(session: session),
+                notes: LocalStoreNotesStore(session: session),
+                core: session.store
             )
         }
     }
@@ -70,9 +82,20 @@ enum LocalRepositories {
 
     /// The app's store, or the closed one the repositories stand on when it would not open.
     private(set) nonisolated(unsafe) static var session: LocalStoreSession?
+    /// Read as `storeFailure`; with the lock held, or by the first open.
+    private nonisolated(unsafe) static var openFailure: LocalStoreSession.Failure?
+
     /// Why the app's store is not open; nil when it is. The root view shows this instead of the
     /// app, and nothing is written meanwhile: every call on the closed store throws.
-    private(set) nonisolated(unsafe) static var storeFailure: LocalStoreSession.Failure?
+    ///
+    /// Asking opens the store. When it only read what an earlier open had left, the iOS root view
+    /// asked before anything had opened one, heard "no failure", and showed the app over a closed
+    /// store for as long as it ran (481).
+    static var storeFailure: LocalStoreSession.Failure? {
+        guard LocalStoreImport.hasMoved else { return nil }
+        _ = initial
+        return lock.withLock { openFailure }
+    }
 
     /// Once, and without the lock: the getters below take it, and the first of them to run
     /// evaluates this. An iOS install that has not moved yet stands on Core Data and does not open
@@ -84,7 +107,7 @@ enum LocalRepositories {
     /// Whether the repositories stand on `construct.db` — always on macOS, on iOS once moved.
     static var isOnStore: Bool {
         _ = initial
-        return lock.withLock { session != nil || storeFailure != nil }
+        return lock.withLock { session != nil || openFailure != nil }
     }
 
     /// Called once for `initial`, then with the lock held.
@@ -98,12 +121,14 @@ enum LocalRepositories {
         switch opened {
         case .success(let open):
             session = open
-            storeFailure = nil
+            openFailure = nil
+            upgradeLegacyBodies(.localStore(open))
+            maintainMessagesInBackground(open)
             return .localStore(open)
         case .failure(let failure):
             Log.error("LocalRepositories: the app's store is not open — \(failure)", category: "Storage")
             session = nil
-            storeFailure = failure
+            openFailure = failure
             return .localStore(.closed())
         }
     }
@@ -115,13 +140,12 @@ enum LocalRepositories {
         guard LocalStoreImport.hasMoved else { return nil }
         _ = initial
         lock.withLock {
-            guard storeFailure != nil else { return }
+            guard openFailure != nil else { return }
             install(openAppStore())
         }
-        if storeFailure == nil {
-            NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
-        }
-        return storeFailure
+        let failure = storeFailure
+        if failure == nil { announceReplaced() }
+        return failure
     }
 
     /// The account's store goes, and an empty one under a new key takes its place: the key first
@@ -141,7 +165,7 @@ enum LocalRepositories {
             between()
             install(openAppStore())
         }
-        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
+        announceReplaced()
     }
 
     /// iOS, once: copy the Core Data install into `construct.db` and stand on it. The lock is held
@@ -181,13 +205,73 @@ enum LocalRepositories {
                     throw error
                 }
             }
+            upgradeLegacyBodies(.localStore(opened))
             LocalStoreImport.markMoved()
             session = opened
-            storeFailure = nil
+            openFailure = nil
             install(.localStore(opened))
+            maintainMessagesInBackground(opened)
         }
-        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
+        announceReplaced()
         return counts
+    }
+
+    /// The core first, or a message received next is kept in the old store. Not with the lock held:
+    /// the core's own lock is taken before this one (`CryptoManager.orchestratorCore`).
+    private static func announceReplaced() {
+        CryptoManager.shared.keepOpenedMessages()
+        NotificationCenter.default.post(name: .localStoreReplaced, object: nil)
+    }
+
+    /// Before the store is installed, so no write reaches it meanwhile (`LegacyBodyUpgrade`). Not
+    /// in a unit-test host, for the reason `LocalStoreImport.isDueAtLaunch` gives; tested directly.
+    private static func upgradeLegacyBodies(_ backing: Backing) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let started = Date()
+        do {
+            if let counts = try LegacyBodyUpgrade.runIfDue(messages: backing.messages, keyValue: backing.keyValue) {
+                Log.info("LocalRepositories: legacy media bodies — \(counts.converted) converted, \(counts.kept) kept, \(Int(Date().timeIntervalSince(started) * 1000)) ms", category: "Storage")
+            }
+        } catch {
+            Log.error("LocalRepositories: legacy media bodies not converted, again at the next open — \(error)", category: "Storage")
+        }
+        let indexing = Date()
+        do {
+            if let count = try CaptionIndexUpgrade.runIfDue(messages: backing.messages, keyValue: backing.keyValue) {
+                Log.info("LocalRepositories: captions — \(count) indexed, \(Int(Date().timeIntervalSince(indexing) * 1000)) ms", category: "Storage")
+            }
+        } catch {
+            Log.error("LocalRepositories: captions not indexed, again at the next open — \(error)", category: "Storage")
+        }
+    }
+
+    /// Fill the media index (327) and translate older text (314) after opening the store.
+    private static func maintainMessagesInBackground(_ session: LocalStoreSession) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let messages = LocalStoreMessageStore(session: session)
+        let chats = LocalStoreChatStore(session: session)
+        Task.detached(priority: .utility) {
+            let started = Date()
+            do {
+                let indexed = try messages.indexUnindexedMedia()
+                if indexed > 0 {
+                    Log.info("LocalRepositories: media index — \(indexed) messages indexed, \(Int(Date().timeIntervalSince(started) * 1000)) ms", category: "Storage")
+                }
+            } catch {
+                Log.error("LocalRepositories: media index not filled, again at the next open — \(error)", category: "Storage")
+            }
+            let textStart = Date()
+            do {
+                let count = try await LegacyBodyUpgrade.convertTexts(chats: chats, messages: messages)
+                if count > 0 {
+                    Log.info("LocalRepositories: legacy text bodies — \(count) converted, \(Int(Date().timeIntervalSince(textStart) * 1000)) ms", category: "Storage")
+                }
+            } catch LocalStoreError.Closed {
+                // The account whose store we were upgrading signed out.
+            } catch {
+                Log.error("LocalRepositories: legacy text conversion stopped, again at the next open — \(error)", category: "Storage")
+            }
+        }
     }
 
     private static func install(_ backing: Backing) {
@@ -200,9 +284,12 @@ enum LocalRepositories {
         _reactions = backing.reactions
         _processedMessages = backing.processedMessages
         _calls = backing.calls
-        _pendingChunks = backing.pendingChunks
+        _messageParts = backing.messageParts
+        _heldCopies = backing.heldCopies
         _keyValue = backing.keyValue
         _issuedInvites = backing.issuedInvites
+        _notes = backing.notes
+        _coreStore = backing.core
     }
 
     // Read under the lock: `replaceAppStore` swaps them all while the app runs, and an
@@ -216,9 +303,12 @@ enum LocalRepositories {
     static var reactions: any ReactionStore { lock.withLock { _reactions } }
     static var processedMessages: any ProcessedMessageStore { lock.withLock { _processedMessages } }
     static var calls: any CallStore { lock.withLock { _calls } }
-    static var pendingChunks: any PendingChunkStore { lock.withLock { _pendingChunks } }
+    static var messageParts: any MessagePartStore { lock.withLock { _messageParts } }
+    static var heldCopies: any HeldCopyStore { lock.withLock { _heldCopies } }
     static var keyValue: any KeyValueStore { lock.withLock { _keyValue } }
     static var issuedInvites: any IssuedInviteStore { lock.withLock { _issuedInvites } }
+    static var notes: any NotesStore { lock.withLock { _notes } }
+    static var coreStore: LocalStore { lock.withLock { _coreStore } }
 
     nonisolated(unsafe) private static var _peerDevices: any PeerDeviceStore = initial.peerDevices
     nonisolated(unsafe) private static var _serverMessageIds: any ServerMessageIdStore = initial.serverMessageIds
@@ -229,15 +319,32 @@ enum LocalRepositories {
     nonisolated(unsafe) private static var _reactions: any ReactionStore = initial.reactions
     nonisolated(unsafe) private static var _processedMessages: any ProcessedMessageStore = initial.processedMessages
     nonisolated(unsafe) private static var _calls: any CallStore = initial.calls
-    nonisolated(unsafe) private static var _pendingChunks: any PendingChunkStore = initial.pendingChunks
+    nonisolated(unsafe) private static var _messageParts: any MessagePartStore = initial.messageParts
+    nonisolated(unsafe) private static var _heldCopies: any HeldCopyStore = initial.heldCopies
     nonisolated(unsafe) private static var _keyValue: any KeyValueStore = initial.keyValue
     nonisolated(unsafe) private static var _issuedInvites: any IssuedInviteStore = initial.issuedInvites
+    nonisolated(unsafe) private static var _notes: any NotesStore = initial.notes
+    nonisolated(unsafe) private static var _coreStore: LocalStore = initial.core
 
     #if DEBUG
+    /// The app's own session while a test's stands in its place.
+    nonisolated(unsafe) private static var setAside: LocalStoreSession??
+
     /// Every repository on `session`, as macOS runs — a test that drives a whole path on the
-    /// crate; `nil` restores the app's.
-    static func useLocalStoreForTesting(_ session: LocalStoreSession?) {
-        lock.withLock { install(session.map(Backing.localStore) ?? initial) }
+    /// crate; `nil` restores the app's. `asAppSession`: also what asks for the store itself
+    /// (`session`: the photo outbox) gets this one.
+    static func useLocalStoreForTesting(_ session: LocalStoreSession?, asAppSession: Bool = false) {
+        lock.withLock {
+            install(session.map(Backing.localStore) ?? initial)
+            if asAppSession, setAside == nil { setAside = .some(self.session) }
+            if session == nil, let app = setAside {
+                self.session = app
+                setAside = nil
+            } else if asAppSession {
+                self.session = session
+            }
+        }
+        CryptoManager.shared.keepOpenedMessages()
     }
 
     /// A test's own store (an in-memory container); `nil` restores the app's.
@@ -289,8 +396,12 @@ enum LocalRepositories {
         _keyValue = store ?? initial.keyValue
     }
 
-    static func usePendingChunksForTesting(_ store: (any PendingChunkStore)?) {
-        _pendingChunks = store ?? initial.pendingChunks
+    static func useMessagePartsForTesting(_ store: (any MessagePartStore)?) {
+        _messageParts = store ?? initial.messageParts
+    }
+
+    static func useHeldCopiesForTesting(_ store: (any HeldCopyStore)?) {
+        _heldCopies = store ?? initial.heldCopies
     }
 
     static func useServerMessageIdsForTesting(_ store: (any ServerMessageIdStore)?) {

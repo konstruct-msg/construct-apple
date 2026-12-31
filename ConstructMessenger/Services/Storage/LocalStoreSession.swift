@@ -28,9 +28,11 @@ final class LocalStoreSession: Sendable {
 
     let store: LocalStore
     private let feed = LocalStoreFeed()
+    private let hasDiskStorage: Bool
 
-    private init(store: LocalStore) {
+    private init(store: LocalStore, hasDiskStorage: Bool = false) {
         self.store = store
+        self.hasDiskStorage = hasDiskStorage
         store.setObserver(observer: feed)
     }
 
@@ -65,11 +67,24 @@ final class LocalStoreSession: Sendable {
                 )
             }
             #endif
-            return .success(LocalStoreSession(store: store))
+            let session = LocalStoreSession(store: store, hasDiskStorage: true)
+            session.collectPhotoFiles()
+            return .success(session)
         } catch {
             let failure = failure(for: error)
             Log.error("LocalStoreSession: not opened — \(failure)", category: "Storage")
             return .failure(failure)
+        }
+    }
+
+    /// The transaction already revoked the job. A failed filesystem sweep does not undo that
+    /// write; opening the database next time collects what was left behind.
+    func collectPhotoFiles() {
+        guard hasDiskStorage else { return }
+        do {
+            _ = try store.collectPhotoFiles()
+        } catch {
+            Log.error("Photo outbox cleanup failed: \(error)", category: "Storage")
         }
     }
 

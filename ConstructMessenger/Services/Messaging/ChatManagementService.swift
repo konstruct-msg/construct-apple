@@ -25,7 +25,7 @@ class ChatManagementService {
         accountAddress: Data? = nil
     ) -> ChatRecord? {
         if user.id == AuthSessionManager.shared.currentUserId {
-            Log.info("Self-chat detected — use Drafts instead", category: "ChatManagementService")
+            Log.info("Self-chat detected — use Notes instead", category: "ChatManagementService")
             return nil
         }
         
@@ -45,7 +45,7 @@ class ChatManagementService {
                 )
                 try contacts.setNames(user.id, username: names.username, displayName: names.displayName)
                 if !existing.isContact { try contacts.markContact(user.id, addedAt: now) }
-                Log.debug("Using existing user: id=\(user.id), username=\(user.username), displayName=\(names.displayName)", category: "ChatManagementService")
+                Log.debug("Using existing user: id=\(user.id)", category: "ChatManagementService")
             } else {
                 var row = ContactRecord.new(id: user.id, isContact: true, addedAt: now)
                 let names = ContactName.applyingServerUsername(
@@ -54,7 +54,7 @@ class ChatManagementService {
                 row.username = names.username
                 row.displayName = names.displayName
                 try contacts.insert(row)
-                Log.debug("Created new user: id=\(user.id), username=\(user.username), displayName=\(names.displayName)", category: "ChatManagementService")
+                Log.debug("Created new user: id=\(user.id)", category: "ChatManagementService")
             }
 
             if let key = identityPublicKey, !key.isEmpty {
@@ -116,10 +116,10 @@ class ChatManagementService {
     /// `hasStoredSessionState`, not `hasSession`: the latter sees only what the core has loaded,
     /// and a chat nobody opened this run has its session on disk only — so this guard used to
     /// skip, leaving a Keychain entry with no contact attached.
-    func archiveSessions(ofPeer userId: String) {
+    func discardSessions(ofPeer userId: String) {
         guard CryptoManager.shared.hasStoredSessionStateForAnyDevice(ofPeer: userId) else { return }
-        let retired = CryptoManager.shared.archiveAllSessions(ofPeer: userId, reason: .manualReset)
-        Log.info("Archived \(retired) crypto session(s) for user: \(userId)", category: "ChatManagementService")
+        let retired = CryptoManager.shared.discardAllSessions(ofPeer: userId)
+        Log.info("Discarded \(retired) crypto session(s) for user: \(userId)", category: "ChatManagementService")
     }
 
     /// Fully remove a contact: delete User, associated Chat + Messages, session, and

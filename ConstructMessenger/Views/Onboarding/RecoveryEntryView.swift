@@ -11,6 +11,7 @@ import SwiftUI
 
 struct RecoveryEntryView: View {
     @Environment(AccountRecoveryViewModel.self) private var vm
+    @Environment(AuthViewModel.self) private var authViewModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,6 +24,12 @@ struct RecoveryEntryView: View {
                     recoveringView
                 case .done:
                     doneView
+                        .onAppear {
+                            // Not `.task`: finishing the session replaces this view, and the work
+                            // must outlive it. Not on the Done button: until this runs, peers
+                            // cannot open a session with this device.
+                            Task { await authViewModel.completeAccountRecovery() }
+                        }
                 case .failed(let msg):
                     failedView(message: msg)
                 }
@@ -47,6 +54,7 @@ struct RecoveryEntryView: View {
             }
             .onAppear { vm.startRecover() }
         }
+        .softTopScrollEdge()
     }
 
     // MARK: - Entry
@@ -61,21 +69,6 @@ struct RecoveryEntryView: View {
                     .font(CTFont.ui(15))
                     .foregroundColor(.secondary)
                     .padding(.horizontal)
-
-                // Identifier
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(NSLocalizedString("recovery_identifier_label", comment: ""))
-                        .font(CTFont.secondary)
-                        .foregroundColor(.secondary)
-                    TextField(NSLocalizedString("recovery_identifier_placeholder", comment: ""),
-                              text: $vm.recoverIdentifier)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .ctInputChrome(.standard)
-                }
-                .padding(.horizontal)
 
                 // 12-word grid
                 Text(NSLocalizedString("recovery_enter_phrase", comment: ""))
@@ -96,7 +89,7 @@ struct RecoveryEntryView: View {
                 if !vm.enteredMnemonic.isEmpty && !vm.enteredMnemonicValid {
                     Text(NSLocalizedString("recovery_invalid_phrase", comment: ""))
                         .font(CTFont.secondary)
-                        .foregroundColor(.red)
+                        .foregroundColor(Color.CT.danger)
                         .padding(.horizontal)
                 }
 
@@ -111,7 +104,7 @@ struct RecoveryEntryView: View {
                         .background(Color.CT.bgMsg)
                         .overlay(Rectangle().stroke(Color.CT.accent, lineWidth: 1))
                 }
-                .disabled(!vm.enteredMnemonicValid || vm.recoverIdentifier.isEmpty)
+                .disabled(!vm.enteredMnemonicValid)
                 .padding(.horizontal)
                 .padding(.bottom)
             }
@@ -127,6 +120,7 @@ struct RecoveryEntryView: View {
                 .foregroundColor(.secondary)
                 .frame(width: 20, alignment: .trailing)
             TextField("", text: $vm.enteredWords[index])
+                .accessibilityLabel(Text(String(format: NSLocalizedString("recovery_word_a11y", comment: ""), index + 1)))
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
@@ -208,7 +202,7 @@ struct RecoveryEntryView: View {
             Spacer()
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(CTFont.ui(48))
-                .foregroundColor(.orange)
+                .foregroundColor(Color.CT.warning)
                 .lineLimit(1).fixedSize()
             Text(NSLocalizedString("recovery_error_title", comment: ""))
                 .font(CTFont.ui(16, weight: .bold))
@@ -246,7 +240,12 @@ struct RecoveryEntryView: View {
                     .font(CTFont.secondary)
                     .foregroundColor(Color.CT.textDim)
             }
-            .padding(.bottom)
+            Text(NSLocalizedString("diagnostics_log_contents", comment: ""))
+                .font(CTFont.caption)
+                .foregroundColor(Color.CT.textDim)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+                .padding(.bottom)
             #endif
         }
     }

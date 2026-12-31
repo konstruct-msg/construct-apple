@@ -60,6 +60,19 @@ final class InviteJournalTests: XCTestCase {
 
     // MARK: - Liveness
 
+    /// TODO 378/A2: the journal keeps a stated ttl, and now asks the core to limit it too.
+    func testAStatedLifetimeExpiresAtItsOwnLimitCappedByTheCore() {
+        let issued = Date(timeIntervalSince1970: 1_700_000_000)
+        let short = InviteIssuance.Mint(jti: "qr", at: issued, ttl: 300)
+        XCTAssertTrue(short.isLive(at: issued.addingTimeInterval(299)))
+        XCTAssertFalse(short.isLive(at: issued.addingTimeInterval(300)))
+        let excessive = InviteIssuance.Mint(jti: "long-link", at: issued, ttl: .max)
+        XCTAssertTrue(excessive.isLive(at: issued.addingTimeInterval(ttl - 1)))
+        XCTAssertFalse(excessive.isLive(at: issued.addingTimeInterval(ttl)))
+        let zero = InviteIssuance.Mint(jti: "expired", at: issued, ttl: 0)
+        XCTAssertFalse(zero.isLive(at: issued))
+    }
+
     func testAnActIsLiveWhileAnyOfItsCodesIs() {
         let now = Date()
         let act = InviteIssuance(kind: .qrSession, mints: [

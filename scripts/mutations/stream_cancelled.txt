@@ -1,0 +1,7 @@
+# A stream the server ended with CANCELLED says nothing about the path (RPCFailureClassifier).
+
+name: cancelled is read as a transport failure
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: if let rpc = error as? RPCError, rpc.code == .cancelled { return .transientCancellation }
+replace: if let rpc = error as? RPCError, rpc.code == .cancelled { return .transportUnknown }

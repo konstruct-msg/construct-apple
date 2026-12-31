@@ -10,10 +10,9 @@
 //  2. Ping (UTF-8) as msgNum=0 succeeds; session is established correctly
 //  3. User message arrives as msgNum=1 after ping — content preserved end-to-end
 //  4. initReceivingSession is idempotent (double-init does not corrupt state)
-//  5. Session survives END_SESSION → removeSession → fresh initSession → messaging resumes
+//  5. Session survives END_SESSION → removeSession → fresh reopenSession → messaging resumes
 //  6. Bidirectional exchange works after ping-first init
-//  7. Stale OTPK loop: after initReceivingSession fails, FailedInitMessageStore prevents
-//     the orphaned-init exception from re-processing the same message forever
+//  7. (Removed 2026-11-08 with the orphaned-init exception and FailedInitMessageStore, todo/252.)
 //
 
 import XCTest
@@ -48,7 +47,7 @@ private final class SessionPeer {
     // MARK: Session init (INITIATOR)
 
     func initSenderSession(to contactId: String, bundle: Bundle) throws {
-        _ = try core.initSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
+        _ = try core.reopenSession(contactId: contactId, recipientBundle: bundleBytes(from: bundle))
     }
 
     // MARK: Encrypt
@@ -56,20 +55,10 @@ private final class SessionPeer {
     /// Encrypt Data (arbitrary bytes) — mirrors encryptOutgoing(plaintext: Data).
     func encrypt(_ data: Data, to contactId: String) throws -> EncryptedComponents {
         let wire = try core.encryptToWire(contactId: contactId, plaintext: data)
-        // The fields, read back from the payload the core packed — for assertions only; decrypt
-        // takes the payload.
-        let result = try wirePayloadUnpack(data: wire)
+        // The number is for assertions only; decrypt takes the payload.
         return EncryptedComponents(
             wirePayload: wire,
-            ephemeralPublicKey: result.dhPublicKey,
-            messageNumber: result.messageNumber,
-            content: result.sealedBox,
-            oneTimePrekeyId: result.oneTimePrekeyId,
-            suiteId: result.suiteId,
-            pqMessageEpoch: result.pqMessageEpoch,
-            pqRatchetField: result.pqRatchetField,
-            kemCiphertext: result.kemCiphertext ?? Data(),
-            kyberPrekeyId: result.kyberOtpkId
+            messageNumber: try wireSummary(wirePayload: wire).messageNumber
         )
     }
 
@@ -103,16 +92,7 @@ private final class SessionPeer {
 private struct EncryptedComponents {
     /// The same message packed as the envelope carries it — what a first message opens from.
     let wirePayload: Data
-    let ephemeralPublicKey: Data
     let messageNumber: UInt32
-    let content: Data
-    let oneTimePrekeyId: UInt32
-    let suiteId: UInt16
-    let pqMessageEpoch: UInt32
-    let pqRatchetField: Data
-    /// The PQXDH v2 header the initiator's first flight carries (empty / 0 otherwise).
-    var kemCiphertext = Data()
-    var kyberPrekeyId: UInt32 = 0
 }
 
 private enum TestError: Error {
@@ -122,6 +102,7 @@ private enum TestError: Error {
 
 // MARK: - Tests
 
+@MainActor
 final class SessionInitFlowTests: XCTestCase {
 
     // MARK: 1. Ping as msgNum=0 — the correct fix
@@ -302,7 +283,7 @@ final class SessionInitFlowTests: XCTestCase {
     // MARK: 7. removeSession → reinit → messages (END_SESSION cycle)
 
     /// Validates the self-recovery path: END_SESSION causes session wipe on both sides,
-    /// then a fresh initSession + initReceivingSession re-establishes E2EE and messages flow.
+    /// then a fresh reopenSession + initReceivingSession re-establishes E2EE and messages flow.
     func testEndSessionCycle_FreshSessionWorks() throws {
         let alice = try SessionPeer()
         let bob   = try SessionPeer()
@@ -382,43 +363,6 @@ final class SessionInitFlowTests: XCTestCase {
         // no silent state corruption.
     }
 
-    // MARK: - Stale OTPK / failed-init store
-
-    /// Test 9: After initReceivingSession fails, the message ID is registered in
-    /// FailedInitMessageStore. A subsequent check returns true, preventing the
-    /// orphaned-init exception in MessageRouter from re-processing the same
-    /// undecryptable message on every reconnect (stale OTPK loop fix).
-    func testFailedInitMessageStore_PreventsReprocessing() {
-        let staleMessageId = UUID().uuidString
-
-        // Start clean
-        XCTAssertFalse(FailedInitMessageStore.shared.contains(staleMessageId),
-                       "Message should not be in the store before being added")
-
-        // Simulate what SessionCoordinator does after initReceivingSession fails
-        FailedInitMessageStore.shared.add(staleMessageId)
-
-        XCTAssertTrue(FailedInitMessageStore.shared.contains(staleMessageId),
-                      "Message must be tracked after failed init")
-
-        // Clean up so other test runs start fresh
-        // (directly remove by adding a fresh store write — in production the store is
-        //  intentionally persistent, but here we just verify the add/contains contract)
-    }
-
-    /// Test 10: FailedInitMessageStore does not block DIFFERENT messages — only the
-    /// specific ID that failed. A new init message with a fresh ID must be re-processable.
-    func testFailedInitMessageStore_DoesNotBlockNewMessages() {
-        let staleId = UUID().uuidString
-        let freshId  = UUID().uuidString
-
-        FailedInitMessageStore.shared.add(staleId)
-
-        XCTAssertTrue(FailedInitMessageStore.shared.contains(staleId),
-                      "Stale message must be blocked")
-        XCTAssertFalse(FailedInitMessageStore.shared.contains(freshId),
-                       "A different (fresh) message must not be blocked")
-    }
 }
 
 // MARK: - Session epoch / "don't nuke a live session" oracle (Phase 0)
@@ -435,6 +379,7 @@ final class SessionInitFlowTests: XCTestCase {
 ///      and re-established, the peer's already-encrypted in-flight (old-ratchet) message can
 ///      no longer be decrypted. Destroying a healthy session therefore loses data — which is
 ///      exactly what the prewarm-vs-restore race did.
+@MainActor
 final class SessionEpochCharacterizationTests: XCTestCase {
 
     private func establish(_ initiator: SessionPeer, _ responder: SessionPeer) throws {

@@ -86,17 +86,20 @@ final class MultiDeviceSendCoordinator {
     /// familiar worry — "we might still be talking to a device someone removed" — is not the
     /// constraint here.
     ///
-    /// *What does bound it is a peer's **new** device.* It receives the envelope (the account
-    /// stream is still written) but the copy inside is sealed to the devices we knew, so it sees
-    /// nothing until we refetch. That is the window this number sets, and five minutes is short
-    /// enough to pass unnoticed by someone still setting the device up — post-link history sync
-    /// is off, so it starts empty regardless — and long enough to cost one request.
+    /// *A peer's **new** device does not bound it either.* The answer to a sealed send names the
+    /// set (`DeviceSetAnswer`), and that is how a sender in an open chat learns of one. This number
+    /// only paces `refreshRecipientDevices`, which remains for a peer the answer says nothing about:
+    /// on another server, or on a server older than the field. Measured 2026-11-05 before the answer
+    /// existed: a new device got nothing 6 min 49 s after linking, because expiry asks nobody.
     ///
-    /// The TTL is the backstop, not the mechanism: `recipientBundles(for:)` also drops an entry
-    /// whose device set no longer matches what `PeerDevice` holds, and that store is rewritten by
-    /// `SessionAddressing.reconcileDevices` from the `active_devices` of **every** bundles
-    /// response, wherever in the app it was made.
+    /// `recipientBundles(for:)` also drops an entry whose device set no longer matches what
+    /// `PeerDevice` holds, and that store is rewritten by `SessionAddressing.reconcileDevices` from
+    /// the `active_devices` of **every** bundles response, wherever in the app it was made.
     private let recipientCacheTTL: TimeInterval = 300
+
+    /// The named set the key server last answered about, per peer (`DeviceSetAnswer.shouldAsk`).
+    /// Memory only: a relaunch costs one more request.
+    private var askedDeviceSet: [String: Set<String>] = [:]
 
     /// When `refreshRecipientDevices` last asked, so a peer whose bundles are unavailable is asked
     /// at the TTL's pace rather than on every chat open.
@@ -107,9 +110,52 @@ final class MultiDeviceSendCoordinator {
     /// drain never suspends between reading it and clearing it in a `defer`.
     private var isDraining = false
 
-    /// Invalidate the own-device cache (call after linking or revoking a device).
+    /// Invalidate the own-device cache. Called after this device approves a join request, after it
+    /// revokes a device, and when a device of ours is first recorded
+    /// (`SessionAddressing.recordDevices`). Until 2026-10-20 nothing called it and the set stayed
+    /// stale for the cache's hour.
     func invalidateOwnDeviceCache() {
         ownDeviceCache = nil
+    }
+
+    var ownDeviceListIsCached: Bool { ownDeviceCache != nil }
+
+    /// Hands one copy to the server and returns its answer. Replaced in tests, which have no server.
+    ///
+    /// conversation_id stays empty on purpose. `direct:<me>:<partner>` names the person on the other
+    /// side, in the clear, once per extra device per message — for a multi-device account it handed
+    /// the server exactly the pairing sealed sender exists to hide.
+    ///
+    /// Nothing wanted it. `Envelope.conversation_id` has no reader anywhere on the server — the only
+    /// consumers of a field by that name are APNs payloads fed from group and request ids, the
+    /// message push path passes None, and it is in no migration — and the server blanks it on
+    /// delivery besides. The client stopped reading it from a received envelope when SENDER_SYNC
+    /// began routing from inside the ciphertext.
+    var sendCopy: (
+        _ messageId: String, _ account: String, _ payload: Data, _ timestamp: UInt64, _ device: String
+    ) async throws -> SendMessageResponse = { messageId, account, payload, timestamp, device in
+        try await MessagingServiceClient.shared.sendMessage(
+            messageId: messageId,
+            recipientId: account,
+            senderId: account,
+            conversationId: "",
+            encryptedPayload: payload,
+            timestamp: timestamp,
+            // Written on the unsealed branch by `buildEnvelope`, because the outer field is visible
+            // to the relay — and the relay already knows this pair.
+            recipientDeviceId: device,
+            contentType: .senderSync,
+            sealing: .identified(.ownDevices)
+        )
+    }
+
+    /// What the key server last said about `account`'s devices; nil forgets it.
+    func holdRecipientDevicesForTesting(_ bundles: [DeviceBundleData]?, of account: String) {
+        recipientDeviceCache[account] = bundles.map { DeviceCache(bundles: $0, fetchedAt: Date()) }
+    }
+
+    func holdOwnDeviceListForTesting(_ bundles: [DeviceBundleData] = []) {
+        ownDeviceCache = DeviceCache(bundles: bundles, fetchedAt: Date())
     }
 
     /// Cached bundles for a recipient, or `nil` when they must be fetched.
@@ -126,12 +172,28 @@ final class MultiDeviceSendCoordinator {
     /// Consumes a one-time pre-key only when a device we hold no session with will spend one.
     func recipientBundles(for recipientUserId: String) async throws -> [DeviceBundleData] {
         if let cached = cachedRecipientBundles(for: recipientUserId) { return cached }
+        return try await fetchRecipientBundles(for: recipientUserId, naming: [])
+    }
+
+    /// Ask the key server regardless of the cache. A device in `named` that we hold no session
+    /// with counts toward spending a one-time pre-key: it is about to open one.
+    @discardableResult
+    func fetchRecipientBundles(for recipientUserId: String, naming named: Set<String>) async throws -> [DeviceBundleData] {
         let fetched = try await KeyServiceClient.shared.getPreKeyBundles(
             userId: recipientUserId,
-            consumeOneTimePrekey: fanOutNeedsOneTimePrekey(for: recipientUserId)
+            consumeOneTimePrekey: fanOutNeedsOneTimePrekey(for: recipientUserId, naming: named)
         )
         recipientDeviceCache[recipientUserId] = DeviceCache(bundles: fetched, fetchedAt: Date())
         return fetched
+    }
+
+    /// The answer to a send named a device set other than the one planned: ask the key server,
+    /// which carries the certificates, unless this very set has been asked about. Throws when the
+    /// key server does not answer, and the set counts as not asked about.
+    func askAboutDeviceSet(_ named: Set<String>, ofPeer recipientUserId: String) async throws {
+        guard DeviceSetAnswer.shouldAsk(named: named, alreadyAsked: askedDeviceSet[recipientUserId]) else { return }
+        try await fetchRecipientBundles(for: recipientUserId, naming: named)
+        askedDeviceSet[recipientUserId] = named
     }
 
     /// What the key server last said about this peer's devices, **without asking it again.**
@@ -145,12 +207,9 @@ final class MultiDeviceSendCoordinator {
 
     /// Ask the key server who this peer's devices are, when nothing recent has said.
     ///
-    /// **A peer's new device is otherwise invisible.** `PeerDevice` is written from what arrives —
-    /// an inbound message, a bundle response some other path made — and a device that has not
-    /// written to us produces neither. The TTL on the cache above bounds the window only for a
-    /// peer we are *already* fetching bundles for, which stops happening the moment we hold a
-    /// session with every device we know: then nothing asks again, ever, and the five minutes that
-    /// comment claims is unbounded in fact. This is the call that asks.
+    /// **The fallback for a peer the answer to a send says nothing about** (`DeviceSetAnswer`).
+    /// `PeerDevice` is written from what arrives — an inbound message, a bundle response some other
+    /// path made — and a device that has not written to us produces neither.
     ///
     /// Best-effort by construction: a failure leaves the plan on the set we hold, which is what a
     /// send would have used anyway. Driven by opening a conversation rather than by sending, so
@@ -207,8 +266,8 @@ final class MultiDeviceSendCoordinator {
     ///
     /// Unknown counts as "yes": a recipient we hold no devices for is one we have certainly not
     /// established sessions with.
-    private func fanOutNeedsOneTimePrekey(for recipientUserId: String) -> Bool {
-        let known = SessionAddressing.devices(ofPeer: recipientUserId).map(\.deviceId)
+    private func fanOutNeedsOneTimePrekey(for recipientUserId: String, naming named: Set<String>) -> Bool {
+        let known = SessionAddressing.devices(ofPeer: recipientUserId).map(\.deviceId) + named
         return Self.needsOneTimePrekey(knownDeviceIds: known) {
             CryptoManager.shared.hasSession(for: $0)
         }
@@ -260,46 +319,9 @@ final class MultiDeviceSendCoordinator {
         knownOwnDevices(myUserId: myUserId).map(\.deviceId)
     }
 
-    /// Our siblings: the same set with **this** device removed.
-    ///
-    /// Separate accessor rather than a filter at each call site, because the set already had two
-    /// consumers that filter (`senderSyncPeerIdentityKeys` here, `DeviceDeliveryPlan.targets` via
-    /// its explicit `ourDeviceId`) and one that did not — the SENDER_SYNC candidate list. There it
-    /// is not a wasted comparison: until 2026-09-27 a candidate with no session sent the receive
-    /// path to `initAndDecryptSenderSync`, which fetched a bundle over the network and ran X3DH, so this
-    /// device listed as its own sibling costs one key-service request and one guaranteed AEAD
-    /// failure per sync copy. 2026-09-03, Desktop's first minute after linking:
-    ///
-    ///     Rust core initReceivingSession failed: All 1 prekey(s) failed.
-    ///     Last error: Decryption failed: AEAD decryption failed
-    ///     SENDER_SYNC: initReceivingSession failed for f1a3d746f85c8f8ce226…
-    ///
-    /// `f1a3d746…` is that device's own id. It recovered on the next candidate, so nothing was
-    /// lost — but the request was one of the ten that took it past the bundle rate limit, and past
-    /// that point it could not rebuild any session at all.
-    ///
-    /// It cannot succeed, either: a copy a sibling sealed to us does not open against a session
-    /// with ourselves. Relying on the AEAD failure to move the loop along is leaving a candidate in
-    /// the list that is only ever wrong.
-    func knownSiblingDeviceIds(myUserId: String) -> [String] {
-        let myDeviceId = AuthSessionManager.shared.currentDeviceId
-        return knownOwnDevices(myUserId: myUserId)
-            .map(\.deviceId)
-            .filter { $0 != myDeviceId }
-    }
-
-    /// Fill the own-device cache from the server, for the **receive** path.
-    ///
-    /// Until 2026-08-18 the cache had exactly one filler — the send path — so a device that had
-    /// linked and not yet sent anything knew of no siblings at all. A SENDER_SYNC copy then had no
-    /// candidate session to try, no device id to fetch a bundle for, and
-    /// `handleUnopenedSenderSync` walked a list of one entry that carried no `:` and returned
-    /// having done nothing and logged nothing. Observed on the two-simulator stand 2026-08-17: a
-    /// freshly linked device received both copies and neither reached the transcript.
-    ///
-    /// Not a hot-path call: the receive side reaches for it only when it has no siblings on record
-    /// **and** a copy from one has just arrived, which is once per device lifetime in the ordinary
-    /// case. Never burns a one-time pre-key — these are our own devices.
+    /// Fill the own-device cache from the server, for a device that has not sent anything yet: the
+    /// send path is the other filler. The tag on an incoming copy is read against this cache.
+    /// Never burns a one-time pre-key — these are our own devices.
     @discardableResult
     func refreshOwnDevices(myUserId: String) async -> [DeviceBundleData] {
         do {
@@ -407,6 +429,8 @@ final class MultiDeviceSendCoordinator {
     /// runs out of them. See `decisions/prekey-bundle-fetch-is-destructive.md`.
     func drainRetryQueue(currentUserId: String) async {
         guard !isDraining else { return }
+        // Whatever is left, or not due yet, gets its own pass when it comes due.
+        defer { scheduleDrain() }
         let due = FanoutRetryQueue.shared.due()
         guard !due.isEmpty else { return }
 
@@ -463,6 +487,7 @@ final class MultiDeviceSendCoordinator {
 
             do {
                 let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                    purpose: .words,
                     plan: plan,
                     baseMessageId: entry.baseMessageId,
                     senderId: entry.senderUserId.isEmpty ? currentUserId : entry.senderUserId,
@@ -512,7 +537,40 @@ final class MultiDeviceSendCoordinator {
             senderUserId: senderUserId,
             owed: owed
         )
+        scheduleDrain()
     }
+
+    /// When the owed copies will next be tried; nil when nothing is scheduled.
+    private(set) var scheduledDrainAt: Date?
+    private var drainTask: Task<Void, Never>?
+
+    /// One pass of the drain at the next entry's due time. Until 2026-10-15 the drain ran only
+    /// when the network came back, so a copy lost to anything else — a transport rebuilt under a
+    /// live network, as on the owner's devices that day — waited for the next network change,
+    /// while the sender's row said delivered.
+    func scheduleDrain(now: Date = Date()) {
+        drainTask?.cancel()
+        drainTask = nil
+        guard let next = FanoutRetryQueue.shared.nextDue(now: now) else {
+            scheduledDrainAt = nil
+            return
+        }
+        // Already due means a pass just left it untried (no device id yet): not again at once.
+        let delay = next > now ? next.timeIntervalSince(now) + Self.drainSlack : Self.retryFloor
+        scheduledDrainAt = now.addingTimeInterval(delay)
+        drainTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self,
+                  let userId = AuthSessionManager.shared.currentUserId else { return }
+            self.drainTask = nil
+            await self.drainRetryQueue(currentUserId: userId)
+        }
+    }
+
+    /// A moment past the due time, so the entry reads as due when the pass looks.
+    private static let drainSlack: TimeInterval = 1
+    /// The wait when the next entry is already overdue — the queue's own first backoff.
+    static let retryFloor: TimeInterval = 30
 
     /// SenderSync: send a copy of an outgoing message to all of the sender's OWN
     /// other devices, encrypted with per-device sessions, content type = senderSync.
@@ -520,8 +578,8 @@ final class MultiDeviceSendCoordinator {
     /// `plaintext` MUST be the same **wire** bytes the recipient's copies were built from
     /// (`MessageContent` / pre-KNST payload), NOT display JSON or CTM1. This coordinator
     /// applies the same KNST chunking as `ChunkedMessageSender` so large albums and voice
-    /// descriptors reassemble on the peer device. Receiving side stores CTM1 via the
-    /// normal reassembler (`storagePayload`). See local-message-payload-binary.md C1c.
+    /// descriptors come together on the peer device. Receiving side stores CTM1
+    /// (`ReceivedContent`). See local-message-payload-binary.md C1c.
     ///
     /// Receiving devices show this as an outgoing bubble (sent by the local user)
     /// in the conversation with `originalRecipientUserId`.
@@ -551,7 +609,7 @@ final class MultiDeviceSendCoordinator {
             )
             guard !otherDevices.isEmpty else { return }
 
-            // Same framing as the recipient copies so the sibling's reassembler can rebuild
+            // Same framing as the recipient copies so the sibling can rebuild
             // MessageContent → CTM1. UUID from base messageId when well-formed.
             let planId = UUID(uuidString: messageId) ?? UUID()
 
@@ -587,73 +645,234 @@ final class MultiDeviceSendCoordinator {
                 return
             }
 
-            // Our half of the X25519 pair whose public half is in every device's bundle, held by
-            // the core. Absent only before registration completes, and then there are no own
-            // devices to sync to either.
-            let tagger = SenderSyncDeviceTag.Tagger.current
-
-            // Targets from the same plan the recipient copies come from, so "which devices, and
-            // is this one of them" is answered once. `otherDevices` has already dropped this
-            // device; the plan drops it again, which is deliberate — the filter belongs to the
-            // decision, not to whichever caller remembered it.
-            let targets = DeviceDeliveryPlan.targets(
-                recipientDevices: [],
-                ownDevices: otherDevices,
-                ourDeviceId: senderDeviceId,
-                recipientIsSelf: true
+            _ = await sendToOwnDevices(
+                plan: plan, messageId: messageId, otherDevices: otherDevices,
+                senderUserId: senderUserId, senderDeviceId: senderDeviceId, timestamp: timestamp
             )
-
-            // Our own account is a DIFFERENT recipient from the peer, so this cannot join the
-            // peer's unit — the server keys `token_spend_id` by `recipient_user_id` precisely so
-            // one token cannot cover envelopes to two people. It gets its own unit instead, which
-            // matters as soon as there is more than one sibling or the message is chunked; with a
-            // single sibling and a single chunk it is one envelope and still one token, and that
-            // one is irreducible.
-            let syncSpendUnit = TokenSpendUnit.forEnvelopeCount(
-                TokenSpendUnit.envelopeCount(
-                    chunkCount: plan.payloads.count, recipientDeviceCount: targets.count
-                )
-            )
-
-            for target in targets {
-                // The tag names the device this copy is for, to that device only. It used to be
-                // `deviceId.prefix(8)` — the id in plain hex, which the relay reads on every copy
-                // it routes. See SenderSyncDeviceTag.
-                let deviceTag = Self.senderSyncTag(
-                    baseMessageId: messageId,
-                    targetDeviceId: target.deviceId,
-                    targetIdentityPublic: target.identityPublic,
-                    tagger: tagger
-                )
-                for (index, payload) in plan.payloads.enumerated() {
-                    // Discarded on purpose: SENDER_SYNC is a copy to one of *our* devices, and
-                    // §C's queue retries copies owed to the **recipient**. A sibling that misses
-                    // one heals on its next exchange, and re-sending here would need a second
-                    // queue keyed by our own account. Counted (`sync_send_failed`), not retried —
-                    // the number says whether that second queue is worth building.
-                    _ = await sendToDevice(
-                        plaintext: payload,
-                        messageId: DeviceDeliveryPlan.wireId(
-                            baseMessageId: messageId, tag: deviceTag,
-                            audience: target.audience,
-                            chunkIndex: index, chunkCount: plan.payloads.count
-                        ),
-                        networkRecipientUserId: senderUserId,
-                        contactId: target.deviceId,
-                        // Own devices come from a bundle fetch, so the plan always carries one.
-                        bundle: target.bundle,
-                        senderUserId: senderUserId,
-                        recipientDeviceId: target.deviceId,
-                        timestamp: timestamp,
-                        spendUnit: syncSpendUnit
-                    )
-                }
-            }
         } catch {
             Log.info(
                 "SenderSync: own-device fetch failed for \(senderUserId.prefix(8))…: \(error)",
                 category: "MultiDevice"
             )
+        }
+    }
+
+    /// One plan's payloads to each of our other devices, in envelopes that say SENDER_SYNC (23)
+    /// outside — whatever the frame says inside: a copy of a sent message, read markers (30),
+    /// or our profile (29). The relay cannot tell them apart by type. True when every copy went out.
+    private func sendToOwnDevices(
+        plan: ChunkedMessagePlan,
+        messageId: String,
+        otherDevices: [DeviceBundleData],
+        senderUserId: String,
+        senderDeviceId: String,
+        timestamp: UInt64
+    ) async -> Bool {
+        var allSent = true
+        // Our half of the X25519 pair whose public half is in every device's bundle, held by
+        // the core. Absent only before registration completes, and then there are no own
+        // devices to sync to either.
+        let tagger = SenderSyncDeviceTag.Tagger.current
+
+        // Targets from the same plan the recipient copies come from, so "which devices, and
+        // is this one of them" is answered once. `otherDevices` has already dropped this
+        // device; the plan drops it again, which is deliberate — the filter belongs to the
+        // decision, not to whichever caller remembered it.
+        let targets = DeviceDeliveryPlan.targets(
+            recipientDevices: [],
+            ownDevices: otherDevices,
+            ourDeviceId: senderDeviceId,
+            recipientIsSelf: true
+        )
+
+        // Our own account is a DIFFERENT recipient from the peer, so this cannot join the
+        // peer's unit — the server keys `token_spend_id` by `recipient_user_id` precisely so
+        // one token cannot cover envelopes to two people. It gets its own unit instead, which
+        // matters as soon as there is more than one sibling or the message is chunked; with a
+        // single sibling and a single chunk it is one envelope and still one token, and that
+        // one is irreducible.
+        let syncSpendUnit = TokenSpendUnit.forEnvelopeCount(
+            TokenSpendUnit.envelopeCount(
+                chunkCount: plan.payloads.count, recipientDeviceCount: targets.count
+            )
+        )
+
+        for target in targets {
+            // The tag names the device this copy is for, to that device only. It used to be
+            // `deviceId.prefix(8)` — the id in plain hex, which the relay reads on every copy
+            // it routes. See SenderSyncDeviceTag.
+            let deviceTag = Self.senderSyncTag(
+                baseMessageId: messageId,
+                targetDeviceId: target.deviceId,
+                targetIdentityPublic: target.identityPublic,
+                tagger: tagger
+            )
+            for (index, payload) in plan.payloads.enumerated() {
+                // Discarded on purpose: SENDER_SYNC is a copy to one of *our* devices, and
+                // §C's queue retries copies owed to the **recipient**. A sibling that misses
+                // one heals on its next exchange, and re-sending here would need a second
+                // queue keyed by our own account. Counted (`sync_send_failed`), not retried —
+                // the number says whether that second queue is worth building.
+                let sent = await sendToDevice(
+                    plaintext: payload,
+                    messageId: DeviceDeliveryPlan.wireId(
+                        baseMessageId: messageId, tag: deviceTag,
+                        audience: target.audience,
+                        chunkIndex: index, chunkCount: plan.payloads.count
+                    ),
+                    networkRecipientUserId: senderUserId,
+                    contactId: target.deviceId,
+                    // Own devices come from a bundle fetch, so the plan always carries one.
+                    bundle: target.bundle,
+                    senderUserId: senderUserId,
+                    recipientDeviceId: target.deviceId,
+                    timestamp: timestamp,
+                    spendUnit: syncSpendUnit
+                )
+                allSent = allSent && sent
+            }
+        }
+        return allSent
+    }
+
+    /// Read markers (`ReadSync`, CONTENT_TYPE_READ_SYNC 30) to our other devices — and to nobody
+    /// else: the targets are our own account's devices only, and with one device there are none.
+    /// True when nothing is owed any more: every own device got them, or there is no other device.
+    /// False tells the caller to keep the markers for another try — unlike a SENDER_SYNC copy, a
+    /// lost marker is not corrected by the next message.
+    func sendReadMarkers(_ payload: Data, senderUserId: String, senderDeviceId: String) async -> Bool {
+        guard !senderDeviceId.isEmpty, !payload.isEmpty else { return true }
+        do {
+            let otherDevices = try await fetchOwnOtherDevices(myUserId: senderUserId, myDeviceId: senderDeviceId)
+            guard !otherDevices.isEmpty else { return true }
+            let id = UUID()
+            let plan = ChunkedMessageSender.shared.buildPlan(
+                plaintext: payload, messageId: id,
+                contentType: UInt8(Shared_Proto_Core_V1_ContentType.readSync.rawValue)
+            )
+            guard !plan.payloads.isEmpty else { return true }
+            let sent = await sendToOwnDevices(
+                plan: plan, messageId: id.uuidString.lowercased(), otherDevices: otherDevices,
+                senderUserId: senderUserId, senderDeviceId: senderDeviceId,
+                timestamp: UInt64(Date().timeIntervalSince1970)
+            )
+            Log.info(
+                sent ? "ReadSync: markers sent to \(otherDevices.count) own device(s)"
+                     : "ReadSync: markers not delivered to every own device — kept for another try",
+                category: "MultiDevice"
+            )
+            return sent
+        } catch {
+            Log.info("ReadSync: own-device fetch failed: \(error) — kept for another try", category: "MultiDevice")
+            return false
+        }
+    }
+
+    /// The account's intake key, as a contact card (27), to our own devices that are not in
+    /// `skipping`. Returns the devices it reached — all of them, or none if any copy failed, so
+    /// the next publish tries the rest. Same envelope as read markers.
+    func sendOwnContactCard(
+        _ card: Data, skipping: Set<String>, senderUserId: String, senderDeviceId: String
+    ) async -> [String] {
+        do {
+            let owed = try await fetchOwnOtherDevices(myUserId: senderUserId, myDeviceId: senderDeviceId)
+                .filter { !skipping.contains($0.deviceId.lowercased()) }
+            guard !owed.isEmpty else { return [] }
+            let id = UUID()
+            let plan = ChunkedMessageSender.shared.buildPlan(
+                plaintext: card, messageId: id,
+                contentType: UInt8(Shared_Proto_Core_V1_ContentType.contactCard.rawValue)
+            )
+            guard !plan.payloads.isEmpty else { return [] }
+            let sent = await sendToOwnDevices(
+                plan: plan, messageId: id.uuidString.lowercased(), otherDevices: owed,
+                senderUserId: senderUserId, senderDeviceId: senderDeviceId,
+                timestamp: UInt64(Date().timeIntervalSince1970)
+            )
+            return sent ? owed.map(\.deviceId) : []
+        } catch {
+            Log.info("Intake: own-device fetch failed: \(error) — the card goes on the next publish", category: "MultiDevice")
+            return []
+        }
+    }
+
+    /// True when this account has a device besides ours. The list is fetched now, not from the
+    /// hour-long cache: a Desktop linked since the last fetch is who this profile is for. A failed
+    /// fetch is false, and the caller tries again on the next connect rather than uploading an
+    /// avatar for a list it does not have.
+    func hasOwnOtherDevice(myUserId: String, myDeviceId: String) async -> Bool {
+        guard !myDeviceId.isEmpty else { return false }
+        do {
+            let others = try await fetchOwnOtherDevices(myUserId: myUserId, myDeviceId: myDeviceId, fresh: true)
+            return !others.isEmpty
+        } catch {
+            Log.info("Profile sync: own-device fetch failed: \(error) — retried on the next connect", category: "MultiDevice")
+            return false
+        }
+    }
+
+    /// Our profile (content type 29) to our other devices, and to nobody else. Unsealed, like read
+    /// markers: the relay already knows both ends are this account, and the name and the avatar
+    /// reference stay inside the ciphertext. The avatar bytes themselves are a media object, as
+    /// they are for a contact. True when every other device got it. False when one did not, or
+    /// when there is no other device — the caller must not record the version as delivered in
+    /// either case, or a device that links afterwards never hears it.
+    func sendOwnProfile(_ payload: Data, senderUserId: String, senderDeviceId: String) async -> Bool {
+        guard !senderDeviceId.isEmpty, !payload.isEmpty else { return false }
+        do {
+            let otherDevices = try await fetchOwnOtherDevices(myUserId: senderUserId, myDeviceId: senderDeviceId)
+            guard !otherDevices.isEmpty else { return false }
+            let id = UUID()
+            let plan = ChunkedMessageSender.shared.buildPlan(
+                plaintext: payload, messageId: id,
+                contentType: UInt8(Shared_Proto_Core_V1_ContentType.profile.rawValue)
+            )
+            guard !plan.payloads.isEmpty else { return false }
+            let sent = await sendToOwnDevices(
+                plan: plan, messageId: id.uuidString.lowercased(), otherDevices: otherDevices,
+                senderUserId: senderUserId, senderDeviceId: senderDeviceId,
+                timestamp: UInt64(Date().timeIntervalSince1970)
+            )
+            Log.info(
+                sent ? "Profile sent to \(otherDevices.count) own device(s)"
+                     : "Profile not delivered to every own device — retried on the next connect",
+                category: "MultiDevice"
+            )
+            return sent
+        } catch {
+            Log.info("Profile: own-device fetch failed: \(error) — retried on the next connect", category: "MultiDevice")
+            return false
+        }
+    }
+
+    /// The account's key, or a request for it, to the devices of ours named in `devices` and to no
+    /// other. In the envelope every copy between our devices goes in: the relay cannot tell it from
+    /// a sent message. True when each of them got it.
+    func sendAccountKeyFrame(
+        _ type: Shared_Proto_Core_V1_ContentType, body: Data, to devices: Set<String>, account: String
+    ) async -> Bool {
+        guard let me = AuthSessionManager.shared.currentDeviceId, !me.isEmpty, !devices.isEmpty else { return false }
+        do {
+            var targets = try await fetchOwnOtherDevices(myUserId: account, myDeviceId: me)
+                .filter { devices.contains($0.deviceId) }
+            if targets.count < devices.count {
+                targets = try await fetchOwnOtherDevices(myUserId: account, myDeviceId: me, fresh: true)
+                    .filter { devices.contains($0.deviceId) }
+            }
+            guard targets.count == devices.count else { return false }
+            let id = UUID()
+            let plan = ChunkedMessageSender.shared.buildPlan(
+                plaintext: body, messageId: id, contentType: UInt8(type.rawValue)
+            )
+            guard !plan.payloads.isEmpty else { return false }
+            return await sendToOwnDevices(
+                plan: plan, messageId: id.uuidString.lowercased(), otherDevices: targets,
+                senderUserId: account, senderDeviceId: me,
+                timestamp: UInt64(Date().timeIntervalSince1970)
+            )
+        } catch {
+            Log.info("ACCOUNT_KEY: own-device fetch failed: \(error)", category: "MultiDevice")
+            return false
         }
     }
 
@@ -691,8 +910,8 @@ final class MultiDeviceSendCoordinator {
     }
 
 
-    private func fetchOwnOtherDevices(myUserId: String, myDeviceId: String) async throws -> [DeviceBundleData] {
-        if let cache = ownDeviceCache,
+    private func fetchOwnOtherDevices(myUserId: String, myDeviceId: String, fresh: Bool = false) async throws -> [DeviceBundleData] {
+        if !fresh, let cache = ownDeviceCache,
            Date().timeIntervalSince(cache.fetchedAt) < cacheTTL {
             return cache.bundles.filter { $0.deviceId != myDeviceId }
         }
@@ -712,8 +931,48 @@ final class MultiDeviceSendCoordinator {
         return all.filter { $0.deviceId != myDeviceId }
     }
 
+    /// Open the session a copy to one of our own devices goes out on.
+    ///
+    /// A new device publishes its post-quantum keys after the link, so a list fetched in between
+    /// holds a bundle the core refuses, for the cache's hour, and copies are not retried
+    /// (todo/276). The refusal names the entry: the list goes, and this one copy asks once for the
+    /// device's bundle as it is now. Keys still not there means the next send asks again.
+    func openOwnDeviceSession(
+        contactId: String,
+        bundle: PublicKeyBundleData,
+        freshBundle: () async throws -> PublicKeyBundleData?
+    ) async throws {
+        do {
+            try openOwnDeviceSessionNow(contactId: contactId, bundle: bundle)
+        } catch SessionError.peerNotPostQuantum(let reason) {
+            invalidateOwnDeviceCache()
+            guard let fresh = try await freshBundle() else {
+                throw SessionError.peerNotPostQuantum(reason: reason)
+            }
+            try openOwnDeviceSessionNow(contactId: contactId, bundle: fresh)
+        }
+    }
+
+    private func openOwnDeviceSessionNow(contactId: String, bundle: PublicKeyBundleData) throws {
+        do {
+            _ = try SessionInitializationService.shared.initializeSession(
+                userId: contactId,
+                bundle: bundle
+            )
+        } catch SessionError.peerSPKStale {
+            // Own replica has been offline too long to rotate its SPK — degrade rather
+            // than drop the sync. Flags the session at-risk (see stale-peer-reachability).
+            _ = try SessionInitializationService.shared.initializeSession(
+                userId: contactId,
+                bundle: bundle,
+                allowStale: true
+            )
+        }
+    }
+
     /// One copy to one of **our own** devices: ensures a session exists, encrypts, sends.
-    /// Swallows errors — counted as `sync_send_failed`, not retried.
+    /// Swallows errors and the server's refusals — counted as `sync_send_failed`, not retried. False
+    /// tells the caller the copy did not go: read markers, the card and the profile try again later.
     ///
     /// Unsealed, and that is the one legitimate exemption: the pair is (me, me), which the relay
     /// knows from the authenticated channel before it opens the envelope, and `conversation_id`
@@ -734,22 +993,21 @@ final class MultiDeviceSendCoordinator {
         spendUnit: TokenSpendUnit? = nil
     ) async -> Bool {
         do {
+            // The certificate names the device that wrote the copy, and every copy carries it:
+            // nothing else says which session it is read on, and whether the sibling still holds
+            // this session is its knowledge, not ours. Without one no copy is written, before the
+            // ratchet moves. Cached for its 24 h, so a network call once a day at most.
+            let certificate = try await StealthSenderService.shared.getSenderCertificate()
+
             // Ensure a session exists for this contactId; never clobber an existing one.
             if !CryptoManager.shared.hasSession(for: contactId) {
                 guard let bundle else { throw CryptoManagerError.sessionNotFound }
-                do {
-                    _ = try SessionInitializationService.shared.initializeSession(
-                        userId: contactId,
-                        bundle: bundle
-                    )
-                } catch SessionError.peerSPKStale {
-                    // Own replica has been offline too long to rotate its SPK — degrade rather
-                    // than drop the sync. Flags the session at-risk (see stale-peer-reachability).
-                    _ = try SessionInitializationService.shared.initializeSession(
-                        userId: contactId,
-                        bundle: bundle,
-                        allowStale: true
-                    )
+                try await openOwnDeviceSession(contactId: contactId, bundle: bundle) {
+                    try await KeyServiceClient.shared.getPreKeyBundles(
+                        userId: senderUserId,
+                        deviceIds: [contactId],
+                        consumeOneTimePrekey: false
+                    ).first { $0.deviceId == contactId }?.bundle
                 }
             }
 
@@ -758,42 +1016,17 @@ final class MultiDeviceSendCoordinator {
                 messageId: messageId,
                 toDevice: contactId
             )
-            // The certificate rides with every copy, not only the first: whether the sibling
-            // still holds this session is its knowledge, not ours. Cached for its 24 h, so this
-            // is a network call once a day at most.
-            let certificate = try? await StealthSenderService.shared.getSenderCertificate()
-            if certificate == nil {
-                Log.error(
-                    "MultiDevice[sync]: no sender certificate for the copy to \(contactId.prefix(8))… — a first message will not open",
-                    category: "MultiDevice"
-                )
-            }
-            let copyPayload = OwnDeviceCopy.wrap(certificate: certificate, wirePayload: encPayload)
+            let copyPayload = try OwnDeviceCopy.wrap(certificate: certificate, wirePayload: encPayload)
 
-            // conversation_id stays empty on purpose. `direct:<me>:<partner>` names the person on
-            // the other side, in the clear, once per extra device per message — for a multi-device
-            // account it handed the server exactly the pairing sealed sender exists to hide.
-            //
-            // Nothing wanted it. `Envelope.conversation_id` has no reader anywhere on the server —
-            // the only consumers of a field by that name are APNs payloads fed from group and
-            // request ids, the message push path passes None, and it is in no migration — and the
-            // server blanks it on delivery besides. The client stopped reading it from a received
-            // envelope when SENDER_SYNC began routing from inside the ciphertext.
-            _ = try await MessagingServiceClient.shared.sendMessage(
-                messageId: messageId,
-                recipientId: networkRecipientUserId,
-                senderId: senderUserId,
-                conversationId: "",
-                encryptedPayload: copyPayload,
-                timestamp: timestamp,
-                // Written on the unsealed branch by `buildEnvelope`, because the outer field is
-                // visible to the relay — and the relay already knows this pair.
-                recipientDeviceId: recipientDeviceId,
-                contentType: .senderSync,
-                sealing: .identified(.ownDevices)
+            let answer = try await sendCopy(
+                messageId, senderUserId, copyPayload, timestamp, recipientDeviceId
             )
 
             CryptoManager.shared.saveSessionToKeychain(forDevice: contactId)
+            // An answer, not a thrown error: the transport worked and the server said no.
+            guard !answer.wasRefused else {
+                throw OwnCopyRefused(errorCode: answer.errorCode, retryAfterMs: answer.retryAfterMs)
+            }
             Log.info("MultiDevice[sync]: sent to \(contactId.prefix(20))…", category: "MultiDevice")
             return true
         } catch {
@@ -809,5 +1042,11 @@ final class MultiDeviceSendCoordinator {
             return false
         }
     }
+}
+
+/// The server answered a copy to our own device with a refusal. Printed in the skip's log line.
+private struct OwnCopyRefused: Error {
+    let errorCode: String
+    let retryAfterMs: Int64
 }
 

@@ -2,7 +2,8 @@
 //  CropGeometry.swift
 //  Construct Messenger
 //
-//  The arithmetic behind the crop editor, kept away from the gestures that drive it.
+//  What an edit of a photo is, and the arithmetic of its frame, kept away from the gestures that
+//  drive it.
 //
 
 import CoreGraphics
@@ -10,10 +11,7 @@ import Foundation
 
 // MARK: - Aspect
 
-/// The shape of the crop window.
-///
-/// `free` follows the image, so opening the editor and pressing Done returns the picture
-/// unchanged — the editor must never be a lossy no-op.
+/// The shape the frame keeps while it is dragged. `free` keeps none.
 enum CropAspect: String, CaseIterable, Identifiable, Sendable {
     case free
     case square
@@ -22,7 +20,7 @@ enum CropAspect: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Width ÷ height, or nil when the window follows the image.
+    /// Long side ÷ short side, or nil when the frame takes any shape.
     var ratio: CGFloat? {
         switch self {
         case .free:        return nil
@@ -32,24 +30,21 @@ enum CropAspect: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Shown on the segment. Not localized on purpose: these are notation, not words, and
-    /// they read the same in every locale we ship.
-    var label: String {
+    /// Shown on the button. The ratios are notation, not words, and read the same in every locale.
+    func label(upright: Bool) -> String {
         switch self {
-        case .free:        return "FREE"
+        case .free:        return NSLocalizedString("editor_aspect_free", comment: "")
         case .square:      return "1:1"
-        case .fourThree:   return "4:3"
-        case .sixteenNine: return "16:9"
+        case .fourThree:   return upright ? "3:4" : "4:3"
+        case .sixteenNine: return upright ? "9:16" : "16:9"
         }
     }
 }
 
 // MARK: - Orientation
 
-/// Quarter turns and a mirror, accumulated before any pixels move.
-///
-/// Rotating the bitmap on every tap would resample the image four times for a full turn.
-/// This carries the intent instead, and the pixels are touched once, on confirm.
+/// Quarter turns and a mirror, accumulated before any pixels move: the picture is mirrored first
+/// and turned after.
 struct CropOrientation: Equatable, Sendable {
     /// Clockwise quarter turns, always normalised to 0…3.
     private(set) var quarterTurns: Int = 0
@@ -63,7 +58,10 @@ struct CropOrientation: Equatable, Sendable {
         quarterTurns = (quarterTurns + 1) % 4
     }
 
+    /// Left and right change places as the picture is seen now. The mirror comes before the turns,
+    /// so the turns go the other way: without that a picture on its side was flipped top to bottom.
     mutating func mirror() {
+        quarterTurns = (4 - quarterTurns) % 4
         mirrored.toggle()
     }
 
@@ -76,111 +74,203 @@ struct CropOrientation: Equatable, Sendable {
     }
 }
 
+// MARK: - The edit
+
+/// What was done to a photo, apart from the photo: opened again, the editor goes on from here and
+/// what was cut away is still there.
+struct PhotoEdit: Equatable, Sendable {
+    /// The picture before any turn, in pixels as it is seen.
+    let sourceSize: CGSize
+    private(set) var orientation: CropOrientation = .identity
+    /// The part kept, in pixels of the picture as turned.
+    private(set) var crop: CGRect
+    private(set) var aspect: CropAspect = .free
+    /// The ratio stands on its short side: 3:4, not 4:3.
+    private(set) var isUpright: Bool
+
+    init(sourceSize: CGSize) {
+        self.sourceSize = sourceSize
+        crop = CGRect(origin: .zero, size: sourceSize)
+        isUpright = sourceSize.height > sourceSize.width
+    }
+
+    /// The whole picture as turned.
+    var size: CGSize { orientation.apply(to: sourceSize) }
+
+    /// Width ÷ height the frame keeps.
+    var ratio: CGFloat? {
+        aspect.ratio.map { isUpright ? 1 / $0 : $0 }
+    }
+
+    /// The photo as it was. Encoding it again would cost a JPEG generation for nothing, and a
+    /// transparent PNG its transparency.
+    var changesNothing: Bool {
+        orientation.isIdentity && cut == CGRect(origin: .zero, size: size)
+    }
+
+    /// `crop` on whole pixels, inside the picture.
+    var cut: CGRect {
+        let minX = crop.minX.rounded(), minY = crop.minY.rounded()
+        let rect = CGRect(
+            x: minX, y: minY,
+            width: max(1, crop.maxX.rounded() - minX), height: max(1, crop.maxY.rounded() - minY)
+        ).intersection(CGRect(origin: .zero, size: size))
+        return rect.isEmpty ? CGRect(origin: .zero, size: size) : rect
+    }
+
+    /// The frame turns with the picture and goes on holding the same part of it.
+    mutating func turn() {
+        let height = size.height
+        orientation.rotateClockwise()
+        crop = CGRect(x: height - crop.maxY, y: crop.minX, width: crop.height, height: crop.width)
+        isUpright.toggle()
+    }
+
+    mutating func mirror() {
+        orientation.mirror()
+        crop.origin.x = size.width - crop.maxX
+    }
+
+    /// Chosen again, a ratio stands on its other side.
+    mutating func choose(_ aspect: CropAspect) {
+        if aspect == self.aspect {
+            isUpright.toggle()
+        } else {
+            self.aspect = aspect
+            isUpright = size.height > size.width
+        }
+        guard let ratio else { return }
+        crop = CropGeometry.largest(ratio: ratio, in: size, around: CGPoint(x: crop.midX, y: crop.midY))
+    }
+
+    /// - Parameter distance: how far the picture went under the frame, in its pixels.
+    mutating func move(by distance: CGSize) {
+        crop = CropGeometry.inside(crop.offsetBy(dx: -distance.width, dy: -distance.height), size)
+    }
+
+    /// - Parameter anchor: the point of the frame that stays under the fingers, 0…1.
+    mutating func zoom(by factor: CGFloat, at anchor: CGPoint) {
+        crop = CropGeometry.zoomed(crop, by: factor, at: anchor, in: size)
+    }
+
+    mutating func drag(_ handle: CropHandle, by distance: CGSize) {
+        crop = CropGeometry.resized(crop, by: handle, distance, ratio: ratio, in: size)
+    }
+}
+
+/// What a finger took hold of: -1 is the left or top edge, 1 the right or bottom, 0 neither.
+struct CropHandle: Equatable, Sendable {
+    let x: Int
+    let y: Int
+}
+
 // MARK: - Geometry
 
 enum CropGeometry {
+    /// The shortest side a frame can have, in pixels of the picture.
+    static let smallestSide: CGFloat = 64
 
-    /// The scale that belongs to the completed pinch, including the covering floor.
-    ///
-    /// Keep this decision independent of SwiftUI gesture state. The state published by
-    /// `onChanged` can still be one render behind when `onEnded` runs; the gesture's final value
-    /// is the authority for what the user actually did.
-    static func scaleAfterMagnification(
-        _ committed: CGFloat,
-        gestureValue: CGFloat,
-        minimum: CGFloat
-    ) -> CGFloat {
-        max(minimum, committed * gestureValue)
+    private static func smallest(in size: CGSize) -> CGFloat {
+        min(smallestSide, size.width, size.height)
     }
 
-    /// The crop window inside `container`, as large as the aspect allows.
-    ///
-    /// For `free` the window takes the image's own aspect, so the default crop is the whole
-    /// picture. For a fixed aspect the window is the largest rectangle of that shape that
-    /// fits — letterboxed on whichever axis runs out first.
-    static func cropWindow(container: CGSize, aspect: CropAspect, imageAspect: CGFloat) -> CGSize {
-        guard container.width > 0, container.height > 0 else { return .zero }
-        let target = aspect.ratio ?? max(imageAspect, 0.0001)
-        let containerAspect = container.width / container.height
-        return target > containerAspect
-            ? CGSize(width: container.width, height: container.width / target)
-            : CGSize(width: container.height * target, height: container.height)
+    /// `rect` moved so that it lies in a picture of `size`; it is never larger than that.
+    static func inside(_ rect: CGRect, _ size: CGSize) -> CGRect {
+        var rect = rect
+        rect.origin.x = max(0, min(rect.minX, size.width - rect.width))
+        rect.origin.y = max(0, min(rect.minY, size.height - rect.height))
+        return rect
     }
 
-    /// Scale at which the image just covers the window — the floor for pinch.
-    ///
-    /// Below it the window would show empty space, and a crop containing nothing is not a
-    /// picture the sender chose.
-    static func minimumScale(displayedImageSize: CGSize, window: CGSize) -> CGFloat {
-        guard displayedImageSize.width > 0, displayedImageSize.height > 0 else { return 1 }
-        return max(window.width / displayedImageSize.width,
-                   window.height / displayedImageSize.height)
+    /// The largest frame of that shape, as near to `center` as the picture lets it be.
+    static func largest(ratio: CGFloat, in size: CGSize, around center: CGPoint) -> CGRect {
+        let width = min(size.width, size.height * ratio)
+        let height = width / ratio
+        return inside(CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height), size)
     }
 
-    /// How far the image may be dragged before an edge would enter the window.
-    static func offsetLimit(displayedImageSize: CGSize, scale: CGFloat, window: CGSize) -> CGSize {
-        CGSize(
-            width: max(0, (displayedImageSize.width * scale - window.width) / 2),
-            height: max(0, (displayedImageSize.height * scale - window.height) / 2)
-        )
+    static func zoomed(_ crop: CGRect, by factor: CGFloat, at anchor: CGPoint, in size: CGSize) -> CGRect {
+        guard factor > 0, crop.width > 0, crop.height > 0 else { return crop }
+        let closest = max(1, min(crop.width, crop.height) / smallest(in: size))
+        let farthest = max(crop.width / size.width, crop.height / size.height)
+        let factor = min(max(factor, farthest), closest)
+        let width = crop.width / factor, height = crop.height / factor
+        return inside(CGRect(
+            x: crop.minX + anchor.x * (crop.width - width),
+            y: crop.minY + anchor.y * (crop.height - height),
+            width: width, height: height
+        ), size)
     }
 
-    static func clampedOffset(_ offset: CGSize, displayedImageSize: CGSize, scale: CGFloat, window: CGSize) -> CGSize {
-        let limit = offsetLimit(displayedImageSize: displayedImageSize, scale: scale, window: window)
-        return CGSize(
-            width: min(max(offset.width, -limit.width), limit.width),
-            height: min(max(offset.height, -limit.height), limit.height)
-        )
-    }
-
-    /// The region of the source to keep, in source pixels.
-    ///
-    /// `displayedImageSize` is the on-screen size at scale 1; `scale` and `offset` are the
-    /// gesture state. The result is intersected with the image so a rounding error at the
-    /// edge cannot ask for pixels that do not exist — `CGImage.cropping(to:)` returns nil for
-    /// an out-of-bounds rect, and the editor would silently hand back the uncropped original.
-    static func cropRect(
-        imagePixelSize: CGSize,
-        displayedImageSize: CGSize,
-        scale: CGFloat,
-        offset: CGSize,
-        window: CGSize
+    /// The frame after its edge or corner went by `distance`. The opposite edge or corner stays; a
+    /// frame that keeps its shape and is dragged by an edge grows on both sides of the other axis.
+    static func resized(
+        _ crop: CGRect, by handle: CropHandle, _ distance: CGSize, ratio: CGFloat?, in size: CGSize
     ) -> CGRect {
-        guard displayedImageSize.width > 0, scale > 0 else {
-            return CGRect(origin: .zero, size: imagePixelSize)
+        let least = smallest(in: size)
+        let dx = CGFloat(handle.x), dy = CGFloat(handle.y)
+        guard let ratio else {
+            let left = handle.x < 0 ? max(0, min(crop.minX + distance.width, crop.maxX - least)) : crop.minX
+            let right = handle.x > 0 ? min(size.width, max(crop.maxX + distance.width, crop.minX + least)) : crop.maxX
+            let top = handle.y < 0 ? max(0, min(crop.minY + distance.height, crop.maxY - least)) : crop.minY
+            let bottom = handle.y > 0 ? min(size.height, max(crop.maxY + distance.height, crop.minY + least)) : crop.maxY
+            return CGRect(x: left, y: top, width: right - left, height: bottom - top)
         }
-        let scaled = CGSize(width: displayedImageSize.width * scale,
-                            height: displayedImageSize.height * scale)
-        let clamped = clampedOffset(offset, displayedImageSize: displayedImageSize, scale: scale, window: window)
 
-        let originX = (scaled.width - window.width) / 2 - clamped.width
-        let originY = (scaled.height - window.height) / 2 - clamped.height
+        let byWidth = crop.width + dx * distance.width
+        let byHeight = (crop.height + dy * distance.height) * ratio
+        let wanted = handle.y == 0 ? byWidth : handle.x == 0 ? byHeight : max(byWidth, byHeight)
 
-        // One factor for both axes: the displayed image keeps the source's aspect, so a
-        // separate x and y scale would only differ by rounding and would shear the crop.
-        let pixelsPerPoint = imagePixelSize.width / scaled.width
-
-        let rect = CGRect(
-            x: originX * pixelsPerPoint,
-            y: originY * pixelsPerPoint,
-            width: window.width * pixelsPerPoint,
-            height: window.height * pixelsPerPoint
+        /// The room from the edge that stays, or to both sides of the middle.
+        func room(_ side: Int, _ low: CGFloat, _ high: CGFloat, _ total: CGFloat) -> CGFloat {
+            side > 0 ? total - low : side < 0 ? high : 2 * min((low + high) / 2, total - (low + high) / 2)
+        }
+        let widest = min(
+            room(handle.x, crop.minX, crop.maxX, size.width),
+            room(handle.y, crop.minY, crop.maxY, size.height) * ratio
         )
-
-        let bounds = CGRect(origin: .zero, size: imagePixelSize)
-        let safe = rect.intersection(bounds)
-        return safe.isNull || safe.width < 1 || safe.height < 1 ? bounds : safe
+        let width = min(widest, max(wanted, least, least * ratio))
+        let height = width / ratio
+        return CGRect(
+            x: handle.x > 0 ? crop.minX : handle.x < 0 ? crop.maxX - width : crop.midX - width / 2,
+            y: handle.y > 0 ? crop.minY : handle.y < 0 ? crop.maxY - height : crop.midY - height / 2,
+            width: width, height: height
+        )
     }
 
-    /// Whether the edit changes anything. A crop covering the whole image with no rotation
-    /// must not re-encode it: that would cost a JPEG generation for nothing, and on a
-    /// transparent PNG it is the difference between a sticker and a black rectangle.
-    static func isNoOp(cropRect: CGRect, imagePixelSize: CGSize, orientation: CropOrientation) -> Bool {
-        guard orientation.isIdentity else { return false }
-        let tolerance: CGFloat = 1
-        return abs(cropRect.origin.x) < tolerance
-            && abs(cropRect.origin.y) < tolerance
-            && abs(cropRect.width - imagePixelSize.width) < tolerance
-            && abs(cropRect.height - imagePixelSize.height) < tolerance
+    /// What a finger put down at `point` takes hold of; nil is the picture itself.
+    static func handle(at point: CGPoint, frame: CGRect, reach: CGFloat) -> CropHandle? {
+        guard frame.insetBy(dx: -reach, dy: -reach).contains(point) else { return nil }
+        func side(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> Int {
+            let toLow = abs(value - low), toHigh = abs(value - high)
+            return min(toLow, toHigh) > reach ? 0 : toLow < toHigh ? -1 : 1
+        }
+        let handle = CropHandle(
+            x: side(point.x, frame.minX, frame.maxX), y: side(point.y, frame.minY, frame.maxY)
+        )
+        return handle.x == 0 && handle.y == 0 ? nil : handle
+    }
+}
+
+/// Where a picture is drawn so that `viewport`, a part of it, fills `stage`.
+struct CropMap: Equatable {
+    let scale: CGFloat
+    private let origin: CGPoint
+
+    init(viewport: CGRect, stage: CGRect) {
+        let fits = min(stage.width / max(viewport.width, 1), stage.height / max(viewport.height, 1))
+        scale = max(fits, 0.0001)
+        origin = CGPoint(x: stage.midX - viewport.midX * scale, y: stage.midY - viewport.midY * scale)
+    }
+
+    func toStage(_ rect: CGRect) -> CGRect {
+        CGRect(
+            x: origin.x + rect.minX * scale, y: origin.y + rect.minY * scale,
+            width: rect.width * scale, height: rect.height * scale
+        )
+    }
+
+    func toPicture(_ distance: CGSize) -> CGSize {
+        CGSize(width: distance.width / scale, height: distance.height / scale)
     }
 }

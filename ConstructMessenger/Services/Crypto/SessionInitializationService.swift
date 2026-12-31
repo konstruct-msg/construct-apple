@@ -5,9 +5,10 @@ import os.log
 
 /// Errors specific to the session-init layer (distinct from CryptoManagerError).
 enum SessionError: Error, LocalizedError, ApplicationLayerError {
-    /// Server returned a bundle whose SPK rotation epoch is older than the last
-    /// seen epoch for this contact — possible replay attack.
-    case staleSPKBundle(epoch: UInt32, knownEpoch: UInt32)
+    /// The core refused a bundle whose SPK rotation epoch is older than the last one it saw for
+    /// that device — a possible replay (`CryptoError.PeerSpkEpochRegressed`, core 0.53). The
+    /// detail is the core's text, which names both epochs.
+    case staleSPKBundle(detail: String)
     /// Peer's SPK is older than the Rust core's staleness limit.
     /// The peer must open their app to trigger SPK rotation before a session can be established.
     case peerSPKStale(ageDays: Double)
@@ -15,11 +16,6 @@ enum SessionError: Error, LocalizedError, ApplicationLayerError {
     /// meaning they never uploaded a Kyber SPK. Session init must be refused to
     /// avoid silently downgrading to classical-only key agreement.
     case kyberEpochRequired
-    /// The envelope is not an X3DH / PQXDH handshake — feeding it to
-    /// `initReceivingSession` can only fail (AEAD / unknown PQ epoch) and then
-    /// clear the pending queue, including any real handshake behind it.
-    case notAHandshakeCarrier
-
     /// The server answered `notFound` for this peer's prekey bundle. Terminal, not transient:
     /// no amount of retrying makes a deleted account exist. See `VanishedPeerStore`.
     case peerNotFound
@@ -32,10 +28,10 @@ enum SessionError: Error, LocalizedError, ApplicationLayerError {
     case initiationDeferred(decision: String)
 
     /// The core refused to open the session because the peer's bundle does not carry Kyber keys it
-    /// can trust (`PQ_REQUIRED: <reason>`) — usually a peer still on a build from before PQXDH v2,
+    /// can trust (`CryptoError.PqRequired`) — usually a peer still on a build from before PQXDH v2,
     /// sometimes a key the server served stale or unsigned. No session was created, and a session
     /// already held was kept.
-    case peerNotPostQuantum(reason: String)
+    case peerNotPostQuantum(reason: PqxdhRefusal)
 
     /// Asked for one device's bundle, the server returned a bundle whose identity key names
     /// another device. Answering the core's `OpenSession` with it would open the wrong ratchet.
@@ -43,14 +39,12 @@ enum SessionError: Error, LocalizedError, ApplicationLayerError {
 
     var errorDescription: String? {
         switch self {
-        case .staleSPKBundle(let epoch, let knownEpoch):
-            return "SPK bundle replay: received epoch \(epoch) ≤ known epoch \(knownEpoch)"
+        case .staleSPKBundle(let detail):
+            return "SPK bundle replay refused: \(detail)"
         case .peerSPKStale(let days):
             return "Contact's encryption keys are \(String(format: "%.0f", days)) days old and need to be refreshed — ask them to open the app"
         case .kyberEpochRequired:
             return "Contact's post-quantum keys are incomplete — ask them to update the app"
-        case .notAHandshakeCarrier:
-            return "Incoming message is not a session handshake"
         case .peerNotFound:
             return "This account no longer exists"
         case .initiationDeferred(let decision):
@@ -145,7 +139,7 @@ class SessionInitializationService {
     }
 
     /// The key service refusing to answer *for now*, as opposed to failing to answer.
-    static func isRateLimited(_ error: Error) -> Bool {
+    nonisolated static func isRateLimited(_ error: Error) -> Bool {
         (error as? RPCError)?.code == .resourceExhausted
     }
 
@@ -156,29 +150,27 @@ class SessionInitializationService {
     /// `resource_exhausted` carries a message and no `retry-after`. Two thirds of the window is
     /// the point where waiting again is cheaper than waiting longer up front: it clears most
     /// refusals in one wait, and `maxThrottledWaits` covers the rest.
-    static let throttleWindowWait: TimeInterval = 40
+    nonisolated static let throttleWindowWait: TimeInterval = 40
 
     /// Two waits, because a session init that has held for eighty seconds should hand the
     /// decision back rather than keep holding.
     static let maxThrottledWaits = 2
-    
-    /// The checks a bundle passes before any init opens from it, whoever asked for the init:
-    /// the SPK epoch must not go backwards (a replayed bundle), and a PQ_HYBRID bundle must name
-    /// a Kyber SPK epoch. Shared by `initializeSession` and `answerOpenSession`, so a bundle the
-    /// one refuses the other refuses too.
-    private func admit(_ bundle: PublicKeyBundleData, for userId: String) throws {
-    // Epoch replay-attack check: reject bundles where the server's monotonic
-    // rotation counter has not advanced beyond what we last saw for this contact.
-    // (Skip when epoch == 0, which means the server hasn't migrated yet.)
-    if bundle.spkRotationEpoch > 0 {
-        let knownEpoch = KeychainManager.shared.loadSpkEpoch(for: userId)
-        if bundle.spkRotationEpoch < knownEpoch {
-            Log.error("SESSION_STATE[spk_replay_rejected]: epoch=\(bundle.spkRotationEpoch) < known=\(knownEpoch) for \(userId.prefix(8))… — possible SPK replay attack", category: "SessionInit")
-            throw SessionError.staleSPKBundle(epoch: bundle.spkRotationEpoch, knownEpoch: knownEpoch)
-        }
-        KeychainManager.shared.saveSpkEpoch(bundle.spkRotationEpoch, for: userId)
-    }
 
+    /// How long to wait before asking the key service again. A refusal by rate is waited out: asked
+    /// again every few seconds, it would find the budget spent each time.
+    nonisolated static func pause(after error: Error, usual: Duration) -> Duration {
+        isRateLimited(error) ? .seconds(throttleWindowWait) : usual
+    }
+    
+    /// The checks a bundle passes before any init opens from it, whoever asked for the init: a
+    /// PQ_HYBRID bundle must name a Kyber SPK epoch. Shared by `initializeSession` and
+    /// `answerOpenSession`, so a bundle the one refuses the other refuses too.
+    ///
+    /// The SPK rotation-epoch replay check lived here until 2026-10-20, kept in the Keychain per
+    /// **account** while a bundle names one device — a peer's second device was checked against the
+    /// first's counter. It is the core's since construct-core 0.53.0 (TODO 176): per device, on every
+    /// open path, refused as `CryptoError.PeerSpkEpochRegressed`.
+    private func admit(_ bundle: PublicKeyBundleData, for userId: String) throws {
     // PQ_HYBRID bundles (suiteId == 2) must have a non-zero Kyber SPK epoch.
     // epoch == 0 means the peer never uploaded a Kyber SPK; refuse to proceed
     // rather than silently falling back to classical-only key agreement.
@@ -192,27 +184,25 @@ class SessionInitializationService {
     ///
     /// Fetches that device's bundle, runs the same admission checks an init runs, and hands it to
     /// the core as `sessionBundleFetched` — or `sessionBundleUnavailable` when there is nothing to
-    /// hand. Returns the core's answer for the caller to carry out (`resolveCoreDrain`): the save
+    /// hand. Returns the core's answer for the caller to carry out (`SessionActionExecutor`): the save
     /// of the record, what waited behind the open, the end of it. Until 2026-09-28 this was an
     /// init that called `reopenSession` and saved the record itself; the core's answer carries
     /// all of that now, so nothing here decides whether the open succeeded or what to persist.
     func answerOpenSession(device: String, account: String) async -> [CfeAction] {
         let event: CfeIncomingEvent
         do {
+            // Not spending one of the peer's one-time prekeys on the server when the core will not
+            // use it: the peer said it does not hold the one it would be given.
             let bundle = try await fetchPublicKeyWithRetry(
-                userId: account, deviceId: device, consumeOneTimePrekey: true
+                userId: account, deviceId: device,
+                consumeOneTimePrekey: !CryptoManager.shared.opensWithoutOneTimePrekey(device)
             )
             // The core asked about one ratchet; a bundle for any other device answers nothing.
             guard SessionAddressing.cryptoIdentity(ofIdentityKey: bundle.identityPublic) == device else {
                 throw SessionError.bundleForAnotherDevice
             }
             try admit(bundle, for: account)
-            let hintPending = SessionReinitHintStore.shared.consumeThreeDHReinit(for: account)
-            let threeDH = SessionReducer.nextInitDHMode(forceThreeDHHintPending: hintPending) == .threeDH
-            event = .sessionBundleFetched(
-                contactId: device,
-                bundle: bundle.binaryKeyBundle(withoutOneTimePrekey: threeDH)
-            )
+            event = .sessionBundleFetched(contactId: device, bundle: bundle.binaryKeyBundle())
         } catch {
             Log.info("SESSION_STATE[open_session_unavailable]: device \(device.prefix(8))… — \(error)", category: "SessionInit")
             event = .sessionBundleUnavailable(contactId: device)
@@ -223,8 +213,15 @@ class SessionInitializationService {
                 if case .notifyError(let code, _) = $0 { return code == "OPEN_SESSION_REFUSED" }
                 return false
             }
-            if case .sessionBundleFetched = event, !refused {
-                KeychainManager.shared.deleteSessionAtRiskFlag(for: account)
+            // An open from a stale signed prekey is the core's call now (0.77.0), and its answer
+            // says so with `sessionOpenedAtRisk`, which sets the flag when it is executed. Clearing
+            // it here first would leave a degraded session looking sound.
+            let atRisk = actions.contains {
+                if case .sessionOpenedAtRisk = $0 { return true }
+                return false
+            }
+            if case .sessionBundleFetched = event, !refused, !atRisk {
+                KeychainManager.shared.deleteSessionAtRiskFlag(forDevice: device)
                 Log.info("SESSION_STATE[open_session_done]: new session with device \(device.prefix(8))…, the held one kept as previous", category: "SessionInit")
             }
             return actions
@@ -248,34 +245,28 @@ class SessionInitializationService {
         // session either — the layer below archived whatever it found.)
 
         try admit(bundle, for: userId)
-
-        // 3-DH re-init: a prior END_SESSION from this peer signalled it could not reproduce our
-        // 4-DH one-time-prekey (otpk-session-init-deadlock lever L2). Drop the classic OTPK and
-        // do 3-DH, which the responder can always reproduce from identity + signed prekey —
-        // instead of handing it another OTPK it will also reject and looping. Consumed once; a
-        // later clean init uses 4-DH again. (The Kyber OTPK is a separate store and is left as-is.)
-        let hintPending = SessionReinitHintStore.shared.consumeThreeDHReinit(for: userId)
-        let threeDH = SessionReducer.nextInitDHMode(forceThreeDHHintPending: hintPending) == .threeDH
-        if threeDH {
-            Log.info("SESSION_STATE[force_3dh_reinit]: \(userId.prefix(8))… — dropping one-time-prekey, using 3-DH", category: "SessionInit")
-        }
+        // A peer that said it does not hold the one-time prekey it would be given gets an open
+        // without one: the core keeps that for the device and applies it itself (core 0.64,
+        // todo/253). Until then this kept the hint per account and dropped only the classical key.
 
         do {
             PerformanceMetrics.shared.start(.sessionInitStart, label: String(userId.prefix(8)))
             try CryptoManager.shared.initializeSession(
                 for: userId,
                 bundle: bundle,
-                withoutOneTimePrekey: threeDH,
                 allowStale: allowStale
             )
             PerformanceMetrics.shared.end(.sessionInitStart, endEvent: .sessionInitEnd, label: String(userId.prefix(8)))
             // Track at-risk state: a degraded (stale-SPK) init is authentic but should be
-            // re-keyed once the peer rotates; a clean init clears any prior at-risk flag.
+            // re-keyed once the peer rotates; a clean init clears any prior at-risk flag. Kept per
+            // device — the bundle names one (until 2026-10-20 per account, and removed per device,
+            // so it outlived the contact it described; TODO 176).
+            let device = SessionAddressing.cryptoIdentity(ofIdentityKey: bundle.identityPublic)
             if allowStale {
-                KeychainManager.shared.saveSessionAtRiskFlag(for: userId)
+                if let device { KeychainManager.shared.saveSessionAtRiskFlag(forDevice: device) }
                 Log.info("Session initialized as INITIATOR (degraded/at-risk) for \(userId)", category: "SessionInit")
             } else {
-                KeychainManager.shared.deleteSessionAtRiskFlag(for: userId)
+                if let device { KeychainManager.shared.deleteSessionAtRiskFlag(forDevice: device) }
                 Log.info("Session initialized as INITIATOR for \(userId)", category: "SessionInit")
             }
         } catch let sessionError as SessionError {
@@ -294,9 +285,9 @@ class SessionInitializationService {
     /// `spk_uploaded_at`. In that case we wait `staleSPKRetryDelay` seconds and retry
     /// up to `staleSPKMaxRetries` times.
     ///
-    /// **Degrade path**: if `ageDays >= staleSPKFastFailDays` (30.25d = 6h past the Rust 30-day
-    /// limit), the peer has clearly not been online recently — waiting is pointless, so we go
-    /// straight to a degraded (at-risk) init instead of burning 2 × 60 s on retries.
+    /// **Degrade path**: when the core says waiting will not help (`planStaleSpk` answers
+    /// `.openDegraded`: past its 30-day limit by more than a rotation takes to propagate), the run
+    /// goes straight to a degraded (at-risk) init instead of burning 2 × 60 s on retries.
     /// Outcome of one proactive-init run, shared with every coalesced caller.
     private enum ProactiveInitOutcome {
         /// The devices sessions were opened with — each derived from the bundle's identity key,
@@ -380,10 +371,6 @@ class SessionInitializationService {
         // one-time prekey. Asking after it would answer a question that has already cost what it
         // was meant to save.
         let decision = planInitiation(context: InitiationContext(
-            myDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-            // The peer's pinned device, or nothing at first contact — the core takes an
-            // unnameable peer as "cannot rank", not as "cannot write to".
-            peerDeviceId: SessionAddressing.pinnedDevice(ofPeer: userId) ?? "",
             ourInitInFlight: proactiveInitTasks[userId] != nil,
             peerInitInFlight: peerInitInFlight?(userId) ?? false,
             haveOutboundWork: hasOutboundWork
@@ -439,26 +426,24 @@ class SessionInitializationService {
     enum InitAction: Equatable {
         /// No session: open one.
         case open
-        /// A session is there and this is the device the caller's reason is about.
-        case replace
-        /// A session is there and nothing said it was broken.
+        /// A session is there. A run does not replace it.
         case leave
     }
 
-    /// Whether a proactive init touches this device, and whether it tears down what is there.
-    ///
-    /// **The one remaining privilege, stated rather than implicit.** No caller names a device —
-    /// they say "re-establish with this person" — so the device the account resolves to is the one
-    /// a heal is taken to be about, and it keeps the replace-and-reopen behaviour it has always
-    /// had. Every other device is only ever **added**: a session with a sibling is not torn down
-    /// by a decision taken about another device, which is the rule the 2026-09-22 reset cut
-    /// established on the receive side and the same rule here.
-    ///
-    /// Naming the device in the call removes the asymmetry, and that is the machine's job —
-    /// `decisions/session-is-one-state-machine.md`.
-    nonisolated static func initAction(device: String, resolvedDevice: String?, hasSession: Bool) -> InitAction {
-        guard hasSession else { return .open }
-        return device == resolvedDevice ? .replace : .leave
+    /// The core's answer for a bundle refused as stale `ageDays` old. The age came from the core in
+    /// seconds (`PeerSpkStale`), was turned into days for the logs, and goes back here.
+    nonisolated static func staleSpkPlan(ageDays: Double) -> StaleSpkPlan {
+        planStaleSpk(ageSecs: UInt64((ageDays * 86_400).rounded()))
+    }
+
+    /// Whether a proactive init touches this device: it opens a device we hold no session with and
+    /// leaves every held session alone. No caller of a run names a device, so a replace here would
+    /// be a decision about a device nobody said was broken. A caller that means to replace one
+    /// fetches its bundle and calls `initializeSession`, which names the device by the bundle's key
+    /// (KEY_SYNC, the diagnostics re-init). Until 2026-11-08 the device the account resolved to was
+    /// replaced here (todo/253); Android never did.
+    nonisolated static func initAction(hasSession: Bool) -> InitAction {
+        hasSession ? .leave : .open
     }
 
     /// What one device's init did.
@@ -534,34 +519,19 @@ class SessionInitializationService {
         return targets
     }
 
-    /// Open a session with one device, or say why not.
-    ///
-    /// **Which device is replaced and which is only added.** A session already held is left alone
-    /// unless it is the one the account currently resolves to — the device today's callers mean
-    /// when they say "re-establish with this person", since none of them names a device. So a
-    /// heal keeps the behaviour it has, and a sibling is never torn down by a decision taken about
-    /// another device (the rule the 2026-09-22 reset cut established). Naming the device in the
-    /// call is the machine's job: `decisions/session-is-one-state-machine.md`.
+    /// Open a session with one device, or say why not. A held session is left alone (`initAction`).
     private func initSession(
         with target: InitTarget,
         userId: String,
-        resolvedDevice: String?,
         hasOutboundWork: Bool,
         allowStale: Bool
     ) -> DeviceInitResult {
-        let action = Self.initAction(
-            device: target.deviceId,
-            resolvedDevice: resolvedDevice,
-            hasSession: CryptoManager.shared.hasSession(for: target.deviceId)
-        )
+        let action = Self.initAction(hasSession: CryptoManager.shared.hasSession(for: target.deviceId))
         guard action != .leave else { return .skipped("session exists") }
-        // Per device, not per account: the core ranks **this pair** to decide whether opening now
-        // walks into a collision, and for a second device the answer can differ from the pinned
-        // one's. `peerInitInFlight` is still account-wide — that store cannot say which device
-        // sent the init it holds.
+        // Asked per device. The context no longer names the pair: `plan_initiation` never read the
+        // two device ids, and core 0.54 removed them (TODO 202). `peerInitInFlight` is still
+        // account-wide — that store cannot say which device sent the init it holds.
         let decision = planInitiation(context: InitiationContext(
-            myDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-            peerDeviceId: target.deviceId,
             ourInitInFlight: false,
             peerInitInFlight: peerInitInFlight?(userId) ?? false,
             haveOutboundWork: hasOutboundWork
@@ -595,13 +565,6 @@ class SessionInitializationService {
 
         let staleSPKMaxRetries = 2
         let staleSPKRetryDelay: UInt64 = 60 // seconds
-        /// Grace window above the Rust 30-day staleness limit. If the SPK is only ≤ 6 h past
-        /// the limit the peer may have just come online and rotated; the server bundle
-        /// cache may simply not have propagated yet. Beyond this window the peer has been
-        /// offline for a long time and no amount of waiting will help — degrade instead.
-        let staleSPKFastFailDays: Double = 30.25
-
-        let resolvedDevice = SessionAddressing.pinnedDevice(ofPeer: userId)
         var opened: [String] = []
         /// A device we already hold a session with and left alone. Not an opening, and not a
         /// failure either: the caller's `onSuccess` is what flushes a queue, and a run that
@@ -636,7 +599,7 @@ class SessionInitializationService {
             for target in targets where attempt == 0 || retryOnly.contains(target.deviceId) {
                 guard !opened.contains(target.deviceId) else { continue }
                 switch initSession(
-                    with: target, userId: userId, resolvedDevice: resolvedDevice,
+                    with: target, userId: userId,
                     hasOutboundWork: hasOutboundWork, allowStale: false
                 ) {
                 case .opened:
@@ -653,17 +616,17 @@ class SessionInitializationService {
             }
 
             // Everything that could open is open. What is left is a stale signed pre-key, which
-            // has two answers and they are told apart by how stale: barely past the limit means
-            // the peer may have just rotated and the server's cache has not caught up, so wait;
-            // well past it means the peer has been away and waiting changes nothing, so open a
-            // degraded (at-risk) session rather than dead-ending. See `stale-peer-reachability`.
-            let hopeless = stale.filter { $0.days >= staleSPKFastFailDays }
-            let waitable = stale.filter { $0.days < staleSPKFastFailDays }
+            // has two answers, and the core picks one by how stale (`planStaleSpk`, core 0.65):
+            // wait and refetch, or open a degraded (at-risk) session rather than dead-ending. The
+            // boundary was a copy of the core's limit kept here as 30.25 days until 2026-11-08
+            // (todo/253). See `stale-peer-reachability`.
+            let hopeless = stale.filter { Self.staleSpkPlan(ageDays: $0.days) == .openDegraded }
+            let waitable = stale.filter { Self.staleSpkPlan(ageDays: $0.days) == .waitForRotation }
             let outOfAttempts = attempt == staleSPKMaxRetries
             for entry in hopeless + (outOfAttempts ? waitable : []) {
                 Log.error("SESSION_STATE[stale_spk_degraded_init]: \(entry.target.deviceId.prefix(8))… SPK is \(String(format: "%.1f", entry.days))d old — initiating degraded (at-risk) session", category: "SessionInit")
                 switch initSession(
-                    with: entry.target, userId: userId, resolvedDevice: resolvedDevice,
+                    with: entry.target, userId: userId,
                     hasOutboundWork: hasOutboundWork, allowStale: true
                 ) {
                 case .opened:
@@ -709,14 +672,30 @@ class SessionInitializationService {
     private let atRiskUpgradeCooldown: TimeInterval = 3600 // 1 hour
     private static let atRiskUpgradeAttemptPrefix = "session.atRiskUpgrade.lastAttempt."
 
-    /// If the session with `userId` was established via a degraded (stale-SPK) init AND the peer has
-    /// since rotated their SPK (now fresh), re-key cleanly to a fresh session and clear the at-risk
-    /// flag — restoring full forward secrecy. No-op if the session isn't at-risk, the peer is still
-    /// stale (keeps the working degraded session — no churn), or we attempted recently. See the
-    /// `stale-peer-reachability` decision record (Phase 2).
+    /// The current devices of `peer` whose session was opened from a stale SPK and not re-keyed yet.
+    static func atRiskDevices(ofPeer peer: String) -> [String] {
+        SessionAddressing.deviceIds(ofPeer: peer).filter { KeychainManager.shared.loadSessionAtRiskFlag(forDevice: $0) }
+    }
+
+    /// Whether the chat says the contact is away: **every** device of theirs is at risk. One phone
+    /// in a drawer says nothing about a person who writes from another (todo/283). Android's rule
+    /// is the same (`ContactsRepositoryImpl.contacts`).
+    static func isSessionAtRisk(withPeer peer: String) -> Bool {
+        let devices = SessionAddressing.deviceIds(ofPeer: peer)
+        return !devices.isEmpty && atRiskDevices(ofPeer: peer).count == devices.count
+    }
+
+    /// Re-key each session with `userId` that was opened from a stale SPK, once **that device** has
+    /// rotated its SPK, and clear its at-risk flag. A device that is still stale keeps its working
+    /// degraded session; one that is not at risk is not touched. See the `stale-peer-reachability`
+    /// decision record (Phase 2).
+    ///
+    /// Until 2026-12-29 the bundle was asked for by account alone. The server answers that with one
+    /// device of its choosing, so with a stale second device the healthy session was replaced on
+    /// every pass, a one-time prekey spent each time, and the flag that started it stayed (todo/283).
     func upgradeAtRiskSessionIfPeerFresh(userId: String) async {
-        guard KeychainManager.shared.loadSessionAtRiskFlag(for: userId) else { return }
-        guard CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: userId) else { return }
+        let atRisk = Self.atRiskDevices(ofPeer: userId)
+        guard !atRisk.isEmpty else { return }
 
         // Rate-limit per contact.
         let attemptKey = Self.atRiskUpgradeAttemptPrefix + userId
@@ -725,33 +704,55 @@ class SessionInitializationService {
         if last > 0, now - last < atRiskUpgradeCooldown { return }
         UserDefaults.standard.set(now, forKey: attemptKey)
 
-        do {
-            // Freshness PROBE — reads spk_uploaded_at only. Two of the three outcomes below
-            // return without re-initialising, so a consuming fetch here would burn one of the
-            // peer's one-time pre-keys purely to look at a timestamp. This runs per at-risk
-            // contact on every foreground sweep, so it must be non-destructive.
-            let probe = try await fetchPublicKeyWithRetry(userId: userId, consumeOneTimePrekey: false)
-            // spk_uploaded_at == 0 means a legacy server that doesn't report freshness — we can't
-            // tell if the peer rotated, so leave the degraded session in place.
-            guard probe.spkUploadedAt > 0 else { return }
-            let ageDays = (now - Double(probe.spkUploadedAt)) / 86400.0
-            guard ageDays < atRiskUpgradeFreshnessDays else {
-                Log.info("SESSION_STATE[at_risk_upgrade_skip]: peer \(userId.prefix(8))… SPK still \(String(format: "%.1f", ageDays))d old — keeping degraded session", category: "SessionInit")
-                return
-            }
-
-            // Peer is fresh again → clean strict re-init. Re-fetch WITH an OTPK: the probe
-            // above deliberately carries none, and a re-key should get full X3DH forward
-            // secrecy. Rare and self-throttled (1 h per contact), so the extra RPC is cheap.
-            let bundle = try await fetchPublicKeyWithRetry(userId: userId, consumeOneTimePrekey: true)
-            try initializeSession(userId: userId, bundle: bundle)
-            Log.info("SESSION_STATE[at_risk_upgraded]: re-keyed to fresh session for \(userId.prefix(8))…", category: "SessionInit")
-            await MainActor.run {
-                NotificationCenter.default.post(name: .sessionAtRiskChanged, object: nil, userInfo: ["userId": userId])
-            }
-        } catch {
-            Log.info("SESSION_STATE[at_risk_upgrade_failed]: \(error.localizedDescription) for \(userId.prefix(8))… — will retry later", category: "SessionInit")
+        let rekeyed = await rekeyAtRiskDevices(atRisk, of: userId, now: now) { device, consumeOneTimePrekey in
+            try await self.fetchPublicKeyWithRetry(
+                userId: userId, deviceId: device, consumeOneTimePrekey: consumeOneTimePrekey
+            )
         }
+        if !rekeyed.isEmpty {
+            NotificationCenter.default.post(name: .sessionAtRiskChanged, object: nil, userInfo: ["userId": userId])
+        }
+    }
+
+    /// The upgrade itself, `fetch` apart so a test can stand in for the key server. Returns the
+    /// devices re-keyed. One device's failure does not cost the others.
+    func rekeyAtRiskDevices(
+        _ devices: [String],
+        of userId: String,
+        now: TimeInterval,
+        fetch: (_ device: String, _ consumeOneTimePrekey: Bool) async throws -> PublicKeyBundleData
+    ) async -> [String] {
+        var rekeyed: [String] = []
+        for device in devices where CryptoManager.shared.hasSession(for: device) {
+            do {
+                // Freshness PROBE — reads spk_uploaded_at only. Two of the three outcomes below
+                // return without re-initialising, so a consuming fetch here would burn one of the
+                // peer's one-time pre-keys purely to look at a timestamp. This runs per at-risk
+                // device on every foreground sweep, so it must be non-destructive.
+                let probe = try await fetch(device, false)
+                // spk_uploaded_at == 0 means a legacy server that doesn't report freshness — we
+                // can't tell if the peer rotated, so leave the degraded session in place.
+                guard probe.spkUploadedAt > 0 else { continue }
+                let ageDays = (now - Double(probe.spkUploadedAt)) / 86400.0
+                guard ageDays < atRiskUpgradeFreshnessDays else {
+                    Log.info("SESSION_STATE[at_risk_upgrade_skip]: device \(device.prefix(8))… SPK still \(String(format: "%.1f", ageDays))d old — keeping degraded session", category: "SessionInit")
+                    continue
+                }
+
+                // Fresh again → clean strict re-init. Re-fetch WITH an OTPK: the probe above
+                // deliberately carries none, and a re-key should get full X3DH forward secrecy.
+                let bundle = try await fetch(device, true)
+                guard SessionAddressing.cryptoIdentity(ofIdentityKey: bundle.identityPublic) == device else {
+                    throw SessionError.bundleForAnotherDevice
+                }
+                try initializeSession(userId: userId, bundle: bundle)
+                rekeyed.append(device)
+                Log.info("SESSION_STATE[at_risk_upgraded]: re-keyed to fresh session with device \(device.prefix(8))…", category: "SessionInit")
+            } catch {
+                Log.info("SESSION_STATE[at_risk_upgrade_failed]: \(error.localizedDescription) for device \(device.prefix(8))… — will retry later", category: "SessionInit")
+            }
+        }
+        return rekeyed
     }
 
     /// Foreground sweep: try to upgrade every at-risk (degraded-init) session whose peer has since
@@ -768,10 +769,10 @@ class SessionInitializationService {
         let rows = (try? LocalRepositories.contacts.everyContact(except: AuthSessionManager.shared.currentUserId)) ?? []
         let contactIds = rows.filter(\.isContact).map(\.id).filter { !$0.isEmpty }
 
-        let atRisk = contactIds.filter { KeychainManager.shared.loadSessionAtRiskFlag(for: $0) }
+        let atRisk = contactIds.filter { !Self.atRiskDevices(ofPeer: $0).isEmpty }
         guard !atRisk.isEmpty else { return }
 
-        Log.info("SESSION_STATE[at_risk_sweep]: \(atRisk.count) at-risk session(s) on foreground — checking peer freshness", category: "SessionInit")
+        Log.info("SESSION_STATE[at_risk_sweep]: \(atRisk.count) contact(s) with an at-risk session on foreground — checking peer freshness", category: "SessionInit")
         for userId in atRisk {
             await upgradeAtRiskSessionIfPeerFresh(userId: userId)
         }

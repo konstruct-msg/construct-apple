@@ -2,8 +2,11 @@
 //  VoiceMessageBubbleView.swift
 //  Construct Messenger
 //
-//  Playback UI for voice messages — ConstructTheme terminal style.
-//  Layout: [▶/⏸]  [waveform bars]  [0:47]
+//  A voice message in the transcript: start and stop, the waveform, the transcript.
+//  Layout: [▶/⏸]  [waveform bars]  [transcript]  [0:47]
+//
+//  Position, speed and closing are the now-playing banner's (`NowPlayingBanner`), which shows as
+//  long as the message plays (owner, 2026-12-27).
 //
 
 import SwiftUI
@@ -18,6 +21,8 @@ struct VoiceMessageBubbleView: View {
     var transcript: String? = nil
     var isTranscribing: Bool = false
     var onTranscribe: (() -> Void)? = nil
+    /// The message this is, for the now-playing banner.
+    var source: PlaybackSource? = nil
 
     @StateObject private var player = AudioPlayerService.shared
 
@@ -29,8 +34,6 @@ struct VoiceMessageBubbleView: View {
     /// arrives — so a freshly-completed transcription reveals itself, but the
     /// user can still collapse it via the inline toggle.
     @State private var isTranscriptExpanded: Bool = true
-    /// Where a finger is on the waveform while it drags; the seek lands when it lifts.
-    @State private var scrubFraction: Double? = nil
 
     /// True when the transcript is actually rendered below the waveform.
     private var isTranscriptShown: Bool { (transcript?.isEmpty == false) && isTranscriptExpanded }
@@ -38,7 +41,7 @@ struct VoiceMessageBubbleView: View {
     private var isPlaying: Bool { player.isPlaying(voiceContent.mediaId) }
     /// Playing or paused: the position and the time left are this track's.
     private var isActive: Bool { player.isActive(voiceContent.mediaId) }
-    private var shownProgress: Double { scrubFraction ?? (isActive ? player.progress : 0) }
+    private var shownProgress: Double { isActive ? player.progress : 0 }
     private var isUploading: Bool { deliveryStatus == .sending && voiceContent.mediaUrl.isEmpty }
     private var uploadFailed: Bool { deliveryStatus == .failed && voiceContent.mediaUrl.isEmpty }
     private var isMediaUnavailable: Bool {
@@ -57,9 +60,6 @@ struct VoiceMessageBubbleView: View {
                 playerBody
             }
         }
-        .onDisappear {
-            if isActive { player.stop() }
-        }
         .onChange(of: ConnectionStatusManager.shared.connectionStatus) { _, newStatus in
             // Auto-retry download when connection restores after a transient failure.
             if newStatus == .connected && loadError && audioData == nil {
@@ -74,18 +74,7 @@ struct VoiceMessageBubbleView: View {
     private var playerBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: ChatUIConstants.Voice.playerSpacing) {
-                Button {
-                    if isActive {
-                        // Active track — may have been started by continuous playback, so this
-                        // view's `audioData` can be nil. togglePlay ignores `data` for the
-                        // active track, so pause/resume works without re-downloading.
-                        player.togglePlay(mediaId: voiceContent.mediaId, data: audioData ?? Data())
-                    } else if let data = audioData {
-                        player.togglePlay(mediaId: voiceContent.mediaId, data: data)
-                    } else if !isLoading {
-                        loadAndPlay()
-                    }
-                } label: {
+                Button(action: toggle) {
                     if isLoading {
                         ProgressView()
                             .progressViewStyle(.circular)
@@ -101,6 +90,7 @@ struct VoiceMessageBubbleView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isLoading)
+                .accessibilityLabel(Text(LocalizedStringKey(isPlaying ? "audio_pause" : "audio_play")))
 
                 VoiceWaveformView(
                     samples: voiceContent.waveform,
@@ -111,9 +101,9 @@ struct VoiceMessageBubbleView: View {
                     minHeight: ChatUIConstants.Voice.waveformHeight,
                     maxHeight: ChatUIConstants.Voice.waveformHeight
                 )
-                .overlay { scrubSurface }
-
-                if isActive { rateButton }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggle)
+                .accessibilityHidden(true)
 
                 transcribeToggle
 
@@ -142,55 +132,14 @@ struct VoiceMessageBubbleView: View {
         }
     }
 
-    /// Tap a point of the waveform to play from there; drag along it to move through the track.
-    /// The drag takes only a sideways movement, so a vertical one is still the list's scroll, and
-    /// it sits on the waveform — a child of the bubble — so it wins over the bubble's reply swipe.
-    private var scrubSurface: some View {
-        GeometryReader { geo in
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .local) { location in
-                    seek(to: VoiceScrub.fraction(at: location.x, width: geo.size.width))
-                }
-                .gesture(
-                    DragGesture(minimumDistance: ChatUIConstants.Voice.scrubMinimumDistance)
-                        .onChanged { value in
-                            guard scrubFraction != nil
-                                || abs(value.translation.width) > abs(value.translation.height)
-                            else { return }
-                            scrubFraction = VoiceScrub.fraction(at: value.location.x, width: geo.size.width)
-                        }
-                        .onEnded { _ in
-                            if let fraction = scrubFraction { seek(to: fraction) }
-                            scrubFraction = nil
-                        }
-                )
-        }
-    }
-
-    private func seek(to fraction: Double) {
-        let id = voiceContent.mediaId
-        if isActive {
-            player.seek(mediaId: id, data: Data(), to: fraction)
-        } else if let data = audioData {
-            player.seek(mediaId: id, data: data, to: fraction)
+    /// Start or stop. A track the continuous playback started is active without `audioData` here:
+    /// the player needs none for the track it already holds.
+    private func toggle() {
+        if let data = audioData ?? (isActive ? Data() : nil) {
+            player.togglePlay(mediaId: voiceContent.mediaId, data: data, source: source)
         } else if !isLoading {
-            loadAndPlay(startingAt: fraction)
+            loadAndPlay()
         }
-    }
-
-    /// 1× → 1.25× → 1.5× → 2×, kept for every voice message after this one.
-    private var rateButton: some View {
-        Button { player.cycleRate() } label: {
-            Text(VoiceScrub.rateLabel(player.rate))
-                .font(CTFont.ui(ChatUIConstants.Typography.durationSize, weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(isSentByMe ? Color.CT.outMsgText : Color.CT.accent)
-                .frame(minWidth: ChatUIConstants.Voice.toggleSize, minHeight: ChatUIConstants.Voice.toggleSize)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(NSLocalizedString("voice_playback_speed", comment: ""))
-        .accessibilityValue(VoiceScrub.rateLabel(player.rate))
     }
 
     /// Inline compact toggle that lives in the player HStack between the
@@ -303,13 +252,13 @@ struct VoiceMessageBubbleView: View {
 
     private var failedBody: some View {
         HStack(spacing: ChatUIConstants.Voice.playerSpacing) {
-            Button { onRetry?() } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(CTIcon.font(CTIcon.row, weight: .regular))
-                    .foregroundColor(Color(hex: 0xE05555))
-                    .frame(width: ChatUIConstants.Voice.controlWidth)
+            if let onRetry {
+                Button(action: onRetry) { failedMark }
+                    .accessibilityLabel(Text(LocalizedStringKey("retry")))
+                    .buttonStyle(.plain)
+            } else {
+                failedMark.accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
 
             VoiceWaveformView(
                 samples: voiceContent.waveform,
@@ -335,6 +284,16 @@ struct VoiceMessageBubbleView: View {
         .clipShape(ChatUIConstants.Voice.shape)
         .overlay(ChatUIConstants.Voice.shape.stroke(Color(hex: 0xE05555).opacity(0.5), lineWidth: 1))
     }
+
+    private var failedMark: some View {
+        Image(systemName: Self.failedSymbol(canRetry: onRetry != nil))
+            .font(CTIcon.font(CTIcon.row, weight: .regular))
+            .foregroundColor(Color(hex: 0xE05555))
+            .frame(width: ChatUIConstants.Voice.controlWidth)
+    }
+
+    /// The arrow asks to be tapped. A recording a past account never got goes to nobody, and has none.
+    static func failedSymbol(canRetry: Bool) -> String { canRetry ? "arrow.clockwise" : "exclamationmark.circle" }
 
     // MARK: - Unavailable state
 
@@ -372,20 +331,11 @@ struct VoiceMessageBubbleView: View {
 
     // MARK: - Duration
 
-    private var durationLabel: String {
-        let seconds: TimeInterval
-        if isActive || scrubFraction != nil {
-            let total = player.totalDuration > 0 && isActive ? player.totalDuration : voiceContent.duration
-            seconds = total * (1 - shownProgress)
-        } else {
-            seconds = voiceContent.duration
-        }
-        return VoiceUIDurationFormatter.string(seconds)
-    }
+    private var durationLabel: String { formatMediaDuration(voiceContent.duration) }
 
     // MARK: - Download
 
-    private func loadAndPlay(startingAt fraction: Double? = nil) {
+    private func loadAndPlay() {
         isLoading = true
         loadError  = false
         Task {
@@ -398,11 +348,7 @@ struct VoiceMessageBubbleView: View {
                 await MainActor.run {
                     self.audioData = data
                     self.isLoading  = false
-                    if let fraction {
-                        player.seek(mediaId: voiceContent.mediaId, data: data, to: fraction)
-                    } else {
-                        player.togglePlay(mediaId: voiceContent.mediaId, data: data)
-                    }
+                    player.togglePlay(mediaId: voiceContent.mediaId, data: data, source: source)
                 }
             } catch {
                 await MainActor.run {
@@ -412,23 +358,6 @@ struct VoiceMessageBubbleView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Scrubbing and speed
-
-/// The waveform's arithmetic, apart from the view so a test can reach it.
-enum VoiceScrub {
-    /// The point of the track under `x` on a waveform `width` wide, 0…1.
-    static func fraction(at x: CGFloat, width: CGFloat) -> Double {
-        guard width > 0, x.isFinite else { return 0 }
-        return Double(min(max(x / width, 0), 1))
-    }
-
-    /// "1×", "1.25×", "1.5×", "2×".
-    static func rateLabel(_ rate: Float) -> String {
-        let number = rate == rate.rounded() ? String(Int(rate)) : String(format: "%g", rate)
-        return number + "×"
     }
 }
 

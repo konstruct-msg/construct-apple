@@ -72,6 +72,15 @@ enum HistoryRecord: Equatable {
 
 /// What the encoder hands the sender: transcript records, then media by reference — the file is
 /// read in pieces as it is sent, never loaded.
+/// What the stream tells the screen as media moves: the total once its manifest passes, then
+/// each piece. Records are not counted — the chats phase takes a second or two.
+enum HistoryProgressEvent: Sendable, Equatable {
+    case mediaTotal(UInt64)
+    case mediaBytes(Int)
+}
+
+typealias HistoryProgressReport = @Sendable (HistoryProgressEvent) async -> Void
+
 enum HistoryOutbound {
     case record(HistoryRecord)
     case media(id: String, mime: String)
@@ -79,13 +88,15 @@ enum HistoryOutbound {
 
 // MARK: - Byte channels
 
-/// Where received bytes come from. `nil` is the end of the input: the socket closed or the file
-/// ended.
-protocol HistoryByteSource: AnyObject {
+/// Where received bytes come from. `nil` is the end of the input, which only a file has.
+/// Sendable: the stream reads it off the main actor (`HistoryImportSink` is an actor of its own).
+protocol HistoryByteSource: AnyObject, Sendable {
     func read(exactly count: Int) async throws -> Data?
 }
 
-/// A socket, over the nearby transport.
+/// A socket, over the nearby transport. The core stops asking once it has everything, so a socket
+/// that ends before that is a lost connection. Given to the core as the end of the input it read as
+/// "the data is corrupted" (2026-12-27).
 final class HistoryTransportSource: HistoryByteSource {
     private let transport: HistoryByteTransport
 
@@ -94,13 +105,7 @@ final class HistoryTransportSource: HistoryByteSource {
     }
 
     func read(exactly count: Int) async throws -> Data? {
-        do {
-            return try await transport.receiveExact(count)
-        } catch is HistoryByteTransportError {
-            return nil
-        } catch NearbyTransferError.connectionClosed {
-            return nil
-        }
+        try await transport.receiveExact(count)
     }
 }
 
@@ -136,7 +141,8 @@ enum HistoryCoreStream {
     static func send<Items: AsyncSequence>(
         _ items: Items,
         through sender: HistorySender,
-        write: (Data) async throws -> Void
+        progress: HistoryProgressReport? = nil,
+        write: @Sendable (Data) async throws -> Void
     ) async throws where Items.Element == HistoryOutbound {
         var batch: [HistoryRecordOut] = []
         var batchBytes = 0
@@ -152,13 +158,16 @@ enum HistoryCoreStream {
         for try await item in items {
             switch item {
             case .record(let record):
+                if case .manifest(let m) = record, m.mediaByteCount > 0 {
+                    await progress?(.mediaTotal(m.mediaByteCount))
+                }
                 let wire = try record.wire()
                 batch.append(wire)
                 batchBytes += wire.proto.count
                 if batchBytes >= recordBatchBytes { try await flush() }
             case .media(let id, let mime):
                 try await flush()
-                try await sendMedia(id: id, mime: mime, through: sender, write: write)
+                try await sendMedia(id: id, mime: mime, through: sender, progress: progress, write: write)
             }
         }
         try await flush()
@@ -169,7 +178,7 @@ enum HistoryCoreStream {
     static func send(
         _ items: [HistoryOutbound],
         through sender: HistorySender,
-        write: (Data) async throws -> Void
+        write: @Sendable (Data) async throws -> Void
     ) async throws {
         let stream = AsyncStream<HistoryOutbound> { continuation in
             for item in items { continuation.yield(item) }
@@ -184,7 +193,8 @@ enum HistoryCoreStream {
         id: String,
         mime: String,
         through sender: HistorySender,
-        write: (Data) async throws -> Void
+        progress: HistoryProgressReport?,
+        write: @Sendable (Data) async throws -> Void
     ) async throws {
         let url = MediaManager.onDiskURL(for: id)
         // Clear size and clear chunks: the file is sealed at rest (`AtRestFiles`), the core
@@ -205,13 +215,14 @@ enum HistoryCoreStream {
                 let piece = chunk[offset..<end]
                 remaining -= UInt64(piece.count)
                 try await write(try sender.pushMedia(piece: Data(piece)))
+                await progress?(.mediaBytes(piece.count))
                 offset = end
             }
         }
     }
 
     enum Outcome: Equatable {
-        case imported(HistoryImportSummary, manifestPhase: UInt32)
+        case imported(HistoryAppliedSummary, manifestPhase: UInt32)
         case skipped
     }
 
@@ -222,12 +233,16 @@ enum HistoryCoreStream {
         from source: HistoryByteSource,
         into receiver: HistoryReceiver,
         sink: HistoryImportSink,
-        pin: HistoryQRPin,
-        resolve: (_ deviceIdHex: String) async throws -> HistoryKnownKeys,
-        reply: ((Data) async throws -> Void)?
+        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistorySource,
+        reply: (@Sendable (Data) async throws -> Void)?,
+        progress: HistoryProgressReport? = nil
     ) async throws -> Outcome {
         do {
-            return try await receiveLoop(from: source, into: receiver, sink: sink, pin: pin, resolve: resolve, reply: reply)
+            // Before the first byte: a media-only stream can carry a blob in its first chunk, and
+            // the core lets one through only against the ids named here or by a message ahead of
+            // it in the stream.
+            receiver.expectMedia(mediaIds: try await sink.heldMediaIds())
+            return try await receiveLoop(from: source, into: receiver, sink: sink, resolve: resolve, reply: reply, progress: progress)
         } catch {
             await sink.abandonMedia()
             throw error
@@ -238,9 +253,9 @@ enum HistoryCoreStream {
         from source: HistoryByteSource,
         into receiver: HistoryReceiver,
         sink: HistoryImportSink,
-        pin: HistoryQRPin,
-        resolve: (_ deviceIdHex: String) async throws -> HistoryKnownKeys,
-        reply: ((Data) async throws -> Void)?
+        resolve: @Sendable (_ deviceIdHex: String) async throws -> HistorySource,
+        reply: (@Sendable (Data) async throws -> Void)?,
+        progress: HistoryProgressReport?
     ) async throws -> Outcome {
         while true {
             // Nothing to read means the receiver has stopped — for keys, a skip or the end — and
@@ -256,17 +271,23 @@ enum HistoryCoreStream {
             }
             let step = try receiver.feed(data: data)
             try await sink.consume(step.events)
+            if let progress {
+                for event in progressEvents(in: step.events) { await progress(event) }
+            }
             switch step.status {
             case .needMore:
                 continue
             case .awaitKeys(let senderDeviceId):
-                let known = try await resolve(senderDeviceId)
-                if case .bundleOnly = pin {
+                let source = try await resolve(senderDeviceId)
+                if case .bundleOnly = source.pin {
                     Log.info("history_trust root=bundle_only (Flow B residual)", category: "HistorySync")
                 }
-                if let answer = try receiver.accept(known: known, pin: pin.core) {
+                if let answer = try receiver.accept(known: source.known, pins: source.pin.core) {
                     try await reply?(answer)
                 }
+            case .awaitConsent:
+                // Only a contact's chat asks (`HistoryCoreTransfer`), and this is our own history.
+                throw HistoryError.Malformed(message: "malformed")
             case .skipped:
                 return .skipped
             case .done:
@@ -277,12 +298,37 @@ enum HistoryCoreStream {
     }
 }
 
+extension HistoryCoreStream {
+    /// The receiving side's view of one step: the media total from a manifest record, and the
+    /// media bytes, summed. The sink reads the same events; this only counts them.
+    static func progressEvents(in events: [HistoryEvent]) -> [HistoryProgressEvent] {
+        var out: [HistoryProgressEvent] = []
+        var bytes = 0
+        for event in events {
+            switch event {
+            case .record(let type, let proto) where type == HistoryRecordType.manifest:
+                if let m = try? Construct_Client_History_V1_HistoryManifest(serializedBytes: proto), m.mediaByteCount > 0 {
+                    out.append(.mediaTotal(m.mediaByteCount))
+                }
+            case .mediaBytes(let data):
+                bytes += data.count
+            default:
+                break
+            }
+        }
+        if bytes > 0 { out.append(.mediaBytes(bytes)) }
+        return out
+    }
+}
+
 extension HistoryQRPin {
-    var core: HistoryPin {
+    /// As the core reads it: no pins at all, or none yet with the directory believed until the first
+    /// transfer.
+    var core: Data? {
         switch self {
-        case .pinned(let fp): return .fingerprint(fingerprint: fp)
-        case .bundleOnly: return .bundleOnly
-        case .absent: return .absent
+        case .pinned(let pins): return pins
+        case .bundleOnly: return Data()
+        case .absent: return nil
         }
     }
 }
@@ -295,12 +341,22 @@ extension HistoryQRPin {
 /// 2026-10-12 a context's queue did this serialising, and the caller had to supply one).
 actor HistoryImportSink {
     private let importer: HistorySnapshotImporter
+    private let ownAccountId: String
     private let media = HistoryMediaSink()
-    private var mediaSummary = HistoryImportSummary()
+    private var mediaSummary = HistoryAppliedSummary()
     private var manifestPhase: UInt32 = 0
 
     init(expectedUserId: String) {
         self.importer = HistorySnapshotImporter(expectedUserId: expectedUserId)
+        self.ownAccountId = expectedUserId
+    }
+
+    /// The media ids the messages already on this device name.
+    func heldMediaIds() throws -> [String] {
+        let identity = HistorySnapshotIdentity(
+            userId: ownAccountId, sourceDeviceId: "", snapshotId: Data(), createdAt: .distantPast, appVersion: ""
+        )
+        return try HistorySnapshotEncoder(identity: identity).referencedMediaIds()
     }
 
     func consume(_ events: [HistoryEvent]) throws {
@@ -322,6 +378,13 @@ actor HistoryImportSink {
                 try media.append(data)
             case .mediaEnd:
                 mediaSummary.add(try media.end())
+            case .mediaRefused(let reason):
+                // A whole blob the core would not let through; no bytes of it arrive.
+                Log.info("history_media_refused reason=\(reason)", category: "HistorySync")
+                switch reason {
+                case .badId: mediaSummary.add(.skipped(.mediaRefusedBadId))
+                case .notReferenced: mediaSummary.add(.skipped(.mediaRefusedUnreferenced))
+                }
             case .end:
                 break
             }
@@ -353,10 +416,11 @@ final class HistoryMediaSink {
     /// Seals what arrives: the file is written sealed at rest (`AtRestFiles`), never in the clear.
     private var sealer: SealedFile.Writer?
 
-    /// A blob begins. One already on disk is kept, and this copy's bytes are dropped.
+    /// A blob begins. One already on disk is kept, and this copy's bytes are dropped. The id is a
+    /// server media id a message names: the core let nothing else through (`history::media_gate`,
+    /// which replaced this file's own `/` check on 2026-11-14).
     func start(mediaId: String) throws -> HistoryApplyResult {
         abandon()
-        guard !mediaId.isEmpty, !mediaId.contains("/") else { return .ignored }
         let url = MediaManager.onDiskURL(for: mediaId)
         if FileManager.default.fileExists(atPath: url.path) {
             return .skipped(.mediaAlreadyPresent)

@@ -21,6 +21,8 @@ struct DesktopToolbarSearchField: NSViewRepresentable {
     let prompt: String
     /// Escape, or the field emptied and left — the search is over.
     let onEnd: () -> Void
+    /// Return goes to the older match, with Shift to the newer one.
+    let onStep: (_ older: Bool) -> Void
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = FocusOnAppear()
@@ -54,9 +56,16 @@ struct DesktopToolbarSearchField: NSViewRepresentable {
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
-            parent.onEnd()
-            return true
+            switch selector {
+            case #selector(NSResponder.cancelOperation(_:)):
+                parent.onEnd()
+                return true
+            case #selector(NSResponder.insertNewline(_:)):
+                parent.onStep(NSApp.currentEvent?.modifierFlags.contains(.shift) != true)
+                return true
+            default:
+                return false
+            }
         }
     }
 

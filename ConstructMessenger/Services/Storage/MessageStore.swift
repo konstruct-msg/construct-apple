@@ -46,6 +46,12 @@ struct MessageRecord: Equatable, Sendable, Identifiable {
     var transcript: String?
     var transcriptLanguage: String?
     var transcriptGeneratedAt: Date?
+    /// The account this message was exchanged with, when the chat has gone on with another one
+    /// since (`ChatStore.continueChat`); nil for the chat's peer.
+    var pastAccount: String?
+    /// The contact who handed this message over (`SharedChat`); nil for one of ours. What stands in
+    /// it is their word.
+    var copiedFrom: String?
 
     /// The account on the other side of this message.
     var peerId: String { isSentByMe ? toUserId : fromUserId }
@@ -53,6 +59,51 @@ struct MessageRecord: Equatable, Sendable, Identifiable {
     /// The body decoded: what `Message.legacyBody` (`displayString`) and `plainText` read on a
     /// managed row.
     var payload: LocalMessagePayload { LocalMessagePayload.decode(body) }
+
+    var place: LocalMessagePlace { LocalMessagePlace(messageId: id, orderKey: orderKey) }
+}
+
+extension LocalMessagePlace {
+    /// Transcript order. Keys and ids are ASCII, so this is the store's byte order.
+    func isBefore(_ other: LocalMessagePlace) -> Bool {
+        (orderKey, messageId) < (other.orderKey, other.messageId)
+    }
+}
+
+/// One item of a chat's media, as the store's index holds it (todo 327): which message, which
+/// item of its album, and what kind. What the item looks like is read from the message's body.
+struct ChatMediaItem: Equatable, Sendable, Identifiable {
+    let messageId: String
+    let item: Int
+    let mediaId: String
+    let kind: LocalMediaKind
+    /// What the sender declared, not what is on disk.
+    let byteSize: Int64
+    let timestamp: Date
+    let isSentByMe: Bool
+    let orderKey: String
+
+    var id: String { "\(messageId)_\(item)" }
+
+    init(messageId: String, item: Int, mediaId: String, kind: LocalMediaKind, byteSize: Int64,
+         timestamp: Date, isSentByMe: Bool, orderKey: String) {
+        self.messageId = messageId
+        self.item = item
+        self.mediaId = mediaId
+        self.kind = kind
+        self.byteSize = byteSize
+        self.timestamp = timestamp
+        self.isSentByMe = isSentByMe
+        self.orderKey = orderKey
+    }
+
+    init(_ row: LocalChatMedia) {
+        self.init(
+            messageId: row.messageId, item: Int(row.item), mediaId: row.mediaId, kind: row.kind,
+            byteSize: row.byteSize, timestamp: Date(unixMs: row.timestamp),
+            isSentByMe: row.isSentByMe, orderKey: row.orderKey
+        )
+    }
 }
 
 protocol MessageStore: Sendable {
@@ -84,6 +135,21 @@ protocol MessageStore: Sendable {
     /// Ours in `status`, every chat, transcript order (`own_messages_in_status`).
     func ownMessages(in status: DeliveryStatus, limit: Int) throws -> [MessageRecord]
 
+    /// A page of the chat's media of `kinds` (every kind when empty), newest first, from the
+    /// store's media index (todo 327). `before` is the last item of the previous page, so an album
+    /// a page cuts continues where it stopped (`chat_media`).
+    func media(inChat chatId: String, kinds: [LocalMediaKind], before: ChatMediaItem?, limit: Int) throws -> [ChatMediaItem]
+
+    /// How many messages of a chat that raise its unread count stand after `after`, all of them
+    /// for `nil` (`incoming_after`): the number on an open chat's "down" button.
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int
+
+    /// The messages whose words contain `query`, in every chat, newest first (`search`).
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit]
+
+    /// The same in one chat, newest first in the transcript's order (`search_chat`).
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit]
+
     /// The ids of messages written or deleted, once per save.
     func changes() -> AsyncStream<Set<String>>
 
@@ -108,6 +174,15 @@ protocol MessageStore: Sendable {
     /// (`DeliveryStatusTransition`); false when refused, unchanged, or no such message.
     @discardableResult func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool
 
+    /// The end-to-end receipt of account `peerId` for `messageIds`: our messages to them become
+    /// delivered, and one still waiting for its place in the order takes its own time. The ids that
+    /// changed. `LocalStore` also holds a receipt that came before its message — another device of
+    /// ours wrote it, and its copy is on the way — until the message is inserted
+    /// (`record_delivery_receipt`); Core Data drops it, as it always did.
+    @discardableResult func recordDeliveryReceipt(
+        of peerId: String, for messageIds: [String], at receivedAt: Date
+    ) throws -> [String]
+
     /// The session the message was encrypted under was archived: keep, queue again, or fail once
     /// `maxRetries` is spent — the one write allowed to lower `.sent`. `nil`: no such message.
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome?
@@ -125,6 +200,18 @@ protocol MessageStore: Sendable {
 }
 
 extension MessageStore {
+    /// Core Data has no media index: a chat there has no gallery until the install moves to
+    /// `construct.db` (`LocalStoreImport`), whose import indexes what it writes.
+    func media(inChat chatId: String, kinds: [LocalMediaKind], before: ChatMediaItem?, limit: Int) throws -> [ChatMediaItem] {
+        []
+    }
+
+    // Core Data has no search index and is not asked how much is unread below the reader: an iOS
+    // install gets both when it moves to `construct.db`, at the next launch.
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int { 0 }
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit] { [] }
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit] { [] }
+
     /// The peer has the message, so it is not waiting for a position any more: a row of ours
     /// still on the `pending` key moves to its own time. Without this a send whose acknowledgement
     /// was lost — the receipt came, the RPC then failed — kept the pending key for good and sat
@@ -326,6 +413,18 @@ final class CoreDataMessageStore: MessageStore, @unchecked Sendable {
         try update(id) { $0.deliveryStatus = status }
     }
 
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        var changed: [String] = []
+        for id in messageIds {
+            guard let message = try message(id), message.isSentByMe else { continue }
+            // Apart from the status: a repeated receipt also settles a row left pending.
+            let settled = try settleOrder(of: message)
+            let delivered = try message.deliveryStatus != .delivered && setDeliveryStatus(message.id, .delivered)
+            if settled || delivered { changed.append(message.id) }
+        }
+        return changed
+    }
+
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {
         try run { context in
             guard let row = try Self.row(id, in: context) else { return nil }
@@ -369,11 +468,7 @@ final class CoreDataMessageStore: MessageStore, @unchecked Sendable {
             req.predicate = NSPredicate(format: "id IN %@", Set(ids.map { $0.lowercased() }).union(ids))
             let rows = try context.fetch(req)
             guard !rows.isEmpty else { return }
-            for row in rows {
-                MessageDisplayCache.shared.evict(messageId: row.id)
-                context.delete(row)
-            }
-            try context.saveOrThrow(category: "Messages")
+            try CoreDataMessageDeletion.delete(rows, in: context, category: "Messages")
         }
     }
 
@@ -398,6 +493,8 @@ final class CoreDataMessageStore: MessageStore, @unchecked Sendable {
 
     private func run<T>(_ body: (NSManagedObjectContext) throws -> T) throws -> T {
         let context = container.newBackgroundContext()
+        // `performAndWait` runs the body synchronously while this call waits, so it cannot outlive it.
+        nonisolated(unsafe) let body = body
         return try context.performAndWait { try body(context) }
     }
 }
@@ -465,11 +562,31 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
         Int(clamping: try store.chatMessageCount(chatId: chatId))
     }
 
+    func incomingCount(inChat chatId: String, after: LocalMessagePlace?) throws -> Int {
+        Int(try store.incomingAfter(chatId: chatId, after: after))
+    }
+
+    func search(_ query: String, limit: Int) throws -> [LocalSearchHit] {
+        try store.search(query: query, limit: UInt32(clamping: limit))
+    }
+
+    func search(_ query: String, inChat chatId: String, limit: Int) throws -> [LocalSearchHit] {
+        try store.searchChat(chatId: chatId, query: query, limit: UInt32(clamping: limit))
+    }
+
     func allMessages(after: (orderKey: String, id: String)?, limit: Int) throws -> [MessageRecord] {
         try store.allMessagesAfter(
             afterOrderKey: after?.orderKey, afterId: after?.id.lowercased(), limit: UInt32(clamping: limit)
         ).map { MessageRecord($0) }
     }
+    func media(inChat chatId: String, kinds: [LocalMediaKind], before: ChatMediaItem?, limit: Int) throws -> [ChatMediaItem] {
+        try store.chatMedia(
+            chatId: chatId, kinds: kinds, beforeOrderKey: before?.orderKey,
+            beforeMessageId: before?.messageId, beforeItem: before.map { UInt32($0.item) },
+            limit: UInt32(clamping: limit)
+        ).map(ChatMediaItem.init)
+    }
+
     func pendingSends(inChat chatId: String?, retryCeiling: Int16, limit: Int) throws -> [MessageRecord] {
         try store.pendingSends(chatId: chatId, retryCeiling: retryCeiling, limit: UInt32(clamping: limit))
             .map { MessageRecord($0) }
@@ -482,27 +599,87 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
     // MARK: Writes
 
     func insert(_ message: MessageRecord, searchText: String?) throws -> Bool {
-        try store.insertMessage(message: Self.row(message), searchText: searchText) == .inserted
+        let row = Self.row(message)
+        guard try store.insertMessage(message: row, searchText: searchText) == .inserted else { return false }
+        indexMedia(row.id, body: row.body, replacing: false)
+        return true
     }
 
     func insert(_ messages: [(message: MessageRecord, searchText: String?)]) throws -> Set<String> {
         guard !messages.isEmpty else { return [] }
-        let added = try store.insertMessages(messages: messages.map {
-            LocalMessageInsert(message: Self.row($0.message), searchText: $0.searchText)
-        })
-        return Set(added)
+        let rows = messages.map { (row: Self.row($0.message), searchText: $0.searchText) }
+        let added = Set(try store.insertMessages(messages: rows.map {
+            LocalMessageInsert(message: $0.row, searchText: $0.searchText)
+        }))
+        for (row, _) in rows where added.contains(row.id) {
+            indexMedia(row.id, body: row.body, replacing: false)
+        }
+        return added
     }
 
     func edit(_ id: String, body: Data, searchText: String?, editedAt: Date) throws -> Bool {
-        try store.editMessage(id: id.lowercased(), body: body, searchText: searchText, editedAt: editedAt.unixMs)
+        guard try store.editMessage(id: id.lowercased(), body: body, searchText: searchText, editedAt: editedAt.unixMs) else {
+            return false
+        }
+        indexMedia(id.lowercased(), body: body, replacing: true)
+        return true
     }
 
     func setBody(_ id: String, body: Data, searchText: String?) throws -> Bool {
-        try store.setMessageBody(id: id.lowercased(), body: body, searchText: searchText)
+        guard try store.setMessageBody(id: id.lowercased(), body: body, searchText: searchText) else { return false }
+        indexMedia(id.lowercased(), body: body, replacing: true)
+        return true
+    }
+
+    /// The ACK replaces the row and hands it to the message outbox in one core write.
+    func completePhotoUpload(_ id: String, content: Shared_Proto_Messaging_V1_MessageContent) throws -> Bool {
+        let body = LocalMessagePayload.storagePayload(forWireContent: content)
+        let caption = content.mediaAlbum.caption
+        guard try store.completePhotoUpload(id: id, body: body, searchText: caption.isEmpty ? nil : caption) else {
+            return false
+        }
+        indexMedia(id, body: body, replacing: true)
+        return true
+    }
+
+    /// The media index for a message just written (`MessageMediaIndex`). A body that cannot hold
+    /// media is not indexed on insert; one that replaces a body clears what the old one indexed.
+    /// A failure is logged, not thrown: the message is written, and the backfill after the next
+    /// open lists it again (`indexUnindexedMedia`).
+    private func indexMedia(_ id: String, body: Data, replacing: Bool) {
+        guard let entries = MessageMediaIndex.entries(for: body) ?? (replacing ? [] : nil) else { return }
+        do {
+            _ = try store.setMessageMedia(messageId: id, entries: entries)
+        } catch {
+            Log.error("MessageStore: media index for \(id.prefix(8))… not written, the next open retries — \(error)", category: "Storage")
+        }
+    }
+
+    /// Index what the store lists as not indexed yet — rows an older build wrote, or one a failed
+    /// `indexMedia` left — a page at a time; the number indexed. Off the main thread: the first run
+    /// on a long history parses every album and message content once.
+    func indexUnindexedMedia(pageSize: UInt32 = 200) throws -> Int {
+        var indexed = 0
+        while true {
+            let ids = try store.unindexedMediaMessages(limit: pageSize)
+            guard !ids.isEmpty else { return indexed }
+            for id in ids {
+                let body = try store.message(id: id)?.body ?? Data()
+                // Indexed with no entries when nothing is found, so the store stops listing it.
+                _ = try store.setMessageMedia(messageId: id, entries: MessageMediaIndex.entries(for: body) ?? [])
+                indexed += 1
+            }
+        }
     }
 
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool {
-        try store.setDeliveryStatus(id: id.lowercased(), status: status.rawValue)
+        let changed = try store.setDeliveryStatus(id: id.lowercased(), status: status.rawValue)
+        if changed && (status == .sent || status == .delivered) { session.collectPhotoFiles() }
+        return changed
+    }
+
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        try store.recordDeliveryReceipt(peerId: peerId, messageIds: messageIds, receivedAt: receivedAt.unixMs)
     }
 
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {
@@ -535,6 +712,7 @@ final class LocalStoreMessageStore: MessageStore, @unchecked Sendable {
             try store.deleteMessage(id: id)
             MessageDisplayCache.shared.evict(messageId: id)
         }
+        if !ids.isEmpty { session.collectPhotoFiles() }
     }
 
     /// The crate's row for `message`: its id lowercased, and a `.regular` body that is a leaked

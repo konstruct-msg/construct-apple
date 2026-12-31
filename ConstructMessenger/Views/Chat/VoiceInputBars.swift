@@ -4,7 +4,8 @@
 //
 //  Full-width accent-pill bars shown instead of the text input while the user
 //  is recording or reviewing a voice message before sending.
-//  iOS only — macOS doesn't support voice messages via AVAudioRecorder.
+//  iOS input bar; Konstruct Desktop records with the same `AudioRecorderService` and draws its
+//  own rows in `MessageInputView+macOS`.
 //
 
 import SwiftUI
@@ -26,6 +27,7 @@ struct VoiceRecordingBar: View {
                     .font(CTIcon.font(CTIcon.navLg, weight: .regular))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("cancel")))
             .buttonStyle(.plain)
             .padding(.leading, CTLayout.edgePad)
 
@@ -44,6 +46,7 @@ struct VoiceRecordingBar: View {
                     .font(CTIcon.font(CTIcon.navLg, weight: .regular))
                     .foregroundStyle(Color.CT.accent)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("audio_stop")))
             .buttonStyle(.plain)
             .padding(.leading, CTLayout.chromeGap)
             .padding(.trailing, CTLayout.edgePad)
@@ -68,6 +71,7 @@ struct VoicePreviewBar: View {
                     .font(CTIcon.font(CTIcon.navLg, weight: .regular))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("delete")))
             .buttonStyle(.plain)
             .padding(.leading, CTLayout.edgePad)
 
@@ -86,6 +90,7 @@ struct VoicePreviewBar: View {
                     .font(CTIcon.font(CTIcon.control, weight: .regular))
                     .foregroundStyle(Color.CT.accent)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("send_action")))
             .buttonStyle(.plain)
             .padding(.leading, CTLayout.chromeGap)
             .padding(.trailing, CTLayout.edgePad)

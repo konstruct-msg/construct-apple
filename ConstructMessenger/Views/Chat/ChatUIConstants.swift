@@ -16,12 +16,14 @@ enum ChatUIConstants {
     // MARK: - Typography
 
     enum Typography {
-        /// Message text in a bubble and in the composer that fills it, on every platform. The
-        /// macOS composer had its own 13 until 2026-10-14 and typed smaller than it sent.
+        /// Message text in a bubble and in the composer that fills it, on every platform — and the
+        /// caption of a photo, video or file, which is message text too (12 in the chrome face
+        /// until 2026-10-19, "too small" — owner). The macOS composer had its own 13 until
+        /// 2026-10-14 and typed smaller than it sent.
         static let messageTextSize: CGFloat = 15
         /// Timestamp, edited label, delivery icons under a bubble group.
         static let metaSize: CGFloat = 10
-        /// Media captions, load-more, secondary labels.
+        /// Load-more, secondary labels. Not a caption under media: that is `messageTextSize`.
         static let captionSize: CGFloat = 12
         /// System service lines, duration labels, reply-fallback copy.
         static let systemSize: CGFloat = 11
@@ -40,6 +42,10 @@ enum ChatUIConstants {
         static let withinGroupSpacing: CGFloat = 4
         /// Breathing room after the last message of a group (or sender change).
         static let betweenGroupSpacing: CGFloat = CTLayout.edgePad
+        /// How long the transcript takes to settle: a new message sliding in, a status line closing.
+        static let settleDuration: Double = 0.25
+        /// After opening, the composer is still being measured: its height moving is not shown.
+        static let openingDuration: Double = 1
         /// Clearance below the last bubble above the composer inset.
         static let messageBottomClearance: CGFloat = CTLayout.edgePad
         /// Horizontal inset around the floating composer.
@@ -110,11 +116,11 @@ enum ChatUIConstants {
         /// "прикольный".
         static let badgeOverlap: CGFloat = 18
 
-        /// Full-picker grid cell. At or above `CTLayout.hitTarget` so a cell is tappable — the
-        /// grid is the whole screen's content, and a cell you have to aim at is worse than the
-        /// keyboard it replaced.
-        static let pickerCell: CGFloat = CTLayout.hitTarget
-        static let pickerEmojiSize: CGFloat = 28
+        /// Full-picker grid cell: the narrowest it gets, six to a row on a phone 390 pt wide or
+        /// more. Sized for a thumb, not for the 44 pt minimum (owner, 2026-12-31): the grid is
+        /// the whole screen's content.
+        static let pickerCell: CGFloat = 52
+        static let pickerEmojiSize: CGFloat = 40
 
         /// Timestamp lives on the author's side (sent = trailing). The like sits
         /// on the other corner so the two do not stack.
@@ -123,24 +129,46 @@ enum ChatUIConstants {
         }
     }
 
-    /// Swipe-to-reply, tuned to stay out of the interactive back gesture's way.
-    ///
-    /// The two gestures point the same direction, and incoming bubbles sit against the
-    /// leading edge — exactly where the system pop lives. Without these limits a swipe
-    /// meant to leave the chat landed on whatever bubble it started over and replied to it.
-    enum ReplySwipe {
-        // There is no leading-edge exclusion any more. It existed because the reply swipe and
-        // the interactive pop both travelled right, so they had to be separated by where the
-        // drag began — a 44pt strip conceded to the pop, which both leaked (a back swipe
-        // starting inboard quoted a message) and cost the leftmost 44pt of every incoming
-        // bubble. The reply swipe now travels left; direction tells them apart on its own.
+    /// The menu of a held message (`MessageMenuOverlay`).
+    enum PhotoEditor {
+        /// The picture drawn while editing; the cut is made in the photo itself.
+        static let previewSide: CGFloat = 2400
+        /// Over what will be cut away.
+        static let outsideOpacity = 0.6
+        /// How far from an edge of the frame a finger takes hold of it.
+        static let handleReach: CGFloat = 24
+    }
+
+    enum MessageMenu {
+        static let holdDuration: TimeInterval = 0.35
+        static let closeDuration: TimeInterval = 0.18
+        /// Six reactions and the plus, 52 pt each on a phone 390 pt wide.
+        static let barWidth: CGFloat = 400
+        static let barHeight: CGFloat = 60
+        static let emojiSize: CGFloat = 33
+        static let titleSize: CGFloat = 16
+        static let width: CGFloat = 270
+        /// Over the blurred chat, so the message and the menu stand out.
+        static let groundOpacity = 0.4
+        /// Behind the reaction already set.
+        static let currentOpacity = 0.35
+        /// Behind the action under a sliding finger.
+        static let slideOpacity = 0.12
+        /// The reaction under a sliding finger.
+        static let raisedScale: CGFloat = 1.35
+    }
+
+    /// Left to reply, right to edit; only the rightward action shares the direction of Back.
+    enum BubbleSwipe {
+        /// Leave the leading screen edge available to the interactive pop on iPhone.
+        static let backEdgeWidth: CGFloat = CTLayout.hitTarget
         /// Horizontal travel must beat vertical by this factor. The old test was `h > v`,
         /// which any lazy diagonal satisfied.
         static let directionRatio: CGFloat = 1.5
         static let minimumDistance: CGFloat = 20
         /// The bubble follows the finger at half speed, capped here.
         static let maxOffset: CGFloat = 60
-        /// Offset at which releasing commits the reply (≈80pt of travel).
+        /// Offset at which releasing commits the action (≈80pt of travel).
         static let commitOffset: CGFloat = 40
         /// Indicator fades in past this offset.
         static let indicatorThreshold: CGFloat = 10
@@ -157,8 +185,6 @@ enum ChatUIConstants {
         static let waveformHeight: CGFloat = 28
         static let durationWidth: CGFloat = 34
         static let toggleSize: CGFloat = 20
-        /// Sideways travel before a drag on the waveform scrubs, so a tap stays a tap.
-        static let scrubMinimumDistance: CGFloat = 6
         static let playerSpacing: CGFloat = CTLayout.inlinePad
         static let horizontalPadding: CGFloat = CTLayout.chromeGap
         static let verticalPadding: CGFloat = CTLayout.inlinePad
@@ -181,6 +207,24 @@ enum ChatUIConstants {
         static let playButtonSize: CGFloat = 54
         static let albumTileGap: CGFloat = 2
         static let selectionStrokeWidth: CGFloat = 2
+        /// The longest side an animated picture's frames are decoded at: in an album tile, on the full screen.
+        static let albumTilePixels = 512
+        static let viewerAnimationPixels = 2048
+    }
+
+    /// How far a file is on its way (`TransferRing`).
+    enum TransferRing {
+        static let lineWidth: CGFloat = 3
+        static let inset: CGFloat = 5
+        static let trackOpacity: Double = 0.25
+        /// The arc that turns while how far is not known.
+        static let turningArc: Double = 0.25
+        static let turnDuration: TimeInterval = 1
+        static let fillDuration: TimeInterval = 0.2
+        /// The cross inside, of the ring's diameter.
+        static let crossShare: CGFloat = 0.3
+        /// In a row of text: a file, a track.
+        static let rowDiameter: CGFloat = CTIcon.overlay
     }
 
     /// A video note in the transcript (`VideoNoteBubbleView`).

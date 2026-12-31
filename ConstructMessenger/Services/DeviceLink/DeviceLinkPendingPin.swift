@@ -2,7 +2,8 @@
 //  DeviceLinkPendingPin.swift
 //  Construct Messenger
 //
-//  What the link QR pinned, kept until history finishes or is skipped.
+//  What the link QR pinned, kept while this device is in the account: a transfer started later from
+//  Settings asks for it again (TODO 460).
 //  Not a PAKE. Flow A: the new device pins the offering device's `fp`.
 //  Flow B: the offering device pins the new device's X25519 `pubkey`;
 //  the new device is bound to the directory only — the named residual.
@@ -12,7 +13,8 @@ import Foundation
 
 /// What the receiving side of a history transfer may hold against the offering device.
 enum HistoryQRPin: Equatable {
-    /// Flow A: `fp` = SHA256(identity ‖ hybrid) of the offering device from the link QR.
+    /// The devices this one was shown, by the link QR or by a code scanned later
+    /// (`DeviceCodeCheck`): SHA256(identity ‖ hybrid) of each, 32 bytes, one after another.
     case pinned(Data)
     /// Flow B: this device showed the QR, so the offering device is known from the
     /// directory only. Logged as `bundle_only`; accepted (spec K16 residual, v1.1 closes it).
@@ -63,6 +65,19 @@ enum DeviceLinkPendingPin {
         return .absent
     }
 
+    /// The first transfer that verified names the offering device: from then on the directory alone
+    /// no longer does. A fingerprint from a QR is not replaced.
+    static func settle(_ fp: Data, forUserId userId: String) {
+        guard trust(forUserId: userId) == .bundleOnly, fp.count == 32 else { return }
+        UserDefaults.standard.set(fp, forKey: userPrefix + userId)
+    }
+
+    /// The core's list after a code was checked (`DeviceCheck.known`): it carries what was held.
+    static func keep(_ pins: Data, forUserId userId: String) {
+        guard !pins.isEmpty, pins.count.isMultiple(of: 32), !userId.isEmpty else { return }
+        UserDefaults.standard.set(pins, forKey: userPrefix + userId)
+    }
+
     // MARK: Flow B — offering device holds the new device's X25519 identity
 
     static func storePeerIdentity(_ identityPublic: Data, forDeviceId deviceId: String) {
@@ -75,18 +90,9 @@ enum DeviceLinkPendingPin {
         UserDefaults.standard.data(forKey: peerIdentityPrefix + deviceId)
     }
 
-    // MARK: Clear
+    // MARK: Clear (the rest leaves with the account: `AccountWipeKeys`)
 
     static func clear(forToken token: String) {
         UserDefaults.standard.removeObject(forKey: tokenPrefix + token)
-    }
-
-    static func clear(forUserId userId: String) {
-        UserDefaults.standard.removeObject(forKey: userPrefix + userId)
-        UserDefaults.standard.removeObject(forKey: bundleOnlyPrefix + userId)
-    }
-
-    static func clearPeerIdentity(forDeviceId deviceId: String) {
-        UserDefaults.standard.removeObject(forKey: peerIdentityPrefix + deviceId)
     }
 }

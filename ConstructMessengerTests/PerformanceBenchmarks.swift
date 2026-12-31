@@ -38,7 +38,7 @@ final class PerformanceBenchmarks: XCTestCase {
         }
 
         func initSenderSession(to contactId: String, bundle: BinaryKeyBundle) throws {
-            _ = try core.initSession(contactId: contactId, recipientBundle: bundle)
+            _ = try core.reopenSession(contactId: contactId, recipientBundle: bundle)
         }
     }
 

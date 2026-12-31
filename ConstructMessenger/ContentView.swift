@@ -36,63 +36,62 @@ struct ContentView: View {
         )
     }
 
+    private var root: AppRoot {
+        authViewModel.root(storeFailure: storeFailure, orientationCompleted: orientationCompletedForCurrentUser)
+    }
+
     private func provisionRecoveryKey(promptIfNeeded: Bool) async {
         guard let userId = authViewModel.currentUserId ?? AuthSessionManager.shared.currentUserId else {
             return
         }
-        switch await RecoveryKeyProvisioner.shared.ensureKey(userId: userId) {
-        case .provisioned:
-            await recoveryViewModel.refreshStatus()
-        case .needsVisibleSetup, .setElsewhere:
-            if promptIfNeeded, AccountAddress.own() == nil { showingRecoveryPrompt = true }
-        case .alreadyKnown, .deferred:
-            break
-        }
+        let outcome = await RecoveryKeyProvisioner.shared.ensureKey(userId: userId)
+        if outcome == .provisioned { await recoveryViewModel.refreshStatus() }
+        if promptIfNeeded, outcome.opensSetup, AccountAddress.own() == nil { showingRecoveryPrompt = true }
     }
 
     var body: some View {
         Group {
-            if storeFailure != nil {
-                // Before anything else: no screen of the app runs on a store that is not open.
+            switch root {
+            case .storeUnreadable:
                 NavigationStack {
                     KeysRecoveryView(reason: .storeUnreadable) {
                         storeFailure = LocalRepositories.openAppStoreIfNeeded()
                     }
                 }
                 .environment(authViewModel)
-            } else if authViewModel.hasRegisteredDeviceKeys == nil {
-                // Auth state not yet resolved — show splash while Keychain is read.
-                // This happens on cold launch AND when coming to foreground with a locked
-                // device (SecurityGateView sits in ZStack so onAppear fires immediately).
+            case .storeTooNew:
+                StoreTooNewView()
+            case .receiveHistory:
+                // A screen of its own. As a cover over the linking screen it went with onboarding
+                // the moment the account was signed in, and the history had nobody to receive it.
+                NavigationStack {
+                    HistoryTransferOfferView(
+                        userId: authViewModel.currentUserId ?? "",
+                        localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
+                        onFinish: { authViewModel.clearDeviceLinkPhase() }
+                    )
+                }
+            case .splash:
+                // Cold launch, and coming to the foreground with a locked device (SecurityGateView
+                // sits in ZStack so onAppear fires immediately).
                 SplashView()
-            } else if authViewModel.deviceKeysUnavailable {
-                // Authenticated but crypto keys couldn't be loaded — show recovery screen.
+            case .keysUnavailable:
                 // Keys are NOT wiped; user can retry, recover via seed phrase, or register new.
                 // A screen of its own, so it brings the stack its title needs.
                 NavigationStack { KeysRecoveryView() }
                     .environment(authViewModel)
-            } else if authViewModel.deviceDeregistered {
-                // Server rejected this device as unregistered but the keys are still present.
+            case .deregistered:
                 // Same recovery screen (retry / seed / new account) — never a silent wipe.
                 NavigationStack { KeysRecoveryView(reason: .deviceDeregistered) }
                     .environment(authViewModel)
-            } else if authViewModel.isAuthenticated || authViewModel.hasRegisteredDeviceKeys == true {
-                // Authenticated OR definitively registered — main app or first-run orientation.
-                // Checking isAuthenticated here prevents a flash to OnboardingView when
-                // Keychain is temporarily unavailable (WhenUnlockedThisDeviceOnly) but
-                // the user's session is still valid in memory.
-                //
-                // Orientation is product education (not identity init). Skip always available.
-                // Shown once per identity on this device (new registration always sees it).
-                if orientationCompletedForCurrentUser {
-                    MainTabView()
-                        .environment(authViewModel)
-                        .environment(chatsViewModel)
-                } else {
-                    OrientationView(openSynapsOnFinish: true)
-                }
-            } else {
-                // No device keys and not authenticated → new user or wiped account.
+            case .main:
+                MainTabView()
+                    .environment(authViewModel)
+                    .environment(chatsViewModel)
+            case .orientation:
+                // Product education (not identity init). Skip always available.
+                OrientationView(openSynapsOnFinish: true)
+            case .onboarding:
                 OnboardingView()
                     .onDisappear {
                         authViewModel.refreshDeviceKeyState()
@@ -101,8 +100,8 @@ struct ContentView: View {
         }
         .errorToast()
         .preferredColorScheme(appTheme.colorScheme)
-        .onChange(of: orientationCompletedForCurrentUser) { _, completed in
-            if completed {
+        .onChange(of: root) { old, new in
+            if AppRoot.mayOfferRecoverySetup(from: old, to: new) {
                 Task { await provisionRecoveryKey(promptIfNeeded: true) }
             }
         }
@@ -132,8 +131,8 @@ struct ContentView: View {
             // (Control Center, alerts, biometrics). scenePhase == .active would fire for all of those.
             //
             // Also retry if the crypto core was never initialized — happens when the app was
-            // woken in background while the device was locked (WhenUnlockedThisDeviceOnly keys
-            // temporarily unavailable). Now that the user is bringing the app to foreground,
+            // woken in background before the first unlock (keys temporarily unavailable). Now
+            // that the user is bringing the app to foreground,
             // the device is unlocked and Keychain items are accessible.
             if AuthSessionManager.shared.sessionToken == nil || !AuthSessionManager.shared.isSessionValid
                 || !CryptoManager.shared.isInitialized {
@@ -158,6 +157,11 @@ struct ContentView: View {
                 }
             }
 
+            // A block or unblock the server never received, then the server's list read back.
+            if AuthSessionManager.shared.isSessionValid {
+                BlockSyncService.shared.sync()
+            }
+
             // Heal degraded (at-risk) sessions whose peer has rotated back to a fresh SPK — closes
             // the stale-peer Phase 3B loop (server wake → peer rotates → sender auto-upgrades) without
             // requiring the user to open each affected chat. Self-throttled per contact.
@@ -176,16 +180,25 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             // Handle Universal Links in SwiftUI (iOS 13+)
-            Log.info("ContentView: Received URL via onOpenURL: \(url.absoluteString)", category: "DeepLink")
+            Log.info("ContentView: Received URL via onOpenURL: \(Log.link(url))", category: "DeepLink")
             let result = deepLinkHandler.handleURL(url)
             Log.info("ContentView: Deep link handling result: \(result)", category: "DeepLink")
         }
     }
 
+    /// The case alone: a contact link carries the invite and the @alias.
+    private static func kind(of deepLink: DeepLinkType?) -> String {
+        switch deepLink {
+        case .contact: return "contact"
+        case .openChat: return "openChat"
+        case nil: return "none"
+        }
+    }
+
     private func handleDeepLink(_ deepLink: DeepLinkType?) {
-        Log.debug("ContentView: Deep link changed: \(String(describing: deepLink))", category: "DeepLink")
+        Log.debug("ContentView: Deep link changed: \(Self.kind(of: deepLink))", category: "DeepLink")
         if case .contact(let contactInfo) = deepLink {
-            Log.info("ContentView: Creating chat directly for userId: \(contactInfo.userId), username: \(contactInfo.username)", category: "DeepLink")
+            Log.info("ContentView: Creating chat directly for userId: \(contactInfo.userId), username: \(Log.presence(contactInfo.username))", category: "DeepLink")
 
             // Create chat directly instead of opening modal
             if let chat = chatsViewModel.startChat(
@@ -224,7 +237,6 @@ struct ContentView: View {
         .environment(authViewModel)
         .environment(deepLinkHandler)
         .environment(AccountRecoveryViewModel())
-        .environment(SocialRecoveryService())
         .environment(SecurityViewModel())
 }
 #endif
@@ -257,7 +269,6 @@ struct ContentView: View {
         .environment(deepLinkHandler)
         .environment(chatsViewModel)
         .environment(AccountRecoveryViewModel())
-        .environment(SocialRecoveryService())
         .environment(SecurityViewModel())
 }
 #endif

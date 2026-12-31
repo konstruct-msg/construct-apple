@@ -34,7 +34,7 @@ struct ChatMessage: Codable, Identifiable {
     /// **The** content type. Sole routing authority — there is no second representation.
     /// Identified path: outer envelope. Sealed path: recovered from SealedInner after unseal.
     /// Early-exit predicates (`isEndSession` / `isSessionResetInit` / `isSenderSync`) read this.
-    var contentType: UInt8 = 0
+    var contentType: UInt8 = Shared_Proto_Core_V1_ContentType.unspecified.byte
 
     /// Device ID of the sending device.
     ///
@@ -47,7 +47,7 @@ struct ChatMessage: Codable, Identifiable {
     ///
     /// When it holds a value it names the session outright: a contactId is a `CryptoDeviceId` and
     /// nothing is derived from it. `MessageRouter` returns that one session instead of walking the
-    /// peer's devices, and `senderSyncSessionCandidates` puts it first.
+    /// peer's devices, and a SENDER_SYNC is read on that session alone (`SenderSyncOrigin`).
     var senderDeviceId: String = ""
 
     /// The sender certificate this message was sealed with, as unsealed and unchecked — or, for a
@@ -57,7 +57,7 @@ struct ChatMessage: Codable, Identifiable {
     /// core). Not persisted — see `CodingKeys`.
     var senderCertificate: SenderCertificate? = nil
 
-    /// The session whose envelope this message came in (`CryptoManager.openEnvelope`) — set
+    /// The session whose envelope this message came in (`CryptoManager.openSealed`) — set
     /// instead of `senderCertificate`, and handed to the core so an unreadable message is
     /// answered along the same pair. Not persisted, for the same reason as the certificate.
     var envelopeSession: String? = nil
@@ -66,10 +66,6 @@ struct ChatMessage: Codable, Identifiable {
     /// Required for SENDER_SYNC routing — identifies the original conversation
     /// even when `from` and `to` are both the current user.
     var conversationId: String = ""
-
-    /// If non-empty, this message is a reply to the message with this ID.
-    /// Propagated from `envelope.reply_to_message_id`.
-    var replyToMessageId: String = ""
 
     /// The wire payload as it arrived (`Envelope.encrypted_payload`, or the sealed inner's). The
     /// one carrier of everything in it: the core decrypts from it and reads its header from it.
@@ -93,13 +89,13 @@ struct ChatMessage: Codable, Identifiable {
     /// END_SESSION (21) — retired 2026-09-27. One from an older build is acknowledged and
     /// nothing else; routes off the post-unseal / identified `contentType`.
     var isEndSession: Bool {
-        contentType == 21
+        contentType == Shared_Proto_Core_V1_ContentType.sessionReset.byte
     }
 
     /// DECRYPTION_ERROR (28) — the peer could not read something we sent it. For the core to
     /// answer (`CfeIncomingEvent.decryptionErrorReceived`).
     var isDecryptionError: Bool {
-        contentType == 28
+        contentType == Shared_Proto_Core_V1_ContentType.decryptionError.byte
     }
 
     /// SENDER_SYNC — copy of own outgoing message for other devices.
@@ -130,11 +126,10 @@ struct ChatMessage: Codable, Identifiable {
         to: String,
         timestamp: UInt64,
         serverOrderKey: String? = nil,
-        contentType: UInt8 = 0,
+        contentType: UInt8 = Shared_Proto_Core_V1_ContentType.unspecified.byte,
         senderDeviceId: String = "",
         senderCertificate: SenderCertificate? = nil,
         conversationId: String = "",
-        replyToMessageId: String = "",
         rawPayload: Data = Data(),
         sealedInnerData: Data = Data()
     ) {
@@ -147,7 +142,6 @@ struct ChatMessage: Codable, Identifiable {
         self.senderDeviceId = senderDeviceId
         self.senderCertificate = senderCertificate
         self.conversationId = conversationId
-        self.replyToMessageId = replyToMessageId
         self.rawPayload = rawPayload
         self.sealedInnerData = sealedInnerData
         self.wire = Self.summarize(rawPayload)
@@ -216,7 +210,7 @@ extension ChatMessage {
         case id, from, to
         case timestamp, contentType
         case serverOrderKey
-        case senderDeviceId, conversationId, replyToMessageId, rawPayload
+        case senderDeviceId, conversationId, rawPayload
         // `wire` deliberately absent: it is derived from `rawPayload` on decode, so a stored row
         // cannot carry a summary that disagrees with its payload. Rows written before 2026-09-29
         // also hold the parsed fields; their keys are ignored.
@@ -235,7 +229,6 @@ extension ChatMessage {
         contentType = (try? c.decodeIfPresent(UInt8.self, forKey: .contentType)) ?? 0
         senderDeviceId = (try? c.decodeIfPresent(String.self, forKey: .senderDeviceId)) ?? ""
         conversationId = (try? c.decodeIfPresent(String.self, forKey: .conversationId)) ?? ""
-        replyToMessageId = (try? c.decodeIfPresent(String.self, forKey: .replyToMessageId)) ?? ""
         rawPayload = (try? c.decodeIfPresent(Data.self, forKey: .rawPayload)) ?? Data()
         wire = Self.summarize(rawPayload)
     }
@@ -287,20 +280,17 @@ struct PublicKeyBundleData: Codable, Sendable {
     // key still decodes — an unknown key is ignored.
 
     /// The bundle as the core takes it, for an INITIATOR init. The one conversion: every Kyber
-    /// field the core needs to trust the key is carried, so none can be dropped on the way.
-    ///
-    /// - Parameter withoutOneTimePrekey: 3-DH re-init (the peer said it could not reproduce our
-    ///   one-time prekey). Only the classic one-time key is dropped; the Kyber one is a separate
-    ///   store the responder names by id.
-    func binaryKeyBundle(withoutOneTimePrekey: Bool = false) -> BinaryKeyBundle {
+    /// field the core needs to trust the key is carried, so none can be dropped on the way. Which
+    /// one-time keys an open uses is the core's (`opens_without_one_time_prekey`, todo/253).
+    func binaryKeyBundle() -> BinaryKeyBundle {
         return BinaryKeyBundle(
             identityPublic: identityPublic,
             signedPrekeyPublic: signedPrekeyPublic,
             signature: signature,
             verifyingKey: verifyingKey,
             suiteId: suiteId,
-            oneTimePrekeyPublic: withoutOneTimePrekey ? nil : oneTimePreKeyPublic,
-            oneTimePrekeyId: withoutOneTimePrekey ? nil : oneTimePreKeyId,
+            oneTimePrekeyPublic: oneTimePreKeyPublic,
+            oneTimePrekeyId: oneTimePreKeyId,
             spkUploadedAt: spkUploadedAt,
             spkRotationEpoch: spkRotationEpoch,
             kyberSpkUploadedAt: kyberSpkUploadedAt,
@@ -329,6 +319,10 @@ struct DeviceBundleData {
     let platform: Shared_Proto_Core_V1_DevicePlatform
     /// Hybrid identity public (Ed25519‖ML-DSA-65). Empty when the peer has none.
     var hybridIdentityKey: Data = Data()
+    /// Certificate by which another device of the same account vouches for this one
+    /// (`decisions/devices-of-an-account-sign-each-other.md`). nil for an account's first device
+    /// and for a device nobody vouched for; the core judges it, never this app.
+    var deviceCertificate: Data? = nil
 }
 
 // MARK: - Auth Response Data
@@ -340,177 +334,4 @@ struct RegisterSuccessData: Codable {
     let refreshToken: String
     let expires: Int64
     var veilBridgeCert: String?
-}
-
-// MARK: - Profile Sharing
-/// Profile data shared between users (encrypted E2E)
-/// Avatar is uploaded via Media Upload API, only mediaId and encrypted key are sent
-struct ProfileShareData: Codable {
-    let type: String  // Message type identifier
-    let displayName: String
-    let avatarMediaId: String?  // Media ID from Media Upload API
-    let avatarMediaUrl: String?  // Media URL for downloading
-    let avatarMediaKey: Data?    // AES media key — JSONEncoder/Decoder handles base64 transparently
-    let avatarMediaType: String?  // MIME type (e.g., "image/jpeg")
-    let timestamp: Int64  // Unix timestamp when profile was shared
-    
-    // Backward compatibility: support old format with avatarData (base64)
-    let avatarData: String?  // Deprecated: Base64 encoded image data (for backward compatibility)
-    
-    init(displayName: String, avatarMediaId: String?, avatarMediaUrl: String?, avatarMediaKey: Data?, avatarMediaType: String?, timestamp: Int64) {
-        self.type = "profile"
-        self.displayName = displayName
-        self.avatarMediaId = avatarMediaId
-        self.avatarMediaUrl = avatarMediaUrl
-        self.avatarMediaKey = avatarMediaKey
-        self.avatarMediaType = avatarMediaType
-        self.timestamp = timestamp
-        self.avatarData = nil  // Deprecated
-    }
-    
-    // Custom decoder to handle both new and old formats
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.type = try container.decodeIfPresent(String.self, forKey: .type) ?? "profile"
-        self.displayName = try container.decode(String.self, forKey: .displayName)
-        
-        // New format: media via Media Upload API
-        self.avatarMediaId = try container.decodeIfPresent(String.self, forKey: .avatarMediaId)
-        self.avatarMediaUrl = try container.decodeIfPresent(String.self, forKey: .avatarMediaUrl)
-        self.avatarMediaKey = try container.decodeIfPresent(Data.self, forKey: .avatarMediaKey)
-        self.avatarMediaType = try container.decodeIfPresent(String.self, forKey: .avatarMediaType)
-        
-        // Old format: base64 data (backward compatibility)
-        self.avatarData = try container.decodeIfPresent(String.self, forKey: .avatarData)
-        
-        self.timestamp = try container.decode(Int64.self, forKey: .timestamp)
-    }
-    
-    enum CodingKeys: String, CodingKey {
-        case type
-        case displayName
-        case avatarMediaId
-        case avatarMediaUrl
-        case avatarMediaKey
-        case avatarMediaType
-        case avatarData  // Deprecated
-        case timestamp
-    }
-
-    // MARK: - Binary wire format (replaces JSON for modern sends)
-    // Versioned length-prefixed binary to comply with binary data pipeline.
-    // Legacy JSON support remains for old messages.
-
-    private static let binaryVersion: UInt8 = 0x01
-
-    func toBinaryData() -> Data {
-        var data = Data()
-        data.append(Self.binaryVersion)
-
-        func appendLenPrefixed(_ bytes: Data) {
-            var len = UInt16(bytes.count)
-            data.append(contentsOf: withUnsafeBytes(of: &len) { Array($0) }) // little endian for simplicity on wire
-            data.append(bytes)
-        }
-
-        func appendLenPrefixedString(_ s: String) {
-            let b = s.data(using: .utf8) ?? Data()
-            appendLenPrefixed(b)
-        }
-
-        func appendOptionalLenPrefixedString(_ s: String?) {
-            data.append(s != nil ? 1 : 0)
-            if let s = s { appendLenPrefixedString(s) }
-        }
-
-        func appendOptionalData(_ d: Data?) {
-            data.append(d != nil ? 1 : 0)
-            if let d = d {
-                var len = UInt16(d.count)
-                data.append(contentsOf: withUnsafeBytes(of: &len) { Array($0) })
-                data.append(d)
-            }
-        }
-
-        appendLenPrefixedString(displayName)
-        appendOptionalLenPrefixedString(avatarMediaId)
-        appendOptionalLenPrefixedString(avatarMediaUrl)
-        appendOptionalData(avatarMediaKey)
-        appendOptionalLenPrefixedString(avatarMediaType)
-
-        // timestamp as little endian Int64
-        var ts = timestamp
-        data.append(contentsOf: withUnsafeBytes(of: &ts) { Array($0) })
-
-        return data
-    }
-
-    static func fromBinaryData(_ raw: Data) -> ProfileShareData? {
-        // This parser indexes from 0, bounds-checks against `count`, and uses `subdata(in:)`,
-        // which takes ABSOLUTE indices. A `Data` slice carries a non-zero `startIndex`, so it
-        // would trap on the first subscript. Normalise the origin once — no copy when the
-        // input is already zero-origin.
-        // The payload here is peer-controlled decrypted content, so this must not depend on
-        // how the caller happened to build the `Data`.
-        let data = raw.startIndex == 0 ? raw : Data(raw)
-        guard data.count > 1, data[0] == binaryVersion else { return nil }
-
-        var offset = 1
-
-        // loadUnaligned throughout: these offsets carry no alignment guarantee, and reading a
-        // multi-byte scalar with `load(as:)` off an unaligned address is undefined behaviour.
-        func readLenPrefixed() -> Data? {
-            guard offset + 2 <= data.count else { return nil }
-            let len = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt16.self) }
-            offset += 2
-            guard offset + Int(len) <= data.count else { return nil }
-            let bytes = data.subdata(in: offset..<offset+Int(len))
-            offset += Int(len)
-            return bytes
-        }
-
-        func readLenPrefixedString() -> String? {
-            guard let b = readLenPrefixed() else { return nil }
-            return String(data: b, encoding: .utf8)
-        }
-
-        func readOptionalLenPrefixedString() -> String? {
-            guard offset < data.count else { return nil }
-            let has = data[offset]; offset += 1
-            guard has == 1 else { return nil }
-            return readLenPrefixedString()
-        }
-
-        func readOptionalData() -> Data? {
-            guard offset < data.count else { return nil }
-            let has = data[offset]; offset += 1
-            guard has == 1 else { return nil }
-            guard offset + 2 <= data.count else { return nil }
-            let len = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt16.self) }
-            offset += 2
-            guard offset + Int(len) <= data.count else { return nil }
-            let d = data.subdata(in: offset..<offset+Int(len))
-            offset += Int(len)
-            return d
-        }
-
-        guard let displayName = readLenPrefixedString() else { return nil }
-        let avatarMediaId = readOptionalLenPrefixedString()
-        let avatarMediaUrl = readOptionalLenPrefixedString()
-        let avatarMediaKey = readOptionalData()
-        let avatarMediaType = readOptionalLenPrefixedString()
-
-        guard offset + 8 <= data.count else { return nil }
-        let timestamp = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: Int64.self) }
-        offset += 8
-
-        return ProfileShareData(
-            displayName: displayName,
-            avatarMediaId: avatarMediaId,
-            avatarMediaUrl: avatarMediaUrl,
-            avatarMediaKey: avatarMediaKey,
-            avatarMediaType: avatarMediaType,
-            timestamp: timestamp
-        )
-    }
 }

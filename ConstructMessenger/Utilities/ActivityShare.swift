@@ -17,12 +17,15 @@ enum ActivityShare {
     /// Present a system share sheet for `items` from the topmost view controller.
     /// - Parameter sourceView: preferred popover anchor (e.g. the tapped button).
     ///   When nil, anchors to the center of the presenting view (no arrow).
+    /// - Parameter onDone: the sheet no longer needs `items`: something took them, or the person
+    ///   closed it. Not called when one destination was cancelled and the sheet stays open.
     @MainActor
     static func present(
         items: [Any],
         applicationActivities: [UIActivity]? = nil,
         sourceView: UIView? = nil,
-        sourceRect: CGRect? = nil
+        sourceRect: CGRect? = nil,
+        onDone: (@MainActor () -> Void)? = nil
     ) {
         guard let presenter = topViewController() else {
             Log.error("No view controller available to present share sheet", category: "ActivityShare")
@@ -48,7 +51,17 @@ enum ActivityShare {
             }
         }
 
+        if let onDone {
+            activity.completionWithItemsHandler = { destination, completed, _, _ in
+                if isDone(destination: destination, completed: completed) { onDone() }
+            }
+        }
+
         presenter.present(activity, animated: true)
+    }
+
+    static func isDone(destination: UIActivity.ActivityType?, completed: Bool) -> Bool {
+        completed || destination == nil
     }
 
     @MainActor

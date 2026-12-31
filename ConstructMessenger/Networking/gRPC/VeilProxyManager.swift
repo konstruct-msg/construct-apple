@@ -27,45 +27,29 @@ final class VeilProxyManager: ObservableObject {
         // Load persisted mode (or platform default if never set).
         self.mode = VeilProxyStore.loadMode()
 
-        // Restart the VEIL proxy whenever the network interface changes.
-        // After a cellular ↔ WiFi switch the old TCP tunnel to the relay is dead;
-        // the Rust proxy process is still "running" but silently broken.
-        // We restart proactively so the next RPC finds a healthy proxy immediately.
-        // TransportRouter handles the actual proxy lifecycle on path change; we only
-        // mirror the local UI state (stop publishes isRunning=false).
+        // The router restarts the proxy on a path change. Discovery belongs to the old LAN.
         NotificationCenter.default.addObserver(
             forName: .networkPathChanged,
             object: nil,
             queue: nil
         ) { [weak self] _ in
             Task { @MainActor in
+                VeilTicketKeeper.shared.networkChanged()
                 guard let self, self.isRunning else { return }
                 self.stop()
             }
         }
     }
 
-    // MARK: - Published state
+    // MARK: - Router-derived state
 
-    @Published private(set) var isRunning = false {
-        didSet {
-            // Notify ConnectionStatusManager so it can proactively degrade status
-            // when the VEIL proxy dies while the stream hasn't noticed yet.
-            NotificationCenter.default.post(
-                name: .veilProxyStateChanged,
-                object: nil,
-                userInfo: ["isRunning": isRunning]
-            )
-        }
-    }
-    @Published private(set) var proxyPort: UInt16 = 0
-    @Published private(set) var activeRelay: VeilRelay?
+    // SwiftUI tracks the observable mirror even when these getters are read through this
+    // ObservableObject. The manager owns preferences/provisioning, never a second route state.
+    var isRunning: Bool { TransportRouterMirror.shared.isUsingVEIL }
+    var activeRelay: String? { TransportRouterMirror.shared.state.currentRelay }
+    var activeMethod: VeilMethod? { TransportRouterMirror.shared.state.veilMethod }
     @Published private(set) var lastError: String?
-    /// True when the active transport is WebTunnel (VEIL v2) rather than obfs4.
-    @Published private(set) var isWebTunnelActive: Bool = false
-    /// True while VEIL is in cooldown after a relay failure. Drives the UI directly —
-    /// changes to this property cause the Network settings view to re-render.
-    @Published private(set) var isOnCooldown: Bool = false
+    var isOnCooldown: Bool { TransportRouterMirror.shared.state.isOnVeilCooldown }
 
     // MARK: - Persisted path memory
 
@@ -88,13 +72,13 @@ final class VeilProxyManager: ObservableObject {
 
     /// Quality level for the currently active relay (persisted history).
     @MainActor var currentRelayQuality: RelayQuality {
-        guard let active = activeRelay?.address else { return .unknown }
+        guard let active = activeRelay else { return .unknown }
         return qualityForRelay(active)
     }
 
     /// Quality level for the given relay address from persisted history.
     func qualityForRelay(_ address: String) -> RelayQuality {
-        .unknown  // ConnectionLoop uses simple failure counting
+        .unknown  // no per-relay history is kept; the router counts failures
     }
 
     /// An RPC succeeded through `address` — top up that relay's credentials over the
@@ -106,14 +90,8 @@ final class VeilProxyManager: ObservableObject {
     /// duplicated elsewhere — simply never ran. A voucher-bootstrapped device therefore
     /// never asked for a replacement for the 45-minute B2 it arrived on.
     ///
-    /// Called on every VEIL RPC success. Each step is rate-limited internally and
-    /// no-ops while a live capability is stored.
-    ///
-    /// `address` is a preference, not the target: once it holds a live capability there
-    /// is nothing left to do for it, and the tunnel it just proved is the transport a
-    /// *different* front's first issue needs. Passing it through the same chooser is
-    /// what lets a device sitting on the seed earn credentials for a learned front it
-    /// is not currently using.
+    /// Called on every VEIL RPC success. `address` is first in line, not the only one: with
+    /// nothing due for it, the tunnel it just proved carries the request for another front.
     func noteRelaySuccess(address: String) {
         guard !address.isEmpty else { return }
         ensureCapabilitiesForActiveRelay(preferring: address)
@@ -153,7 +131,7 @@ final class VeilProxyManager: ObservableObject {
             Log.info("TLS cert expires in \(days) day(s) on relay \(addr) — scheduling refresh", category: "VEIL")
         }
 
-        _ = await VeilCertFetcher.shared.fetchAndCacheRelayConfig()
+        _ = await VeilCertFetcher.shared.fetchAndCacheRelayConfig(urgent: !expiredAddresses.isEmpty)
         Log.info("Cert expiry refresh completed", category: "VEIL")
     }
 
@@ -170,6 +148,7 @@ final class VeilProxyManager: ObservableObject {
             }
             if oldValue != mode {
                 stop()
+                if mode == .off { VeilTicketKeeper.shared.cancel() }
             }
         }
     }
@@ -183,20 +162,9 @@ final class VeilProxyManager: ObservableObject {
     }
 
     /// The current effective routing path for traffic.
-    /// Updates automatically because it reads `@Published` properties.
+    /// Updates automatically because it reads the observable router mirror.
     var currentTrafficPath: TrafficPath {
-        if isOnCooldown { return .veilCooldown }
-        guard isRunning, let relay = activeRelay else {
-            if isEnabled { return .veilConnecting }
-            return .direct
-        }
-        if isWebTunnelActive { return .veilWebTunnel(relay: relay.address) }
-        // iOS uses veil-front (honest-front HTTPS); obfs4/WebTunnel are retired.
-        return .veilFront(relay: relay.address)
-    }
-
-    func clearCooldown() {
-        isOnCooldown = false
+        TransportRouterMirror.shared.state.trafficPath
     }
 
     /// Whether a bridge cert is available (from Keychain or hardcoded fallback).
@@ -254,9 +222,7 @@ final class VeilProxyManager: ObservableObject {
         // Seeds remain the floor if the fetch fails (censored first hop, offline, etc.).
         await fetchConfigAndEvictIfRemoved()
 
-        // Capability pipeline over whatever transport is up (typically direct right
-        // after the user toggles). First-issue is the critical path when no ticket
-        // was ever imported; renew/B1 no-op unless needed.
+        // Over whatever transport is up, typically direct right after the user toggles.
         ensureCapabilitiesForActiveRelay()
 
         await startIfNeeded()
@@ -294,140 +260,47 @@ final class VeilProxyManager: ObservableObject {
         // regime, browse the LAN for domestic island relays (this is the only place that
         // raises the local-network prompt — never at launch). Off-regime: no-op.
         startLocalDiscoveryIfCensored()
-        // ConnectionLoop handles proxy lifecycle. iOS is veil-front-only (SPKI pin +
+        // The transport router handles proxy lifecycle. iOS is veil-front-only (SPKI pin +
         // per-user ticket); the obfs4 bridge cert is not used, so we no longer fetch it
         // here — that fetch only added two 8s .well-known/ice-cert timeouts on censored
-        // networks. The relay manifest is still refreshed for AMS relay retirement.
-        await fetchConfigAndEvictIfRemoved()
+        // networks. The relay manifest is still refreshed for AMS relay retirement — without
+        // holding up the caller: the foreground resume awaits this function, and under `on` the
+        // refresh is an RPC that on a channel dead since the suspend waits out its timeout before
+        // the stream may open (todo 315: 17 s on the owner's phone). The cached manifest serves
+        // meanwhile; retirement is not urgent to the second.
+        Task { await self.fetchConfigAndEvictIfRemoved() }
     }
 
-    /// Floor between capability-pipeline sweeps. See `ensureCapabilitiesForActiveRelay`.
-    private let capabilitySweepInterval: TimeInterval = 10
-    private var lastCapabilitySweep: Date?
+    /// Between looks at what is due: the tick comes with every call that succeeds, and a look
+    /// reads the tickets of every front.
+    private let ticketLookInterval: TimeInterval = 10
+    private var lastTicketLook: Date?
 
-    /// Does `address` still need something from the capability pipeline — a first B2,
-    /// a replacement for an expired one, or a first key-bound v2?
+    /// Get or renew the tickets this device dials fronts with, if any is due (`VeilTicketKeeper`).
+    /// Safe to call often. `address`: the front a call has just gone through.
     ///
-    /// Cheap and local: reads the two stores, makes no RPC. Near-expiry renewal is
-    /// deliberately not "work" here; that is the renewer's own window to judge.
-    func needsCapabilityWork(_ address: String) -> Bool {
-        guard !address.isEmpty else { return false }
-        if VeilCapabilityProvisioner.needsProvision(
-            storedTicketB64: VeilTicketStore.ticket(for: address)
-        ) { return true }
-        return VeilCapabilityV2Store.capability(for: address) == nil
-    }
-
-    /// Relays this device depends on, ordered by how much it would hurt to lose them:
-    /// the one just proven to work, the one carrying traffic, learned fronts (newest
-    /// first), then the bundled seeds.
-    ///
-    /// The tail is `VEILConfig.hardcodedRelayAddresses`, derived from `seedRelays` —
-    /// deliberately not `ruRelayAddress` by name. Naming the seed here was one of the
-    /// two hardcodes that had to move before the seed pool can be emptied (phase 6):
-    /// with no bundled front, this list must contain only what the device actually
-    /// learned, not a constant nothing will pin.
-    ///
-    /// `learnedFronts` is a parameter so a test can hand it an empty store: the shared one is
-    /// the Keychain, and whatever the simulator has learned would decide the test.
-    func capabilityCandidateAddresses(
-        preferring address: String? = nil,
-        learnedFronts: VeilLearnedFrontStore = .shared
-    ) -> [String] {
-        var ordered: [String] = []
-        func append(_ candidate: String?) {
-            guard let candidate, !candidate.isEmpty, !ordered.contains(candidate) else { return }
-            ordered.append(candidate)
-        }
-        append(address)
-        append(activeRelay?.address)
-        for front in learnedFronts.all() { append(front.address) }
-        for seed in VEILConfig.hardcodedRelayAddresses { append(seed) }
-        return ordered
-    }
-
-    /// The single address the pipeline should work on this tick.
-    ///
-    /// It used to be `VEILConfig.ruRelayAddress` unconditionally, which is wrong for any
-    /// device not on the seed front. Preferring the *active* relay instead is still not
-    /// enough: a device that has settled on the seed holds a live capability for it, so
-    /// every tick no-ops while the learned front — the one the voucher bought, the one
-    /// the whole fallback exists for — keeps its 45-minute B2 and expires unattended.
-    /// A front nobody is using is exactly the front nothing else will renew.
-    ///
-    /// So: the first candidate that actually needs work; only if none does, the one in
-    /// use, whose renewer still has near-expiry work to judge.
-    ///
-    /// Deliberately one address, not a list: the pipeline's three steps are singletons
-    /// sharing one rate limiter, so a list would let the first candidate starve the
-    /// rest. Successive ticks walk the queue instead.
-    /// Nil when this device knows of no relay at all — possible once `seedRelays` is
-    /// emptied and nothing has been learned yet. That is a real state, not an error:
-    /// there is simply nothing to ask for until a voucher or the manifest supplies a
-    /// front. Returning a seed constant here would send the pipeline at an address no
-    /// anchor can pin.
-    func capabilityTargetAddress(
-        preferring address: String? = nil,
-        learnedFronts: VeilLearnedFrontStore = .shared
-    ) -> String? {
-        let candidates = capabilityCandidateAddresses(preferring: address, learnedFronts: learnedFronts)
-        return candidates.first(where: needsCapabilityWork) ?? candidates.first
-    }
-
-    /// First-issue (if missing) → near-expiry renew → B1 bootstrap/renew, for whichever
-    /// relay this device most depends on right now. Safe to call often; each step is
-    /// rate-limited and no-ops when idle.
+    /// Registration is deliberately not checked: what the requests need is a session, which is
+    /// there before `isDeviceRegistered()` turns true in a fresh registration.
     func ensureCapabilitiesForActiveRelay(preferring address: String? = nil) {
-        // Now reached from every RPC success, not just the guarded start paths — so the
-        // "VEIL is switched off" check has to live here. Registration is deliberately
-        // *not* checked: the real precondition is a session token, which each step
-        // verifies itself (the RPC is JWT-gated), and that is true before
-        // `isDeviceRegistered()` flips during a fresh registration.
         guard mode != .off else { return }
-
-        // The chooser sweeps two Keychain-backed stores per candidate, and the tick now
-        // fires on every RPC success. Bound that churn; the pipeline's own limiters
-        // (60s / 1h) are an order of magnitude coarser, so nothing is actually delayed.
-        if let last = lastCapabilitySweep,
-           Date().timeIntervalSince(last) < capabilitySweepInterval { return }
-        lastCapabilitySweep = Date()
-
-        guard let target = capabilityTargetAddress(preferring: address) else { return }
-        VeilCapabilityProvisioner.shared.provisionIfNeeded(relayAddress: target)
-        VeilCapabilityRenewer.shared.renewIfNeeded(relayAddress: target)
-        VeilCapabilityV2Bootstrapper.shared.bootstrapOrRenewIfNeeded(relayAddress: target)
-        // Keep ≥2 usable fronts so losing one never leaves this device on a single point of
-        // failure between the ~46-day renewals. No-ops once the floor is met.
-        VeilFrontFloorMaintainer.shared.topUpIfBelowFloor(
-            candidates: capabilityCandidateAddresses(preferring: address),
-            through: activeRelay?.address ?? target
-        )
+        if let last = lastTicketLook, Date().timeIntervalSince(last) < ticketLookInterval { return }
+        lastTicketLook = Date()
+        VeilTicketKeeper.shared.keep(inUse: address ?? activeRelay)
     }
 
-    /// A front's native proxy failed to start or tunnel — it is (at least transiently)
-    /// unavailable. Give the floor maintainer a chance to pull in another front now, before
-    /// the *next* one also fails, rather than waiting for the distant near-expiry renewal.
-    /// The failed address is excluded from the usable count so a capped-but-blocked front
-    /// does not mask that we are effectively down to one.
+    /// A front did not come up, or the route left it for its own fault: it is no spare now.
     func handleRelayUnavailable(_ address: String) {
         guard mode != .off else { return }
-        VeilFrontFloorMaintainer.shared.frontBecameUnavailable(
-            address,
-            candidates: capabilityCandidateAddresses(),
-            through: activeRelay?.address
-        )
+        VeilTicketKeeper.shared.frontFailed(address)
+        VeilTicketKeeper.shared.keep(inUse: activeRelay)
     }
 
-    /// Legacy name — forwards to `startIfNeeded()`.
-    func startIfEnabled() async {
-        await startIfNeeded()
+    func handleRelayUp(_ address: String) {
+        VeilTicketKeeper.shared.frontCameUp(address)
     }
 
-    /// Called on app foreground to verify the VEIL proxy process is actually alive.
-    /// iOS may kill background threads; `isRunning` may be stale. Restarts if dead.
+    /// Stop LAN discovery. Proxy lifecycle and the state shown in settings belong to the router.
     func stop() {
-        isRunning = false; proxyPort = 0; isWebTunnelActive = false
-        activeRelay = nil
         // Tear down Source 3 discovery when VEIL is torn down: discovered relays are only
         // valid on the current LAN, and browsing costs battery + keeps the local-net prompt live.
         VeilLocalDiscovery.shared.stop()
@@ -449,7 +322,7 @@ final class VeilProxyManager: ObservableObject {
     /// Re-snapshot the relay pool (now including any LAN-discovered relays) and push it into
     /// the router's proxy pool so the next probe race can pick a discovered island relay.
     private func refreshRelayPoolFromDiscovery() async {
-        let freshRelays = ConnectionLoopRelayBridge.snapshotRelays()
+        let freshRelays = RelaySnapshot.snapshotRelays()
         await TransportRouter.shared.updateRelays(freshRelays)
     }
 
@@ -490,29 +363,23 @@ final class VeilProxyManager: ObservableObject {
     ///
     /// All six post-start background fetches use this so that relay retirement is always handled.
     private func fetchConfigAndEvictIfRemoved() async {
+        let active = activeRelay
+        let manifestId = VeilCertFetcher.cachedRelayInfosSync()?.first { $0.addressWithPort == active }?.id
         guard let freshList = await VeilCertFetcher.shared.fetchAndCacheRelayConfig() else { return }
         // Always push the fresh manifest into the router's proxy pool so subsequent probes pick it up.
-        let freshRelays = ConnectionLoopRelayBridge.snapshotRelays()
+        let freshRelays = RelaySnapshot.snapshotRelays()
         await TransportRouter.shared.updateRelays(freshRelays)
-        guard let active = activeRelay, let mid = active.manifestId else { return }
+        guard let active, activeRelay == active, let mid = manifestId else { return }
         let freshIds   = Set(freshList.map(\.id))
         let deprecated = VeilCertFetcher.cachedDeprecatedIdsSync()
         let isRetired  = deprecated.contains(mid) || (!freshIds.isEmpty && !freshIds.contains(mid))
         guard isRetired else { return }
-        Log.info("Active relay \(active.address) [\(mid)] retired by server — rotating", category: "VEIL")
+        Log.info("Active relay \(active) [\(mid)] retired by server — rotating", category: "VEIL")
         await TransportRouter.shared.send(.veilConfigChanged)
     }
 
     func saveRelay(_ relay: VeilRelay) {
         VeilProxyStore.saveStoredRelay(relay)
-    }
-
-    /// Called by ConnectionLoop to keep published state in sync with the actual proxy.
-    func updateVEILProxyState(isRunning: Bool, port: UInt16, relay: VeilRelay?, isWebTunnel: Bool) {
-        self.isRunning = isRunning
-        self.proxyPort = port
-        self.activeRelay = relay
-        self.isWebTunnelActive = isWebTunnel
     }
 
     /// Record the most recent proxy-start failure reason (from `veil_last_error`,

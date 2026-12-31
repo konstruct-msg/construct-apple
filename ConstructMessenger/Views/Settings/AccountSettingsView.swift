@@ -13,7 +13,6 @@ struct AccountSettingsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(AccountRecoveryViewModel.self) private var recoveryVM
-    @Environment(SocialRecoveryService.self) private var socialRecoveryService
     @Environment(SettingsViewModel.self) private var viewModel
     @Environment(\.dismiss) private var dismiss
 
@@ -34,14 +33,11 @@ struct AccountSettingsView: View {
     @State private var shouldDismissAfterDiscard = false
 
     // Logout flow
-    @State private var showingLogoutConfirm = false
-    @State private var showingLogoutAllConfirm = false
+    @State private var showingSignOut = false
     @State private var showingNoBackupWarning = false
     @State private var showingRecoverySetup = false
-    @State private var showingSocialRecoverySetup = false
-    @State private var pendingLogoutAll = false  // which logout action was requested before backup check
     /// Short identity-key fingerprint (user-facing external identity, thread 5.3).
-    @State private var ownFingerprint: String?
+    private var ownFingerprint: String? { viewModel.ownFingerprint }
     @State private var fingerprintCopied = false
 
     var body: some View {
@@ -83,7 +79,11 @@ struct AccountSettingsView: View {
                 viewModel.loadUserInfo(from: authViewModel)
             }
             syncDraftProfileFields()
-            refreshOwnFingerprint()
+            viewModel.refreshOwnFingerprint()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .ownProfileDidChange)) { _ in
+            viewModel.loadUserInfo(from: authViewModel)
+            if !isEditingProfile { syncDraftProfileFields() }
         }
         .onChange(of: viewModel.username) { _, _ in
             if !isEditingProfile { syncDraftProfileFields() }
@@ -143,23 +143,11 @@ struct AccountSettingsView: View {
                 )
             }
         }
-        // Sign out this device
-        .alert(LocalizedStringKey("logout_confirm_title"), isPresented: $showingLogoutConfirm) {
-            Button(LocalizedStringKey("logout_confirm_action"), role: .destructive) {
-                authViewModel.logout()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { }
-        } message: {
-            Text(LocalizedStringKey("logout_confirm_message"))
-        }
-        // Sign out all devices
-        .alert(LocalizedStringKey("logout_all_confirm_title"), isPresented: $showingLogoutAllConfirm) {
-            Button(LocalizedStringKey("logout_all_confirm_action"), role: .destructive) {
-                authViewModel.logoutAllDevices()
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { }
-        } message: {
-            Text(LocalizedStringKey("logout_all_confirm_message"))
+        // Sign out this device: it erases everything here, so the undo window of deleting.
+        // Other devices are signed out from the Devices screen, on the primary device only.
+        .sheet(isPresented: $showingSignOut) {
+            SignOutConfirmationView()
+                .environment(authViewModel)
         }
         // No backup warning
         // Since 2026-10-04 the common case is a key made silently and not yet copied: the phrase
@@ -171,8 +159,7 @@ struct AccountSettingsView: View {
                 showingRecoverySetup = true
             }
             Button(LocalizedStringKey("logout_no_backup_proceed_action"), role: .destructive) {
-                if pendingLogoutAll { authViewModel.logoutAllDevices() }
-                else { authViewModel.logout() }
+                showingSignOut = true
             }
             Button(LocalizedStringKey("cancel"), role: .cancel) { }
         } message: {
@@ -182,11 +169,6 @@ struct AccountSettingsView: View {
             RecoverySetupView()
                 .environment(recoveryVM)
                 .environment(authViewModel)
-        }
-        .sheet(isPresented: $showingSocialRecoverySetup) {
-            SocialRecoverySetupView()
-                .sheetNavigation(closes: false)
-                .environment(socialRecoveryService)
         }
         .alert("account_discard_changes_title", isPresented: $showingDiscardProfileChangesConfirm) {
             Button("account_discard_changes_discard", role: .destructive) {
@@ -230,7 +212,6 @@ struct AccountSettingsView: View {
         VStack(spacing: AccountSettingsLayout.avatarSectionSpacing) {
             MainAvatarView(
                 userId: viewModel.userId,
-                displayName: viewModel.displayName,
                 image: viewModel.profileImage,
                 size: CTAvatarSize.hero,
                 isActive: false
@@ -240,6 +221,11 @@ struct AccountSettingsView: View {
                 if viewModel.profileImage != nil { showingAvatarViewer = true }
                 else { showingImagePicker = true }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
+            .accessibilityAddTraits(.isButton)
+            // Without a photo the button below does the same.
+            .accessibilityHidden(viewModel.profileImage == nil)
             .opacity(isEditingProfile ? AccountSettingsLayout.avatarSectionEditingOpacity : 1)
 
             // With a photo set, a native menu: choose another or remove it. Without one there is
@@ -298,7 +284,7 @@ struct AccountSettingsView: View {
             profileEditableRow(
                 label: NSLocalizedString("username", comment: ""),
                 value: $draftUsername,
-                hint: NSLocalizedString("username_hint", comment: ""),
+                hint: NSLocalizedString(viewModel.username.isEmpty ? "username_hint_restored" : "username_hint", comment: ""),
                 isEditing: isEditingProfile,
                 isSaving: viewModel.isSavingUsername,
                 errorMessage: viewModel.usernameSaveError,
@@ -390,32 +376,9 @@ struct AccountSettingsView: View {
             }
             ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
 
-            // social recovery
-            Button { showingSocialRecoverySetup = true } label: {
-                HStack(spacing: AccountSettingsLayout.inlineStatusSpacing) {
-                    Text(NSLocalizedString("social_recovery_title", comment: ""))
-                        .font(CTFont.ui(14))
-                        .foregroundStyle(Color.CT.text)
-                    Spacer()
-                    CTStatusBadge(status: socialRecoveryService.isConfigured ? .on : .off, size: 12)
-                    Text(NSLocalizedString(
-                        socialRecoveryService.isConfigured ? "social_recovery_active" : "recovery_not_configured",
-                        comment: ""
-                    ))
-                        .font(CTFont.caption)
-                        .foregroundStyle(socialRecoveryService.isConfigured ? Color.CT.accent : Color.CT.textDim)
-                    rowAccessoryView(.chevron, color: Color.CT.textDim)
-                }
-                .padding(.horizontal, AccountSettingsLayout.rowHorizontalPadding)
-                .padding(.vertical, AccountSettingsLayout.rowVerticalPadding)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
-
             // sign out this device
             actionRow(label: NSLocalizedString("logout_row", comment: "")) {
-                handleLogoutTap(allDevices: false)
+                handleLogoutTap()
             }
             }
         }
@@ -451,16 +414,6 @@ struct AccountSettingsView: View {
 
             CTSectionGroup {
 
-            // sign out ALL devices
-            actionRow(
-                label: NSLocalizedString("logout_all_row", comment: ""),
-                labelColor: Color.CT.danger.opacity(AccountSettingsLayout.dangerPrimaryOpacity),
-                accessoryColor: Color.CT.danger.opacity(AccountSettingsLayout.dangerSecondaryOpacity)
-            ) {
-                handleLogoutTap(allDevices: true)
-            }
-            ConstructRowDivider(indent: AccountSettingsLayout.rowHorizontalPadding)
-
             // delete account
             actionRow(
                 label: NSLocalizedString("delete_account_row", comment: ""),
@@ -475,15 +428,12 @@ struct AccountSettingsView: View {
 
     // MARK: - Logout Logic
 
-    private func handleLogoutTap(allDevices: Bool) {
-        pendingLogoutAll = allDevices
+    private func handleLogoutTap() {
         // Guard: no recovery key, or a silent one not yet copied — warn before proceeding.
         if recoveryVM.needsBackup {
             showingNoBackupWarning = true
-        } else if allDevices {
-            showingLogoutAllConfirm = true
         } else {
-            showingLogoutConfirm = true
+            showingSignOut = true
         }
     }
 
@@ -499,6 +449,7 @@ struct AccountSettingsView: View {
         }
         .padding(.horizontal, AccountSettingsLayout.rowHorizontalPadding)
         .padding(.vertical, AccountSettingsLayout.rowVerticalPadding)
+        .contentShape(Rectangle())
     }
 
     private enum RowAccessory {
@@ -709,7 +660,8 @@ struct AccountSettingsView: View {
 
         if didChangeUsername {
             await viewModel.saveUsername(draftUsername, authViewModel: authViewModel)
-            draftUsername = viewModel.username
+            // Refused, what was typed stays to be corrected.
+            if viewModel.usernameSaveError == nil { draftUsername = viewModel.username }
         }
 
         if viewModel.usernameSaveError == nil && !hasUnsavedProfileChanges {
@@ -717,53 +669,7 @@ struct AccountSettingsView: View {
         }
     }
 
-    private func refreshOwnFingerprint() {
-        guard CryptoManager.shared.isInitialized else {
-            ownFingerprint = nil
-            return
-        }
-        do {
-            let (ik, _) = try CryptoManager.shared.localBundlePublicKeys()
-            ownFingerprint = IdentityFingerprint.short(from: ik)
-        } catch {
-            ownFingerprint = nil
-        }
-    }
 
-}
-
-
-// MARK: - Avatar Viewer Sheet
-struct AvatarViewerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let image: UIImage?
-    let onChangeAvatar: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.black.ignoresSafeArea()
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .ignoresSafeArea(edges: .bottom)
-                }
-            }
-            .inlineNavTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("close") { dismiss() }
-                        .foregroundColor(.white)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("change_avatar") { onChangeAvatar() }
-                        .foregroundColor(.white)
-                }
-            }
-            .navBarChrome(.black)
-        }
-    }
 }
 
 
@@ -788,7 +694,6 @@ struct AvatarViewerSheet: View {
             .environment(\.managedObjectContext, context)
             .environment(authViewModel)
             .environment(AccountRecoveryViewModel())
-            .environment(SocialRecoveryService())
             .environment(SettingsViewModel())
     }
     .preferredColorScheme(.dark)

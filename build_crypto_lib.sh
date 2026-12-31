@@ -75,6 +75,36 @@ if ! $ANY_TARGET_FLAG; then
   BUILD_IOS=true
 fi
 
+# ── Какое ядро собирать ──────────────────────────────────────────────────────
+# construct-core.lock names the core whose Swift bindings are committed here. A core of another
+# version has another exported API: the app it builds compiles, links, and dies at launch on
+# UniFFI's checksum check. So the clone's version must be the lock's, before ten minutes of cargo.
+# CONSTRUCT_CORE_UNPINNED=1 builds anyway — for work against an unreleased core, whose bindings
+# then come from ./generate_swift_bindings.sh and cannot merge until that core is published.
+hdr "Ядро по construct-core.lock"
+LOCKED=$(grep -m1 '^CONSTRUCT_CORE_VERSION=' "$PROJECT_ROOT/construct-core.lock" 2>/dev/null | cut -d= -f2)
+[ -n "$LOCKED" ] || fail "construct-core.lock не найден: scripts/check_core_pin.py fetch <stamp>"
+LOCKED_VERSION="${LOCKED%%+*}"
+LOCKED_SHA="${LOCKED##*+}"
+CORE_VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$CORE_PATH/Cargo.toml" | head -1)
+CORE_SHA=$(git -C "$CORE_PATH" rev-parse --short=12 HEAD 2>/dev/null || echo "?")
+if [ "$CORE_VERSION" != "$LOCKED_VERSION" ]; then
+  if [ "${CONSTRUCT_CORE_UNPINNED:-}" = "1" ]; then
+    warn "Ядро $CORE_VERSION+$CORE_SHA, lock — $LOCKED (CONSTRUCT_CORE_UNPINNED=1: собираю всё равно)"
+  else
+    echo -e "${RED}❌ $CORE_PATH — construct-core $CORE_VERSION+$CORE_SHA, а привязки здесь — $LOCKED.${NC}"
+    echo "   Приложение с таким xcframework упадёт при запуске (контрольная сумма UniFFI)."
+    echo "   Соберите ядро из lock:"
+    echo "     git -C $CORE_PATH fetch && git -C $CORE_PATH switch --detach $LOCKED_SHA"
+    echo "   или перейдите на новое ядро: scripts/check_core_pin.py latest"
+    exit 1
+  fi
+elif [ "$CORE_SHA" != "$LOCKED_SHA" ]; then
+  warn "Ядро $CORE_VERSION+$CORE_SHA, lock — $LOCKED: та же версия, тот же API; для выпуска соберите $LOCKED_SHA"
+else
+  ok "construct-core $LOCKED"
+fi
+
 # ── Проверка зависимостей ─────────────────────────────────────────────────────
 hdr "Проверка зависимостей"
 command -v cargo   &>/dev/null || fail "cargo не установлен (https://rustup.rs)"
@@ -89,6 +119,10 @@ if $DO_CLEAN; then
   ok "Кеш очищен"
 fi
 
+# Нижняя граница macOS у приложения. Без неё код на C (SQLCipher, ring) собирается под версию
+# SDK: 2026-11-25 Intel-срез вышел с объектами «macOS 27.0», а линкер об этом только предупреждает.
+MACOS_MIN="15.0"
+
 # ── Функция: сборка одного таргета ───────────────────────────────────────────
 build_target() {
   local arch="$1"
@@ -99,7 +133,7 @@ build_target() {
   case "$arch" in
     aarch64-apple-ios)          deploy_env="IPHONEOS_DEPLOYMENT_TARGET=18.0" ;;
     aarch64-apple-ios-sim|x86_64-apple-ios) deploy_env="IPHONEOS_DEPLOYMENT_TARGET=18.0" ;;
-    aarch64-apple-darwin)       deploy_env="MACOSX_DEPLOYMENT_TARGET=15.0" ;;
+    aarch64-apple-darwin|x86_64-apple-darwin) deploy_env="MACOSX_DEPLOYMENT_TARGET=$MACOS_MIN" ;;
   esac
   # Вывод в файл, а не в конвейер с grep. Раньше здесь стояло
   #   cargo build … | grep -E "^error|…" || true
@@ -109,39 +143,54 @@ build_target() {
   # безусловное «✅ Собрано». Ошибка компиляции печаталась и объявлялась успехом;
   # падало потом на «libconstruct_core.a не найден», то есть в другом месте и с
   # другим смыслом.
+  #
+  # `cargo rustc --crate-type staticlib`, а не `cargo build`: крейт ядра — rlib, staticlib и
+  # cdylib сразу, и с тремя типами cargo молча не передаёт LTO из профиля (todo 341). Поэтому
+  # ниже проверяется, что флаг дошёл до rustc: `touch` выше гарантирует, что крейт
+  # пересобирается и его команда есть в выводе `-v`.
   local log
   log="$(mktemp)"
-  if ! env $deploy_env cargo build --lib --target "$arch" --features "$FEATURES" $CARGO_FLAGS \
-        > "$log" 2>&1; then
+  if ! env $deploy_env cargo rustc --lib --crate-type staticlib --target "$arch" \
+        --features "$FEATURES" $CARGO_FLAGS -v > "$log" 2>&1; then
     grep -E "^error|^error\[" -A 12 "$log" | head -40
     rm -f "$log"
-    fail "cargo build провалился для $arch — см. вывод выше"
+    fail "cargo rustc провалился для $arch — см. вывод выше"
   fi
   grep -E "^warning\[|Compiling construct|Finished" "$log" || true
+  if [ "$BUILD_DIR" = "release" ] \
+     && ! grep -q -e '--crate-name construct_core .*-C lto=thin' "$log"; then
+    rm -f "$log"
+    fail "$arch собран без LTO: в команде rustc нет -C lto=thin"
+  fi
   rm -f "$log"
   ok "Собрано: $arch"
 }
 
-# ── Функция: мёрдж VEIL-символов ─────────────────────────────────────────────
-merge_veil() {
+# ── Функция: копирование архива ядра ─────────────────────────────────────────
+# VEIL внутри: `lib.rs` ядра реэкспортирует C-символы construct-veil для всех платформ. До
+# 2026-11-24 для Apple этого не было, и сюда вклеивался отдельный архив construct-veil. Ядро
+# старше этого изменения даст архив без VEIL — он не должен уйти в приложение молча.
+install_core() {
   local arch="$1"
   local dest="$2"
   local core_lib="$CORE_PATH/target/$arch/$BUILD_DIR/libconstruct_core.a"
 
   [ -f "$core_lib" ] || fail "libconstruct_core.a не найден: $core_lib"
-
-  # Ищем libconstruct_veil*.a в deps/ — берём самый новый (последний build)
-  local veil_lib
-  veil_lib=$(find "$CORE_PATH/target/$arch/$BUILD_DIR/deps" \
-            -name "libconstruct_veil*.a" 2>/dev/null | xargs ls -t 2>/dev/null | head -1)
-
-  if [ -n "$veil_lib" ] && [ -f "$veil_lib" ]; then
-    libtool -static -o "$dest" "$core_lib" "$veil_lib"
-    info "Смёрджено с VEIL: $(basename "$veil_lib")"
-  else
-    cp "$core_lib" "$dest"
-    warn "VEIL-библиотека не найдена для $arch — VEIL-прокси символы отсутствуют"
-  fi
+  local sym
+  for sym in _veil_start _veil_stop _veil_front_ferry_fd; do
+    LC_ALL=C grep -qa "$sym" "$core_lib" \
+      || fail "$arch: в архиве ядра нет символа $sym — ядро старше реэкспорта VEIL для Apple"
+  done
+  case "$arch" in
+    *-apple-darwin)
+      local newer
+      newer="$(otool -l "$core_lib" 2>/dev/null \
+        | awk -v max="$MACOS_MIN" '/LC_BUILD_VERSION/{b=1} b&&/minos/{b=0; if ($2+0 > max+0) print $2}' \
+        | sort -u | tr '\n' ' ')"
+      [ -z "$newer" ] || fail "$arch: в архиве ядра объекты для macOS новее $MACOS_MIN: $newer"
+      ;;
+  esac
+  cp "$core_lib" "$dest"
 
   local size
   size=$(du -sh "$dest" | cut -f1)
@@ -176,28 +225,28 @@ if $BUILD_SIM; then
   build_target "x86_64-apple-ios"
 fi
 
-# ── Мёрдж + копирование ───────────────────────────────────────────────────────
-hdr "Мёрдж VEIL и копирование"
+# ── Копирование ───────────────────────────────────────────────────────
+hdr "Копирование"
 
-$BUILD_IOS && merge_veil "aarch64-apple-ios"        "$PROJECT_ROOT/libconstruct_core.a"
+$BUILD_IOS && install_core "aarch64-apple-ios"        "$PROJECT_ROOT/libconstruct_core.a"
 if $BUILD_DIST; then
   # Universal fat binary: arm64 + x86_64 (for DMG / distribution)
   TMPDIR_DIST="/tmp/construct_mac_dist"
   mkdir -p "$TMPDIR_DIST"
-  merge_veil "aarch64-apple-darwin"  "$TMPDIR_DIST/libconstruct_core_arm64.a"
-  merge_veil "x86_64-apple-darwin"   "$TMPDIR_DIST/libconstruct_core_x86_64.a"
+  install_core "aarch64-apple-darwin"  "$TMPDIR_DIST/libconstruct_core_arm64.a"
+  install_core "x86_64-apple-darwin"   "$TMPDIR_DIST/libconstruct_core_x86_64.a"
   lipo -create "$TMPDIR_DIST/libconstruct_core_arm64.a" "$TMPDIR_DIST/libconstruct_core_x86_64.a" \
        -output "$PROJECT_ROOT/libconstruct_core_mac.a"
   ok "Universal macOS fat binary (arm64 + x86_64) → libconstruct_core_mac.a"
 elif $BUILD_MAC; then
-  merge_veil "aarch64-apple-darwin"  "$PROJECT_ROOT/libconstruct_core_mac.a"
+  install_core "aarch64-apple-darwin"  "$PROJECT_ROOT/libconstruct_core_mac.a"
 fi
 if $BUILD_SIM; then
   # Fat simulator binary: arm64 (Apple Silicon sim) + x86_64 (Intel sim)
   TMPDIR_SIM="/tmp/construct_sim"
   mkdir -p "$TMPDIR_SIM"
-  merge_veil "aarch64-apple-ios-sim" "$TMPDIR_SIM/libconstruct_core_arm64.a"
-  merge_veil "x86_64-apple-ios"      "$TMPDIR_SIM/libconstruct_core_x86_64.a"
+  install_core "aarch64-apple-ios-sim" "$TMPDIR_SIM/libconstruct_core_arm64.a"
+  install_core "x86_64-apple-ios"      "$TMPDIR_SIM/libconstruct_core_x86_64.a"
   lipo -create "$TMPDIR_SIM/libconstruct_core_arm64.a" "$TMPDIR_SIM/libconstruct_core_x86_64.a" \
        -output "$PROJECT_ROOT/libconstruct_core_sim.a"
   ok "Universal simulator fat binary (arm64 + x86_64) → libconstruct_core_sim.a"
@@ -276,7 +325,9 @@ if [ -d "$XCFW" ]; then
   if [ "$(printf "$stamps" | sort -u | wc -l | tr -d ' ')" != "1" ]; then
     warn "Срезы собраны из разных ядер. Пересоберите с --all."
   fi
+  python3 -I "$PROJECT_ROOT/scripts/check_core_pin.py" slices || true
 fi
+python3 -I "$PROJECT_ROOT/scripts/check_core_pin.py" latest || true
 
 # ── Готово ────────────────────────────────────────────────────────────────────
 echo ""

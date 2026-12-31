@@ -2,35 +2,46 @@
 //  CallHistoryView.swift
 //  Construct Messenger
 //
-//  Recent calls screen — Construct Terminal design.
+//  The call log — Construct Terminal design. Desktop's Calls window (DesktopWindowID.calls, since
+//  2026-10-29), and on iOS one person's calls, from their card. The iOS Calls tab gave its place
+//  to Notes on 2026-11-26: a call stands in its conversation now (`CallTranscript`).
 //
 
 import SwiftUI
 
-#if os(iOS)
 struct CallHistoryView: View {
+    /// Only the calls with this account, pushed from their card; nil — every call, as Desktop's
+    /// Calls window shows them, in a navigation stack of its own.
+    var peerUserId: String? = nil
+
     /// The log as last read from the call store, read again on each of its changes.
     @State private var records: [CallRecord] = []
     @State private var selectedFilter: CallHistoryFilter = .all
     @State private var showClearConfirm = false
 
     var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle(NSLocalizedString("calls_recents", comment: ""))
-                .inlineNavTitle()
-                .connectionSubtitle()
-                .toolbar {
-                    if !records.isEmpty {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button(role: .destructive) { showClearConfirm = true } label: {
-                                Label(NSLocalizedString("calls_clear", comment: ""), systemImage: "trash")
-                            }
-                            .barItem()
+        if peerUserId == nil {
+            NavigationStack { titled }
+        } else {
+            titled
+        }
+    }
+
+    private var titled: some View {
+        content
+            .navigationTitle(NSLocalizedString(peerUserId == nil ? "calls_recents" : "profile_calls", comment: ""))
+            .inlineNavTitle()
+            .toolbar {
+                // Clearing is the whole log's; one person's card clears nothing of anyone else's.
+                if peerUserId == nil, !records.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(role: .destructive) { showClearConfirm = true } label: {
+                            Label(NSLocalizedString("calls_clear", comment: ""), systemImage: "trash")
                         }
+                        .barItem()
                     }
                 }
-        }
+            }
     }
 
     private var content: some View {
@@ -94,9 +105,15 @@ struct CallHistoryView: View {
 
     private static let shownLimit = 200
 
+    /// The newest `shownLimit` calls — with `peer` only, when one is named.
+    static func shown(_ store: any CallStore, peer: String?) throws -> [CallRecord] {
+        guard let peer else { return try store.calls(limit: shownLimit) }
+        return Array(try store.calls(limit: Int(Int32.max)).filter { $0.peerUserId == peer }.prefix(shownLimit))
+    }
+
     private func loadRecords() {
         do {
-            records = try LocalRepositories.calls.calls(limit: Self.shownLimit)
+            records = try Self.shown(LocalRepositories.calls, peer: peerUserId)
         } catch {
             Log.error("Failed to read call history: \(error)", category: "CallHistory")
         }
@@ -219,15 +236,14 @@ private struct CallHistoryRow: View {
     var body: some View {
         Button(action: onCallBack) {
             HStack(spacing: 12) {
-                Image(systemName: directionSymbol)
+                Image(systemName: record.directionSymbol)
                     .font(CTIcon.font(CTIcon.caption, weight: .semibold))
-                    .foregroundStyle(directionColor)
+                    .foregroundStyle(record.statusColor)
                     .frame(width: 20, alignment: .center)
                     .accessibilityHidden(true)
 
                 ContactMainAvatarView(
                     userId: record.peerUserId,
-                    displayName: record.peerName,
                     size: CTAvatarSize.row
                 )
 
@@ -277,26 +293,17 @@ private struct CallHistoryRow: View {
             }
             .tint(Color.CT.accent)
         }
-    }
-
-    private var directionSymbol: String {
-        switch record.direction {
-        case .outgoing:
-            return "phone.arrow.up.right"
-        case .incoming:
-            return "phone.arrow.down.left"
+        #if os(macOS)
+        // A Mac has no swipe without a trackpad: the same two actions on a right click.
+        .contextMenu {
+            Button(action: onCallBack) {
+                Label(NSLocalizedString("call_call_back", comment: ""), systemImage: "phone")
+            }
+            Button(role: .destructive, action: onDelete) {
+                Label(NSLocalizedString("delete", comment: ""), systemImage: "trash")
+            }
         }
-    }
-
-    private var directionColor: Color {
-        switch record.status {
-        case .missed, .declined:
-            return Color.CT.danger
-        case .completed:
-            return record.direction == .outgoing ? Color.CT.textDim : Color.CT.accent
-        case .failed:
-            return .orange
-        }
+        #endif
     }
 
     private var statusLabel: String {
@@ -326,4 +333,3 @@ private struct CallHistoryRow: View {
     CallHistoryView()
         .preferredColorScheme(.dark)
 }
-#endif

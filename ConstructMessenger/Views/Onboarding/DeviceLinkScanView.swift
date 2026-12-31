@@ -35,70 +35,48 @@ struct DeviceLinkScanView: View {
 
     @State private var vm = DeviceLinkViewModel()
     @State private var showError = false
-    @State private var showReceiveHistorySync = false
     @State private var showHistorySyncOffer = false
     @State private var activeHistorySyncSender: HistorySyncSenderSheet? = nil
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                QRScannerView { scannedURL in
-                    guard !vm.isLinking else { return }
-                    Task { await vm.scanAndLink(scannedURL: scannedURL) }
-                }
-                .ignoresSafeArea()
-                #if os(iOS)
-                .navigationBarHidden(true)
-                #endif
-
-                if vm.isLinking {
-                    Color.black.opacity(0.55).ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.6)
-                            .tint(.white)
-                        Text(LocalizedStringKey("device_link_linking"))
-                            .foregroundStyle(.white)
-                            .font(CTFont.ui(17, weight: .semibold))
-                    }
-                }
+        // The scanner brings its own bar with "Cancel". Inside a second stack here the two hid each
+        // other, and there was no way off this screen but to scan (todo 424).
+        ZStack {
+            // Camera only: linking from a picture waits on vault todo 248.
+            QRScannerView(acceptsImages: false) { scannedURL in
+                guard !vm.isLinking else { return }
+                Task { await vm.scanAndLink(scannedURL: scannedURL) }
             }
-            .navigationTitle(LocalizedStringKey("device_link_scan_title"))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(LocalizedStringKey("cancel")) { dismiss() }
-                        .foregroundStyle(.white)
+
+            if vm.isLinking {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.6)
+                        .tint(Color.CT.onMedia)
+                    Text(LocalizedStringKey("device_link_linking"))
+                        .foregroundStyle(Color.CT.onMedia)
+                        .font(CTFont.ui(17, weight: .semibold))
                 }
             }
         }
         // MARK: Confirmation — phone approves laptop's join request
-        .confirmationDialog(
+        .alert(
             approvalTitle,
             isPresented: Binding(
                 get: { vm.pendingApproval != nil },
                 set: { if !$0 { vm.pendingApproval = nil } }
             ),
-            titleVisibility: .visible
-        ) {
+            presenting: vm.pendingApproval
+        ) { info in
             Button(LocalizedStringKey("device_link_approve")) {
-                guard let info = vm.pendingApproval else { return }
-                vm.pendingApproval = nil
-                Task { await vm.approveJoinRequest(from: info.scannedURL) }
+                Task { await vm.approveJoinRequest(info) }
             }
-            Button(LocalizedStringKey("cancel"), role: .cancel) {
-                vm.pendingApproval = nil
-            }
-        } message: {
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+        } message: { _ in
             Text(LocalizedStringKey("device_link_approve_message"))
         }
         // MARK: History-sync offer — phone (history owner) chooses to send after linking.
-        // .alert (not confirmationDialog): two stacked confirmationDialogs on one view drop
-        // buttons on iOS, and AGENTS.md prefers .alert — it reliably renders both choices.
         .alert(
             LocalizedStringKey("history_sync_send_offer_title"),
             isPresented: $showHistorySyncOffer
@@ -112,7 +90,6 @@ struct DeviceLinkScanView: View {
                 if vm.approvedJoinPendingId != nil {
                     activeHistorySyncSender = .skip
                 } else {
-                    authViewModel.clearDeviceLinkPhase()
                     dismiss()
                 }
             }
@@ -129,14 +106,11 @@ struct DeviceLinkScanView: View {
             guard let outcome else { return }
             Task {
                 await authViewModel.completeDeviceLink(outcome)
-                guard DeviceLinkHistorySyncPolicy.isOffered else {
-                    dismiss()
-                    return
-                }
 
                 switch outcome.role {
                 case .linkedNewDevice:
-                    showReceiveHistorySync = true
+                    // The app itself goes on to receive the history (`AppRoot`).
+                    dismiss()
                 case .approvedJoinRequest:
                     // Device linked. Offer to sync history to the new device — the user with
                     // the message history decides; no codes, no steps beyond a yes/no.
@@ -148,18 +122,6 @@ struct DeviceLinkScanView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showReceiveHistorySync) {
-            HistoryTransferOfferView(
-                userId: authViewModel.currentUserId ?? "",
-                localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-                onFinish: {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
-            )
-            .sheetNavigation(closes: false)
-            .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-        }
         .sheet(item: $activeHistorySyncSender) { sheet in
             HistoryTransferSendView(
                 skip: sheet.skip,
@@ -168,10 +130,7 @@ struct DeviceLinkScanView: View {
             )
                 .sheetNavigation()
                 .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-                .onDisappear {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
+                .onDisappear { dismiss() }
         }
     }
 

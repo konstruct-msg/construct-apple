@@ -57,7 +57,7 @@ extension Color {
         /// Timestamps, metadata, inactive. Dark: #8A8A8A / Light: #333333.
         ///
         /// The dark value was #818181, which is 5.11 on the background but **4.18 on a `bgMsg`
-        /// card** — below the bar, on the surface most secondary text actually sits on. JetBrains
+        /// card** — below the bar, on the surface most secondary text actually sits on. OpenMono
         /// Mono's heavier stems hid it; the system face in the chrome does not.
         static let textDim    = Color(dark: 0x8A8A8A, light: 0x333333)
         /// Text/icons inside outgoing bubbles. Dark: #FFFFFF (on #111111) /
@@ -77,6 +77,9 @@ extension Color {
         /// the platform's to colour. The light value is the accessible one because a dot on #F2F2F2
         /// needs 3:1 and #34C759 gives about 2.0 (#248A3D: 3.9). **Status only — never a control or text.**
         static let online     = Color(dark: 0x30D158, light: 0x248A3D)
+        /// The delivered tick on an outgoing message: a status, so the same green as `online`.
+        /// Named apart as on Android (`delivered`), where the two already differ in use.
+        static let delivered  = online
 
         // MARK: Over media
         /// On a camera picture or a photo the theme's ground is not underneath, so these do not
@@ -94,6 +97,27 @@ extension Color {
         static let mediaControlOn = Color.white
         /// The answer button of an incoming call: the platform's green, a control by convention.
         static let answer         = Color(hex: 0x30D158)
+        /// What a picture sits on before it loads, and around it in the viewer.
+        static let mediaGround    = Color.black
+        /// A small label or button pinned over a picture (duration, download, close).
+        static let mediaBadge     = Color.black.opacity(0.55)
+
+        /// Text and symbols on a filled control (accent, danger, answer) — white in both themes.
+        static let onFill         = Color.white
+
+        // MARK: Paper
+        /// A QR code is read by a camera, so it is black on white in both themes. The black is
+        /// the `CIQRCodeGenerator` image itself (`QRCodeGenerator`); this is the margin around it.
+        static let qrPaper        = Color.white
+
+        // MARK: Caution
+        /// Something the person should weigh before going on — a contact at risk, a flood, a phrase
+        /// shown on screen. Not an error (`danger`) and not a status. The platform's orange, as it
+        /// was at each site before it had a name (2026-10-19).
+        static let warning        = Color.orange
+        /// Debug-only surfaces (`#if DEBUG`, diagnostics). Same orange as `warning` today; named
+        /// apart so the two can part without a search through every site.
+        static let debug          = Color.orange
     }
 }
 
@@ -253,27 +277,40 @@ enum CTFont {
     /// The composer follows the bubble deliberately: typing in one face and watching it land in
     /// another is a mismatch on every single send.
     ///
-    /// Note that "always JetBrains Mono" was never quite true where it mattered most — the family
+    /// Note that "always OpenMono" was never quite true where it mattered most — the family
     /// ships no CJK glyphs, so Japanese has always been rendered in a substituted face inside
     /// bubbles. This makes a choice out of what was already a fallback.
     ///
     /// Both faces scale with the `.body` curve: a person who enlarged text at the OS level gets
     /// it here whichever face they picked.
-    static func message(_ size: CGFloat) -> Font {
-        let base = size * ChatTextPreference.sizeMultiplier
-        switch ChatTextPreference.face {
+    ///
+    /// A view sets it with `.messageFont()`, which follows the choice while the text is on screen.
+    static func message(_ size: CGFloat, style: ChatTextPreference.Style = .current) -> Font {
+        let base = size * style.sizeMultiplier
+        switch style.face {
         case .system: return .system(size: ConstructFont.scaled(base, relativeTo: .body), weight: .regular)
         case .mono:   return ConstructFont.mono(base, weight: .regular, relativeTo: .body)
         }
     }
+
+    #if os(macOS)
+    /// `message(_:style:)` for text AppKit lays out (`SelectableMessageText`).
+    static func messagePlatformFont(_ size: CGFloat, style: ChatTextPreference.Style) -> NSFont {
+        let base = size * style.sizeMultiplier
+        switch style.face {
+        case .system: return .systemFont(ofSize: base)
+        case .mono:   return NSFont(name: "OpenMono-Regular", size: base) ?? .monospacedSystemFont(ofSize: base, weight: .regular)
+        }
+    }
+    #endif
 }
 
 /// What the reader chose for message text: which face, and how large.
 ///
-/// Read straight from `UserDefaults` rather than injected, because `CTFont.message` is a static
-/// called from `body` in a dozen views and threading an environment value to all of them would put
-/// the preference in a dozen places instead of one. `@AppStorage` in the settings screen writes
-/// the same keys, and SwiftUI re-renders on the change.
+/// Read from `UserDefaults` in one place, `Style.current`; `@AppStorage` in the settings screen
+/// writes the same keys. Views take it through `.messageFont()`. A screen that stays open beside
+/// Settings — the Mac's chat — puts the choice into the environment, and its text changes at once;
+/// elsewhere the value is read when the screen is drawn.
 enum ChatTextPreference {
 
     enum Face: String, CaseIterable {
@@ -302,10 +339,24 @@ enum ChatTextPreference {
     /// left for later because the two settings are one question ("can I read this comfortably")
     /// and shipping a second control beside a dead one would be the wrong half of an apology.
     static var sizeMultiplier: CGFloat {
-        switch UserDefaults.standard.string(forKey: sizeKey) {
+        sizeMultiplier(for: UserDefaults.standard.string(forKey: sizeKey))
+    }
+
+    static func sizeMultiplier(for size: String?) -> CGFloat {
+        switch size {
         case "compact": return 0.88
         case "large":   return 1.18
         default:        return 1.0
+        }
+    }
+
+    /// Both answers together.
+    struct Style: Equatable {
+        var face: Face
+        var sizeMultiplier: CGFloat
+
+        static var current: Style {
+            Style(face: ChatTextPreference.face, sizeMultiplier: ChatTextPreference.sizeMultiplier)
         }
     }
 }
@@ -365,19 +416,11 @@ enum CTLayout {
     /// regardless of whether the bar has a back button, trailing icon, or text only.
     static let navBarHeight: CGFloat = 44
 
-    /// The pre-`CTIcon` names of three icon sizes; `CTIcon` is the authority (TODO 122).
-    static let navIconSize: CGFloat = CTIcon.nav
-    static let callIconSize: CGFloat = CTIcon.control
-
     /// Circular call control (mute / speaker / secondary).
     static let callControlSize: CGFloat = 56
 
     /// Hang-up control diameter (slightly larger than secondary controls).
     static let callEndSize: CGFloat = 64
-
-    /// Fixed side zones keep the title visually centered even when leading and
-    /// trailing controls differ between screens or editing states.
-    static let navBarSideWidth: CGFloat = 96
 
     // MARK: Controls & spacing
 
@@ -395,6 +438,16 @@ enum CTLayout {
 
     /// Tight inset inside cards / preview chips.
     static let inlinePad: CGFloat = CTSpace.s
+
+    /// Above and below a settings section's title. The Mac's window has the room, and its rows are
+    /// shorter than a phone's, so the sections need more between them to read apart.
+    #if os(macOS)
+    static let sectionTitleTop: CGFloat = CTSpace.xl
+    static let sectionTitleBottom: CGFloat = CTSpace.s
+    #else
+    static let sectionTitleTop: CGFloat = CTSpace.l
+    static let sectionTitleBottom: CGFloat = CTSpace.xs
+    #endif
 }
 
 /// SF Symbol sizes (TODO 122). Before this scale existed, 157 call sites wrote
@@ -514,6 +567,8 @@ struct CTRowIcon: View {
 /// Every avatar is one of these (TODO 130). Each screen used to pick its own number — 28, 36, 40,
 /// 44, 52, 56, 72, 80, 96, 100 — so the same person changed size from screen to screen.
 enum CTAvatarSize {
+    /// Inside a bar's button (the Desktop chat toolbar).
+    static let bar: CGFloat = 26
     /// A secondary row (the Desktop mini call bar).
     static let compact: CGFloat = 32
     /// A list row: chats, recents, people, requests.
@@ -548,8 +603,6 @@ struct CTHexAvatar: View {
                 Circle()
                     .stroke(accentColor, lineWidth: 1)
             } else {
-                Circle()
-                    .fill(accentColor.opacity(0.18))
                 IdenticonView(seed: colorSeed ?? initials)
                     .clipShape(Circle())
                 Circle()
@@ -557,6 +610,8 @@ struct CTHexAvatar: View {
             }
         }
         .frame(width: size, height: size)
+        // The dots take no taps and nothing is behind them, so the circle says what does.
+        .contentShape(Circle())
     }
 }
 
@@ -723,6 +778,7 @@ struct CTSearchBar: View {
                         .font(.system(size: 13))
                         .foregroundColor(Color.CT.textDim)
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("local_name_clear")))
                 .buttonStyle(.plain)
             }
         }
@@ -808,7 +864,7 @@ struct CTStatusBadge: View {
     }
 }
 
-/// Compact orange **BETA** chip for Debug / Beta / INTERNAL_TOOLS builds.
+/// Compact orange **BETA** chip for Debug and Beta (`INTERNAL_TOOLS`) builds.
 /// Renders nothing on App Store Release so production stays clean.
 struct CTBetaBadge: View {
     var compact: Bool = false
@@ -848,8 +904,8 @@ struct CTSettingsSectionHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
-        .padding(.top, 16)
-        .padding(.bottom, 4)
+        .padding(.top, CTLayout.sectionTitleTop)
+        .padding(.bottom, CTLayout.sectionTitleBottom)
     }
 }
 
@@ -857,6 +913,15 @@ struct CTSettingsRow: View {
     /// Where the hairline between two rows starts: past the row's leading pad (12) and its icon
     /// column (28 + 4), so it lines up under the label, as a system list's separator does.
     static let dividerIndent: CGFloat = 44
+
+    // The Mac's rows are the pointer's size and one weight.
+    #if os(macOS)
+    private static var labelFont: Font { CTFont.body }
+    private static let verticalPadding: CGFloat = CTSpace.m
+    #else
+    private static var labelFont: Font { CTFont.headline }
+    private static let verticalPadding: CGFloat = 18
+    #endif
 
     let label: String
     /// Optional trailing value text (detail). Empty = no value shown.
@@ -883,7 +948,7 @@ struct CTSettingsRow: View {
             }
             // Label may shrink; trailing value keeps one line (fingerprints, status).
             Text(label)
-                .font(CTFont.body)
+                .font(Self.labelFont)
                 .foregroundColor(isDestructive ? Color.CT.danger : labelColor)
                 .lineLimit(1)
                 .layoutPriority(0)
@@ -914,7 +979,7 @@ struct CTSettingsRow: View {
         .padding(.horizontal, 12)
         // A system list row's height: at 9 the rows of the settings root sat ~36pt apart, tighter
         // than every toggle row beside them (edgePad around the switch).
-        .padding(.vertical, CTLayout.edgePad)
+        .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, minHeight: CTLayout.hitTarget, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -973,6 +1038,8 @@ struct CTButtonStyle: ButtonStyle {
             .background(background)
             .clipShape(CTShape.control())
             .overlay(CTShape.control().stroke(stroke, lineWidth: role == .secondary ? 1 : 0.5))
+            // A clear fill takes no taps: without this a secondary button answers on its words only.
+            .contentShape(CTShape.control())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 
@@ -1005,6 +1072,9 @@ struct CTButtonStyle: ButtonStyle {
 
 struct CTButton: View {
     let label: String
+    /// An SF Symbol before the label, for an action the symbol names on its own (the QR of an
+    /// invite).
+    var systemImage: String?
     var role: CTButtonRole = .primary
     var isEnabled: Bool = true
     /// Work under way: a spinner beside the label, and the button holds still.
@@ -1013,12 +1083,14 @@ struct CTButton: View {
 
     init(
         label: String,
+        systemImage: String? = nil,
         role: CTButtonRole = .primary,
         isEnabled: Bool = true,
         isLoading: Bool = false,
         action: @escaping () -> Void
     ) {
         self.label = label
+        self.systemImage = systemImage
         self.role = role
         self.isEnabled = isEnabled
         self.isLoading = isLoading
@@ -1034,6 +1106,11 @@ struct CTButton: View {
         Button(action: action) {
             HStack(spacing: CTLayout.inlinePad) {
                 if isLoading { ProgressView().tint(Color.CT.textDim) }
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(CTIcon.font(CTIcon.row, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
                 Text(label)
             }
         }
@@ -1111,12 +1188,6 @@ extension View {
         self
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.CT.noise, lineWidth: 0.5))
-    }
-    
-    func ctNoiseCircleBorder() -> some View {
-        self
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.CT.noise, lineWidth: 0.5))
     }
 
     /// Reusable floating glass capsule for bars, inputs, FABs (Apple capsulization).

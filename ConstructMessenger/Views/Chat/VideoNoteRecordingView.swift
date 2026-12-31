@@ -26,13 +26,22 @@ struct VideoNoteRecordingView: View {
     var body: some View {
         VStack(spacing: CTLayout.edgePad) {
             Spacer(minLength: 0)
+            // The viewfinder is made once and stays; the review lies over it. Made again, it
+            // attaches the capture session to a new preview layer, which rebuilds the capture
+            // graph on the main thread — while the session queue is stopping or starting it, for
+            // seconds with no touch answered (iPhone 13 mini, iOS 27, 2026-12-01: `makeUIView` →
+            // `AVCaptureVideoPreviewLayer.setSession` → `_buildAndRunGraph` waiting, on a delete
+            // from the review). The review used to replace it, so every way out of the review made it again.
+            ZStack {
+                viewfinder
+                if let review {
+                    TrimmedLoopPlayer(url: review.url, range: trim)
+                        .modifier(NoteCard())
+                }
+            }
             if let review {
-                TrimmedLoopPlayer(url: review.url, range: trim)
-                    .modifier(NoteCard())
                 VideoTrimBar(url: review.url, duration: review.duration, range: $trim)
                     .frame(maxWidth: ChatUIConstants.VideoNote.viewfinderMaxWidth)
-            } else {
-                viewfinder
             }
             Spacer(minLength: 0)
             controls
@@ -42,8 +51,11 @@ struct VideoNoteRecordingView: View {
         }
         .padding(.horizontal, ChatUIConstants.InputBar.rowOuterPad)
         .padding(.bottom, CTLayout.inlinePad)
-        .background(Color.black.opacity(ChatUIConstants.VideoNote.recordingDim).ignoresSafeArea())
+        .background(Color.CT.mediaGround.opacity(ChatUIConstants.VideoNote.recordingDim).ignoresSafeArea())
         .task { await begin() }
+        // Recording is hands-off — nothing touches the screen for up to a minute, which is longer
+        // than the shortest Auto-Lock. Kept for the whole recorder, the paused review included.
+        .keepsScreenOn()
         .alert(
             NSLocalizedString("video_note_camera_unavailable", comment: ""),
             isPresented: Binding(get: { failure != nil }, set: { if !$0 { onClose() } })
@@ -67,10 +79,10 @@ struct VideoNoteRecordingView: View {
                 if recorder.phase == .paused {
                     Text(LocalizedStringKey("video_note_paused"))
                         .font(CTFont.badge)
-                        .foregroundColor(.white)
+                        .foregroundColor(Color.CT.onMedia)
                         .padding(.horizontal, ChatUIConstants.VideoNote.chipHorizontalPadding)
                         .padding(.vertical, ChatUIConstants.VideoNote.chipVerticalPadding)
-                        .background(.black.opacity(0.55), in: Capsule())
+                        .background(Color.CT.mediaBadge, in: Capsule())
                         .padding(CTLayout.edgePad)
                 }
             }
@@ -135,10 +147,9 @@ struct VideoNoteRecordingView: View {
     private func begin() async {
         do {
             try await recorder.start()
-        } catch let error as VideoNoteRecorder.RecorderError {
-            failure = error
         } catch {
-            failure = .configurationFailed
+            Log.error("Video note not started: \(error)", category: "VideoNoteRecording")
+            failure = error as? VideoNoteRecorder.RecorderError ?? .configurationFailed
         }
     }
 

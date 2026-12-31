@@ -45,61 +45,33 @@ struct ServerConfig {
 
 // MARK: - Invite Configuration
 struct InviteConfig {
-    /// The one invite version this client mints and accepts (since 2026-09-28).
+    /// How long a signed link stays redeemable, and the most any invite is worth: the core's
+    /// `inviteLinkTtlSeconds()`, which equals construct-server's `INVITE_TTL_SECONDS`
+    /// (construct-core 0.88). The version, the clock skew, the ttl floor and the id formats are
+    /// the core's too (`mintInvite`, `inviteDecode`).
     ///
-    /// There is no "read before write" rollout any more: every version below it is refused, by
-    /// both clients and the server. It was possible to do once, in an alpha with no installed
-    /// base, and it is what let v5 gain `addr` without becoming v6
-    /// (`decisions/invite-carries-the-account-address.md`).
-    static let version = 5
+    /// 2026-08-13: 300 → 43200 (12h). Five minutes worked for a QR held between two phones and
+    /// could not work for a link sent through another messenger.
+    static var ttlSeconds: TimeInterval { TimeInterval(inviteLinkTtlSeconds()) }
 
-    /// How long a signed invite stays redeemable.
-    ///
-    /// **Must equal `INVITE_TTL_SECONDS` in construct-server**
-    /// (`crates/crypto-agility/src/invites.rs`). The server checks expiry first,
-    /// so raising this alone changes nothing except which side reports the
-    /// failure, and `used_invites.expires_at` — the row that makes an invite
-    /// one-time — is derived from the server's copy. Three carriers, one meaning,
-    /// nothing in either build that can enforce the agreement; the only guard is
-    /// `testInviteTTLMatchesServerConstant` plus this sentence.
-    ///
-    /// 2026-08-13: 300 → 43200 (12h). Five minutes worked for a QR held between
-    /// two phones and could not work for a link sent through another messenger —
-    /// it expired in the clipboard, and until this session the redeem side failed
-    /// silently, so it read as "links are broken". One-time use and the TOFU
-    /// `deviceId` pin carry what the short window was standing in for.
-    static let ttlSeconds: TimeInterval = 43_200 // 12 hours
+    /// How long a QR code stays redeemable: the core's `inviteQrTtlSeconds()`. A QR is scanned
+    /// within seconds of being displayed; a link waits in an inbox. It also caps a QR sitting at
+    /// `300 / 30 = 10` live codes instead of 1440, which is what makes revoking a sitting a loop.
+    static var qrTTLSeconds: UInt32 { inviteQrTtlSeconds() }
 
-    /// Tolerance for a sender whose clock runs fast. Unrelated to `ttlSeconds`.
-    /// NOTE: the server is stricter — `InviteToken::is_future` allows 60s. A sender
-    /// 90s ahead is accepted here and rejected there; the server's answer is the
-    /// one that decides, so this number is the more forgiving of the two, not the
-    /// effective one.
-    static let maxFutureSkewSeconds: TimeInterval = 300 // 5 minutes
-    static let deviceIdLength = 32
-    static let deviceIdRegex = "^[a-f0-9]{32}$"
-    static let signatureLengthBytes = 64
     static let qrCodePrefixScheme = "konstruct://add"
     static let qrCountdownTickSeconds: TimeInterval = 1
     /// While the invite QR is on-screen, mint a fresh jti this often.
     ///
-    /// Removed earlier on 2026-08-13 and restored the same day. The removal reasoned that at
-    /// a 12-hour TTL each rotation mints another long-lived capability — true, and not the
-    /// point. A screenshot captures ONE code whether or not the screen rotates, and ten
-    /// capabilities naming the same identity are one exposure repeated, not ten. Rotation
-    /// was never screenshot defence; it is what lets three people at a table scan in
-    /// sequence and all three succeed, because an invite is burned by the first redeemer.
-    /// [[decisions/invite-two-modes-deferred]] lists it as load-bearing for personal mode,
-    /// which is the sentence that should have been read before deleting it.
+    /// Removed earlier on 2026-08-13 and restored the same day. A screenshot captures ONE code
+    /// whether or not the screen rotates. Rotation was never screenshot defence; it is what lets
+    /// three people at a table scan in sequence and all three succeed, because an invite is
+    /// burned by the first redeemer ([[decisions/invite-two-modes-deferred]]).
     static let qrRotateIntervalSeconds: TimeInterval = 30
     /// How long the post-redeem safety toast stays visible (with Block action).
     static let postRedeemSafetyToastSeconds: TimeInterval = 8
 
-    /// Localized duration of `ttlSeconds` for UI copy ("12 h" / "12 ч").
-    ///
-    /// Derived, never typed. A screen that says "valid 12 hours" beside a constant
-    /// somebody later sets to 6 is the same defect as a comment describing code that
-    /// changed underneath it — and unlike a comment, users act on this one.
+    /// Localized duration of `ttlSeconds` for UI copy ("12 h" / "12 ч"). Derived, never typed.
     static var ttlDescription: String {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.hour, .minute]
@@ -107,31 +79,9 @@ struct InviteConfig {
         return formatter.string(from: ttlSeconds) ?? ""
     }
 
-    /// How long a QR code stays redeemable.
-    ///
-    /// A QR is scanned within seconds of being displayed; a link waits in someone's inbox,
-    /// which is the whole reason `ttlSeconds` is twelve hours. Sharing that window gave the
-    /// QR eleven hours and fifty-five minutes it has no use for, and left a code shown at a
-    /// table redeemable all day by anyone who photographed the screen.
-    ///
-    /// 300 s is not a guess: the 2026-08-13 TTL change records that five minutes worked for
-    /// a QR held between two phones and could not work for a link sent through another
-    /// messenger. It also caps a QR sitting at `300 / 30 = 10` live codes instead of 1440,
-    /// which is what makes revoking a sitting a loop rather than a design problem.
-    static let qrTTLSeconds: UInt32 = 300
-
-    /// Server floor for a client-stated TTL (`INVITE_LIST_REVOKE_SERVER_SPEC` §4 rule 6).
-    /// Mirrored here so a bad value is caught before it is signed, not after it is rejected.
-    static let minTTLSeconds: UInt32 = 60
-
-    /// What a decoded invite is actually worth, in seconds.
-    ///
-    /// The server computes `min(INVITE_TTL_SECONDS, token.ttl)`, so the client must clamp
-    /// identically. Trusting a stated `ttl` above the server maximum would show an invite as
-    /// live for hours after the server had begun refusing it — the sender's screen and the
-    /// recipient's result disagreeing, with nothing to explain why.
+    /// A journal entry keeps the stated ttl rather than an invite; the core limits its life.
     static func effectiveTTL(stated: UInt32) -> TimeInterval {
-        min(ttlSeconds, TimeInterval(stated))
+        TimeInterval(inviteEffectiveTtl(ttl: stated))
     }
 }
 
@@ -188,10 +138,6 @@ struct APIConstants {
     static let longPollingTimeout: TimeInterval = NetworkTiming.LongPolling.timeout
     static let longPollingResourceTimeout: TimeInterval = NetworkTiming.LongPolling.resourceTimeout
 
-    // gRPC routing failover ("happy eyeballs") (forwarded)
-    static let grpcFastFallbackDirectTimeout: TimeInterval = NetworkTiming.GRPC.fastFallbackDirectTimeout
-    static let streamOpenAcceptTimeout: TimeInterval = NetworkTiming.GRPC.streamOpenAcceptTimeout
-    static let streamOpenAcceptPollInterval: TimeInterval = NetworkTiming.GRPC.streamOpenAcceptPollInterval
     
     // Retry Configuration
     static let maxRetryAttempts: Int = 3  // Max retry attempts for transient failures
@@ -231,13 +177,15 @@ struct MessageSizeLimits {
     static let maxDisplayNameCharacters: Int = 50      // reasonable client-side cap
 
     // File Attachment Limits
-    static let maxFileAttachmentBytes: Int64 = 500 * 1024 * 1024  // 500 MB
 
-    // Specific file type limits (can be more restrictive)
-    static let maxImageBytes: Int64 = 100 * 1024 * 1024  // 100 MB for images
-    static let maxVideoBytes: Int64 = 500 * 1024 * 1024  // 500 MB for videos
-    static let maxDocumentBytes: Int64 = 200 * 1024 * 1024  // 200 MB for documents
-    static let maxAudioBytes: Int64 = 100 * 1024 * 1024  // 100 MB for audio
+    /// The largest file that can be uploaded, as the core seals it for the server's limit.
+    /// Until 2026-10-18 this file allowed documents up to 200 MB, files and video up to 500 MB
+    /// and images and audio up to 100 MiB; anything above 100 MB was accepted here and failed
+    /// later at sealing or at the server.
+    static let maxUploadBytes = Int64(mediaMaxPlaintextLen())
+
+    /// A picked video before it is transcoded — the upload is checked against `maxUploadBytes`.
+    static let maxVideoSourceBytes: Int64 = 500 * 1024 * 1024
 
     // Total message size (text + all attachments)
     static let maxTotalMessageBytes: Int64 = 500 * 1024 * 1024  // 500 MB total
@@ -249,22 +197,6 @@ struct MessageSizeLimits {
     static let supportedAudioTypes: Set<String> = ["mp3", "m4a", "wav", "aac", "flac", "ogg", "opus", "aiff", "aif", "caf", "m4b"]
 
     // Helper functions
-    static func maxSizeForFileType(_ fileExtension: String) -> Int64 {
-        let ext = fileExtension.lowercased()
-
-        if supportedImageTypes.contains(ext) {
-            return maxImageBytes
-        } else if supportedVideoTypes.contains(ext) {
-            return maxVideoBytes
-        } else if supportedDocumentTypes.contains(ext) {
-            return maxDocumentBytes
-        } else if supportedAudioTypes.contains(ext) {
-            return maxAudioBytes
-        } else {
-            return maxFileAttachmentBytes
-        }
-    }
-
     static func isFileTypeSupported(_ fileExtension: String) -> Bool {
         let ext = fileExtension.lowercased()
         return supportedImageTypes.contains(ext) ||
@@ -289,10 +221,9 @@ struct AppConstants {
 
     // Debug Settings
     static let enableDebugLogging = BuildConfiguration.current == .debug
-    static let enableVerboseWebSocketLogging = false // Включить для детальных логов
 
-    /// True for local Debug and Beta archives (`SWIFT_ACTIVE_COMPILATION_CONDITIONS`
-    /// includes `DEBUG`) and future `INTERNAL_TOOLS` TestFlight. False for App Store Release.
+    /// True for Debug and Beta (TestFlight, Desktop Beta DMG — `INTERNAL_TOOLS`). False for
+    /// App Store Release.
     static var isNonProductionBuild: Bool {
         #if DEBUG || INTERNAL_TOOLS
         true
@@ -312,11 +243,6 @@ struct AppConstants {
 
 // MARK: - Feature Flags
 struct FeatureFlags {
-    // Можно использовать для A/B тестирования или постепенного rollout
-    static let enableMessageRetry = true
-    static let enableAutoReconnect = true
-    static let enableOfflineQueue = true
-    static let enablePushNotifications = false // Пока не реализовано
     static let maxMessageRetryAttempts = 3
 
     // (sealedSenderUnauthenticatedTransport removed 2026-09-28: a sealed send always leaves
@@ -328,10 +254,6 @@ struct FeatureFlags {
     // now — the per-stream scope and its SecurityView picker are gone. A token rides
     // every sealed send; the server issuance cap (`TOKEN_ISSUANCE_MAX_PER_HOUR`) is the
     // effective sealed-send rate limit. decisions/sealed-sender-anti-abuse-economics.md.)
-
-    // For Desktop we now use the direct iOS path (CryptoManager + gRPC-Swift) per Strategy B.
-    // Engine send path is disabled for Desktop (engine paused for this surface).
-    static let useEngineForSend = false
 
 
     /// QUIC/HTTP-3 via the dedicated `construct-transport` Rust stack (`QuicClientTransport`),
@@ -356,23 +278,23 @@ struct FeatureFlags {
     /// from an older build can never disable it. **DEBUG:** `UserDefaults`-backed (default `true`),
     /// so the DEBUG-only toggle in `NetworkSettingsView` can force it on/off for testing. Read fresh
     /// on every stream open, so toggling + a stream reconnect switches transport live (DEBUG only).
-    /// `INTERNAL_TOOLS` is an opt-in compilation condition for internal TestFlight builds (which
-    /// are Release config but need the QUIC kill-switch visible). Define it in the app target's
-    /// Release Active Compilation Conditions for the internal round; remove it for the external
-    /// round so QUIC is force-on with no toggle.
+    /// Beta (`INTERNAL_TOOLS`) is Release here: testers get the log, not the switch.
     static let engineQuicExperimentalKey = "ff.engineQuicExperimental"
     static var engineQuicExperimental: Bool {
         get {
-//            #if DEBUG
+            // These conditionals were commented out from 2026-06-25 to 2026-10-20 by accident
+            // (TODO 178): a release build read the stored value, so a `false` left by a test build
+            // turned QUIC off for good.
+            #if DEBUG
             UserDefaults.standard.object(forKey: engineQuicExperimentalKey) as? Bool ?? true
-//            #else
-            //true  // forced on in external release — no kill-switch, stale stored value ignored
-//            #endif
+            #else
+            true  // forced on in external release — no kill-switch, stale stored value ignored
+            #endif
         }
         set {
-//            #if DEBUG
+            #if DEBUG
             UserDefaults.standard.set(newValue, forKey: engineQuicExperimentalKey)
-//            #endif
+            #endif
         }
     }
 
@@ -417,63 +339,10 @@ struct FeatureFlags {
 
 }
 
-// MARK: - Traffic Protection Configuration
-struct TrafficProtectionConfig {
-    // Battery Awareness
-    static let batteryLevelThreshold: Float = 0.2  // 20% - disable below this
-    static let defaultBatteryLevel: Float = 1.0    // Assume full battery if unknown
-
-    // Timing Intervals (milliseconds) - Optimized for energy efficiency
-    #if DEBUG
-    // Debug: Shorter intervals for testing
-    static let minIntervalMs: UInt64 = 30_000      // 30 seconds minimum
-    static let maxIntervalMs: UInt64 = 300_000     // 5 minutes maximum
-    static let schedulerCheckInterval: TimeInterval = 30.0  // Check every 30 seconds
-    #else
-    // Release: Longer intervals for battery life (max 30 dummies/hour instead of 120)
-    static let minIntervalMs: UInt64 = 120_000     // 2 minutes minimum
-    static let maxIntervalMs: UInt64 = 900_000     // 15 minutes maximum
-    static let schedulerCheckInterval: TimeInterval = 120.0  // Check every 2 minutes
-    #endif
-
-    static let coalesceWindowMs: UInt64 = 15_000   // 15 seconds coalescing window (increased)
-
-    // Message Configuration
-    static let messageSize: UInt64 = 255           // Match PKCS7 padding block size
-    static let coalesceWithRealMessages = true     // Enable smart coalescing
-
-    // Jitter Configuration (milliseconds)
-    static let highPriorityMaxJitterMs: UInt64 = 50    // User messages: 0-50ms
-    static let lowPriorityMaxJitterMs: UInt64 = 100    // Other messages: 0-100ms
-    static let batteryJitterReductionFactor: Float = 0.5  // 50% reduction at low battery
-
-    // Send Smoothing
-    static let minSendIntervalMs: UInt64 = 200  // Minimum spacing between outgoing messages
-    static let lowBatterySendIntervalMultiplier: Double = 2.0  // Increase interval when battery is low
-    static let sendJitterMinMs: UInt64 = 50
-    static let sendJitterMaxMs: UInt64 = 500
-
-    // Feature Flags
-    #if DEBUG
-    static let allowUserToggle = true              // Allow users to disable in debug
-    #else
-    static let allowUserToggle = false             // Always enabled in release
-    #endif
-}
-
 // MARK: - Chunked Delivery Configuration
 struct ChunkedDeliveryConfig {
-    static let magic: [UInt8] = [0x4B, 0x4E, 0x53, 0x54] // "KNST"
-    static let version: UInt8 = 0x01
-    // Header byte 5 was `flags` — written 0x00 and never read. It now carries the content type
-    // (values 0–26), inside the ciphertext where the server cannot read it. The version stays
-    // 0x01: no reader ever interpreted byte 5, so nothing can be confused by it.
-
-    static let headerSize = 30
-    static let maxPlaintextSize = 16 * 1024
     static let chunkPayloadSize = 3770
     static let maxChunks: UInt16 = 256
-    static let reassemblyTimeout: TimeInterval = 60
 
     static let chunkSendJitterMinMs: UInt64 = 50
     static let chunkSendJitterMaxMs: UInt64 = 200
@@ -752,6 +621,8 @@ extension Notification.Name {
     /// A history snapshot (nearby or file) was applied: chats and contacts this device did not have
     /// a moment ago are in Core Data. The message stream subscribes per chat, so it has to look again.
     static let historyImported = Notification.Name("constructHistoryImported")
+    /// The crypto core exists: messages can be opened.
+    static let cryptoCoreReady = Notification.Name("constructCryptoCoreReady")
     /// The Core Data store was replaced by an empty one (`PersistenceController.replaceStoreWithEmpty`).
     /// Every object a view still holds from the old store is dead: reading one raises.
     static let localStoreReplaced = Notification.Name("constructLocalStoreReplaced")
@@ -763,4 +634,7 @@ extension Notification.Name {
     /// Posted when a contact's at-risk (degraded-session) state changes — e.g. after an at-risk
     /// session is auto-upgraded to a fresh one. userInfo: ["userId": String]
     static let sessionAtRiskChanged = Notification.Name("constructSessionAtRiskChanged")
+    /// Our own profile changed: a sibling sent the name or the avatar, or the username arrived
+    /// from the account server. Settings copied the fields once and does not watch the store.
+    static let ownProfileDidChange = Notification.Name("constructOwnProfileDidChange")
 }

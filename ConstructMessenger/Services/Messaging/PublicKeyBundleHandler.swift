@@ -21,10 +21,6 @@ class PublicKeyBundleHandler {
     /// Called when username needs to be updated
     var onUsernameUpdate: ((String, String) -> Void)?
     
-    /// Called when incoming message is successfully decrypted and needs to be saved.
-    /// Carries raw decrypted bytes — callers must decode via `ChunkedMessageReassembler.process(data:)`.
-    var onMessageDecrypted: ((Chat, ChatMessage, Data) -> Void)?
-    
     // MARK: - Core Data
     
     private var viewContext: NSManagedObjectContext?

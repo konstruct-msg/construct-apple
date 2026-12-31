@@ -20,7 +20,10 @@
 //  until a human hung up. Then the same offer, arriving after the end, rang CallKit for a call
 //  nobody was making.
 //
-//  Acceptance is mutation-based; each test names the mutation that must redden it.
+//  Since todo 295 step 5 these orders are decided by the core's call machine (construct-rules
+//  `call_machine`, tested there over every state), which `CallManager` holds as `machine`. These
+//  tests drive the same object through the orders that each cost a call here, so the incident
+//  stays next to the order that reproduces it.
 //
 
 import XCTest
@@ -28,198 +31,82 @@ import XCTest
 
 final class CallOfferOrderingTests: XCTestCase {
 
+    private let t0: Int64 = 1_800_000_000_000
+
+    /// Their call, rung by its push (no SDP yet).
+    private func pushed() -> CallMachine {
+        let machine = CallMachine()
+        XCTAssertEqual(machine.push(callId: "c1", peerUserId: "peer", nowMs: t0), .begin)
+        return machine
+    }
+
+    /// Their call, rung by its offer from `d1`.
+    private func rung() -> CallMachine {
+        let machine = CallMachine()
+        XCTAssertEqual(offer(machine), .ring)
+        return machine
+    }
+
+    @discardableResult
+    private func offer(_ machine: CallMachine, callId: String = "c1", from peer: String = "peer",
+                       usable: Bool = true, me: String = "me", at: Int64? = nil) -> CallOfferStep {
+        machine.offer(callId: callId, peerUserId: peer, device: "d1", usable: usable, myUserId: me, nowMs: at ?? t0)
+    }
+
     // MARK: - The regression: an offer that arrives after the answer must finish the answer
 
-    /// The defect. The user tapped Answer while the SDP was still in flight; the offer that finally
-    /// lands must complete the answer, not be filed away.
-    ///
-    /// Mutation: return `.storeForAnswer` when `awaitingOfferAfterAnswer`.
     func testOfferArrivingAfterTheAnswerResumesIt() {
+        let machine = pushed()
+        XCTAssertEqual(machine.accept(nowMs: t0 + 2_000), .waitForOffer)
         XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: true,
-                awaitingOfferAfterAnswer: true,
-                isBusyWithAnotherCall: false
-            ),
-            .resumeAnswer,
-            "storing it is storing it for a consumer that has already returned — the caller then "
+            offer(machine, at: t0 + 30_000), .resumeAnswer,
+            "holding it is holding it for a consumer that has already returned — the caller then "
             + "waits in `dialing` for an answer nobody is building"
         )
     }
 
-    /// The ordinary ordering, which always worked: offer first, tap second. `answer()` finds the
-    /// SDP waiting and consumes it, so the arriving offer only needs to be stored.
-    ///
-    /// Mutation: return `.resumeAnswer` unconditionally — this is what stops the fix from firing
-    /// a second, concurrent answer on the normal path.
-    func testOfferArrivingBeforeTheAnswerIsJustStored() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: true,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: false
-            ),
-            .storeForAnswer
-        )
+    /// The ordinary ordering: offer first, tap second. The answer finds the SDP waiting.
+    func testOfferArrivingBeforeTheAnswerIsHeldForIt() {
+        let machine = pushed()
+        XCTAssertEqual(offer(machine), .hold)
+        XCTAssertEqual(machine.accept(nowMs: t0 + 2_000), .applyOffer)
     }
 
     // MARK: - A dead call must stay dead
 
-    /// The phantom. A call's signals outlive it — the offer rides the ordinary message stream and
-    /// can be delivered long after both sides gave up. Ringing CallKit for it shows the user an
-    /// incoming call from someone who is not calling them.
-    ///
-    /// Mutation: drop the `hasRecentlyEnded` guard.
+    /// The phantom. A call's signals outlive it; ringing CallKit for one shows an incoming call
+    /// from someone who is not calling.
     func testOfferForAnEndedCallIsIgnored() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: true,
-                matchesActiveIncomingCall: false,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: false
-            ),
-            .ignoreCallEnded
-        )
+        let machine = rung()
+        XCTAssertNotNil(machine.hangUp(nowMs: t0 + 1_000))
+        XCTAssertEqual(offer(machine, at: t0 + 9_000), .ignore)
+        XCTAssertTrue(machine.recentlyEnded(callId: "c1", nowMs: t0 + 9_000))
+        XCTAssertNil(machine.active())
     }
 
-    /// "Ended" outranks everything. A redelivered offer for a call that ended while still active
-    /// must not resume an answer either — the state it would resume no longer exists.
-    func testEndedOutranksAnActiveMatch() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: true,
-                matchesActiveIncomingCall: true,
-                awaitingOfferAfterAnswer: true,
-                isBusyWithAnotherCall: false
-            ),
-            .ignoreCallEnded,
-            "the end is the most recent fact about this call id"
-        )
-    }
-
-    // MARK: - A genuinely new call must still ring
-
-    /// The guard must not swallow real calls: no active call, never ended, so this is the first
-    /// anyone has heard of it. This is also the path a call takes when the offer beats the push,
-    /// or when there is no push at all.
-    ///
-    /// Mutation: return `.ignoreCallEnded` unconditionally — the one that would make the fix
-    /// silently stop all incoming calls.
+    /// No call, never ended: the first anyone has heard of it — also the path of a call whose offer
+    /// beats the push, or that has no push at all.
     func testUnknownCallIdRings() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: false,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: false
-            ),
-            .reportNewCall
-        )
+        XCTAssertEqual(offer(CallMachine()), .ring)
     }
-
-    /// `awaitingOfferAfterAnswer` is meaningless without a matching call and must not leak into
-    /// this decision — a stale flag cannot turn a new call into a resume.
-    func testAwaitingFlagWithoutAMatchStillRings() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: false,
-                awaitingOfferAfterAnswer: true,
-                isBusyWithAnotherCall: false
-            ),
-            .reportNewCall
-        )
-    }
-
-    // MARK: - All orderings are accounted for
-
-    /// Every combination maps to exactly one disposition, and each disposition is reachable. The
-    /// two that were missing are the two that cost a call.
-    func testEveryOrderingHasADisposition() {
-        var seen: Set<CallOfferDisposition> = []
-        for ended in [true, false] {
-            for match in [true, false] {
-                for awaiting in [true, false] {
-                    seen.insert(callOfferDisposition(
-                        hasRecentlyEnded: ended,
-                        matchesActiveIncomingCall: match,
-                        awaitingOfferAfterAnswer: awaiting,
-                        isBusyWithAnotherCall: false
-                    ))
-                }
-            }
-        }
-        XCTAssertEqual(
-            seen,
-            [.ignoreCallEnded, .resumeAnswer, .storeForAnswer, .reportNewCall],
-            "an unreachable disposition is a branch that cannot be exercised on a device either"
-        )
-    }
-
-    // MARK: - Not covered here, on purpose
-    //
-    // The 45 s answer-without-offer timeout and the `applyOfferAndAnswer` sequence itself are not
-    // covered: both live inside `CallManager`, a @MainActor singleton wired to CallKit, PushKit and
-    // WebRTC, and a test that stands none of that up would assert nothing while looking like
-    // coverage (decisions/ios-semantic-divergence-signals, amendment 2026-08-04). On device they
-    // read as `answer_before_offer` labelled `wait` → `resumed`, or `wait` → `timeout`; a `wait`
-    // with neither successor is the defect returning.
 
     // MARK: - An offer for a call already on screen (build 583, 2026-08-06)
 
-    //  `callOfferDisposition` above was only reachable when no ActiveCall existed. When one did,
-    //  `handleCallSignalProto` went to `handleRemoteOffer` — a third implementation of "apply the
-    //  offer and answer" that negotiates, stamps `answeredAt` and sets the call `.active` with no
-    //  consent, and without touching `pendingRemoteOfferSdp`. Which one ran was a race between the
-    //  VoIP push (call id, fast) and the E2EE offer (SDP, slow), and the push usually wins:
+    //  An offer for a known call went to a third implementation of "apply the offer and answer"
+    //  that negotiated with no consent:
     //
     //      13:52:06  Incoming VoIP push — CallKit notified
     //      13:52:06  Answer (proto) sent via E2EE          ← answered, unasked
     //      13:52:13  CallKit answer                        ← the user, seven seconds later
-    //      13:52:13  "Answered before the offer arrived — waiting up to 45s for SDP"
     //      13:52:22  Call end                              ← never worked
 
-    /// The regression, and the reason the call died: an unanswered incoming call must not
-    /// negotiate. Consent starts the handshake.
-    func testUnansweredIncomingCallHoldsTheOffer() {
-        XCTAssertEqual(
-            remoteOfferDisposition(isIncomingCall: true, hasAnswered: false),
-            .holdUntilAnswered,
-            "negotiating here answers the call on the user's behalf and consumes the SDP the real answer needs"
-        )
-    }
-
-    /// Once answered, an offer is the peer renegotiating — an ICE restart. Holding it would strand
-    /// a call the user is in the middle of, which is the failure mode in the other direction.
-    func testAnsweredIncomingCallRenegotiates() {
-        XCTAssertEqual(
-            remoteOfferDisposition(isIncomingCall: true, hasAnswered: true),
-            .renegotiate
-        )
-    }
-
-    /// An offer on our own outgoing call is never a consent question — we placed the call.
-    func testOutgoingCallAlwaysRenegotiates() {
-        XCTAssertEqual(
-            remoteOfferDisposition(isIncomingCall: false, hasAnswered: false),
-            .renegotiate
-        )
-        XCTAssertEqual(
-            remoteOfferDisposition(isIncomingCall: false, hasAnswered: true),
-            .renegotiate
-        )
-    }
-
-    /// Consent is the only thing that distinguishes the two, and it is read from `answeredAt` —
-    /// the same field the duration and the completed/missed verdict come from. Pinned so a future
-    /// change that re-stamps it on renegotiation shows up here as well as in the call history.
-    func testOnlyConsentSeparatesTheTwoDispositions() {
-        XCTAssertNotEqual(
-            remoteOfferDisposition(isIncomingCall: true, hasAnswered: false),
-            remoteOfferDisposition(isIncomingCall: true, hasAnswered: true)
-        )
+    func testAnUnansweredCallHoldsTheOfferAndAnAnsweredOneRenegotiates() {
+        let machine = pushed()
+        XCTAssertEqual(offer(machine), .hold, "negotiating here answers the call on the user's behalf")
+        machine.accept(nowMs: t0 + 1_000)
+        machine.answered(nowMs: t0 + 2_000)
+        XCTAssertEqual(offer(machine, at: t0 + 60_000), .renegotiate,
+                       "holding an ICE-restart offer strands a call the user is in")
     }
 
     // MARK: - An offer with no SDP (build 613, 2026-08-17)
@@ -239,14 +126,12 @@ final class CallOfferOrderingTests: XCTestCase {
         )
     }
 
-    /// No offer at all reads the same as an unusable one. Both sites ask this one question now, so
-    /// the two states they must not confuse are the same state.
+    /// No offer at all reads the same as an unusable one.
     func testAMissingOfferIsNotAnOfferWeAreHolding() {
         XCTAssertFalse(offerSdpIsUsable(nil))
     }
 
-    /// The other direction, and the reason the predicate is not simply `false`: a real offer must
-    /// still be negotiable. Refusing every offer would turn one dead call into all of them.
+    /// The other direction: a real offer must still be negotiable.
     ///
     /// Mutation: `return false` — every call stops connecting.
     func testARealOfferIsUsable() {
@@ -256,248 +141,59 @@ final class CallOfferOrderingTests: XCTestCase {
         )
     }
 
+    /// An unusable offer rings nothing for a new call and ends the call it belongs to.
+    func testAnOfferWithoutSdpRingsNothingAndEndsItsCall() {
+        let machine = CallMachine()
+        XCTAssertEqual(offer(machine, usable: false), .ignore)
+        XCTAssertNil(machine.active())
+
+        let machine2 = pushed()
+        guard case .fail(let failure) = offer(machine2, usable: false) else {
+            return XCTFail("an unusable offer for the call in progress ends it")
+        }
+        XCTAssertEqual(failure.ended.cause, .local)
+        XCTAssertNil(failure.hangup, "still ringing: the caller's other devices ring on")
+    }
+
     // MARK: - The push that arrives second (build 630, 2026-08-22)
 
-    //  The other ordering, and the one the tests above never reached: the offer wins the race, and
-    //  the push lands on a call that is already ringing with its SDP held and its ICE buffered.
-    //  `handleIncomingPush` called `begin()` regardless, which replaces the ActiveCall and takes
-    //  both with it:
+    //  The offer wins the race, and the push lands on a call already ringing with its SDP held and
+    //  its ICE buffered. `handleIncomingPush` called `begin()` regardless, which replaced the
+    //  ActiveCall and took both with it:
     //
     //      11:37:56  Incoming offer SDP from ffeeddc6… sdp=1155b
     //      11:37:57  Buffered 32/32 E2EE ICE candidates (pending SDP)
     //      11:37:58  Incoming VoIP push — CallKit notified sync
-    //      11:37:58  CallKit reportNewIncomingCall failed: Code=2   ← callUUIDAlreadyExists
-    //      11:37:59  "Answered before the offer arrived — waiting up to 45s for SDP"
     //      11:38:14  Call end   state=connecting answered=false mediaConnected=false
 
-    /// The regression. A push for the call we are already tracking adds nothing and must not be
-    /// allowed to restart it.
-    ///
-    /// Mutation: return `.beginNewCall` when `matchesTrackedCallId` — restores the discard.
     func testPushForTheCallWeAlreadyTrackDoesNotRestartIt() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: false,
-                matchesTrackedCallId: true,
-                isGlareWithCaller: false
-            ),
-            .alreadyTracking,
-            "begin() here replaces the ActiveCall, and the stored offer SDP and every buffered ICE "
-            + "candidate go with it — the callee then answers into nothing"
-        )
-    }
-
-    /// The state the old busy guard did not cover, and the whole reason this decision is separate
-    /// from it: a call ringing from an offer nobody has answered sits in `.incoming`, which is not
-    /// a busy state. Being busy and already tracking this call are different questions.
-    ///
-    /// Mutation: `guard isBusyState else { return .beginNewCall }` before the match check.
-    func testTrackingOutranksNotBeingBusy() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: false,
-                matchesTrackedCallId: true,
-                isGlareWithCaller: false
-            ),
-            .alreadyTracking
-        )
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: true,
-                matchesTrackedCallId: true,
-                isGlareWithCaller: false
-            ),
-            .alreadyTracking,
-            "our own call reaching a busy state does not make its own push a second call"
-        )
-    }
-
-    /// The guard that must survive: a *different* call arriving while one is up is still declined.
-    /// Without this the fix would let a second caller close the call in progress.
-    ///
-    /// Mutation: return `.alreadyTracking` when `hasActiveCall`, ignoring the id.
-    func testADifferentCallDuringOneInProgressIsStillDeclined() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: true,
-                matchesTrackedCallId: false,
-                isGlareWithCaller: false
-            ),
-            .declineBusy
-        )
-    }
-
-    /// A stale ActiveCall left behind in a non-busy state (`.idle`, `.ended`) must not block a
-    /// genuinely new call — this is the path the foreground `IncomingCallNotification` fallback
-    /// takes.
-    func testADifferentCallWithNothingInProgressBegins() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: false,
-                matchesTrackedCallId: false,
-                isGlareWithCaller: false
-            ),
-            .beginNewCall
-        )
-    }
-
-    /// The ordinary case, which must keep working: the push wins the race and is the first anyone
-    /// has heard of this call.
-    ///
-    /// Mutation: return `.alreadyTracking` unconditionally — the one that would silently stop every
-    /// push-first incoming call.
-    func testAPushWithNoCallInFlightBegins() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: false,
-                isBusyState: false,
-                matchesTrackedCallId: false,
-                isGlareWithCaller: false
-            ),
-            .beginNewCall
-        )
-    }
-
-    /// With no ActiveCall there is nothing to match or be busy with, and neither flag may leak into
-    /// the decision — a stale reading of either cannot swallow a real call.
-    func testWithNoActiveCallTheOtherFlagsDoNotMatter() {
-        for busy in [true, false] {
-            for match in [true, false] {
-                XCTAssertEqual(
-                    incomingPushDisposition(
-                        hasActiveCall: false,
-                        isBusyState: busy,
-                        matchesTrackedCallId: match,
-                        isGlareWithCaller: false
-                    ),
-                    .beginNewCall,
-                    "busy=\(busy) match=\(match)"
-                )
-            }
-        }
-    }
-
-    /// Every combination maps to one disposition and each is reachable — the one that was missing
-    /// is the one that cost the call.
-    func testEveryPushOrderingHasADisposition() {
-        var seen: Set<IncomingPushDisposition> = []
-        for hasActive in [true, false] {
-            for busy in [true, false] {
-                for match in [true, false] {
-                    seen.insert(incomingPushDisposition(
-                        hasActiveCall: hasActive,
-                        isBusyState: busy,
-                        matchesTrackedCallId: match,
-                        isGlareWithCaller: false
-                    ))
-                }
-            }
-        }
-        XCTAssertEqual(seen, [.declineBusy, .alreadyTracking, .beginNewCall])
+        let machine = rung()
+        XCTAssertEqual(machine.push(callId: "c1", peerUserId: "peer", nowMs: t0 + 2_000), .alreadyTracking)
+        XCTAssertEqual(machine.active()?.holdsOffer, true)
     }
 
     // MARK: - A second call never ends the call in progress (2026-10-01)
     //
-    //  Android pointed at it from its own code: there the offer decides "busy", the second caller
-    //  gets hangup BUSY and the call in progress is untouched. Here only the push asked; the offer
-    //  for the same second call found no match, took `.reportNewCall`, and `begin()` began with
-    //  `active?.close()` — the call in progress was hung up by someone else dialling in.
+    //  Here only the push asked; the offer for the same second call found no match, rang as a new
+    //  call, and `begin()` began with `active?.close()` — the call in progress was hung up by
+    //  someone else dialling in.
 
-    /// The defect. An offer for a different call while one is up is refused, not begun.
-    ///
-    /// Mutation: ignore `isBusyWithAnotherCall` — restores the hang-up of the call in progress.
-    func testAnOfferForASecondCallIsDeclinedAsBusy() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: false,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: true
-            ),
-            .declineBusy,
-            "`.reportNewCall` runs begin(), which closes the call in progress"
-        )
-    }
-
-    /// The push declined this call first and remembered it as ended; its offer, arriving later,
-    /// must be dropped quietly rather than refused a second time.
-    func testAnEndedSecondCallIsIgnoredNotDeclinedAgain() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: true,
-                matchesActiveIncomingCall: false,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: true
-            ),
-            .ignoreCallEnded
-        )
-    }
-
-    /// Being busy is about *another* call. The offer for the call we are ringing with is that call's
-    /// own SDP, and must still be stored.
-    func testBusyDoesNotRefuseTheOfferOfOurOwnCall() {
-        XCTAssertEqual(
-            callOfferDisposition(
-                hasRecentlyEnded: false,
-                matchesActiveIncomingCall: true,
-                awaitingOfferAfterAnswer: false,
-                isBusyWithAnotherCall: true
-            ),
-            .storeForAnswer
-        )
-    }
-
-    /// A call ringing unanswered occupies the phone. Until 2026-10-01 `.incoming` was not busy, and
-    /// a second caller replaced the first while it was still ringing.
-    ///
-    /// Mutation: drop `.incoming` from `callStateIsBusy`.
-    func testARingingIncomingCallIsBusy() {
-        let session = CallSession(id: "c1", uuid: UUID(), peerUserId: "p", peerName: "P", direction: .incoming)
-        XCTAssertTrue(callStateIsBusy(.incoming(session)))
-        XCTAssertTrue(callStateIsBusy(.active(session)))
-        XCTAssertFalse(callStateIsBusy(.idle))
-        XCTAssertFalse(callStateIsBusy(.ended(session, .local("test"))))
+    func testASecondCallerIsBusyByPushOrByOffer() {
+        let machine = rung()
+        XCTAssertEqual(machine.push(callId: "c2", peerUserId: "other", nowMs: t0), .declineBusy)
+        XCTAssertEqual(offer(machine, callId: "c3", from: "third"), .busy)
+        XCTAssertEqual(machine.active()?.callId, "c1")
+        // The push declined c2 first and remembered it; its offer, later, is dropped quietly.
+        XCTAssertEqual(offer(machine, callId: "c2", from: "other", at: t0 + 1), .ignore)
     }
 
     /// Glare is not a second caller: our call to them is up and they dialled us. The push must not
-    /// refuse it or remember it as ended — the offer's tie-break decides which call survives.
-    ///
-    /// Mutation: return `.declineBusy` regardless of `isGlareWithCaller` — the loser of the
-    /// tie-break would then find the winner's call ended and never answer it.
-    func testAPushInGlareDefersToTheTieBreak() {
-        XCTAssertEqual(
-            incomingPushDisposition(
-                hasActiveCall: true,
-                isBusyState: true,
-                matchesTrackedCallId: false,
-                isGlareWithCaller: true
-            ),
-            .deferToGlareTieBreak
-        )
-    }
-
-    /// Every push combination maps to one disposition and each is reachable, glare included.
-    func testEveryPushOrderingWithGlareHasADisposition() {
-        var seen: Set<IncomingPushDisposition> = []
-        for hasActive in [true, false] {
-            for busy in [true, false] {
-                for match in [true, false] {
-                    for glare in [true, false] {
-                        seen.insert(incomingPushDisposition(
-                            hasActiveCall: hasActive,
-                            isBusyState: busy,
-                            matchesTrackedCallId: match,
-                            isGlareWithCaller: glare
-                        ))
-                    }
-                }
-            }
-        }
-        XCTAssertEqual(seen, [.declineBusy, .deferToGlareTieBreak, .alreadyTracking, .beginNewCall])
+    /// refuse it or remember it — the offer decides which call survives.
+    func testAPushInGlareDefersToTheOffer() {
+        let machine = CallMachine()
+        XCTAssertEqual(machine.dial(callId: "mine", peerUserId: "b", nowMs: t0), .start)
+        XCTAssertEqual(machine.push(callId: "theirs", peerUserId: "b", nowMs: t0), .deferToGlare)
+        XCTAssertFalse(machine.recentlyEnded(callId: "theirs", nowMs: t0))
+        XCTAssertEqual(offer(machine, callId: "theirs", from: "b", me: "a"), .replaceOutgoing(replaced: "mine"))
     }
 }

@@ -39,7 +39,7 @@ struct DesktopLinkRequestView: View {
                 }
         }
         .frame(minWidth: 420, idealWidth: 460, minHeight: 540)
-        .task { await vm.generateJoinRequestQR() }
+        .task { await vm.generateJoinRequestQR(isAuthenticated: authViewModel.isAuthenticated) }
         // The join request saves keys the server does not know until the phone approves; a
         // restore in that window reads "Device not found" and replaces this screen with recovery.
         .onAppear { authViewModel.isRegistrationInProgress = true }
@@ -51,7 +51,7 @@ struct DesktopLinkRequestView: View {
             Button(LocalizedStringKey("ok"), role: .cancel) { vm.errorMessage = nil }
             Button(LocalizedStringKey("device_link_refresh")) {
                 vm.errorMessage = nil
-                Task { await vm.generateJoinRequestQR() }
+                Task { await vm.generateJoinRequestQR(isAuthenticated: authViewModel.isAuthenticated) }
             }
         }
         .onChange(of: vm.errorMessage) { _, msg in showError = msg != nil }
@@ -86,11 +86,11 @@ struct DesktopLinkRequestView: View {
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(CTFont.ui(48))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.CT.warning)
                     .lineLimit(1).fixedSize()
                 Button {
                     vm.errorMessage = nil
-                    Task { await vm.generateJoinRequestQR() }
+                    Task { await vm.generateJoinRequestQR(isAuthenticated: authViewModel.isAuthenticated) }
                 } label: {
                     Text(LocalizedStringKey("device_link_refresh"))
                         .font(CTFont.body)
@@ -138,7 +138,7 @@ struct DesktopLinkRequestView: View {
                     .scaledToFit()
                     .frame(width: 220, height: 220)
                     .padding(16)
-                    .background(Color.white)
+                    .background(Color.CT.qrPaper)
                     .clipShape(Rectangle())
             }
 

@@ -55,8 +55,7 @@ struct IssuedInvitesView: View {
                     .padding(.horizontal, CTLayout.edgePad)
                     .padding(.top, CTLayout.edgePad)
 
-                    // Why only some rows offer revocation. An asymmetry nobody can account
-                    // for reads as a bug in the rows that lack the button.
+                    // What revoking a row stops — for a QR showing, every code it put on screen.
                     Text("> " + NSLocalizedString("issued_invites_revoke_scope", comment: ""))
                         .font(CTFont.caption)
                         .foregroundStyle(Color.CT.textDim)
@@ -89,22 +88,17 @@ struct IssuedInvitesView: View {
         .screenTitle(NSLocalizedString("issued_invites", comment: ""))
         .onReceive(tick) { _ in now = Date() }
         .onAppear { now = Date() }
-        .confirmationDialog(
+        .alert(
             NSLocalizedString("invite_revoke_confirm_title", comment: ""),
             isPresented: Binding(
                 get: { pendingRevoke != nil },
                 set: { if !$0 { pendingRevoke = nil } }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(NSLocalizedString("revoke", comment: ""), role: .destructive) {
-                if let act = pendingRevoke { revoke(act) }
-                pendingRevoke = nil
-            }
-            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {
-                pendingRevoke = nil
-            }
-        } message: {
+            presenting: pendingRevoke
+        ) { act in
+            Button(NSLocalizedString("revoke", comment: ""), role: .destructive) { revoke(act) }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        } message: { _ in
             Text(NSLocalizedString("invite_revoke_confirm_message", comment: ""))
         }
     }

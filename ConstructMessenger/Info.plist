@@ -38,17 +38,16 @@
 		<string>_construct-transfer._tcp</string>
 		<string>_construct-veil._tcp</string>
 	</array>
-	<key>NSUserNotificationsUsageDescription</key>
-	<string>Construct Messenger sends you notifications for new messages.</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>JetBrainsMono-Regular.ttf</string>
-		<string>JetBrainsMono-Medium.ttf</string>
-		<string>JetBrainsMono-SemiBold.ttf</string>
-		<string>JetBrainsMono-Bold.ttf</string>
+		<string>OpenMono-Regular.ttf</string>
+		<string>OpenMono-Medium.ttf</string>
+		<string>OpenMono-SemiBold.ttf</string>
+		<string>OpenMono-Bold.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 		<string>processing</string>
 		<string>remote-notification</string>

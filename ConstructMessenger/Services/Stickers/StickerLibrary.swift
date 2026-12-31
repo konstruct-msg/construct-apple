@@ -19,6 +19,10 @@ import AppKit
 final class StickerLibrary {
     private(set) var recent: [StickerReference] = []
     private(set) var packs: [StickerPack] = []
+    /// Every pack the person keeps on the picker, present on disk or not.
+    private(set) var installedIDs: [StickerPackID] = []
+    /// On the picker but no manifest on disk: the cache was taken, not the pack removed.
+    private(set) var missing: [StickerPackID] = []
 
     let store: StickerPackStore
 
@@ -39,7 +43,22 @@ final class StickerLibrary {
 
     func reload() {
         recent = store.recent()
-        packs = store.installedPacks().compactMap(store.pack)
+        installedIDs = store.installedPacks()
+        packs = installedIDs.compactMap(store.pack)
+        missing = installedIDs.filter { !store.isPresent($0) }
+    }
+
+    /// Bring back the manifests a purged cache took, then reload. A bundled pack is already back
+    /// from the bundle at launch (`StickerService.seedBundledPacks`); a catalog pack is fetched
+    /// again, exactly as a bubble asks for it — never read as removed.
+    func refillMissingPacks() async {
+        reload()
+        guard !missing.isEmpty else { return }
+        var restored = false
+        for id in missing where await StickerService.shared.ensurePresent(id) {
+            restored = true
+        }
+        if restored { reload() }
     }
 
     /// Recents that still resolve — a pack uninstalled since is dropped from the row rather than
@@ -57,9 +76,9 @@ final class StickerLibrary {
         let entry = pack.stickers[Int(ref.index)]
         let key = entry.sha256.map { String(format: "%02x", $0) }.joined() as NSString
         if let hit = thumbnails.object(forKey: key) { return hit }
-        let store = self.store
+        let blobs = store.blobs
         let image: PlatformImage? = await Task.detached(priority: .userInitiated) {
-            guard let data = store.blobs.data(for: entry.sha256) else { return nil }
+            guard let data = blobs.data(for: entry.sha256) else { return nil }
             #if canImport(UIKit)
             let scale = await MainActor.run { UIScreen.main.scale }
             return UIImage(data: data)?.preparingThumbnail(of: CGSize(width: side * scale, height: side * scale))

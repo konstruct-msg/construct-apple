@@ -1,0 +1,33 @@
+# A receipt marks our message delivered, and one ahead of its message waits for it
+# (core 0.104.0, todo 422).
+
+name: Core Data: a receipt marks what they sent us
+file: ConstructMessenger/Services/Storage/MessageStore.swift
+tests: ConstructMessengerTests/MessageStoreTests
+find:             guard let message = try message(id), message.isSentByMe else { continue }
+replace:             guard let message = try message(id) else { continue }
+
+name: Core Data: a pending row keeps its place at the bottom
+file: ConstructMessenger/Services/Storage/MessageStore.swift
+tests: ConstructMessengerTests/MessageStoreTests ConstructMessengerTests/PendingOrderSettlesTests
+find:             let settled = try settleOrder(of: message)
+replace:             let settled = false
+
+name: Core Data: only a row whose status changes is settled
+file: ConstructMessenger/Services/Storage/MessageStore.swift
+tests: ConstructMessengerTests/PendingOrderSettlesTests
+find:             let settled = try settleOrder(of: message)
+replace:             let settled = try message.deliveryStatus != .delivered && settleOrder(of: message)
+
+name: LocalStore: the receipt does not reach the store
+file: ConstructMessenger/Services/Storage/MessageStore.swift
+tests: ConstructMessengerTests/LocalStoreMessageStoreTests
+find:         try store.recordDeliveryReceipt(peerId: peerId, messageIds: messageIds, receivedAt: receivedAt.unixMs)
+replace:         []
+
+name: LocalStore: the receipt is filed under another account
+file: ConstructMessenger/Services/Storage/MessageStore.swift
+tests: ConstructMessengerTests/LocalStoreMessageStoreTests
+find:         try store.recordDeliveryReceipt(peerId: peerId, messageIds: messageIds, receivedAt: receivedAt.unixMs)
+replace:         try store.recordDeliveryReceipt(peerId: "", messageIds: messageIds, receivedAt: receivedAt.unixMs)
+

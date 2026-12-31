@@ -9,14 +9,25 @@
 //  keychain and writes nothing anywhere; every path in doubt shows the alert as it came.
 //
 //  Dropping needs Apple's filtering entitlement. Until `KonstructFiltersAlerts` is set in
-//  Info.plist (with the entitlement), a frame-only push is shown and logged as "would hide".
+//  Info.plist (with the entitlement), a frame-only push is made passive: Notification Center only,
+//  no sound, no lit screen (`AlertPresentation`).
 //
 
 import UserNotifications
 import Security
+#if DEBUG
 import os
 
 private let log = Logger(subsystem: "konstruct.notifications", category: "service")
+#endif
+
+/// Read in Console with the phone on a cable. No tester can export it, so only Debug writes it.
+private func note(_ line: @autoclosure () -> String) {
+    #if DEBUG
+    let line = line()
+    log.notice("\(line, privacy: .public)")
+    #endif
+}
 
 final class NotificationService: UNNotificationServiceExtension {
 
@@ -59,7 +70,7 @@ final class NotificationService: UNNotificationServiceExtension {
         do {
             page = try await PendingFetch.page(snapshot.credentials, timeout: fetchTimeout)
         } catch {
-            log.notice("NSE fetch failed: \(String(describing: error), privacy: .public)")
+            note("NSE fetch failed: \(String(describing: error))")
             return AlertDecision.decide(fetch: .failed, verdicts: [])
         }
         let peek: NotificationPeek
@@ -108,17 +119,44 @@ private final class OneDelivery: @unchecked Sendable {
         }
         guard let (original, handler) = taken else { return }
 
+        let why: String
         switch decision {
-        case .hide(let frames) where Self.filtersAlerts:
-            log.notice("NSE: hide — \(frames, privacy: .public) protocol frame(s)")
-            handler(UNNotificationContent())
-        case .hide(let frames):
-            log.notice("NSE: would hide — \(frames, privacy: .public) protocol frame(s); not entitled, shown")
-            handler(ProbeBanner.marked(original, "\(frames) frame(s) · would hide"))
-        case .show(let reason):
-            log.notice("NSE: show — \(reason, privacy: .public)")
-            handler(ProbeBanner.marked(original, reason))
+        case .hide(let frames): why = "\(frames) protocol frame(s)"
+        case .show(let reason): why = reason
         }
+        let settings = MessageAlertSettings(published: AppKeychain.data(KeychainSessionAccounts.messageAlertSettings))
+        switch AlertPresentation.of(decision, filtersAlerts: Self.filtersAlerts, settings: settings) {
+        case .dropped:
+            note("NSE: hide — \(why)")
+            handler(UNNotificationContent())
+        case .passive:
+            // Not entitled: iOS 27 presents empty content (the 2026-10-16 → 10-19 trial — testers
+            // got notifications "with no message at all"), so the alert stays, made passive, and
+            // the app withdraws it once a wake finds nothing new (`withdrawPushBannersIfNothingNew`).
+            note("NSE: passive — \(why); not entitled to hide")
+            handler(ProbeBanner.marked(Self.passive(original), "\(why) · passive"))
+        case .silent:
+            note("NSE: show without a sound — \(why)")
+            handler(ProbeBanner.marked(Self.silent(original), why))
+        case .asIs:
+            note("NSE: show — \(why)")
+            handler(ProbeBanner.marked(original, why))
+        }
+    }
+
+    /// The same banner with no sound: the person turned the sound off.
+    private static func silent(_ content: UNNotificationContent) -> UNNotificationContent {
+        guard let quiet = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        quiet.sound = nil
+        return quiet
+    }
+
+    /// The same alert, delivered quietly: Notification Center only, no sound, the screen stays dark.
+    private static func passive(_ content: UNNotificationContent) -> UNNotificationContent {
+        guard let quiet = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        quiet.interruptionLevel = .passive
+        quiet.sound = nil
+        return quiet
     }
 }
 
@@ -183,9 +221,9 @@ private final class KeychainSessions: PeekSessionSource, @unchecked Sendable {
 
 /// The decision on the banner itself, on a build installed from Xcode: there the result can be
 /// read off the screen, where the extension's log is visible only to a Console stream already
-/// running when the push lands. Two conditions, because `DEBUG` alone also covers the Beta
-/// configuration TestFlight ships: an Xcode install carries `embedded.mobileprovision`, and
-/// TestFlight and the App Store strip it. Neither carries the subtitle.
+/// running when the push lands. Two conditions: `DEBUG`, and an Xcode install, which carries
+/// `embedded.mobileprovision` (TestFlight and the App Store strip it). Neither carries the
+/// subtitle.
 private enum ProbeBanner {
     static func marked(_ content: UNNotificationContent, _ text: String) -> UNNotificationContent {
         #if DEBUG

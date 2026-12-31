@@ -1,0 +1,39 @@
+# An at-risk mark belongs to a device, not to a person (todo 283). Each block is one mutation of the
+# rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/at_risk_per_device.txt
+
+name: one marked device is enough for the banner
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find: atRiskDevices(ofPeer: peer).count == devices.count
+replace: !atRiskDevices(ofPeer: peer).isEmpty
+
+name: a contact with no known device is at risk
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find: return !devices.isEmpty && atRiskDevices
+replace: return atRiskDevices
+
+name: the look at the timestamp spends a one-time prekey
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find: let probe = try await fetch(device, false)
+replace: let probe = try await fetch(device, true)
+
+name: a stale device is re-keyed
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find: guard ageDays < atRiskUpgradeFreshnessDays else {
+replace: guard ageDays < 1_000 else {
+
+name: a bundle of another device is taken
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find:                 guard SessionAddressing.cryptoIdentity(ofIdentityKey: bundle.identityPublic) == device else {
+replace:                 guard !bundle.identityPublic.isEmpty else {
+
+name: one failure ends the pass
+file: ConstructMessenger/Services/Crypto/SessionInitializationService.swift
+tests: ConstructMessengerTests/AtRiskIsPerDeviceTests
+find: for device \(device.prefix(8))… — will retry later", category: "SessionInit")
+replace: for device \(device.prefix(8))… — will retry later", category: "SessionInit"); break

@@ -8,7 +8,6 @@ enum GRPCTimeouts {
     static let powChallenge: TimeInterval = NetworkTiming.GRPC.Timeouts.powChallenge
     static let registerDevice: TimeInterval = NetworkTiming.GRPC.Timeouts.registerDevice
     static let authenticateDevice: TimeInterval = NetworkTiming.GRPC.Timeouts.authenticateDevice
-    static let refreshToken: TimeInterval = NetworkTiming.GRPC.Timeouts.refreshToken
     static let logout: TimeInterval = NetworkTiming.GRPC.Timeouts.logout
     static let recovery: TimeInterval = NetworkTiming.GRPC.Timeouts.recovery
     static let getSenderCertificate: TimeInterval = NetworkTiming.GRPC.Timeouts.recovery
@@ -72,10 +71,6 @@ enum GRPCTimeouts {
     static let registerVoipToken: TimeInterval = NetworkTiming.GRPC.Timeouts.registerVoipToken
     static let unregisterVoipToken: TimeInterval = NetworkTiming.GRPC.Timeouts.unregisterVoipToken
     static let unregisterDeviceToken: TimeInterval = NetworkTiming.GRPC.Timeouts.unregisterDeviceToken
-
-    // Media
-    static let downloadMedia: TimeInterval = NetworkTiming.GRPC.Timeouts.downloadMedia
-    static let uploadMedia: TimeInterval = NetworkTiming.GRPC.Timeouts.uploadMedia
 
     // Calls (signaling)
     static let getTurnCredentials: TimeInterval = NetworkTiming.GRPC.Timeouts.getTurnCredentials

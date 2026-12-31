@@ -15,6 +15,26 @@ enum SettingsLayout {
     static let rowHorizontalPadding: CGFloat = 16
     static let rowVerticalPadding: CGFloat = 14
     static let rowIconMinWidth: CGFloat = 22
+    /// A row whose height comes from its control: a phone's switch is taller than the Mac's.
+    #if os(macOS)
+    static let compactRowVerticalPadding: CGFloat = CTSpace.m
+    #else
+    static let compactRowVerticalPadding: CGFloat = 9
+    #endif
+    /// The name of a setting beside its switch or menu. On the Mac it is text, as in the panes
+    /// the Desktop app has of its own; dim, it read as a setting that is off limits.
+    #if os(macOS)
+    static let rowLabel: Color = Color.CT.text
+    #else
+    static let rowLabel: Color = Color.CT.textDim
+    #endif
+    /// Above a pane's first section and below its last. On the Mac the section title brings its
+    /// own space and the settings window adds the rest.
+    #if os(macOS)
+    static let paneVerticalPadding: CGFloat = 0
+    #else
+    static let paneVerticalPadding: CGFloat = 20
+    #endif
     static let rowDividerIndent: CGFloat = 52
     static let screenVerticalPadding: CGFloat = 20
     static let footerHorizontalPadding: CGFloat = 20
@@ -78,7 +98,6 @@ enum DiagnosticsConfig {
 
 enum DiagnosticsLayout {
     static let sectionHintSpacing: CGFloat = SettingsLayout.sectionHeaderSpacing
-    static let disabledActionOpacity: Double = 0.4
     static let statusDotSize: CGFloat = 8
     static let recentLogFontSize: CGFloat = 10
     static let recentLogPadding: CGFloat = 8
@@ -88,7 +107,7 @@ enum NotificationsSettingsLayout {
     static let rowHorizontalPadding: CGFloat = CTLayout.edgePad
     static let rowVerticalPadding: CGFloat = CTLayout.edgePad
     static let compactSectionSpacing: CGFloat = 0
-    static let sectionVerticalPadding: CGFloat = 20
+    static let sectionVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let pushDetailSpacing: CGFloat = 4
 }
 
@@ -98,7 +117,7 @@ enum NetworkSettingsLayout {
     static let compactRowVerticalPadding: CGFloat = CTLayout.chromeGap
     static let relayRowVerticalPadding: CGFloat = CTLayout.inlinePad
     static let compactSectionSpacing: CGFloat = 0
-    static let sectionVerticalPadding: CGFloat = 20
+    static let sectionVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let footerVerticalPadding: CGFloat = CTLayout.edgePad
     static let statusRowSpacing: CGFloat = CTLayout.edgePad
     static let statusDetailSpacing: CGFloat = 2
@@ -115,8 +134,6 @@ enum NetworkSettingsLayout {
 enum NetworkSettingsLabels {
     static let quic = "QUIC"
     static let h2 = "H2"
-    static let tls = "TLS"
-    static let obfs4 = "obfs4"
 }
 
 enum BackgroundFetchSettingsLayout {
@@ -161,11 +178,16 @@ enum SecuritySettingsLayout {
 
 enum DevicesSettingsLayout {
     static let sectionSpacing: CGFloat = 6
+    /// Between sections. The Mac's section title has that space above it already.
+    #if os(macOS)
+    static let listSpacing: CGFloat = 0
+    #else
     static let listSpacing: CGFloat = 20
-    static let listVerticalPadding: CGFloat = 20
+    #endif
+    static let listVerticalPadding: CGFloat = SettingsLayout.paneVerticalPadding
     static let rowContentSpacing: CGFloat = CTLayout.edgePad
     static let rowHorizontalPadding: CGFloat = CTLayout.sectionGap
-    static let rowVerticalPadding: CGFloat = 14
+    static let rowVerticalPadding: CGFloat = ConstructRowMetrics.verticalPadding
     static let hintHorizontalPadding: CGFloat = 20
     static let deviceMetaSpacing: CGFloat = 2
     /// The short device id under a device's name. Smaller than the status line beside it so the
@@ -173,6 +195,7 @@ enum DevicesSettingsLayout {
     static let deviceIdFontSize: CGFloat = 11
     static let currentStatusSpacing: CGFloat = 4
     static let currentStatusDotSize: CGFloat = 7
+    static let concernBadgeSize: CGFloat = 12
     static let dividerIndent: CGFloat = 52
 }
 
@@ -288,15 +311,17 @@ enum AccountSettingsLayout {
     static let rowVerticalPadding: CGFloat = 14
 
     static let inlineStatusSpacing: CGFloat = 8
-    static let dangerPrimaryOpacity: Double = 0.85
     static let dangerSecondaryOpacity: Double = 0.7
     static let editableSavingIndicatorScale: CGFloat = 0.8
     static let fingerprintCopiedFlashDuration: TimeInterval = 1.5
 }
 
-enum DeleteAccountSheetLayout {
-    /// Undo-send abort window after the user commits. Shared iOS / Desktop.
-    static let abortWindowSeconds: Int = 10
+/// The confirmation sheet for what erases this device (`UndoWindowConfirmationView`): deleting
+/// the identity, signing out. Shared iOS / Desktop.
+enum UndoWindowSheetLayout {
+    /// Undo-send window after the person commits.
+    static let windowSeconds: Int = 10
+    static let stepSeconds: TimeInterval = 1
     static let rootSpacing: CGFloat = 0
     static let dragIndicatorWidth: CGFloat = 36
     static let dragIndicatorHeight: CGFloat = 4
@@ -305,21 +330,20 @@ enum DeleteAccountSheetLayout {
     static let titleBottomPadding: CGFloat = 8
     static let messageHorizontalPadding: CGFloat = 32
     static let messageBottomPadding: CGFloat = 32
-    static let countdownBottomPadding: CGFloat = 28
-    static let localDeleteActionBottomPadding: CGFloat = 16
     static let actionsSpacing: CGFloat = 12
     static let actionButtonHeight: CGFloat = 50
     static let actionsHorizontalPadding: CGFloat = 24
     static let actionsBottomPadding: CGFloat = 36
-    static let deleteButtonDisabledOpacity: Double = 0.4
-    static let deleteButtonIdleFillOpacity: Double = 0.08
-    static let deleteButtonActiveFillOpacity: Double = 0.15
-    static let deleteButtonIdleStrokeOpacity: Double = 0.2
-    static let deleteButtonActiveStrokeOpacity: Double = 0.5
-    static let deleteButtonStrokeWidth: CGFloat = 1
-    static let deleteButtonAnimationDuration: TimeInterval = 0.25
+    static let buttonIdleFillOpacity: Double = 0.08
+    static let buttonActiveFillOpacity: Double = 0.15
+    static let buttonActiveStrokeOpacity: Double = 0.5
+    static let buttonStrokeWidth: CGFloat = 1
+    static let progressSpacing: CGFloat = 6
+    static let progressTrackOpacity: Double = 0.2
+    static let progressHeight: CGFloat = 3
+    /// Deleting the identity: the "this device only" fallback after a server failure.
+    static let localDeleteActionBottomPadding: CGFloat = 16
     static let localDeleteWarningOpacity: Double = 0.75
-    static let countdownStepSeconds: TimeInterval = 1
     static let macOSSheetWidth: CGFloat = 420
     static let macOSSheetHeight: CGFloat = 400
 }

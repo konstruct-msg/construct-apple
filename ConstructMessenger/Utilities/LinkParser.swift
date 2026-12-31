@@ -18,6 +18,10 @@ enum ContactLinkError: Error, LocalizedError, UserFacingError {
     case verificationFailed(Error)
     /// This device does not know the account's address yet (`RecoveryGateView`).
     case recoveryKeyRequired
+    /// The person's own invite, opened on their own account.
+    case ownInvite
+    /// The server took no invite from this account: the operator suspended it (`SuspendedAccount`).
+    case accountSuspended
 
     /// The reason in `inviteInvalid` and the error in `verificationFailed` are for the log: one
     /// is sometimes the server's wording, the other a system error's.
@@ -30,6 +34,8 @@ enum ContactLinkError: Error, LocalizedError, UserFacingError {
         case .inviteAlreadyUsed:   return UserText("invite_error_already_used")
         case .verificationFailed:  return UserText("invite_error_verification_failed")
         case .recoveryKeyRequired: return UserText("invite_error_recovery_key_required")
+        case .ownInvite:           return UserText("invite_error_own")
+        case .accountSuspended:    return AccountSuspended().userText
         }
     }
 
@@ -80,17 +86,17 @@ struct LinkParser {
             )
         }
 
-        Log.error("Unsupported contact link prefix: \(urlString)", category: "LinkParser")
+        Log.error("Unsupported contact link prefix: \(Log.link(urlString))", category: "LinkParser")
         throw ContactLinkError.invalidPrefix
     }
 
     // MARK: - Dynamic Invite Parsing
 
-    private static func parseDynamicInvite(_ url: URL) async throws -> ContactInfo {
+    static func parseDynamicInvite(_ url: URL) async throws -> ContactInfo {
         Log.info("Parsing Dynamic Invite URL", category: "LinkParser")
 
         // 1. Decode invite from URL
-        let invite: InviteObject
+        let invite: Invite
         do {
             invite = try verifier.decodeFromURL(url)
         } catch {
@@ -98,6 +104,13 @@ struct LinkParser {
             throw ContactLinkError.inviteInvalid(
                 NSLocalizedString("invite_error_malformed", comment: "")
             )
+        }
+
+        // Before the server sees it: an accept burns the invite, and it stays good for the person
+        // it is for.
+        guard await !MainActor.run(body: { SessionAddressing.isOurOwnAccount(invite.uuid) }) else {
+            Log.info("Our own invite, not redeemed", category: "LinkParser")
+            throw ContactLinkError.ownInvite
         }
 
         // 2. Client-side signature verify is the trust root (F3).
@@ -130,6 +143,8 @@ struct LinkParser {
             ) {
                 try await InviteServiceClient.shared.acceptInvite(invite: acceptRequest)
             }
+        } catch where SuspendedAccount.isNamed(by: error) {
+            throw ContactLinkError.accountSuspended
         } catch {
             // The server's verdict, not the bridged NSError description. `AcceptInvite` is
             // where a revoked link is refused, and until this classification existed that
@@ -169,15 +184,15 @@ struct LinkParser {
     /// as a bad signature, on the server, for an invite that verified perfectly on this
     /// device a moment earlier. That was not hypothetical: `ttl` could be dropped from this
     /// mapping and the whole suite still passed, because nothing could reach the mapping.
-    static func protoToken(from invite: InviteObject) -> Shared_Proto_Services_V1_InviteToken {
+    static func protoToken(from invite: Invite) -> Shared_Proto_Services_V1_InviteToken {
         var token = Shared_Proto_Services_V1_InviteToken()
         token.v = Int32(invite.v)
         token.jti = invite.jti
         token.uuid = invite.uuid
         token.server = invite.server
-        token.ts = Int64(invite.ts)
+        token.ts = invite.ts
         // `ephPub` (v1–v3) stays empty: the server refuses a v5 that carries one.
-        token.sig = invite.sig
+        token.sig = invite.sig.base64EncodedString()
         token.deviceID = invite.deviceId
         if let un = invite.un, !un.isEmpty {
             token.un = un

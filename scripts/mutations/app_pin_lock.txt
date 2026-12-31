@@ -1,0 +1,23 @@
+name: inactive is treated as background again
+file: ConstructMessenger/ViewModels/SecurityViewModel.swift
+tests: ConstructMessengerTests/AppPinLockLifecycleTests
+find: case .inactive: return false
+replace: case .inactive: return shouldLock(on: .background, delay: delay, now: now)
+
+name: entering background no longer locks with immediate delay
+file: ConstructMessenger/ViewModels/SecurityViewModel.swift
+tests: ConstructMessengerTests/AppPinLockLifecycleTests/testRealBackgroundStillLocksImmediately
+find: return delay == .immediate
+replace: return false
+
+name: exact background delay is not enough to lock
+file: ConstructMessenger/ViewModels/SecurityViewModel.swift
+tests: ConstructMessengerTests/AppPinLockLifecycleTests/testReturnViaInactiveStillLocksWhenBackgroundDelayExpires
+find: since.duration(to: now) >= .seconds(delay.rawValue)
+replace: since.duration(to: now) > .seconds(delay.rawValue)
+
+name: foreground does not consume the previous background visit
+file: ConstructMessenger/ViewModels/SecurityViewModel.swift
+tests: ConstructMessengerTests/AppPinLockLifecycleTests/testQuickReturnDoesNotLockOrLeaveAnOldBackgroundTimestamp
+find:             defer { backgroundedAt = nil }\n
+replace: 

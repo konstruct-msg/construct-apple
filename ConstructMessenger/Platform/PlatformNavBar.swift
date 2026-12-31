@@ -25,12 +25,14 @@ extension View {
         #endif
     }
 
-    /// The soft edge under the system bar, for a screen whose scroll view is UIKit's — the chat's
-    /// transcript (`ChatTranscriptScrollView`). iOS 27 gives such a scroll view the hard edge, a
-    /// blurred band with a dividing line under the bar, where iOS 26 gave it the soft one every
-    /// SwiftUI list still gets (seen on device and on both simulators, 2026-10-09). Setting the
-    /// UIKit `topEdgeEffect.style` does not hold: SwiftUI sets the style of the scroll views it
-    /// hosts, so the style is asked of SwiftUI.
+    /// The soft edge under the system bar: content fades out instead of ending at a blurred band
+    /// with a dividing line. Left to itself the system draws that hard edge on iOS 27, in SwiftUI
+    /// lists too since the build with Xcode 27.2 (2026-12-22, iOS 27.0 and 27.2, no accessibility
+    /// setting involved).
+    ///
+    /// Asked for at the roots, since everything below inherits it: the app's (`appRoot`) and each
+    /// sheet's own navigation, which inherits nothing (`sheetNavigation`). A UIKit scroll view
+    /// does not listen to it and sets its own (`ChatTranscriptScrollView`).
     @ViewBuilder
     func softTopScrollEdge() -> some View {
         #if os(iOS)
@@ -53,14 +55,6 @@ extension View {
         } else {
             self
         }
-    }
-
-    /// The connection state under a tab root's title — "Connecting…", "Disconnected" — and nothing
-    /// while connected: the state a person needs to know about, said in words where the title is,
-    /// instead of an unlabelled dot beside it. iOS/macOS 26 (`navigationSubtitle`); before that
-    /// the title stands alone.
-    func connectionSubtitle() -> some View {
-        modifier(ConnectionSubtitle())
     }
 
     /// A sheet's own navigation: a `NavigationStack` and a close item, so the screen inside
@@ -97,6 +91,7 @@ private struct SheetNavigation<Content: View>: View {
                 }
             }
         }
+        .softTopScrollEdge()
     }
 }
 
@@ -142,37 +137,6 @@ extension View {
     }
 }
 
-private struct ConnectionSubtitle: ViewModifier {
-    var connection = ConnectionStatusManager.shared
-    @State private var hasConnectedOnce = false
-
-    /// Mirrors `ConnectionStatusIndicator`: before the first connect a drop is still "connecting";
-    /// a paused stream is the app in the background, where no one reads the bar.
-    private var text: String {
-        if connection.isStreamPaused { return "" }
-        switch connection.connectionStatus {
-        case .connected: return ""
-        case .connecting, .unknown: return NSLocalizedString("status_connecting", comment: "")
-        case .disconnected:
-            return NSLocalizedString(hasConnectedOnce ? "disconnected" : "status_connecting", comment: "")
-        }
-    }
-
-    func body(content: Content) -> some View {
-        Group {
-            if #available(iOS 26.0, macOS 26.0, *) {
-                content.navigationSubtitle(text)
-            } else {
-                content
-            }
-        }
-        .onAppear { if connection.connectionStatus == .connected { hasConnectedOnce = true } }
-        .onChange(of: connection.connectionStatus) { _, status in
-            if status == .connected { hasConnectedOnce = true }
-        }
-    }
-}
-
 #if os(iOS)
 extension View {
     /// Hide the tab bar while this screen is on top: it leaves as the screen is pushed and comes
@@ -193,17 +157,28 @@ private struct TabBarHider: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: Controller, context: Context) {}
 
     final class Controller: UIViewController {
+        /// The screens over a tab bar now. Two at once while one takes the other's place: a chat
+        /// that goes on with a new account is a new screen, which appears before the old one
+        /// leaves, and the old one must not bring the bar back over it (459).
+        private static let covering = NSHashTable<Controller>.weakObjects()
+        private weak var covered: UITabBarController?
+
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             // Only where the chat covers the list. Beside it (the iPad split view) the tab bar
             // is the sidebar, and the chat does not hide the way back to the other tabs.
             guard traitCollection.horizontalSizeClass == .compact else { return }
+            covered = tabBarController
+            Self.covering.add(self)
             tabBarController?.setTabBarHidden(true, animated: animated)
         }
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            tabBarController?.setTabBarHidden(false, animated: animated)
+            Self.covering.remove(self)
+            guard let bar = tabBarController ?? covered,
+                  !Self.covering.allObjects.contains(where: { $0.covered === bar }) else { return }
+            bar.setTabBarHidden(false, animated: animated)
         }
     }
 }

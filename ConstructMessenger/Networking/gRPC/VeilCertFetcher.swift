@@ -163,16 +163,33 @@ actor VeilCertFetcher {
 
     private let timeout: TimeInterval = NetworkTiming.VEIL.certFetchTimeoutHTTPS
 
-    // MPTCP .handover: OS migrates in-flight requests to cellular when WiFi drops,
-    // preventing cert/relay-config fetches from failing on interface transitions.
-    // MPTCP is iOS-only; macOS uses a standard URLSession.
-    private let session: URLSession = {
+    /// A session per fetch, invalidated once it answers. One session for the object's lifetime
+    /// kept its h2 connection to the domain's host open for as long as the app ran, answering
+    /// the host's PING every ~68 s: a standing "the app is running" to an address unrelated to
+    /// the server (TODO 162 C, pcap 2026-10-16). For h2 nothing but invalidation closes it.
+    ///
+    /// MPTCP .handover: the OS migrates an in-flight request to cellular when Wi-Fi drops, so
+    /// a fetch does not fail on an interface transition. iOS only.
+    private static func makeSession() -> URLSession {
         let config = URLSessionConfiguration.default
         #if os(iOS)
         config.multipathServiceType = .handover
         #endif
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
         return URLSession(configuration: config)
-    }()
+    }
+
+    /// When the last fetch was accepted (HTTPS, or `ServerTrustService` under `on`) — kept across
+    /// launches, or every launch of the phone app would be a fetch — and when an urgent one last
+    /// went out in this process.
+    static let lastAcceptedKey = "construct.manifest_last_accepted"
+    private var lastAccepted: Date? {
+        let t = UserDefaults.standard.double(forKey: Self.lastAcceptedKey)
+        return t > 0 ? Date(timeIntervalSince1970: t) : nil
+    }
+    private var lastUrgent: Date?
 
     // UserDefaults key for cached relay infos (JSON-encoded [RelayInfo])
     private static let cachedRelayInfosKey = "construct.ice_relay_infos"
@@ -208,17 +225,36 @@ actor VeilCertFetcher {
     /// With VEIL `on` this is not fetched over HTTPS — a plain request to the project's domain,
     /// outside the tunnel (`decisions/veil-on-never-goes-direct.md`). The same signed bytes are
     /// asked of `ServerTrustService` instead, over the channel that under `on` is the tunnel.
+    ///
+    /// `urgent` is a caller that needs a fresh manifest now — a relay's certificate expired, a
+    /// sealed message did not verify. Anything else is routine and is answered from the cache
+    /// while it is recent (`ManifestFetchPolicy`).
     @discardableResult
-    func fetchAndCacheRelayConfig() async -> [RelayInfo]? {
-        let sources = Self.manifestSources(mode: VeilProxyStore.loadMode())
-        guard !sources.isEmpty else {
-            return await ServerTrustClient.refresh() ?? Self.cachedRelayInfosSync()
+    func fetchAndCacheRelayConfig(urgent: Bool = false) async -> [RelayInfo]? {
+        let now = Date()
+        let source = ManifestFetchPolicy.source(
+            urgent: urgent,
+            now: now,
+            lastAccepted: lastAccepted,
+            lastUrgent: lastUrgent,
+            hasCache: UserDefaults.standard.data(forKey: Self.cachedBundleSigningKeyKey) != nil,
+            httpsSources: Self.manifestSources(mode: VeilProxyStore.loadMode())
+        )
+        if urgent, source != .cache { lastUrgent = now }
+        switch source {
+        case .cache:
+            return Self.cachedRelayInfosSync()
+        case .serverTrust:
+            return Self.settle(await ServerTrustClient.refresh())
+        case .https(let sources):
+            return Self.settle(await fetchVerifiedManifest(from: sources))
         }
-        if let relays = await fetchVerifiedRelayConfig(from: sources) {
-            return relays
-        }
-        Log.debug("Manifest fetch failed — using cache", category: "VEIL")
-        return Self.cachedRelayInfosSync()
+    }
+
+    /// A manifest that was verified, fresh and stored.
+    struct AcceptedManifest: Sendable {
+        /// nil when it names no relays: the fronts come another way and the list held stays.
+        let relays: [RelayInfo]?
     }
 
     /// Where the signed manifest may be fetched from in `mode`. Empty under `on`.
@@ -227,15 +263,17 @@ actor VeilCertFetcher {
         return [URL(string: "https://\(ServerConfig.inviteHost)/.well-known/construct-server")!]
     }
 
-    /// Races all provided URLs; returns the first verified result, nil if all fail.
-    private func fetchVerifiedRelayConfig(from urls: [URL]) async -> [RelayInfo]? {
-        return await withTaskGroup(of: [RelayInfo]?.self) { group in
+    /// Races all provided URLs; returns the first accepted manifest, nil if none was.
+    private func fetchVerifiedManifest(from urls: [URL]) async -> AcceptedManifest? {
+        let session = Self.makeSession()
+        defer { session.finishTasksAndInvalidate() }
+        return await withTaskGroup(of: AcceptedManifest?.self) { group in
             for url in urls {
                 group.addTask { [self] in
                     do {
                         var request = URLRequest(url: url, timeoutInterval: self.timeout)
                         request.cachePolicy = .reloadIgnoringLocalCacheData
-                        let (data, response) = try await self.session.data(for: request)
+                        let (data, response) = try await session.data(for: request)
                         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                             Log.debug("\(url.host ?? "") returned non-200", category: "ICE")
                             return nil
@@ -250,19 +288,33 @@ actor VeilCertFetcher {
 
             // Return first non-nil result; cancel remaining tasks
             for await result in group {
-                if let relays = result {
+                if let accepted = result {
                     group.cancelAll()
-                    return relays
+                    return accepted
                 }
             }
             return nil
         }
     }
 
+    /// What a refresh leaves: only an accepted manifest counts as a fresh one, and every accepted
+    /// one does. Until 2026-11-23 a manifest refused for its signature or age counted too, so a
+    /// routine refresh did not ask again for hours; and one with no relay list — what the server
+    /// sends — did not count over `ServerTrustService`, so under VEIL on every routine refresh was
+    /// an RPC, and over HTTPS it was logged as a failure (todo 315, 328).
+    static func settle(_ accepted: AcceptedManifest?) -> [RelayInfo]? {
+        guard let accepted else {
+            Log.debug("Manifest not refreshed — using cache", category: "VEIL")
+            return cachedRelayInfosSync()
+        }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastAcceptedKey)
+        return accepted.relays ?? cachedRelayInfosSync()
+    }
+
     /// Verify, freshness-check and persist one signed manifest, whatever carried it — the HTTPS
-    /// fetch or `ServerTrustService` through the tunnel. Returns the relay list, or nil when the
-    /// manifest is refused or carries none (the bundle key is cached either way).
-    nonisolated func acceptManifest(_ data: Data, source: String) throws -> [RelayInfo]? {
+    /// fetch or `ServerTrustService` through the tunnel. nil when it is refused: nothing of it is
+    /// kept.
+    nonisolated func acceptManifest(_ data: Data, source: String) throws -> AcceptedManifest? {
         guard try verifySignature(data) else {
             Log.error("\(source) signature invalid — ignoring", category: "ICE")
             return nil
@@ -300,9 +352,14 @@ actor VeilCertFetcher {
             UserDefaults.standard.set(keyData, forKey: Self.cachedBundleSigningKeyKey)
         }
 
+        // A manifest's fronts leave the logs before any line names them (TODO 135).
+        for relay in parsed.veil?.relays ?? [] {
+            LogRedaction.register([relay.addressWithPort, relay.domain, relay.sni, relay.wtHostHeader].compactMap { $0 }
+                                  + (relay.alternativeSNIs ?? []))
+        }
         guard let relays = parsed.veil?.relays, !relays.isEmpty else {
             Log.info("Manifest via \(source) verified — no relay list (bundle key cached)", category: "VEIL")
-            return nil
+            return AcceptedManifest(relays: nil)
         }
 
         // Persist to UserDefaults — safe from any task since UserDefaults is thread-safe
@@ -323,7 +380,7 @@ actor VeilCertFetcher {
 
         let deprecatedNote = deprecatedIds.isEmpty ? "" : " (deprecated: \(deprecatedIds.joined(separator: ", ")))"
         Log.info("Relay config via \(source): \(relays.count) relay(s)\(deprecatedNote)", category: "VEIL")
-        return relays
+        return AcceptedManifest(relays: relays)
     }
 
     /// Synchronous read of cached relay infos directly from UserDefaults.
@@ -486,3 +543,51 @@ private extension Data {
     }
 }
 
+
+/// How often the signed manifest is asked of the project's domain. It changes rarely (the host
+/// serves it with `max-age=300`, and it was last re-signed weeks ago), and each fetch is a
+/// connection to an address that says which app is running. Nothing cached — always fetch.
+enum ManifestFetchPolicy {
+    /// A routine refresh — after VEIL starts, a relay list update — answered from a cache this young.
+    static let routineInterval: TimeInterval = 6 * 3600
+    /// An urgent one (an expired relay certificate, a sealed message that did not verify) still
+    /// waits this long after the last urgent fetch, so a burst of them is one request.
+    static let urgentInterval: TimeInterval = 10 * 60
+
+    /// Where a refresh comes from. The cache rule is the same for every mode: under `on` there is
+    /// no HTTPS source and the manifest is asked of `ServerTrustService` through the tunnel, and
+    /// until 2026-11-14 that ask skipped the cache — one RPC on every return to the app, and the
+    /// stream waited for it (todo 315).
+    enum Source: Equatable {
+        case cache
+        case serverTrust
+        case https([URL])
+    }
+
+    static func source(
+        urgent: Bool,
+        now: Date,
+        lastAccepted: Date?,
+        lastUrgent: Date?,
+        hasCache: Bool,
+        httpsSources: [URL]
+    ) -> Source {
+        guard shouldFetch(urgent: urgent, now: now, lastAccepted: lastAccepted,
+                          lastUrgent: lastUrgent, hasCache: hasCache) else { return .cache }
+        return httpsSources.isEmpty ? .serverTrust : .https(httpsSources)
+    }
+
+    static func shouldFetch(
+        urgent: Bool,
+        now: Date,
+        lastAccepted: Date?,
+        lastUrgent: Date?,
+        hasCache: Bool
+    ) -> Bool {
+        guard hasCache else { return true }
+        if urgent {
+            return lastUrgent.map { now.timeIntervalSince($0) >= urgentInterval } ?? true
+        }
+        return lastAccepted.map { now.timeIntervalSince($0) >= routineInterval } ?? true
+    }
+}

@@ -25,16 +25,18 @@ enum WireMessageKind: String, Codable, Equatable, CaseIterable {
     /// never a routing *kind* — the receiver discards it — and it has no counterpart on the outer
     /// envelope any more, so there is nothing for `kind(for:)` to map. Named here because two
     /// files need the same byte and neither should spell it `13`.
-    static let heartbeatContentType: UInt8 = 13
+    static let heartbeatContentType = Shared_Proto_Core_V1_ContentType.heartbeat.byte
 
     /// Canonical proto content-type byte for this kind (0 = regular / non-control).
     var canonicalContentType: UInt8 {
+        let type: Shared_Proto_Core_V1_ContentType
         switch self {
-        case .direct:            return 0
-        case .control:           return 28  // CONTENT_TYPE_DECRYPTION_ERROR
-        case .senderSync:        return 23  // CONTENT_TYPE_SENDER_SYNC
-        case .sessionResetInit:  return 24  // CONTENT_TYPE_SESSION_RESET_INIT
+        case .direct:            type = .unspecified
+        case .control:           type = .decryptionError
+        case .senderSync:        type = .senderSync
+        case .sessionResetInit:  type = .sessionResetInit
         }
+        return type.byte
     }
 }
 
@@ -84,76 +86,32 @@ enum SealedEnvelopeType: CaseIterable {
     }
 }
 
-/// What a client must do with the payload behind a KNST byte-5 value.
-///
-/// Raw values are the strings in `construct-protos/conformance/knst_content_types.json`, which is
-/// the authority across implementations and which `ContentTypeConformanceTests` reads. Until
-/// 2026-08-23 this classification existed only as literals scattered through `MessageRouter`'s
-/// frame dispatch, and the TUI carried its own list built from a different question — the two had
-/// already drifted on 13 and 23. Nothing failed, because the symptom of divergence here is a
-/// payload that is a bubble on one client and nothing on the other, weeks later.
-enum FrameDisposition: String, Equatable, CaseIterable {
-    /// User content from the peer. Belongs in the transcript.
-    case transcriptIncoming = "transcript_incoming"
-    /// Our own message echoed from another device of this account — a *sent* bubble.
-    case transcriptOwnDevice = "transcript_own_device"
-    /// Must never reach the transcript. A bubble here is a user-visible defect;
-    /// `__session_reset_notify__` spent four months being one.
-    case silentControl = "silent_control"
-    /// No current producer frames this. A peer sending one is ahead of us: do not guess.
-    case notCarried = "not_carried"
-}
+// What to do with the payload behind a KNST byte-5 value is the core's to say: it hands over a
+// message as `messageDecrypted`, a control frame as `controlFrameDecrypted` named by `ControlType`,
+// and drops a part of a control frame (core 0.107, todo 427). `FrameDisposition`,
+// `FramedSideChannel` and `isOwnDevicesOnly` — this client's copy of that table — went then.
 
-/// The handler a framed control payload belongs to.
-enum FramedSideChannel: String, Equatable {
-    case callSignal = "call_signal"
-    case deliveryReceipt = "delivery_receipt"
-    /// 27 — the peer's contact card (`ContactCardPayload`): the `intake_key` their account
-    /// accepts, so our envelopes to them can carry an intake tag instead of buying a Privacy Pass
-    /// token, and their account address. Framed, and it has to be: the key is a secret, so a
-    /// relay that could read it could use it.
-    case contactCard = "contact_card"
-    /// 29 — the peer's profile (`ProfileShare`): its name and avatar, as a version.
-    case profile = "profile"
+extension Shared_Proto_Core_V1_ContentType {
+    /// The generated case for a wire byte; one this build does not know is `.UNRECOGNIZED`.
+    init(byte: UInt8) {
+        self = Self(rawValue: Int(byte)) ?? .UNRECOGNIZED(Int(byte))
+    }
+
+    /// The wire byte (KNST byte 5, `ChatMessage.contentType`).
+    var byte: UInt8 { UInt8(clamping: rawValue) }
 }
 
 /// Named mapping used at the unseal boundary and by ingest parsers.
 /// Phase-1 hotfix + Phase-2 sole classifier — do not duplicate these cases inline.
 enum ContentTypeRouting {
 
-    /// Classification of a KNST byte-5 value. One table, checked against the cross-client vectors.
-    static func disposition(forFrameContentType contentType: UInt8) -> FrameDisposition {
-        switch contentType {
-        case 1:                  return .transcriptIncoming
-        case 23:                 return .transcriptOwnDevice
-        case 12, 13, 14, 21, 24, 25, 26, 27, 28, 29:
-                                 return .silentControl
-        default:                 return .notCarried
-        }
-    }
-
-    /// Which side-channel handler owns a framed payload, or nil when byte 5 names none.
-    ///
-    /// Extracted from `MessageRouter.handleControlFrame`'s switch so the mapping is an
-    /// object a test can reach, per the rule about naming boundaries. The switch there now asks
-    /// this rather than repeating `case 12` / `case 14`.
-    static func framedSideChannel(for contentType: UInt8) -> FramedSideChannel? {
-        switch contentType {
-        case 12: return .callSignal
-        case 14: return .deliveryReceipt
-        case 27: return .contactCard
-        case 29: return .profile
-        default: return nil
-        }
-    }
-
     /// Derive routing kind from an authoritative `contentType` (post-unseal or identified outer).
     static func kind(for contentType: UInt8) -> WireMessageKind {
-        switch contentType {
-        case 21, 28: return .control
-        case 23: return .senderSync
-        case 24: return .sessionResetInit
-        default: return .direct
+        switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
+        case .sessionReset, .decryptionError: return .control
+        case .senderSync, .readSync, .accountKey, .accountKeyRequest, .chatJoins: return .senderSync
+        case .sessionResetInit:               return .sessionResetInit
+        default:                              return .direct
         }
     }
 
@@ -174,9 +132,12 @@ enum ContentTypeRouting {
     /// Includes session-control ops plus late-routed signal types (call, receipt).
     static func isKnownControlContentType(_ contentType: UInt8) -> Bool {
         if SessionControlCodec.op(forContentType: Int(contentType)) != nil { return true }
-        switch contentType {
-        case 12, 14, 23, 27, 28, 29: return true  // callSignal, deliveryReceipt, senderSync, contactCard, decryptionError, profile
-        default: return false
+        switch Shared_Proto_Core_V1_ContentType(byte: contentType) {
+        case .callSignal, .deliveryReceipt, .senderSync, .contactCard, .decryptionError, .profile, .readSync,
+             .accountKey, .accountKeyRequest, .chatJoins:
+            return true
+        default:
+            return false
         }
     }
 

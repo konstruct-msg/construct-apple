@@ -8,7 +8,7 @@
 //  effectors. All transport routing decisions in the app flow through `send(_:)`.
 //  No singleton outside this file mutates routing state — only the router does.
 //
-//  The reducer is pure (see `TransportReducer.swift`). This file contains only the
+//  The rule is the core's (see `TransportReducer.swift`). This file contains only the
 //  glue: dispatch, effect application, cooldown timer, and transition logging.
 //
 
@@ -24,7 +24,7 @@ actor TransportRouter {
 
     /// Factory used by `shared` — broken out so tests can construct routers with mock effectors.
     private static func makeDefault() -> TransportRouter {
-        let initialRelays = ConnectionLoopRelayBridge.snapshotRelays()
+        let initialRelays = RelaySnapshot.snapshotRelays()
         let blockedPenalty = WebTunnelPenaltyStore.load()
         return TransportRouter(
             config: .default,
@@ -55,6 +55,14 @@ actor TransportRouter {
     /// `veil_stop` still runs via the effector for the actual abort.
     private var proxyStartTask: Task<Void, Never>?
 
+    /// Numbers the phone's networks and the connections calls travel on, for the message stream.
+    private var networks: UInt64 = 0
+    private var channels: UInt64 = 0
+    /// Where calls go now, as of the last event whose effects are done: before that the channel
+    /// manager would still dial the old way.
+    private(set) var streamRoute: StreamRoute
+    private var routeMoved: (@Sendable () -> Void)?
+
     // MARK: - Init
 
     init(
@@ -71,7 +79,9 @@ actor TransportRouter {
         self.currentMode = mode
         let censored = CensoredNetworkDetector.isCensored
         let reachable = NetworkReachabilityManager.shared.isReachable
-        self.state = .initial(mode: mode, censored: censored, reachable: reachable)
+        let state = TransportState.initial(mode: mode, reachable: reachable)
+        self.state = state
+        self.streamRoute = StreamRoute(network: 0, channel: 0, state: state.core)
         Log.info("TransportRouter init → \(state.shortLabel) (mode=\(mode), censored=\(censored), reachable=\(reachable))", category: "Transport")
     }
 
@@ -93,12 +103,12 @@ actor TransportRouter {
         )
         let nextState = outcome.state
         let effects = outcome.effects
-        if case .auto = modeForEvent, case .veilActive = oldState, nextState == .direct(consecutiveFails: 0),
-           case .rpcSucceeded(let via, _) = event, !via.isVEIL {
-            Log.info("Transport: auto de-escalation — direct path confirmed, stopping VEIL", category: "Transport")
-        }
 
         state = nextState
+        if case .networkPathChanged = event {
+            networks += 1
+            await proxyEffector.networkChanged()
+        }
 
         let entry = TransitionLogEntry(
             at: now,
@@ -114,7 +124,14 @@ actor TransportRouter {
 
         // Apply the synchronous effects first so the channel reflects the new state
         // before any external observer (e.g. the next RPC) reads it.
+        // Said before the old way is taken down and unsaid after the new one stands, so that no
+        // transfer finds a gap to go directly in.
+        let comingUp = nextState == .veilProbing
+        if comingUp { await channelEffector.setVeilComingUp(true) }
         await applySync(effects)
+        if !comingUp { await channelEffector.setVeilComingUp(false) }
+        if effects.contains(.invalidateGrpcClient) { channels += 1 }
+        tellStream()
 
         // Proxy start runs OFF the router actor. Awaiting `veil_start` here used to
         // freeze the entire FSM for the full probe (8s+ network, previously +30s
@@ -125,6 +142,21 @@ actor TransportRouter {
             beginProxyStart()
         }
     }
+
+    /// `moved` is called after every change of `streamRoute`, and reads it itself.
+    func onStreamRouteMoved(_ moved: @escaping @Sendable () -> Void) {
+        routeMoved = moved
+    }
+
+    private func tellStream() {
+        let route = StreamRoute(network: networks, channel: channels, state: state.core)
+        guard route != streamRoute else { return }
+        streamRoute = route
+        routeMoved?()
+    }
+
+    /// Whether a failing direct path may go to VEIL.
+    var mayEscalate: Bool { config.allowDirectToVeilEscalation }
 
     /// Replace a VEIL listener that iOS reclaimed while the process was suspended,
     /// and wait until the new one is bound (or the probe has failed).
@@ -180,20 +212,15 @@ actor TransportRouter {
     /// Adopt a proxy-start outcome only if it still matches the latest generation.
     private func finishProxyStart(generation: UInt64, outcome: TransportEvent) async {
         guard generation == proxyStartGeneration else {
-            // Superseded by stop or a newer start. If this attempt still brought a
-            // proxy up, tear it down so we don't leak a listening socket.
-            if case .proxyStarted = outcome {
-                Log.info(
-                    "Transport: stale proxy start gen=\(generation) (current=\(proxyStartGeneration)) — stopping stray proxy",
-                    category: "Transport"
-                )
-                await proxyEffector.stop()
-            } else {
-                Log.info(
-                    "Transport: ignoring stale proxy outcome gen=\(generation) (current=\(proxyStartGeneration))",
-                    category: "Transport"
-                )
-            }
+            // Superseded by stop or a newer start, and dropped without a stop: the proxy
+            // owns that cleanup. A stop arriving mid-start makes the start tear down its own
+            // result; a newer start stops this one's before bringing up its own. Until
+            // 2026-10-19 this called `proxyEffector.stop()`, which stops whatever is up —
+            // the newer start's proxy when that had already committed (TODO 164).
+            Log.info(
+                "Transport: ignoring stale proxy outcome gen=\(generation) (current=\(proxyStartGeneration))",
+                category: "Transport"
+            )
             return
         }
         proxyStartTask = nil
@@ -222,7 +249,7 @@ actor TransportRouter {
     private func applySync(_ effects: [TransportEffect]) async {
         for effect in effects {
             switch effect {
-            case .invalidateGRPCClient:
+            case .invalidateGrpcClient:
                 await channelEffector.invalidateClient()
 
             case .setVeilPort(let port):
@@ -236,8 +263,11 @@ actor TransportRouter {
                 proxyStartTask = nil
                 await proxyEffector.stop()
 
-            case .scheduleCooldownEnd(let date):
-                scheduleCooldown(at: date)
+            case .demoteRelay(let relay):
+                await proxyEffector.demote(relay: relay)
+
+            case .scheduleCooldownEnd(let atMs):
+                scheduleCooldown(at: Date(unixMs: atMs))
 
             case .requestProxyStart:
                 // Handled as an async follow-up in `send` via `beginProxyStart()`.
@@ -283,21 +313,26 @@ actor TransportRouter {
     }
 }
 
-// MARK: - Bridge for initial relay snapshot
+/// Where calls go now, for the message stream (`StreamLinkRunner`). `network` moves with the phone's
+/// network, `channel` when the route replaced the connections calls travel on.
+struct StreamRoute: Equatable, Sendable {
+    let network: UInt64
+    let channel: UInt64
+    let state: RouteState
+}
 
-/// Reads the same relay-candidate set that `ConnectionLoop.shared` used to build at init,
-/// without keeping a dependency on `ConnectionLoop`. Lives here so the router boot path
-/// has a single, obvious place to look for it.
-enum ConnectionLoopRelayBridge {
+// MARK: - Relay snapshot
+
+/// The relay candidates the router boots with and refreshes from. Was `RelaySnapshot`
+/// until 2026-10-20, a name left from the deleted `ConnectionLoop`; this is the canonical build.
+enum RelaySnapshot {
     static func snapshotRelays() -> [VeilRelay] {
         let addresses = VeilRelaySelector.cachedRelayAddresses()
         // obfs4 is retired (excluded from the probe race), so no bridge cert is needed.
         return addresses.map { buildRelay(address: $0, bridgeCert: "") }
     }
 
-    /// Copy of `ConnectionLoop.buildRelay` — kept here so the router boot path is
-    /// independent of ConnectionLoop. Once ConnectionLoop is deleted in Chunk 3 this
-    /// becomes the canonical implementation.
+    /// One relay from its address, with the identity its source vouches for.
     private static func buildRelay(address: String, bridgeCert: String) -> VeilRelay {
         // EntryDirectory Source 3: a LAN-discovered island relay. Its identity was already
         // trust-gated by VeilLocalDiscovery (advertised SPKI matched a seed pin or a signed-
@@ -410,7 +445,7 @@ enum ConnectionLoopRelayBridge {
             // never hardcoded in the binary. nil → coordinator excludes veil-front.
             veilFrontTicket: VeilTicketStore.ticket(for: address),
             // Ticket B1: key-bound capability, bootstrapped in-band once a B2 tunnel is
-            // up (VeilCapabilityV2Bootstrapper). nil until bootstrap completes — Rust
+            // up (VeilTicketKeeper). nil until it comes — Rust
             // falls back to veilFrontTicket (AUTH v2) until then.
             veilCapabilityV2: VeilCapabilityV2Store.capability(for: address),
             veilSkHex: VeilAccessKeyStore.shared.veilSkHex

@@ -43,7 +43,7 @@ check() {
             echo "$hits" | sed "s|$ROOT/||" | head -5 | sed 's/^/    /'
             STATUS=1
         fi
-    elif declared "$category"; then
+    elif declared "$category" && [ "$category" != DiskSpace ]; then
         echo "· $category — declared but no call site found (stale, or the pattern missed it)"
     fi
 }
@@ -53,6 +53,56 @@ check FileTimestamp  '\.contentModificationDate|\.creationDate|attributesOfItem|
 check SystemBootTime 'systemUptime'
 check DiskSpace      'volumeAvailableCapacity|systemFreeSize|NSFileSystemFreeSize|volumeTotalCapacity'
 check ActiveKeyboard 'activeInputModes'
+
+# The notification extension is a bundle of its own and Apple reads a manifest of its own for it.
+# Its sources are what its target compiles: its folder and the files it shares with the app, taken
+# from the project, so a file added to the target is read without anyone listing it here.
+EXT_MANIFEST="$ROOT/ConstructNotifications/PrivacyInfo.xcprivacy"
+PROJECT="$ROOT/ConstructMessenger.xcodeproj/project.pbxproj"
+EXT_PHASE="36E36DE4B561ACFB44D6BCEE"
+if ! plutil -lint "$EXT_MANIFEST" >/dev/null 2>&1; then
+    echo "✗ extension — no valid manifest at ConstructNotifications/PrivacyInfo.xcprivacy"
+    STATUS=1
+elif ! awk '/2C801ABFD8186349AB3E314C \/\* Resources \*\/ = \{/,/};/' "$PROJECT" | grep -q 'PrivacyInfo.xcprivacy in Resources'; then
+    echo "✗ extension — the manifest exists but its target does not copy it into the bundle"
+    STATUS=1
+else
+    ext_files=$(awk "/$EXT_PHASE \\/\\* Sources \\*\\/ = \\{/,/};/" "$PROJECT" \
+        | sed -nE 's|.*/\* (.*\.swift) in Sources \*/.*|\1|p' \
+        | while read -r f; do find "$ROOT/ConstructNotifications" "$SRC" -name "$f" -type f; done)
+    [ "$(echo "$ext_files" | grep -c .)" -ge 10 ] || { echo "✗ extension — its source list was not found in the project"; STATUS=1; }
+    ext_check() {
+        # A comment that names the API does not put the symbol in the binary.
+        local hits
+        hits=$(echo "$ext_files" | tr '\n' '\0' | xargs -0 grep -En "$2" | grep -vE ':[0-9]+:[[:space:]]*//' || true)
+        if [ -n "$hits" ] && ! plutil -p "$EXT_MANIFEST" | grep -q "NSPrivacyAccessedAPICategory$1"; then
+            echo "✗ extension $1 — USED BUT NOT DECLARED (ITMS-91053 on upload):"
+            echo "$hits" | sed "s|$ROOT/||" | head -5 | sed 's/^/    /'
+            STATUS=1
+        elif [ -n "$hits" ]; then
+            echo "✓ extension $1 — used and declared"
+        fi
+    }
+    ext_check UserDefaults   'UserDefaults'
+    ext_check FileTimestamp  '\.contentModificationDate|\.creationDate|attributesOfItem|\.modificationDate'
+    ext_check SystemBootTime 'systemUptime|mach_absolute_time'
+    ext_check DiskSpace      'volumeAvailableCapacity|systemFreeSize|NSFileSystemFreeSize|volumeTotalCapacity'
+    ext_check ActiveKeyboard 'activeInputModes'
+fi
+
+# The core library carries SQLCipher and the Rust standard library, and a static library brings no
+# manifest of its own. Their stat and statfs calls are in every binary that links the core and in no
+# Swift source, so the grep above cannot see them. SQLCipher declares these two for itself.
+for bundle in ConstructMessenger ConstructNotifications; do
+    for category in FileTimestamp DiskSpace; do
+        if plutil -p "$ROOT/$bundle/PrivacyInfo.xcprivacy" 2>/dev/null | grep -q "NSPrivacyAccessedAPICategory$category"; then
+            echo "✓ $bundle $category — declared for the core library (SQLCipher)"
+        else
+            echo "✗ $bundle $category — the core library calls it (SQLCipher: stat, statfs) and the manifest does not declare it"
+            STATUS=1
+        fi
+    done
+done
 
 # NSPrivacyTracking=false and a non-empty domain list is a contradiction Apple enforces by blocking
 # the connections at runtime rather than by failing the upload — a far worse way to find out.
@@ -78,6 +128,20 @@ if [ -n "$PUSH" ]; then
         echo "✗ DeviceID — the app registers a push token against the account but declares no"
         echo "  DeviceID collection; that contradicts the manifest's own claim:"
         echo "$PUSH" | sed "s|$ROOT/||" | head -3 | sed 's/^/    /'
+        STATUS=1
+    fi
+fi
+
+# Who added or blocked whom goes to the server and stays there: a social graph, which Apple counts
+# as Contacts even though the address book is never read.
+GRAPH=$(grep -rEn '\.(blockUser|acceptInvite|sendContactRequest)\(' "$SRC" --include='*.swift' 2>/dev/null \
+        | grep -v '/Generated/' || true)
+if [ -n "$GRAPH" ]; then
+    if collects 'Contacts"'; then
+        echo "✓ Contacts — contact links and blocks sent and declared"
+    else
+        echo "✗ Contacts — the app sends contact links or blocks but declares no Contacts collection:"
+        echo "$GRAPH" | sed "s|$ROOT/||" | head -3 | sed 's/^/    /'
         STATUS=1
     fi
 fi

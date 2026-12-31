@@ -23,11 +23,13 @@ struct HistoryTransferSendView: View {
     var peerDeviceId: String
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.managedObjectContext) private var context
     @State private var coordinator = HistoryTransferCoordinator()
     @State private var channel = HistoryNearbyChannel()
     @State private var errorMessage: String?
+    @State private var showsCode = false
     @State private var isWritingFile = false
+    @State private var needsExportDeviceCode = false
+    @State private var scansExportDeviceCode = false
     @State private var exportedFile: URL?
 
     /// How long the other device may go unseen before the screen says what is needed and
@@ -56,26 +58,57 @@ struct HistoryTransferSendView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: CTLayout.sectionGap) {
-                if isSkip {
+        Group {
+            if isSkip {
+                ScrollView {
                     Text(NSLocalizedString("history_sync_skip_sending", comment: ""))
                         .font(CTFont.body)
                         .foregroundStyle(Color.CT.text)
                         .multilineTextAlignment(.center)
-                } else {
-                    HistoryTransferProgress(phase: coordinator.phase, side: .sending, stages: stages)
-                    if coordinator.phase == .idle, peerNotSeen {
-                        hint("history_sync_not_seen_hint")
+                        .frame(maxWidth: .infinity)
+                        .padding(CTLayout.edgePad)
+                }
+                .background(Color.CT.bg.ignoresSafeArea())
+            } else {
+                HistoryTransferLayout(
+                    screen: .of(
+                        phase: coordinator.phase, side: .sending, stages: stages, peerNotSeen: peerNotSeen,
+                        localNetworkDenied: coordinator.localNetworkDenied
+                    ),
+                    side: .sending,
+                    progress: coordinator.progress
+                ) {
+                    if coordinator.localNetworkDenied, coordinator.phase == .idle {
+                        HistoryLocalNetworkSettingsButton()
+                    }
+                    if coordinator.phase == .idle {
+                        // The other device asks for it when it does not know this one.
+                        CTSectionGroup {
+                            ConstructButtonRow(
+                                systemImage: "qrcode",
+                                title: LocalizedStringKey("device_check_show")
+                            ) { showsCode = true }
+                        }
                     }
                     fileSection
                 }
             }
-            .padding(CTLayout.edgePad)
         }
-        .background(Color.CT.bg.ignoresSafeArea())
         .screenTitle(NSLocalizedString(isSkip ? "history_sync_skip_title" : "history_sync_send_title", comment: ""))
         .task { await run() }
+        .task(id: isWritingFile) {
+            if isWritingFile { await saveFile() }
+        }
+        .sheet(isPresented: $scansExportDeviceCode) {
+            DeviceCodeScanView(userId: userId) { isWritingFile = true }
+        }
+        .alert(NSLocalizedString("history_sync_title_not_verified", comment: ""), isPresented: $needsExportDeviceCode) {
+            Button(NSLocalizedString("device_check_scan", comment: "")) { scansExportDeviceCode = true }
+            Button(NSLocalizedString("cancel", comment: ""), role: .cancel) {}
+        } message: {
+            Text(NSLocalizedString("history_sync_check_export_device", comment: ""))
+        }
+        .sheet(isPresented: $showsCode) { DeviceCodeShowView().sheetNavigation() }
         .task {
             try? await Task.sleep(for: Self.notSeenAfter)
             if coordinator.phase == .idle { peerNotSeen = true }
@@ -123,7 +156,7 @@ struct HistoryTransferSendView: View {
                     systemImage: "square.and.arrow.down",
                     title: LocalizedStringKey("history_sync_save_file")
                 ) {
-                    Task { await saveFile() }
+                    isWritingFile = true
                 }
             }
         }
@@ -141,7 +174,6 @@ struct HistoryTransferSendView: View {
     /// one phase. Skip is a CTT1 v2 opening of type 0x03 so the new device's receive screen
     /// finishes instead of waiting; a receiver that is not listening costs one short wait.
     private func run() async {
-        defer { channel.cancel() }
         if skip || kind == .skip {
             await sendSkip()
             dismiss()
@@ -158,7 +190,10 @@ struct HistoryTransferSendView: View {
             switch kind {
             case .nearby:
                 try await channel.offer(.transcript, peer: peer, local: local, coordinator: coordinator, context: background)
-                try await channel.offer(.media, peer: peer, local: local, coordinator: coordinator, context: background)
+                try await channel.offer(
+                    .media, peer: peer, local: local, coordinator: coordinator, context: background,
+                    within: NetworkTiming.HistoryNearby.comesBack
+                )
             case .chatsOnly:
                 try await channel.offer(.transcript, peer: peer, local: local, coordinator: coordinator, context: background)
                 coordinator.markComplete()
@@ -167,7 +202,6 @@ struct HistoryTransferSendView: View {
             case .skip:
                 break
             }
-            DeviceLinkPendingPin.clearPeerIdentity(forDeviceId: peerDeviceId)
             if coordinator.phase == .complete {
                 try await Task.sleep(for: HistoryTransferCoordinator.resultHold)
                 dismiss()
@@ -176,7 +210,7 @@ struct HistoryTransferSendView: View {
             // Sheet dismissed.
         } catch {
             Log.error("history_send_failed kind=\(kind) error=\(error)", category: "HistorySync")
-            if coordinator.phase != .mediaIncomplete { coordinator.markSaveFileInstead() }
+            coordinator.markFailed()
             errorMessage = HistoryTransferUserMessage.text(for: error)
         }
     }
@@ -197,48 +231,44 @@ struct HistoryTransferSendView: View {
         let background = PersistenceController.shared.container.newBackgroundContext()
         let channel = self.channel
         let coordinator = self.coordinator
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
-                try? await channel.offer(.skip, peer: peer, local: local, coordinator: coordinator, context: background)
-            }
-            group.addTask {
-                try? await Task.sleep(for: Self.skipWait)
-            }
-            await group.next()
-            group.cancelAll()
+        // Unstructured so the offer runs on the main actor (where `channel` lives) without a
+        // child task having to carry its non-Sendable arguments.
+        let offer = Task { @MainActor in
+            try? await channel.offer(.skip, peer: peer, local: local, coordinator: coordinator, context: background)
         }
-        channel.cancel()
+        let limit = Task {
+            try await Task.sleep(for: Self.skipWait)
+            offer.cancel()
+        }
+        await withTaskCancellationHandler {
+            await offer.value
+        } onCancel: {
+            offer.cancel()
+        }
+        limit.cancel()
         coordinator.markSkipped()
-        DeviceLinkPendingPin.clearPeerIdentity(forDeviceId: peerDeviceId)
     }
 
     // MARK: - File
 
-    /// Seal a phase-3 snapshot to the new device and hand it to the share sheet. The new
-    /// device's keys come from our own account's directory entry, checked against the Flow B
-    /// QR pin when we hold one. Written on a background context; nothing here touches the
-    /// view context.
     private func saveFile() async {
-        isWritingFile = true
         defer { isWritingFile = false }
         do {
-            let local = try HistoryChannel.localKeys()
-            let peer = try await HistoryChannel.fetchPeerKeys(
-                ownUserId: userId,
-                peerDeviceId: peerDeviceId,
-                pinnedIdentity: DeviceLinkPendingPin.peerIdentity(forDeviceId: peerDeviceId)
-            )
-            let background = PersistenceController.shared.container.newBackgroundContext()
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("konstruct-history-\(UUID().uuidString).cthf")
-            let result = try await HistoryChannel.writeFile(to: staging, peer: peer, local: local, context: background)
-            let named = FileManager.default.temporaryDirectory
-                .appendingPathComponent(HistoryChannel.suggestedFileName(forSnapshot: result.snapshotId))
-            try? FileManager.default.removeItem(at: named)
-            try FileManager.default.moveItem(at: staging, to: named)
-            exportedFile = named
+            let device = try HistoryCoreTransfer.Device.current()
+            guard device.account.caseInsensitiveCompare(userId) == .orderedSame else {
+                throw HistoryChannelError.localKeysUnavailable
+            }
+            let file = HistoryFiles.temporary("konstruct-history-\(UUID().uuidString).\(HistoryFiles.fileExtension)")
+            _ = try await HistoryChannel.writeFile(to: file, peerDeviceId: peerDeviceId, on: device)
+            exportedFile = file
+        } catch is CancellationError {
+            // The screen closed while the file was being made.
         } catch {
-            errorMessage = HistoryTransferUserMessage.text(for: error)
+            if HistoryTransferUserMessage.asksForTheCode(error) {
+                needsExportDeviceCode = true
+            } else {
+                errorMessage = HistoryTransferUserMessage.text(for: error)
+            }
         }
     }
 }

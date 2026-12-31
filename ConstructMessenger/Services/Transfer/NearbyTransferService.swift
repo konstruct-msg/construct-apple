@@ -35,6 +35,8 @@ import CryptoKit
 enum NearbyTransferError: LocalizedError, UserFacingError {
     case authenticationFailed
     case connectionClosed
+    /// The chats went over; the other device never opened the second connection.
+    case peerDidNotReturn
     case malformedFrame
     case transferCancelled
     case v1RefusedForHistory
@@ -45,7 +47,7 @@ enum NearbyTransferError: LocalizedError, UserFacingError {
     var userText: UserText {
         switch self {
         case .authenticationFailed: return UserText("transfer_error_auth")
-        case .connectionClosed:     return UserText("transfer_error_connection")
+        case .connectionClosed, .peerDidNotReturn: return UserText("transfer_error_connection")
         case .malformedFrame:       return UserText("transfer_error_corrupt")
         case .transferCancelled:    return UserText("transfer_error_cancelled")
         case .v1RefusedForHistory:  return UserText("transfer_error_history_v1_refused")
@@ -612,7 +614,6 @@ enum NearbyReceiveCompletionDisposition: Equatable {
 /// Thread-safe one-shot flag for guarding continuation resumes.
 /// All NW callbacks are serialized on the same DispatchQueue, so this
 /// @unchecked Sendable wrapper is safe.
-/// Shared with HistoryNearbyChannel: one resume per continuation, whichever handler fires first.
 final class ResumeOnce: @unchecked Sendable {
     var done = false
 }

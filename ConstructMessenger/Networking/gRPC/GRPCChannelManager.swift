@@ -1,6 +1,6 @@
 import Foundation
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 /// Manages the gRPC channel shared by all service clients.
 /// All services route through a single Envoy proxy endpoint.
@@ -47,7 +47,7 @@ final class GRPCChannelManager: Sendable {
         NotificationCenter.default.post(name: .grpcServerChanged, object: nil)
     }
 
-    /// Sets the VEIL proxy port managed by `ConnectionLoop`.
+    /// Sets the VEIL proxy port the transport router brought up (`GRPCChannelEffector`).
     /// When non-nil, `veilProxyPort()` returns this value and gRPC routes through the proxy.
     /// Pass `nil` to clear VEIL routing (direct path).
     func setDirectProxyPort(_ port: UInt16?) {
@@ -60,8 +60,22 @@ final class GRPCChannelManager: Sendable {
         invalidatePersistentClientIfRoutingChanged()
     }
 
+    /// The router is bringing a VEIL front up: the way calls went before is given up, and there is
+    /// no other yet. Set by `GRPCChannelEffector`.
+    func setVeilComingUp(_ comingUp: Bool) {
+        _overrideProxyPortLock.withLock { _veilComingUp = comingUp }
+    }
+
+    /// Whether a transfer may take a connection now. Not while a front is coming up: the direct path
+    /// has just been given up as dead, and a photo sent there in those seconds stood until its ping
+    /// ran out. The message stream waits them out too. And never directly under VEIL `on`.
+    var mediaMayStart: Bool {
+        let (port, comingUp) = _overrideProxyPortLock.withLock { (_overrideProxyPort, _veilComingUp) }
+        return port != nil || (!comingUp && VeilProxyStore.loadMode().allowsDirectPath)
+    }
+
     /// Returns the local proxy port when VEIL is active, nil for direct routing.
-    /// Set by `ConnectionLoop.prepare()` via `setDirectProxyPort()`.
+    /// Set by `GRPCChannelEffector` via `setDirectProxyPort()`.
     func veilProxyPort() -> UInt16? {
         _overrideProxyPortLock.withLock { _overrideProxyPort }
     }
@@ -77,7 +91,8 @@ final class GRPCChannelManager: Sendable {
         )
     }
 
-    private init() {
+    /// One per process outside the tests.
+    init() {
         publishEndpoint()
         VeilProxyStore.publishForExtension(VeilProxyStore.loadMode())
         // Builds that ran the GeoIP lookup (removed 2026-10-14) kept the public IP a STUN
@@ -123,7 +138,7 @@ final class GRPCChannelManager: Sendable {
     private struct PersistentConn: @unchecked Sendable {
         let client: GRPCClient<HTTP2ClientTransport.TransportServices>
         let task:   Task<Void, Never>
-        let key:    String   // routing identity — "ice:<port>" or "direct:<host>:<port>"
+        let key:    String   // routing identity — `TransportRoutingKey`
     }
 
     // nonisolated(unsafe) is correct here: all mutations are serialised through _connLock.
@@ -155,16 +170,11 @@ final class GRPCChannelManager: Sendable {
     }
 #endif
 
-    // Set by ConnectionLoop.prepare() via setDirectProxyPort(). veilProxyPort() returns this value.
+    // Set by GRPCChannelEffector via setDirectProxyPort(). veilProxyPort() returns this value.
     private nonisolated(unsafe) var _overrideProxyPort: UInt16? = nil
+    /// Under `_overrideProxyPortLock` with the port: the two are read as one.
+    private nonisolated(unsafe) var _veilComingUp = false
     private let _overrideProxyPortLock = NSLock()
-
-    // Last routing key we posted `.grpcServerChanged` for. Lets the routing-changed
-    // notification fire on every real route change (direct ⇄ ice:port) independent of
-    // whether a live `_conn` existed to tear down, while deduping repeat invalidations of
-    // the same route. See `invalidatePersistentClientIfRoutingChanged()`.
-    private nonisolated(unsafe) var _lastNotifiedRoutingKey: String = ""
-    private let _lastNotifiedRoutingKeyLock = NSLock()
 
     // Sealed-sender (stealth-sealed-sender-v2 Phase 2) persistent connection — same
     // H2 transport and VEIL/direct routing as `_conn`, but built with NO AuthInterceptor.
@@ -172,13 +182,15 @@ final class GRPCChannelManager: Sendable {
     // one — the point is the server (or a network observer) cannot correlate this
     // socket with the authenticated session. Kept in lockstep with `_conn`'s routing
     // key: invalidated wherever `_conn` is invalidated.
-    private nonisolated(unsafe) var _sealedConn: PersistentConn?
-    private nonisolated(unsafe) var _sealedConnGeneration: UInt64 = 0
-    private let _sealedConnLock = NSLock()
+    private let sealed = RoutedChannel(name: "Sealed")
+
+    /// Media's own connections — see "Media channels".
+    private let mediaUp = RoutedChannel(name: "Media upload")
+    private let mediaDown = RoutedChannel(name: "Media download")
 
     private func routingKey() -> String {
-        if let veilPort = veilProxyPort() { return "ice:\(veilPort)" }
-        return "direct:\(currentHost):\(currentPort)"
+        if let veilPort = veilProxyPort() { return TransportRoutingKey.veil(port: veilPort) }
+        return TransportRoutingKey.direct(host: currentHost, port: currentPort)
     }
 
     /// Exposes the current routing key for debug metrics and logging.
@@ -189,6 +201,13 @@ final class GRPCChannelManager: Sendable {
         _connLock.lock()
         defer { _connLock.unlock() }
 
+        // A channel opened on the direct path before VEIL `on` was chosen is not reused — the
+        // never-direct rule was checked only where a channel is made (2026-10-14).
+        if veilProxyPort() == nil, !VeilProxyStore.loadMode().allowsDirectPath {
+            _conn?.client.beginGracefulShutdown()
+            _conn = nil
+            throw VeilTunnelNotUp()
+        }
         let key = routingKey()
         if let conn = _conn, conn.key == key, !conn.task.isCancelled {
             return conn.client
@@ -239,11 +258,11 @@ final class GRPCChannelManager: Sendable {
     /// there is nothing to invalidate and calling this is a no-op.
     ///
     /// Only tears down the connection when the new routing key differs from the key the connection
-    /// was created with (e.g. "ice:1234" → "direct:host:443"). Avoids the cascade where an VEIL
+    /// was created with (e.g. "veil:1234" → "direct:host:443"). Avoids the cascade where an VEIL
     /// failure disrupts a working direct connection.
     func invalidatePersistentClientIfRoutingChanged() {
-        // Compute routing key outside the lock — routingKey() acquires _iceModeLock and
-        // _iceStandbyLock but never _connLock, so this ordering is safe.
+        // Compute routing key outside the lock — routingKey() acquires _overrideProxyPortLock
+        // but never _connLock, so this ordering is safe.
         let newKey = routingKey()
         var didInvalidate = false
         var oldKey = ""
@@ -260,25 +279,6 @@ final class GRPCChannelManager: Sendable {
             Log.debug("Persistent gRPC connection invalidated (routing: \(oldKey) → \(newKey), gen=\(_connLock.withLock { _connGeneration }))", category: "GRPCChannel")
             invalidateSealedPersistentClient()
         }
-        // Notify subscribers (MessageStreamManager etc.) that routing changed so they can
-        // force-reconnect long-lived streams — driven by the routing key ACTUALLY changing,
-        // NOT by whether there was a live `_conn` to tear down. A stream sitting in reconnect
-        // backoff has `_conn == nil`, yet that is exactly the case that most needs to hear
-        // "routing changed" (e.g. the VEIL port just became available): otherwise it waits out
-        // its whole backoff on the dead path — up to the 10-min degraded sleep — while unary
-        // RPCs (which re-dial per call) quietly migrate to VEIL. That split is the "sends work,
-        // receives don't after VEIL comes up" bug: the old `guard didInvalidate` swallowed the
-        // notification precisely when the channel had already been invalidated moments earlier
-        // (the `.invalidateGRPCClient` effect + mid-RPC failures). Dedup on the last-notified
-        // key so a no-op re-invalidation of the same route stays silent.
-        let routingChanged = _lastNotifiedRoutingKeyLock.withLock { () -> Bool in
-            guard _lastNotifiedRoutingKey != newKey else { return false }
-            _lastNotifiedRoutingKey = newKey
-            return true
-        }
-        if routingChanged {
-            NotificationCenter.default.post(name: .grpcServerChanged, object: nil)
-        }
     }
 
     /// Invalidates the persistent connection so the next RPC gets a fresh one.
@@ -288,6 +288,11 @@ final class GRPCChannelManager: Sendable {
     /// Graceful shutdown signals "no new RPCs"; the runConnections() task exits naturally
     /// once all existing streams drain (typically <100 ms for unary calls).
     func invalidatePersistentClient() {
+        // The others in lockstep, whether this one is held or not: after a suspension or a network
+        // change their sockets are as dead as this one's. What is under way on an open connection
+        // finishes; what still waits for one goes again on the new way.
+        dropMediaClients()
+        invalidateSealedPersistentClient()
         var didInvalidate = false
         _connLock.lock()
         // Guard against multiple concurrent RPC failures all calling this simultaneously.
@@ -303,10 +308,20 @@ final class GRPCChannelManager: Sendable {
         _connLock.unlock()
         guard didInvalidate else { return }
         Log.debug("Persistent gRPC connection invalidated (gen=\(_connGeneration))", category: "GRPCChannel")
-        invalidateSealedPersistentClient()
         // engine-QUIC is only valid on the direct path — a routing change that kills H2 kills it too.
 #if canImport(Network)
 #endif
+    }
+
+    /// VEIL `on` with no tunnel: nothing open on the direct path may carry another byte — the
+    /// cached channels and the QUIC connection under the message stream. The stream itself is
+    /// closed by the core, which the router tells the new route.
+    func dropDirectPath() {
+        invalidatePersistentClient()
+        #if os(iOS)
+        forceInvalidateEngineQuicConnection()
+        #endif
+        Log.info("VEIL on — direct connections closed", category: "GRPCChannel")
     }
 
     /// Invalidates only if the current connection generation matches `gen`.
@@ -341,6 +356,16 @@ final class GRPCChannelManager: Sendable {
     /// Creates a new `GRPCClient` with TLS transport.
     /// Caller is responsible for running the client via `runConnections()` in a Task.
     func makeClient() throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
+        try makeRoutedClient(signedIn: true, connection: Self.messageConnection)
+    }
+
+    /// A client on the current route: through the tunnel when one is up, direct otherwise — never
+    /// direct under VEIL `on`. `signedIn` false carries no token.
+    private func makeRoutedClient(
+        signedIn: Bool,
+        connection: (_ overVEIL: Bool) -> HTTP2ClientTransport.Config.Connection
+    ) throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
+        let interceptors: [any ClientInterceptor] = signedIn ? [AuthInterceptor()] : []
         // VEIL mode: connect to local proxy with plaintext, proxy handles obfs4 to relay.
         // The :authority pseudo-header MUST be the logical server hostname (currentHost) —
         // upstream HTTP routers (e.g. Traefik Host(...) rule) match on :authority and would
@@ -348,24 +373,16 @@ final class GRPCChannelManager: Sendable {
         if let veilPort = veilProxyPort() {
             Log.info("gRPC via VEIL proxy → 127.0.0.1:\(veilPort)", category: "gRPC")
             let logicalAuthority = currentHost
+            let overVEIL = connection(true)
             let transport = try HTTP2ClientTransport.TransportServices(
                 target: .ipv4(address: "127.0.0.1", port: Int(veilPort)),
                 transportSecurity: .plaintext,
                 config: .defaults {
                     $0.http2.authority = logicalAuthority
-                    // Keepalive is essential on cellular: carrier NAT drops idle TCP connections
-                    // after ~30-60s. Without keepalive pings the tunnel dies silently.
-                    $0.connection = .init(
-                        maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
-                        keepalive: .init(
-                            time: .seconds(NetworkTiming.GRPC.keepaliveTimeVEILSeconds),
-                            timeout: .seconds(NetworkTiming.GRPC.keepaliveTimeoutVEILSeconds),
-                            allowWithoutCalls: true
-                        )
-                    )
+                    $0.connection = overVEIL
                 }
             )
-            return GRPCClient(transport: transport, interceptors: [AuthInterceptor()])
+            return GRPCClient(transport: transport, interceptors: interceptors)
         }
         guard VeilProxyStore.loadMode().allowsDirectPath else {
             Log.info("gRPC: VEIL on and no tunnel — not connecting directly", category: "gRPC")
@@ -380,27 +397,88 @@ final class GRPCChannelManager: Sendable {
         // in its public Config API (verified up to v2.7.0). Once the library adds a channelOptions
         // field, add: `NIOTSChannelOptions.multipathServiceType → .handover` here.
         // The MPTCP entitlement is already present in ConstructMessenger.entitlements.
+        let direct = connection(false)
         let transport = try HTTP2ClientTransport.TransportServices(
             target: .dns(host: host, port: port),
             transportSecurity: .tls,
-            config: .defaults {
-                $0.connection = .init(
-                    maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
-                    keepalive: .init(
-                        time: .seconds(NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
-                        timeout: .seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds),
-                        // true: send keepalive pings even between calls so the TCP connection
-                        // (used by the long-lived message stream) stays alive through NAT tables.
-                        allowWithoutCalls: true
-                    )
-                )
-            }
+            config: .defaults { $0.connection = direct }
         )
+        return GRPCClient(transport: transport, interceptors: interceptors)
+    }
 
-        return GRPCClient(
-            transport: transport,
-            interceptors: [AuthInterceptor()]
+    /// The message and sealed-sender connections. Keepalive is essential on cellular: carrier NAT
+    /// drops idle TCP connections after ~30-60s, so pings go between calls too.
+    nonisolated static func messageConnection(overVEIL: Bool) -> HTTP2ClientTransport.Config.Connection {
+        var connection = HTTP2ClientTransport.Config.Connection(
+            maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
+            keepalive: .init(
+                time: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeVEILSeconds : NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
+                timeout: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeoutVEILSeconds : NetworkTiming.GRPC.keepaliveTimeoutSeconds),
+                allowWithoutCalls: true,
+                jitter: NetworkTiming.GRPC.keepaliveJitter
+            )
         )
+        connection.readyTimeout = readyTimeout(overVEIL: overVEIL)
+        return connection
+    }
+
+    /// Every connection's: what is being carried has no part in the server's first word.
+    private nonisolated static func readyTimeout(overVEIL: Bool) -> Duration {
+        .seconds(overVEIL ? NetworkTiming.GRPC.readyTimeoutVEILSeconds : NetworkTiming.GRPC.readyTimeoutDirectSeconds)
+    }
+
+    /// Media's connections: patient with a ping that waits behind a photo
+    /// (`NetworkTiming.Media.keepaliveTimeoutSeconds`), and quiet when nothing is being carried.
+    nonisolated static func mediaConnection(overVEIL: Bool) -> HTTP2ClientTransport.Config.Connection {
+        var connection = HTTP2ClientTransport.Config.Connection(
+            maxIdleTime: .seconds(NetworkTiming.Media.maxIdleTimeSeconds),
+            keepalive: .init(
+                time: .seconds(overVEIL ? NetworkTiming.GRPC.keepaliveTimeVEILSeconds : NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
+                timeout: .seconds(NetworkTiming.Media.keepaliveTimeoutSeconds),
+                allowWithoutCalls: false,
+                jitter: NetworkTiming.GRPC.keepaliveJitter
+            )
+        )
+        connection.readyTimeout = readyTimeout(overVEIL: overVEIL)
+        return connection
+    }
+
+    // MARK: - Media channels
+    //
+    // Photos and files have connections of their own (vault `decisions/media-on-its-own-connection.md`).
+    // On the shared one a message waited behind the photo's bytes — 2.8 s at 2 Mbit/s up, 6 s at
+    // 1 Mbit/s, 0.06 s apart (measured 2026-12-10). Uploads carry the token, downloads none.
+
+    /// The connection media goes through; made on first use and replaced when the route changes.
+    func leaseMedia(signedIn: Bool) throws -> RoutedChannel.Lease {
+        // As `acquirePersistentClient`: one opened directly before VEIL `on` was chosen is not reused.
+        guard mediaMayStart else {
+            dropMediaClients()
+            throw VeilTunnelNotUp()
+        }
+        return try (signedIn ? mediaUp : mediaDown).lease(key: routingKey()) {
+            try makeRoutedClient(signedIn: signedIn, connection: Self.mediaConnection)
+        }
+    }
+
+    /// Whether a new transfer would still get `client`: false once its connection was replaced.
+    func mediaHolds(_ client: RoutedChannel.Client) -> Bool {
+        mediaUp.holds(client) || mediaDown.holds(client)
+    }
+
+    /// The server answered an upload before it ended: it gave the token.
+    func noteUploadAnswer(on client: RoutedChannel.Client) { mediaUp.noteAnswer(on: client) }
+
+    /// What the failure of an upload on `lease` says of its connection.
+    func endUpload(of lease: RoutedChannel.Lease, failed kind: RPCFailureKind, waited: Duration) -> ConnectionEnd {
+        mediaUp.end(of: lease, failed: kind, waited: waited)
+    }
+
+    /// No new transfer on the connections held; those under way finish, or end on silence
+    /// (`TransferSilence`).
+    private func dropMediaClients() {
+        mediaUp.drop()
+        mediaDown.drop()
     }
 
     // MARK: - Sealed-sender channel (stealth-sealed-sender-v2 Phase 2)
@@ -415,92 +493,26 @@ final class GRPCChannelManager: Sendable {
     /// Creates a new unauthenticated `GRPCClient` for sealed-sender sends.
     /// Caller is responsible for running the client via `runConnections()` in a Task.
     func makeSealedClient() throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
-        if let veilPort = veilProxyPort() {
-            let logicalAuthority = currentHost
-            let transport = try HTTP2ClientTransport.TransportServices(
-                target: .ipv4(address: "127.0.0.1", port: Int(veilPort)),
-                transportSecurity: .plaintext,
-                config: .defaults {
-                    $0.http2.authority = logicalAuthority
-                    $0.connection = .init(
-                        maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
-                        keepalive: .init(
-                            time: .seconds(NetworkTiming.GRPC.keepaliveTimeVEILSeconds),
-                            timeout: .seconds(NetworkTiming.GRPC.keepaliveTimeoutVEILSeconds),
-                            allowWithoutCalls: true
-                        )
-                    )
-                }
-            )
-            return GRPCClient(transport: transport, interceptors: [])
-        }
-        guard VeilProxyStore.loadMode().allowsDirectPath else {
-            Log.info("gRPC sealed: VEIL on and no tunnel — not connecting directly", category: "gRPC")
-            throw VeilTunnelNotUp()
-        }
-
-        let host = currentHost
-        let port = currentPort
-        let transport = try HTTP2ClientTransport.TransportServices(
-            target: .dns(host: host, port: port),
-            transportSecurity: .tls,
-            config: .defaults {
-                $0.connection = .init(
-                    maxIdleTime: .seconds(NetworkTiming.GRPC.maxIdleTimeSeconds),
-                    keepalive: .init(
-                        time: .seconds(NetworkTiming.GRPC.keepaliveTimeDirectSeconds),
-                        timeout: .seconds(NetworkTiming.GRPC.keepaliveTimeoutSeconds),
-                        allowWithoutCalls: true
-                    )
-                )
-            }
-        )
-        return GRPCClient(transport: transport, interceptors: [])
+        try makeRoutedClient(signedIn: false, connection: Self.messageConnection)
     }
 
     /// Returns a reusable persistent unauthenticated client for sealed-sender sends,
     /// creating/replacing it when routing changes. Mirrors `acquirePersistentClient()`.
     func acquireSealedPersistentClient() throws -> GRPCClient<HTTP2ClientTransport.TransportServices> {
-        _sealedConnLock.lock()
-        defer { _sealedConnLock.unlock() }
+        try leaseSealed().client
+    }
 
-        let key = routingKey()
-        if let conn = _sealedConn, conn.key == key, !conn.task.isCancelled {
-            return conn.client
+    private func leaseSealed() throws -> RoutedChannel.Lease {
+        if veilProxyPort() == nil, !VeilProxyStore.loadMode().allowsDirectPath {
+            sealed.drop()
+            throw VeilTunnelNotUp()
         }
-
-        _sealedConn?.client.beginGracefulShutdown()
-        _sealedConn = nil
-        _sealedConnGeneration &+= 1
-        let gen = _sealedConnGeneration
-
-        let client = try makeSealedClient()
-        let task = Task.detached { [weak self, gen] in
-            guard let self else { return }
-            let valid = self._sealedConnLock.withLock { self._sealedConnGeneration == gen }
-            guard valid else { return }
-            do {
-                try await client.runConnections()
-            } catch is CancellationError {
-                // Normal shutdown.
-            } catch {
-                Log.error("Sealed persistent gRPC connection closed: \(error)", category: "GRPCChannel")
-                self.invalidateSealedPersistentClient()
-            }
-        }
-        _sealedConn = PersistentConn(client: client, task: task, key: key)
-        Log.debug("Sealed persistent gRPC connection created (key=\(key) gen=\(gen))", category: "GRPCChannel")
-        return client
+        return try sealed.lease(key: routingKey(), make: makeSealedClient)
     }
 
     /// Invalidates the sealed-sender persistent connection so the next RPC gets a fresh one.
     func invalidateSealedPersistentClient() {
-        _sealedConnLock.lock()
-        defer { _sealedConnLock.unlock() }
-        guard _sealedConn != nil else { return }
-        _sealedConn?.client.beginGracefulShutdown()
-        _sealedConn = nil
-        _sealedConnGeneration &+= 1
+        sealed.drop()
     }
 
 
@@ -597,6 +609,11 @@ final class GRPCChannelManager: Sendable {
         return client
     }
 
+    /// Whether a QUIC connection to the server is held.
+    var holdsEngineQuicConnection: Bool {
+        _eqConnLock.withLock { _eqConnBox is PersistentConnEngineQuic }
+    }
+
     /// Gracefully shuts down the engine-QUIC persistent connection.
     func invalidateEngineQuicConnection() {
         _eqConnLock.lock()
@@ -648,12 +665,14 @@ final class GRPCChannelManager: Sendable {
         /// Default is `false` — transport-level cleanup is handled by `runConnections()` and relay
         /// rotation. Only set `true` for interactive flows where you want immediate channel teardown.
         invalidatesConnectionOnFailure: Bool = false,
+        lane: GRPCLane = .messages,
         _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
     ) async throws -> Result {
         try await GRPCCallExecutor.shared.performRPC(
             timeout: timeout,
             allowAuthRetry: allowAuthRetry,
             invalidatesConnectionOnFailure: invalidatesConnectionOnFailure,
+            lane: lane,
             operation
         )
     }
@@ -663,58 +682,73 @@ final class GRPCChannelManager: Sendable {
     ///
     /// Deliberately simpler than `performRPC`/`GRPCCallExecutor`: there is no auth to
     /// refresh on this channel, and VEIL-aware relay rotation is left to the layer above.
-    /// On a failure the sealed connection is invalidated and the operation is retried once
-    /// with a fresh client; a second failure propagates to the caller. A failure the server
-    /// answered (`sealedFailureKeepsConnection`) propagates at once: the connection worked,
+    /// What is tried again and what the router hears is `UnnamedCall`. A failure the server
+    /// answered (`UnnamedCall.isAnswer`) propagates at once: the connection worked,
     /// and a second try would get the same answer.
     func performSealedRPC<Result: Sendable>(
         timeout: TimeInterval? = nil,
+        lane: GRPCLane = .messages,
         _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
     ) async throws -> Result {
-        var lastError: Error?
-        for attempt in 0..<2 {
-            let client = try acquireSealedPersistentClient()
-            do {
-                if let timeout {
-                    let opTask = Task<Result, Error> { try await operation(client) }
-                    let capSleep = Task<Void, Error> { try await Task.sleep(for: .seconds(timeout)) }
-                    Task { _ = try? await opTask.value; capSleep.cancel() }
-                    do {
-                        try await withTaskCancellationHandler {
-                            try await capSleep.value
-                        } onCancel: { capSleep.cancel() }
-                        opTask.cancel()
-                        throw GRPCClientError.clientSideTimeout
-                    } catch is CancellationError {
-                        if Task.isCancelled { opTask.cancel(); throw CancellationError() }
-                    }
-                    return try await opTask.value
+        try await UnnamedCall.run(
+            on: lane == .media ? mediaDown : sealed,
+            lease: { try lane == .media ? leaseMedia(signedIn: false) : leaseSealed() },
+            route: { await currentTransportRoute() },
+            classify: { error, route in RPCFailureClassifier.classify(error, method: route.1) },
+            // Outcomes go to the router tagged `.sealed`: this connection can die while the
+            // authenticated one (and the stream on it) stays up, and the router counts the two
+            // apart (TODO 159). Only the report is here; what it means is the core's rule.
+            report: { route, failure in
+                if let failure {
+                    await TransportRouter.shared.send(.rpcFailed(
+                        kind: failure,
+                        via: route.0,
+                        foreground: AppActivityState.shared.isForeground,
+                        lane: .sealed
+                    ))
                 } else {
-                    return try await operation(client)
+                    await TransportRouter.shared.send(.rpcSucceeded(via: route.0, latencyMs: 0, lane: .sealed))
                 }
-            } catch {
-                if Self.sealedFailureKeepsConnection(error) { throw error }
-                lastError = error
-                invalidateSealedPersistentClient()
-                if attempt == 1 { throw error }
+            },
+            call: { client in
+                guard let timeout else { return try await operation(client) }
+                let opTask = Task<Result, Error> { try await operation(client) }
+                let capSleep = Task<Void, Error> { try await Task.sleep(for: .seconds(timeout)) }
+                Task { _ = try? await opTask.value; capSleep.cancel() }
+                do {
+                    try await withTaskCancellationHandler {
+                        try await capSleep.value
+                    } onCancel: { capSleep.cancel() }
+                    opTask.cancel()
+                    throw GRPCClientError.clientSideTimeout
+                } catch is CancellationError {
+                    if Task.isCancelled { opTask.cancel(); throw CancellationError() }
+                }
+                return try await opTask.value
             }
-        }
-        throw lastError ?? NetworkError.connectionFailed
+        )
     }
 
-    /// The server answered — a status such as NOT_FOUND for expired media, or a refused
-    /// token. Until 2026-09-30 every failure replaced the sealed connection and asked again,
-    /// which was harmless while only sends used it; a media download that finds its item
-    /// expired would tear down the channel sends are using, every time.
-    nonisolated static func sealedFailureKeepsConnection(_ error: Error) -> Bool {
-        switch RPCFailureClassifier.classify(error) {
-        case .applicationError, .authRejected: return true
-        default: return false
+    /// The path the next RPC travels, as the router names it: the VEIL proxy and relay when one is
+    /// up, direct otherwise. The same naming `GRPCCallExecutor` reports with.
+    private func currentTransportRoute() async -> (TransportTarget, VeilMethod?) {
+        let state = await TransportRouter.shared.snapshot().state
+        guard let port = veilProxyPort(),
+              let relay = state.currentRelay else {
+            return (.direct(.h2), nil)
         }
+        return (.veil(port: port, relay: relay), state.veilMethod)
     }
 }
 
+/// Which connection a call goes over: media's own, or the one everything else shares.
+enum GRPCLane: Sendable {
+    case messages
+    case media
+}
+
 extension Notification.Name {
+    /// Another server was chosen in the settings.
     static let grpcServerChanged = Notification.Name("grpcServerChanged")
     /// Posted when VEIL recovers and routing switches back to a relay.
     static let veilRelayRecovered = Notification.Name("veilRelayRecovered")

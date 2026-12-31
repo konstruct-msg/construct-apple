@@ -16,31 +16,32 @@ final class IncomingMessageChatTests: XCTestCase {
 
     private var container: NSPersistentContainer!
     private let sender = "21111111-2222-4333-8444-555555555555"
+    private var savedUserId: String?
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         try CryptoCoreTestBootstrap.ensureCore(localUserId: "1a2b3c4d-0000-4000-8000-000000000001")
+        // A message is filed under the account; on a fresh simulator the Keychain holds none.
+        savedUserId = AuthSessionManager.shared.currentUserId
+        AuthSessionManager.shared.restoreUserIdForTesting("1a2b3c4d-0000-4000-8000-000000000001")
         container = PersistenceController(inMemory: true).container
         LocalRepositories.useContactsForTesting(container)
         LocalRepositories.useChatsForTesting(container)
         LocalRepositories.useMessagesForTesting(container)
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
+        AuthSessionManager.shared.restoreUserIdForTesting(savedUserId)
         LocalRepositories.useContactsForTesting(nil)
         LocalRepositories.useChatsForTesting(nil)
         LocalRepositories.useMessagesForTesting(nil)
-        LocalRepositories.useProcessedMessagesForTesting(nil)
         container = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func receive(_ text: String, id: String, at seconds: UInt64) throws {
-        try MessageRouter()._testPersistRegularIncomingMessage(
-            text,
-            message: ChatMessage(id: id, from: sender, to: "me", timestamp: seconds),
-            from: sender,
-            in: container.viewContext
+        try MessageRouter().receiveMessage(
+            quotedMessage: nil, mediaAlbum: nil, storagePayload: LocalMessagePayload.encodeText(text),
+            e2eMessageId: nil, in: openedEnvelope(id, facts(from: sender, sentAt: Int64(seconds)))
         )
     }
 
@@ -62,6 +63,10 @@ final class IncomingMessageChatTests: XCTestCase {
         XCTAssertEqual(chat.lastMessageText, "again")
         XCTAssertEqual(chat.lastMessageTime, Date(timeIntervalSince1970: TimeInterval(sent + 1)))
         XCTAssertEqual(chat.unreadCount, 2)
+
+        // Handed out again, it changes nothing. Mutation: count a row already held.
+        try receive("again", id: "second", at: sent + 1)
+        XCTAssertEqual(try LocalRepositories.chats.chats().first?.unreadCount, 2)
         XCTAssertEqual(try LocalRepositories.messages.messageCount(inChat: chat.id), 2)
     }
 }

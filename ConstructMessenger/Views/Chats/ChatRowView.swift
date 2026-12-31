@@ -11,8 +11,9 @@ struct ChatRowView: View {
     /// this observed the managed `Chat`, and an `.id(...)` of every preview field forced a redraw
     /// whenever its `objectWillChange` stayed silent.
     let chat: ChatRecord
-    /// The macOS sidebar's selection, drawn by the platform under the row (accent while the
-    /// list has focus, grey otherwise). iOS lists never select a row and leave it false.
+    /// The macOS sidebar's selection, drawn by the platform under the row — grey, since the list
+    /// never takes the keyboard (`SidebarSelectionTone`). iOS lists never select a row and leave
+    /// it false.
     var isSelected: Bool = false
 
     var body: some View {
@@ -59,8 +60,8 @@ private struct ChatRowLayout: View {
     var user: ContactRecord?
     var isSelected: Bool = false
 
-    /// On a selected row the dim token reads grey on the accent. The row's own text colour,
-    /// softened, reads on both selections the platform draws — accent and inactive grey. Not
+    /// On a selected row the dim token reads grey on the platform's grey. The row's own text
+    /// colour, softened, reads there. Not
     /// `backgroundProminence`: this list never reports `.increased` (measured 2026-10-14).
     private static let selectedDimOpacity = 0.75
     private var onSelection: Bool { isSelected }
@@ -102,6 +103,7 @@ private struct ChatRowLayout: View {
                 HStack(alignment: .center, spacing: CTLayout.inlinePad) {
                     if let lastMessage = chat.lastMessageText {
                         Text(Chat.formatPreviewText(lastMessage))
+                            .typesetting(asScriptOf: lastMessage)
                             .font(CTFont.secondary)
                             .foregroundStyle(dimStyle)
                             .lineLimit(1)
@@ -137,11 +139,13 @@ private struct ChatRowLayout: View {
         let alias = user.localAlias?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let alias, !alias.isEmpty {
             Text(alias)
+                .typesetting(asScriptOf: alias)
                 .font(CTFont.bodyEmphasis)
                 .foregroundColor(Color.CT.text)
         } else {
             // Profile-shared name → username → generated (see User.resolvedDisplayName).
             Text(user.resolvedDisplayName)
+                .typesetting(asScriptOf: user.resolvedDisplayName)
                 .font(CTFont.bodyEmphasis)
                 .foregroundColor(Color.CT.text)
         }

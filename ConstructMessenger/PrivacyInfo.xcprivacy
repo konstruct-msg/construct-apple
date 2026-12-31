@@ -23,9 +23,9 @@
 	      collects it — retained beyond real time, and therefore arguably collected, but it
 	      is E2EE and unreadable by us. Apple publishes no exception for encryption. This is
 	      an open developer judgement call (see below), not an oversight.
-	    · Usage Data / Diagnostics / Analytics. Genuinely none: no analytics SDK, and the
-	      MetricKit crash reports stay on device, leaving only when the user shares them
-	      (CrashDiagnosticsCollector → LogCollector.createLogArchive).
+	    · Usage Data / Diagnostics / Analytics. Genuinely none: no analytics SDK, and the App
+	      Store build writes no log and collects no crash reports. Beta builds keep both on the
+	      device; they leave only when the person shares them (LogCollector.createLogArchive).
 	    · Contact Info. Registration takes a username, not an email or phone number.
 
 	  These entries must AGREE with the App Store Connect privacy nutrition labels, which are
@@ -64,6 +64,21 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Not the phone's address book: the app never asks for it. Apple counts a social graph
+			     as Contacts, and the server keeps who added whom (both ids hashed under a key the
+			     server holds) and who blocked whom (plain ids). The App Privacy label says the same. -->
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeContacts</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
 	</array>
 	<!-- Required Reason APIs actually used (audited 2026-07-24). -->
 	<key>NSPrivacyAccessedAPITypes</key>
@@ -87,6 +102,19 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- SQLCipher, linked statically inside the core library, calls statfs/fstatfs. It reads
+			     the file system's type and flags to choose file locking, not the free space, but Apple
+			     lists the call under disk space. The reason is the one SQLCipher declares for itself
+			     (sqlcipher-resources/PrivacyInfo.xcprivacy); a static library brings no manifest, so
+			     the bundle that links it repeats the declaration. Nothing of it leaves the device. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
 			</array>
 		</dict>
 		<dict>

@@ -1,6 +1,6 @@
 import Foundation
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 /// Executes gRPC RPCs with retry, auth refresh, client-side timeout, and VEIL failover.
 ///
@@ -19,6 +19,7 @@ final class GRPCCallExecutor: Sendable {
         timeout: TimeInterval? = nil,
         allowAuthRetry: Bool = true,
         invalidatesConnectionOnFailure: Bool = false,
+        lane: GRPCLane = .messages,
         _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
     ) async throws -> Result {
         let cm = GRPCChannelManager.shared
@@ -26,6 +27,10 @@ final class GRPCCallExecutor: Sendable {
 
         for attempt in 0..<3 {
             let usingVEIL = cm.veilProxyPort() != nil
+            // The token this attempt carries (`AuthInterceptor` reads the same cache): the one a
+            // refusal names. Read after the refusal it may be a newer one a parallel call's
+            // sign-in saved, held then as refused — a second sign-in, held within the minute.
+            let carriedToken = GRPCAuthCache.shared.snapshot.token
             let routerSnapshot = await TransportRouter.shared.snapshot()
             let veilRelayVerified: Bool = {
                 if !usingVEIL { return true }
@@ -37,7 +42,8 @@ final class GRPCCallExecutor: Sendable {
                 guard let timeout else { return nil }
                 // Unverified VEIL relay: use a short timeout so DPI-blocked obfs4 tunnels
                 // are detected in ~5s instead of 15–30s, enabling fast relay rotation.
-                if usingVEIL, !veilRelayVerified {
+                // Not a transfer: its budget is its size's, and a photo does not fit in seconds.
+                if usingVEIL, !veilRelayVerified, lane != .media {
                     return min(timeout, NetworkTiming.VEIL.unverifiedRelayTimeout)
                 }
                 return timeout
@@ -49,8 +55,16 @@ final class GRPCCallExecutor: Sendable {
             // ------------------------------------------------------------------
             let usingPersistent: Bool
             var capturedGen: UInt64 = 0
+            // An upload's, with what is needed to read its failure.
+            var lease: RoutedChannel.Lease?
             let client: GRPCClient<HTTP2ClientTransport.TransportServices>
-            if let pc = try? cm.acquirePersistentClient() {
+            if lane == .media {
+                // Never a client of its own: it would go directly while a front is coming up.
+                let held = try cm.leaseMedia(signedIn: true)
+                lease = held
+                client = held.client
+                usingPersistent = true
+            } else if let pc = try? cm.acquirePersistentClient() {
                 client = pc
                 usingPersistent = true
                 // Capture generation AFTER acquiring so the catch block can skip invalidation
@@ -62,6 +76,7 @@ final class GRPCCallExecutor: Sendable {
             }
 
             let rpcStart = Date()
+            let started = ContinuousClock.now
             do {
                 let result = try await executeWithTimeout(
                     client: client,
@@ -69,6 +84,7 @@ final class GRPCCallExecutor: Sendable {
                     timeout: effectiveTimeout,
                     operation: operation
                 )
+                lease?.answers.note()
                 PerformanceMetrics.shared.end(.grpcConnectStart, endEvent: .grpcConnectEnd, label: cm.currentRoutingKey)
                 let latencyMs = Int(Date().timeIntervalSince(rpcStart) * 1000)
                 let target: TransportTarget
@@ -77,7 +93,7 @@ final class GRPCCallExecutor: Sendable {
                 } else {
                     target = .direct(.h2)
                 }
-                await TransportRouter.shared.send(.rpcSucceeded(via: target, latencyMs: latencyMs))
+                await TransportRouter.shared.send(.rpcSucceeded(via: target, latencyMs: latencyMs, lane: .auth))
                 // A transport just proved it works — top up relay credentials over it.
                 // Rate-limited inside; no-ops while every candidate holds a live
                 // capability. Without this a voucher-bootstrapped device never asks for
@@ -100,6 +116,7 @@ final class GRPCCallExecutor: Sendable {
                 return result
             } catch {
                 lastError = error
+                SuspendedAccount.callFailed(error)
                 handleConnectionCleanup(
                     error: error,
                     usingPersistent: usingPersistent,
@@ -111,7 +128,7 @@ final class GRPCCallExecutor: Sendable {
                 // Classify the failure and feed it into the TransportRouter FSM.
                 // The router decides on rotation / probe restart / cooldown via effects;
                 // here we only decide whether to retry the local for-loop.
-                let kind = RPCFailureClassifier.classify(error)
+                var kind = RPCFailureClassifier.classify(error, method: usingVEIL ? routerSnapshot.state.veilMethod : nil)
 
                 // Channel yanked out from under this RPC: some other event invalidated the
                 // persistent connection mid-call (a routing change, a VEIL relay rotation, or
@@ -123,7 +140,20 @@ final class GRPCCallExecutor: Sendable {
                 // H2-direct was healthy). Detect it via the generation counter — the same signal
                 // handleConnectionCleanup uses to skip invalidation — and retry on the fresh
                 // channel instead of counting a self-inflicted failure against the direct path.
-                if usingPersistent {
+                if let lease {
+                    // Stopped by the person: nothing to tell, and nothing to open again.
+                    if Task.isCancelled { throw error }
+                    // Four photos of an album share one connection, and it fails them all at once:
+                    // the router hears of it once (2026-12-25: four reports in 5 ms, a front left).
+                    switch cm.endUpload(of: lease, failed: kind, waited: started.duration(to: .now)) {
+                    case .answer: break
+                    case .death(let read): kind = read
+                    case .alreadyReplaced:
+                        Log.debug("Upload cut with its connection, already replaced (gen \(lease.generation), kind=\(kind)) — not fed to router", category: "GRPCChannel")
+                        if attempt < 2 { continue }
+                        throw error
+                    }
+                } else if usingPersistent {
                     let currentGen = cm.captureConnectionGeneration()
                     if currentGen != capturedGen {
                         Log.debug("gRPC failure not fed to router — persistent channel invalidated mid-RPC (gen \(capturedGen)→\(currentGen), kind=\(kind))", category: "GRPCChannel")
@@ -145,7 +175,7 @@ final class GRPCCallExecutor: Sendable {
                 // churn (spin up a session that gets re-suspended seconds later). Hardcoding
                 // `true` here defeated that guard; use the tracker instead.
                 let isForeground = AppActivityState.shared.isForeground
-                await TransportRouter.shared.send(.rpcFailed(kind: kind, via: target, foreground: isForeground))
+                await TransportRouter.shared.send(.rpcFailed(kind: kind, via: target, foreground: isForeground, lane: .auth))
 
                 // On staleLocalProxy the FSM emits effects to rebuild VEIL; let the next
                 // for-iteration use the freshly set port (or fall back to direct if rebuild failed).
@@ -155,14 +185,19 @@ final class GRPCCallExecutor: Sendable {
                     if isForeground { continue } else { throw error }
                 }
 
-                // Auth retry on first attempt — only if no transport failure was already handled.
+                // Whether a refused token signs in and goes once more is the core's rule. A call
+                // the interceptor stopped for a token expired here counts as carrying it: the held
+                // token is due. `allowAuthRetry` is false for the sign-in itself.
                 var authRetryResult: AuthRetryResult = .networkOffline
                 if let rpc = error as? RPCError,
-                   rpc.code == .unauthenticated,
-                   allowAuthRetry,
-                   attempt == 0 {
+                   accessAfterCallFailure(failure: AccessCallFailure(
+                       status: UInt32(rpc.code.rawValue),
+                       carriedToken: carriedToken != nil,
+                       isSignIn: !allowAuthRetry,
+                       retried: attempt > 0
+                   )) == .renewThenRetry {
                     authRetryResult = await handleAuthRetry(
-                        rpcError: rpc,
+                        carriedToken: carriedToken,
                         usingVEIL: usingVEIL,
                         capturedRelayAddr: capturedRelayAddr
                     )
@@ -319,103 +354,64 @@ final class GRPCCallExecutor: Sendable {
 
     /// Result of an auth retry attempt.
     enum AuthRetryResult: Sendable {
-        /// Refresh succeeded — caller should retry the original RPC.
+        /// A new token is held — caller should retry the original RPC.
         case retry
-        /// Server rejected the refresh token — trigger re-auth.
+        /// No new token (held within the minute, or the sign-in got nothing): the failure stands,
+        /// the tokens held stay.
         case serverRejected
-        /// Refresh RPC failed due to transport failure — caller should handle VEIL first.
+        /// The sign-in failed on the transport — caller should handle VEIL first.
         case transportFailure(VeilFailureReason)
         /// Network offline (unavailable, deadline) — keep tokens for retry when online.
         case networkOffline
-        /// Rejection looks permanent at the protocol layer, but the response came through
-        /// an VEIL relay that cannot be trusted to forward auth responses unmodified.
-        /// Caller should rotate the relay and retry — DO NOT wipe tokens yet.
+        /// The sign-in was refused through a VEIL relay, which could have forged it. Caller
+        /// rotates the relay and retries; a new route may sign in at once (`AccessRenewal`).
         case suspectRejection
     }
 
-    /// Returns whether the RPC should be retried after a token refresh.
-    /// - Parameter usingVEIL: whether the original RPC was routed through an VEIL relay.
+    /// The server refused `carriedToken`: renew it through the coordinator, which asks the core
+    /// whether this starts a sign-in. Tokens are never dropped here: only a sign-in refusal that
+    /// removes the device ends the session, inside the coordinator.
+    /// - Parameter usingVEIL: whether the original RPC was routed through a VEIL relay.
     /// - Parameter capturedRelayAddr: the relay address active when the original RPC started.
     private func handleAuthRetry(
-        rpcError: RPCError,
+        carriedToken: String?,
         usingVEIL: Bool,
         capturedRelayAddr: String?
     ) async -> AuthRetryResult {
-        var refreshError: Error?
+        let refreshMethod = await TransportRouter.shared.snapshot().state.veilMethod
         do {
-            let refreshed = try await TokenRefreshCoordinator.shared.refreshIfPossible()
-            if refreshed { return .retry }
-        } catch {
-            refreshError = error
-            Log.error("Token refresh failed during RPC retry: \(error)", category: "GRPCChannel")
-        }
-
-        // Classify the refresh error — transport failures must bubble up.
-        if let refreshErr = refreshError, let reason = VeilFailurePolicy.classify(refreshErr) {
-            return .transportFailure(reason)
-        }
-
-        // Wipe tokens only when the server explicitly rejected them.
-        // Network errors (unavailable, deadline) mean the endpoint was unreachable —
-        // keep the existing token so the user can retry when connectivity returns.
-        let serverRejected: Bool
-        if let rpcErr = refreshError {
-            serverRejected = TokenRefreshCoordinator.isRefreshTokenPermanentlyInvalid(rpcErr)
-        } else {
-            serverRejected = refreshError == nil   // refreshIfPossible() returned false
-        }
-        if serverRejected {
-            // Concurrent-refresh race guard: another caller may have already rotated to a
-            // fresh, valid token while this attempt was using the now-consumed one. A server
-            // "already used / revoked" then means *this* attempt lost the race, NOT that the
-            // session is dead. If we now hold a valid session, retry with the new token instead
-            // of wiping it — wiping here was the launch-time death spiral (good tokens nuked by
-            // a stale racer). Applies to both transport paths.
-            let haveValidSession = await MainActor.run {
-                AuthSessionManager.shared.sessionToken != nil && AuthSessionManager.shared.isSessionValid
-            }
-            if haveValidSession {
-                Log.info("Refresh rejected, but a concurrent refresh produced a valid session — retrying with the new token", category: "GRPCChannel")
-                await TokenRefreshCoordinator.shared.resetInvalidation()
+            switch try await TokenRefreshCoordinator.shared.renew(refused: carriedToken) {
+            case .renewed:
                 return .retry
+            case .notRenewed:
+                return .serverRejected
+            case .noDeviceKey:
+                // No key to sign with: the device auth says which — absent or unreadable — and
+                // acts on it; push/VoIP/stream callers join the same one.
+                await MainActor.run { AuthSessionManager.shared.invalidateTokensForReauth() }
+                if case .success = await DeviceAuthCoordinator.shared.authenticateIfPossible() {
+                    return .retry
+                }
+                return .serverRejected
             }
-
-            // A hostile or broken VEIL relay can synthesise an UNAUTHENTICATED / PERMISSION_DENIED
-            // response that is indistinguishable from a real server rejection at the gRPC layer.
-            // On the direct path the response is end-to-end TLS to our server, so trust it.
-            // On the VEIL path we cannot tell — rotate the relay and retry, but only a bounded
-            // number of times (maxSuspectRotations). With a single veil-front relay, rotation
-            // restarts the same relay, so an unbounded loop would churn forever AND keep tearing
-            // down the gRPC channel mid-RPC (killing device re-auth). Past the budget, honor the
-            // rejection as real so a genuinely dead token can recover via device re-auth.
-            if usingVEIL {
-                let attempts = await TokenRefreshCoordinator.shared.recordSuspectRejection()
-                if attempts <= TokenRefreshCoordinator.maxSuspectRotations {
-                    Log.info("Refresh rejected over VEIL relay \(capturedRelayAddr ?? "?") (rotation \(attempts)/\(TokenRefreshCoordinator.maxSuspectRotations)) — not wiping tokens, will rotate", category: "GRPCChannel")
-                    // Router rotation is requested by the caller of handleAuthRetry on .suspectRejection.
+        } catch {
+            Log.error("Device sign-in failed during RPC retry: \(error)", category: "GRPCChannel")
+            if let reason = VeilFailurePolicy.classify(error, method: refreshMethod) {
+                return .transportFailure(reason)
+            }
+            if TokenRefreshCoordinator.isRefusal(error) {
+                if usingVEIL {
+                    Log.info("Sign-in refused over VEIL relay \(capturedRelayAddr ?? "?") — tokens kept, will rotate", category: "GRPCChannel")
                     return .suspectRejection
                 }
-                Log.info("Refresh rejected across \(attempts) VEIL relay rotations — honoring as real, device re-auth", category: "GRPCChannel")
-                await TokenRefreshCoordinator.shared.resetInvalidation()
-            } else {
-                Log.info("Refresh rejected by server — device re-auth", category: "GRPCChannel")
+                Log.info("Sign-in refused by the server — tokens kept", category: "GRPCChannel")
+                return .serverRejected
             }
-            // Single-flight device auth: concurrent push/VoIP/stream/gRPC callers join one mint
-            // instead of each failing with UNAUTH while AuthViewModel alone recovers.
-            await MainActor.run { AuthSessionManager.shared.invalidateTokensForReauth() }
-            let outcome = await DeviceAuthCoordinator.shared.authenticateIfPossible()
-            if case .success = outcome {
-                Log.info("Device re-auth recovered session after dead refresh — retrying RPC", category: "GRPCChannel")
-                return .retry
-            }
-            Log.error("Device re-auth failed after dead refresh — \(String(describing: outcome))", category: "GRPCChannel")
-            return .serverRejected
-        } else {
-            Log.info("Refresh failed (network error) — keeping tokens for retry when online", category: "GRPCChannel")
+            Log.info("Sign-in failed (network error) — keeping tokens for retry when online", category: "GRPCChannel")
             return .networkOffline
         }
     }
-    
+
     // MARK: - Error Classification
 
     /// True for errors that should NOT invalidate the persistent connection

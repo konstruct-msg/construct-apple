@@ -34,14 +34,12 @@ final class AppErrorTests: XCTestCase {
             ContactLinkError.invalidURL, ContactLinkError.invalidPrefix, ContactLinkError.inviteExpired,
             ContactLinkError.inviteInvalid(secret), ContactLinkError.inviteAlreadyUsed,
             ContactLinkError.verificationFailed(NSError(domain: secret, code: 1)),
-            ContactLinkError.recoveryKeyRequired,
+            ContactLinkError.recoveryKeyRequired, ContactLinkError.ownInvite, ContactLinkError.accountSuspended,
             BackupError.invalidMnemonic, BackupError.fileNotFound(secret), BackupError.invalidFile,
-            BackupError.decryptionFailed, BackupError.userIdMismatch,
-            BackupEncryptionError.invalidPassword, BackupEncryptionError.encryptionFailed,
-            BackupEncryptionError.decryptionFailed, BackupEncryptionError.invalidBackupFormat,
-            BackupEncryptionError.keyDerivationFailed, BackupEncryptionError.dataCorrupted,
+            BackupError.decryptionFailed, BackupError.userIdMismatch, BackupError.unsupportedVersion,
             DeviceLinkError.keyGenerationFailed, DeviceLinkError.invalidQRCode,
             DeviceLinkError.rejected, DeviceLinkError.expired,
+            DeviceLinkError.signInRefused, DeviceLinkError.letInUnreachable,
             NearbyTransferError.authenticationFailed, NearbyTransferError.connectionClosed,
             VeilConfigImporter.ImportError.malformed, VeilConfigImporter.ImportError.badSignature,
             VeilConfigImporter.ImportError.expired, VeilConfigImporter.ImportError.unknownRelay,
@@ -113,6 +111,7 @@ final class AppErrorTests: XCTestCase {
         XCTAssertEqual(text(NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))), "error_no_space")
         XCTAssertEqual(text(CocoaError(.fileWriteOutOfSpace)), "error_no_space")
         XCTAssertEqual(text(ContactLinkError.inviteExpired), "invite_error_expired")
+        XCTAssertEqual(text(ContactLinkError.ownInvite), "invite_error_own")
         XCTAssertEqual(text(NSError(domain: "anything", code: 7)), "error_generic")
     }
 

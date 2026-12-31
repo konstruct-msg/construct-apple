@@ -35,14 +35,12 @@ struct ExistingIdentityChooserView: View {
                         showingRecovery = true
                     }
 
-                    if DeviceLinkOfferPolicy.isLinkingOffered {
-                        choiceCard(
-                            icon: "link",
-                            titleKey: "onboarding_link_title",
-                            subtitleKey: "onboarding_link_subtitle"
-                        ) {
-                            showingDeviceLink = true
-                        }
+                    choiceCard(
+                        icon: "link",
+                        titleKey: "onboarding_link_title",
+                        subtitleKey: "onboarding_link_subtitle"
+                    ) {
+                        showingDeviceLink = true
                     }
 
                     // Restore and link both talk to the server before there is a
@@ -54,6 +52,7 @@ struct ExistingIdentityChooserView: View {
                             .foregroundColor(Color.CT.textDim)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)

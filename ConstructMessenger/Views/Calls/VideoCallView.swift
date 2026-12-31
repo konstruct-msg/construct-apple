@@ -79,6 +79,8 @@ struct VideoCallView: View {
         .onChange(of: stage) { _, _ in scheduleHide() }
         .onChange(of: isConnecting) { _, _ in scheduleHide() }
         .onDisappear { hideTask?.cancel() }
+        // Watched, not touched. A call minimised to its bar is not this screen, and may sleep.
+        .keepsScreenOn()
     }
 
     // MARK: - Panes
@@ -89,14 +91,13 @@ struct VideoCallView: View {
         case .remoteVideo:
             videoView(.remote)
         case .localVideo:
-            // The front camera is a mirror, as in every camera app.
             videoView(.local)
-                .scaleEffect(x: video.facing == .front ? -1 : 1)
+                .scaleEffect(x: video.mirrorsSelfView ? -1 : 1)
         case .remoteAvatar:
             ZStack {
                 Color.CT.bg
                 VStack(spacing: CTLayout.edgePad) {
-                    ContactMainAvatarView(userId: session.peerUserId, displayName: session.peerName, size: CTAvatarSize.hero)
+                    ContactMainAvatarView(userId: session.peerUserId, size: CTAvatarSize.hero)
                     Image(systemName: "video.slash.fill")
                         .font(CTIcon.font(CTIcon.row))
                         .foregroundStyle(Color.CT.textDim)
@@ -244,7 +245,7 @@ struct VideoCallView: View {
             Button(action: onEnd) {
                 Image(systemName: "phone.down.fill")
                     .font(CTIcon.font(CTIcon.control))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.CT.onFill)
                     .frame(width: CTLayout.callControlSize, height: CTLayout.callControlSize)
                     .background(Color.CT.danger, in: Circle())
             }

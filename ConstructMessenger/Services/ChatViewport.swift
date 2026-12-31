@@ -115,6 +115,9 @@ final class ChatViewport {
     /// migration exists to retire.
     private(set) var layoutPrimed = false
 
+    /// See `TranscriptViewportOwning`.
+    var endsBeforeNewest = false
+
     /// Reply-peek only: an incoming message must not pull the transcript while a parent is held
     /// on screen. Does **not** change `mode`.
     private(set) var incomingFollowSuppressed = false
@@ -141,6 +144,9 @@ final class ChatViewport {
     /// is what makes the target measurable. One extra reporter at a time, on the same reasoning that
     /// keeps thirty of them off the transcript — a per-frame cost for a number nobody reads.
     private(set) var scrollTargetId: String?
+
+    /// The pending target is where the transcript opens (`open(at:holding:anchor:)`).
+    @ObservationIgnored private var opensAtTarget = false
 
     /// Monotonic token for the guest scroll, twin of `landRequest`.
     ///
@@ -204,6 +210,8 @@ final class ChatViewport {
     /// Whether a person has touched the transcript this visit. A touch outranks every heuristic
     /// here, and it is also what makes a quiet-tick count meaningful.
     @ObservationIgnored private(set) var userInteracted = false
+    /// The opening has been counted, as landed quietly or as a missing tail: once per mount.
+    @ObservationIgnored private var openingReported = false
 
     /// Consecutive geometry ticks with no inset movement and no touch.
     @ObservationIgnored private(set) var stableQuietTicks = 0
@@ -230,8 +238,11 @@ final class ChatViewport {
         distanceFromBottom distance: CGFloat,
         contentFits: Bool,
         insetSettling: Bool,
-        layoutPrimed: Bool
+        layoutPrimed: Bool,
+        endsBeforeNewest: Bool = false
     ) -> ScrollFlags {
+        // The end on screen is not the newest message, however near.
+        if endsBeforeNewest { return ScrollFlags(following: false, showJumpButton: layoutPrimed) }
         if contentFits {
             return ScrollFlags(following: true, showJumpButton: false)
         }
@@ -343,11 +354,10 @@ final class ChatViewport {
         layoutPrimed: Bool,
         contentFits: Bool,
         visibleMinY: CGFloat,
-        isSearchActive: Bool,
         isLoadingMore: Bool,
         hasMoreMessages: Bool
     ) -> Bool {
-        guard hasMoreMessages, !isLoadingMore, !isSearchActive else { return false }
+        guard hasMoreMessages, !isLoadingMore else { return false }
         guard layoutPrimed else { return false }
         if contentFits { return true }
         return visibleMinY <= Threshold.nearTop
@@ -363,10 +373,9 @@ final class ChatViewport {
         oldCount: Int,
         newCount: Int,
         mode: Mode,
-        searchActive: Bool,
         incomingFollowSuppressed: Bool
     ) -> CountChangeAction {
-        guard newCount > 0, !searchActive else { return .none }
+        guard newCount > 0 else { return .none }
         if incomingFollowSuppressed { return .none }
         // 0 → N ignores mode on purpose: whatever the geometry said about a blank list was not a
         // reading position.
@@ -434,12 +443,31 @@ final class ChatViewport {
 
         stableQuietTicks = (insetSettling || userInteracted) ? 0 : stableQuietTicks + 1
 
+        if !openingReported, Self.shouldReportMissingTail(
+            stableQuietTicks: stableQuietTicks,
+            insetSettling: insetSettling,
+            messageCount: messageCount,
+            contentHeight: contentHeight,
+            // The container measures its own pad; geometry ticks arrive only once it is laid out.
+            padReady: true,
+            userInteracted: userInteracted,
+            alreadyPrimed: layoutPrimed,
+            distanceFromBottom: distance,
+            contentFits: contentFits,
+            visibleContentFraction: fraction
+        ) {
+            openingReported = true
+            Log.error("CHAT_VIEWPORT: the tail did not land on opening — \(messageCount) messages, fromBottom=\(Int(distance))", category: "ChatView")
+            PerformanceMetrics.shared.record(.viewportLastMessageMissingAfterOpen, label: "\(messageCount)")
+        }
+
         let next = Self.flags(
             current: ScrollFlags(following: mode == .following, showJumpButton: showJumpButton),
             distanceFromBottom: distance,
             contentFits: contentFits,
             insetSettling: insetSettling,
-            layoutPrimed: layoutPrimed
+            layoutPrimed: layoutPrimed,
+            endsBeforeNewest: endsBeforeNewest
         )
         apply(next)
     }
@@ -472,8 +500,13 @@ final class ChatViewport {
     /// `shouldPrime` stays — it is still the landing predicate the missing-tail metric asks, and
     /// it is what the lazy path uses. Here the container knows, so it says.
     func noteTailLanded() {
+        // A touched opening never gets here: `noteUserInteraction` primes the layout first.
         guard !layoutPrimed else { return }
         layoutPrimed = true
+        if !openingReported {
+            openingReported = true
+            PerformanceMetrics.shared.record(.viewportColdOpenQuiet)
+        }
     }
 
     /// The person has taken the transcript over. Outranks the landing heuristic in both
@@ -504,12 +537,11 @@ final class ChatViewport {
         incomingFollowSuppressed = suppressed
     }
 
-    func handleTranscriptCountChange(oldCount: Int, newCount: Int, searchActive: Bool) {
+    func handleTranscriptCountChange(oldCount: Int, newCount: Int) {
         switch Self.countChangeAction(
             oldCount: oldCount,
             newCount: newCount,
             mode: mode,
-            searchActive: searchActive,
             incomingFollowSuppressed: incomingFollowSuppressed
         ) {
         case .none:
@@ -567,10 +599,27 @@ final class ChatViewport {
         scrollRequest &+= 1
     }
 
+    func open(at target: String, holding messageId: String, anchor: UnitPoint) {
+        mode = .readingHistory
+        positionId = messageId
+        scrollTargetId = target
+        scrollTargetAnchor = anchor.y
+        scrollRequest &+= 1
+        opensAtTarget = true
+    }
+
     /// The container moved the offset onto the target, or the row left the transcript before it
     /// could. Either way the request is over and the reporter comes back off the row.
+    ///
+    /// An opening says once more that nobody is at the tail: passes between the request and the
+    /// row's measurement report the tail, where a fresh transcript is laid out, and an inset still
+    /// moving would keep that reading (`flags`). The geometry reported right after this corrects
+    /// it when the row is that near the end.
     func noteScrollTargetResolved() {
         scrollTargetId = nil
+        guard opensAtTarget else { return }
+        opensAtTarget = false
+        mode = .readingHistory
     }
 
     // MARK: - Private

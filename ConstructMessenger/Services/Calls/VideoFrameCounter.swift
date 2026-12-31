@@ -9,7 +9,7 @@
 //  ends and says so: the first one, then a line every few seconds, and a line when they stop.
 //
 
-#if os(iOS) && canImport(WebRTC)
+#if canImport(WebRTC)
 import AVFoundation
 import Foundation
 import os
@@ -21,6 +21,9 @@ final class VideoFrameCounter: NSObject, RTCVideoCapturerDelegate, RTCVideoRende
     private let label: String
     /// Where captured frames go on to. Nil for a renderer, which only watches.
     private weak var forward: RTCVideoSource?
+    /// Called once, before the first captured frame goes on, on the capturer's thread. Set before
+    /// the capturer starts.
+    var onFirstFrame: (@Sendable () -> Void)?
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     private struct State {
@@ -39,6 +42,7 @@ final class VideoFrameCounter: NSObject, RTCVideoCapturerDelegate, RTCVideoRende
 
     // RTCVideoCapturerDelegate
     func capturer(_ capturer: RTCVideoCapturer, didCapture frame: RTCVideoFrame) {
+        if state.withLock({ $0.total == 0 }) { onFirstFrame?() }
         forward?.capturer(capturer, didCapture: frame)
         count(frame)
     }
@@ -52,10 +56,11 @@ final class VideoFrameCounter: NSObject, RTCVideoCapturerDelegate, RTCVideoRende
 
     private func count(_ frame: RTCVideoFrame) {
         let now = Date()
+        let size = "\(frame.width)x\(frame.height)"
         let line: String? = state.withLock { s in
             s.total += 1
             s.sinceReport += 1
-            s.size = "\(frame.width)x\(frame.height)"
+            s.size = size
             guard let last = s.lastReport else {
                 s.lastReport = now
                 s.sinceReport = 0
@@ -84,8 +89,13 @@ final class CaptureSessionWatcher {
     init(session: AVCaptureSession, label: String) {
         let center = NotificationCenter.default
         tokens.append(center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { note in
+            #if os(iOS)
             let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? -1
             Log.error("VIDEO[\(label)] capture interrupted, reason=\(raw) (\(Self.reasonName(raw)))", category: "Calls")
+            #else
+            // macOS gives no interruption reason.
+            Log.error("VIDEO[\(label)] capture interrupted", category: "Calls")
+            #endif
         })
         tokens.append(center.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: nil) { _ in
             Log.info("VIDEO[\(label)] capture interruption ended", category: "Calls")
@@ -100,6 +110,7 @@ final class CaptureSessionWatcher {
         tokens.forEach(NotificationCenter.default.removeObserver)
     }
 
+    #if os(iOS)
     private static func reasonName(_ raw: Int) -> String {
         switch AVCaptureSession.InterruptionReason(rawValue: raw) {
         case .videoDeviceNotAvailableInBackground: return "in background"
@@ -110,5 +121,6 @@ final class CaptureSessionWatcher {
         default: return "other"
         }
     }
+    #endif
 }
 #endif

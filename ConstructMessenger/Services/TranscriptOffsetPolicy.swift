@@ -57,6 +57,8 @@ enum TranscriptOffsetPolicy {
     /// `viewportHeight` would centre the row behind the glass and leave it visually low. What the
     /// reader sees is `viewportHeight - bottomInset`, and that is what the row is placed within.
     ///
+    /// `topInset` is the same at the other end: the bars the transcript scrolls under.
+    ///
     /// Clamped at both ends for the reason `.hold` is: an offset is a place scrolling could have
     /// reached, and past the end is not one. That bound was missing from `.hold` until device
     /// 2026-08-21 landed beyond the content and stayed there, with nothing downstream to bring it
@@ -72,10 +74,11 @@ enum TranscriptOffsetPolicy {
         anchor: CGFloat,
         contentHeight: CGFloat,
         viewportHeight: CGFloat,
-        bottomInset: CGFloat
+        bottomInset: CGFloat,
+        topInset: CGFloat = 0
     ) -> CGFloat {
-        let visibleHeight = max(0, viewportHeight - bottomInset)
-        let target = rowMinY - (visibleHeight - rowHeight) * anchor
+        let visibleHeight = max(0, viewportHeight - bottomInset - topInset)
+        let target = rowMinY - topInset - (visibleHeight - rowHeight) * anchor
         let bottom = bottomOffset(
             contentHeight: contentHeight,
             viewportHeight: viewportHeight,
@@ -154,5 +157,38 @@ enum TranscriptOffsetPolicy {
             // bound had nothing to be missing from.
             return .hold(offsetY: min(bottom, max(0, currentOffsetY + shift)))
         }
+    }
+
+    // MARK: - A page of older rows
+
+    /// Whether the list changed by gaining rows at the top: another oldest row, the same newest.
+    /// Not the first page arriving (nothing was shown before), and not a new message.
+    static func isPrepend(oldFirst: String?, oldLast: String?, first: String?, last: String?) -> Bool {
+        guard let oldFirst, let oldLast, let first, let last else { return false }
+        return oldFirst != first && oldLast == last
+    }
+
+    /// Where the offset goes when that page has been laid out. All of the growth is above the
+    /// reader, so it is the held row's shift. A transcript that fitted on screen had no reading
+    /// position; it stays at its end.
+    static func afterPrepend(
+        contentHeight: CGFloat,
+        previousContentHeight: CGFloat,
+        viewportHeight: CGFloat,
+        currentOffsetY: CGFloat
+    ) -> Action {
+        guard previousContentHeight > viewportHeight else { return .none }
+        return action(
+            mode: .readingHistory,
+            layoutPrimed: true,
+            contentHeight: contentHeight,
+            previousContentHeight: previousContentHeight,
+            viewportHeight: viewportHeight,
+            previousViewportHeight: viewportHeight,
+            bottomInset: 0,
+            previousBottomInset: 0,
+            currentOffsetY: currentOffsetY,
+            anchorShift: contentHeight - previousContentHeight
+        )
     }
 }

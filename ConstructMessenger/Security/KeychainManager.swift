@@ -5,10 +5,12 @@
 //  Created by Maxim Eliseyev on 13.12.2025.
 //
 
+import LocalAuthentication
 import Security
 import Foundation
 
-class KeychainManager {
+/// Holds no state of its own — every value lives in the Keychain, which is thread-safe.
+final class KeychainManager: Sendable {
     static let shared = KeychainManager()
     private init() {}
 
@@ -18,7 +20,7 @@ class KeychainManager {
     /// message arrives and OrchestratorCore must be (re)built. `ThisDeviceOnly` keeps the
     /// items non-exportable and out of iCloud backups. Matches session data / orchestrator
     /// state, which already use this class. See `migrateCryptoKeysAccessibility()`.
-    static let cryptoKeyAccessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    nonisolated(unsafe) static let cryptoKeyAccessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
     /// Every Keychain account holding crypto material gated behind `cryptoKeyAccessible`.
     /// Used by the one-time accessibility migration for items created by older builds
@@ -145,15 +147,8 @@ class KeychainManager {
 
     private static let legacyDeviceKeyAccounts = ["deviceSigningKey", "deviceIdentityKey"]
 
-    /// Key that encrypts half-arrived multi-chunk messages at rest (`PendingReassemblyStore`).
-    ///
-    /// `cryptoKeyAccessible` is required, not preferred: reassembly resumes during a background
-    /// push decrypt, and under `WhenUnlocked*` the key would be unreadable exactly then — the
-    /// partial message would be silently unrecoverable in the one situation the store exists for.
-    func saveReassemblyStoreKey(_ key: Data) {
-        _ = save(key, forKey: "construct.reassembly_store_key", accessible: Self.cryptoKeyAccessible)
-    }
-
+    /// The key of the files older iOS builds kept waiting parts in (`SealedPartFiles`). Read only:
+    /// nothing has written one since 2026-12-17.
     func loadReassemblyStoreKey() -> Data? {
         return load(forKey: "construct.reassembly_store_key")
     }
@@ -161,7 +156,7 @@ class KeychainManager {
     // MARK: - Local store key
 
     /// The key this device seals what it keeps at rest under (`LocalStoreKey`). `cryptoKeyAccessible`
-    /// for the reason the reassembly key is: message keys are written during a background push
+    /// because a message arrives while the phone is locked: message keys are written during a background push
     /// decrypt, and a store key unreadable then would leave ciphertext with no key.
     func saveLocalStoreKey(_ key: Data) -> Bool {
         save(key, forKey: LocalStoreKey.account, accessible: Self.cryptoKeyAccessible)
@@ -173,21 +168,25 @@ class KeychainManager {
 
     // MARK: - Intake credentials
 
-    /// This account's own `intake_key` — the secret every vouched contact is given so their
+    /// This device's own `intake_key` — the secret every vouched contact is given so their
     /// envelopes to us owe no Privacy Pass token.
     ///
-    /// One per account, so all our devices must hold the same bytes; a device that minted its own
-    /// would leave half our contacts presenting a credential the server does not recognise.
+    /// One per account, with its generation (`IntakeKeyRecord`): every device of the account holds
+    /// the same key, handed between them in SENDER_SYNC. Until 2026-10-29 each device minted its
+    /// own (decisions/intake-key-is-the-accounts-not-the-devices.md); such an item is 32 bytes and
+    /// reads as generation 0.
     ///
     /// `cryptoKeyAccessible` for the same reason as the reassembly key: a reply built during a
     /// background push decrypt needs it, and under `WhenUnlocked*` it would be missing exactly
     /// then — the send would still go, just paying a token nobody can see it paid.
-    func saveOwnIntakeKey(_ key: Data) {
-        _ = save(key, forKey: "construct.intake.own", accessible: Self.cryptoKeyAccessible)
+    @discardableResult
+    func saveOwnIntakeKey(_ key: Data) -> Bool {
+        save(key, forKey: "construct.intake.own", accessible: Self.cryptoKeyAccessible)
     }
 
-    func loadOwnIntakeKey() -> Data? {
-        return load(forKey: "construct.intake.own")
+    /// `read`, not `load`: "absent" mints a new key, "could not read" must not (`IntakeOwnKey`).
+    func readOwnIntakeKey() -> KeychainRead {
+        read(forKey: "construct.intake.own")
     }
 
     /// The `intake_key` a peer handed us, so our envelopes to *them* carry a tag instead of a
@@ -318,51 +317,13 @@ class KeychainManager {
         Log.info("Refresh token deleted from Keychain", category: "Keychain")
     }
 
-    // MARK: - Private Key
-    func savePrivateKey(_ keyData: Data) {
-        let success = save(keyData, forKey: APIConstants.privateKeyKey, accessible: Self.cryptoKeyAccessible)
-        if !success {
-            Log.error("Failed to save private key to Keychain", category: "Keychain")
-        }
-    }
+    // The per-key accessors for the private, identity, signed-prekey and signing keys were
+    // removed on 2026-10-20 with no caller left: the device keys live in the core's key record
+    // (`crypto_private_keys`) since 2026-09-29. Only the legacy hybrid key is still read, by the
+    // one-time import in `CryptoManager`.
 
-    func loadPrivateKey() -> Data? {
-        load(forKey: APIConstants.privateKeyKey)
-    }
-    
-    func saveIdentityKey(_ data: Data) -> Bool {
-        return save(data, forKey: "identity_key", accessible: Self.cryptoKeyAccessible)
-    }
-    
-    func loadIdentityKey() -> Data? {
-        return load(forKey: "identity_key")
-    }
-    
-    // Signed prekey (X25519)
-    func saveSignedPrekey(_ data: Data) -> Bool {
-        return save(data, forKey: "signed_prekey", accessible: Self.cryptoKeyAccessible)
-    }
-    
-    func loadSignedPrekey() -> Data? {
-        return load(forKey: "signed_prekey")
-    }
-    
-    // Signing key (Ed25519)
-    func saveSigningKey(_ data: Data) -> Bool {
-        return save(data, forKey: "signing_key", accessible: Self.cryptoKeyAccessible)
-    }
-
-    func loadSigningKey() -> Data? {
-        return load(forKey: "signing_key")
-    }
-
-    // Hybrid PQ identity signing private key (Ed25519 + ML-DSA-65), 2016 bytes.
-    // Local-only and never transmitted; the 1984-byte public key is derived on demand.
-    @discardableResult
-    func saveHybridSigPrivateKey(_ data: Data) -> Bool {
-        return save(data, forKey: "hybrid_sig_private_key", accessible: Self.cryptoKeyAccessible)
-    }
-
+    // Hybrid PQ identity signing private key (Ed25519 + ML-DSA-65), 2016 bytes, as written
+    // before the key record held it.
     func loadHybridSigPrivateKey() -> Data? {
         return load(forKey: "hybrid_sig_private_key")
     }
@@ -424,24 +385,26 @@ class KeychainManager {
         delete(forKey: "crypto_kyber_prekeys")
     }
 
-    // MARK: - MLS group store persistence
+    // MARK: - Account key
 
-    /// Save the whole-device MLS store snapshot (CFE binary, msg_type 0x44).
-    @discardableResult
-    func saveMlsStore(_ data: Data) -> Bool {
-        return save(data, forKey: "mls_store", accessible: Self.cryptoKeyAccessible)
+    /// What the core keeps of the account's key (`AccountKeyring`, CFE), by account: a record left by
+    /// another account this device was signed in to is never read as this one's.
+    /// `cryptoKeyAccessible`: another device's request for the key comes with a background push.
+    func saveAccountKeyring(_ keyring: Data, forAccount accountId: String) -> Bool {
+        save(keyring, forKey: Self.accountKeyringPrefix + accountId.lowercased(), accessible: Self.cryptoKeyAccessible)
     }
 
-    /// Load raw MLS store bytes (CFE binary).
-    func loadMlsStoreData() -> Data? {
-        load(forKey: "mls_store")
+    /// `read`, not `load`: "absent" makes a new key, "could not read" must not.
+    func readAccountKeyring(forAccount accountId: String) -> KeychainRead {
+        read(forKey: Self.accountKeyringPrefix + accountId.lowercased())
     }
 
-    /// Delete the MLS store snapshot. Destroys membership in every group —
-    /// only valid as part of a full account/key wipe.
-    func deleteMlsStore() {
-        delete(forKey: "mls_store")
+    func deleteAccountKeyrings() {
+        deleteItems(withAccountPrefix: Self.accountKeyringPrefix)
     }
+
+    private static let accountKeyringPrefix = "construct.accountKeyring."
+
     func saveCustomServerURL(_ url: String) {
         guard let data = url.data(using: .utf8) else { return }
         // Use kSecAttrAccessibleAfterFirstUnlock to allow access after device unlock
@@ -490,6 +453,10 @@ class KeychainManager {
         delete(forKey: KeychainSessionAccounts.userId)
         deleteHybridSigPrivateKey()
         deletePrivateKeys()
+        // Written by builds before the key record; nothing reads it, and only the accessibility
+        // migration named it, so an old install kept it through every wipe (todo/281).
+        delete(forKey: APIConstants.privateKeyKey)
+        deleteAccountKeyrings()
         deleteAllSessions()
         Log.info("All cryptographic keys and sessions deleted", category: "Keychain")
     }
@@ -549,15 +516,6 @@ class KeychainManager {
         delete(forKey: key)
     }
 
-    /// Load all saved session IDs
-    /// - Returns: Array of contact IDs that have saved sessions
-    func loadAllSessionIds() -> [String] {
-        // Note: Keychain doesn't have a direct way to list all keys
-        // We'll need to track session IDs separately or use a different approach
-        // For now, return empty array - we'll track sessions in Core Data
-        return []
-    }
-    
     // MARK: - Generic Data Storage (for archived sessions, etc.)
     
     /// Save generic data to Keychain.
@@ -598,95 +556,48 @@ class KeychainManager {
     }
 
     // MARK: - Session Suite ID
-    // Fallback store for suiteId when the Rust in-memory session returns 0.
-    // Uses kSecAttrAccessibleAfterFirstUnlock so it survives app background/restart
-    // and is atomic with the rest of the Keychain — unlike UserDefaults which can be
-    // cleared independently from Keychain on reinstall or data-reset.
+    // (A copy of each session's suite lived here until 2026-11-07; the suite is in the session's
+    // own record and the core answers it. `deleteRetiredSessionSuiteIds` removes the old items.)
 
-    private func suiteIdKey(for userId: String) -> String {
-        "construct.session.suite.\(userId)"
+    /// What older builds kept under `construct.session.suite.<device>`. Returns how many there were.
+    @discardableResult
+    func deleteRetiredSessionSuiteIds() -> Int {
+        let removed = deleteItems(withAccountPrefix: "construct.session.suite.")
+        if removed > 0 {
+            Log.info("Deleted \(removed) retired session suite id(s)", category: "Keychain")
+        }
+        return removed
     }
 
-    func saveSessionSuiteId(userId: String, suiteId: UInt16) {
-        var value = suiteId
-        let data = Data(bytes: &value, count: MemoryLayout<UInt16>.size)
-        _ = save(data, forKey: suiteIdKey(for: userId), accessible: kSecAttrAccessibleAfterFirstUnlock)
-    }
-
-    func loadSessionSuiteId(userId: String) -> UInt16? {
-        guard let data = load(forKey: suiteIdKey(for: userId)),
-              data.count == MemoryLayout<UInt16>.size else { return nil }
-        return data.withUnsafeBytes { $0.loadUnaligned(as: UInt16.self) }
-    }
-
-    func deleteSessionSuiteId(userId: String) {
-        delete(forKey: suiteIdKey(for: userId))
-    }
-
-    // MARK: - SPK Rotation Epoch (per-peer anti-replay)
-    // Tracks the highest observed SPK rotation epoch for each peer contact.
-    // Security-relevant: if this were in UserDefaults and wiped, SPK replay
-    // attacks would go undetected until the peer rotates again.
-
-    private func spkEpochKey(for userId: String) -> String {
-        "construct.spk_epoch.\(userId)"
-    }
-
-    func saveSpkEpoch(_ epoch: UInt32, for userId: String) {
-        var value = epoch
-        let data = Data(bytes: &value, count: MemoryLayout<UInt32>.size)
-        _ = save(data, forKey: spkEpochKey(for: userId), accessible: kSecAttrAccessibleAfterFirstUnlock)
-    }
-
-    func loadSpkEpoch(for userId: String) -> UInt32 {
-        guard let data = load(forKey: spkEpochKey(for: userId)),
-              data.count == MemoryLayout<UInt32>.size else { return 0 }
-        return data.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
-    }
-
-    func deleteSpkEpoch(for userId: String) {
-        delete(forKey: spkEpochKey(for: userId))
-    }
+    // (The per-peer SPK rotation epoch, `construct.spk_epoch.<account>`, lived here until
+    // 2026-10-20; the core keeps it per device since 0.53.0 — TODO 176.)
 
     // MARK: - At-Risk Session Flag (per-peer)
     // Set when a session was established via DEGRADED init (peer's SPK was past the
     // staleness limit — see the stale-peer-reachability decision). Such a session is
     // authentic (identity key permanent, SPK signature verified) but should be re-keyed
     // once the peer comes online and rotates. Drives a non-blocking UI hint and lets the
-    // next init prefer a fresh (non-degraded) handshake. Cleared on a clean re-init.
+    // next init prefer a fresh (non-degraded) handshake. Cleared on a clean re-init. Keyed by the
+    // peer's **device** (`CryptoDeviceId`) since 2026-10-20 — a session is one device's.
 
-    private func sessionAtRiskKey(for userId: String) -> String {
-        "construct.session.atRisk.\(userId)"
+    private func sessionAtRiskKey(for device: String) -> String {
+        "construct.session.atRisk.\(device)"
     }
 
-    func saveSessionAtRiskFlag(for userId: String) {
+    func saveSessionAtRiskFlag(forDevice device: String) {
         var value: UInt8 = 1
         let data = Data(bytes: &value, count: 1)
-        _ = save(data, forKey: sessionAtRiskKey(for: userId), accessible: kSecAttrAccessibleAfterFirstUnlock)
+        _ = save(data, forKey: sessionAtRiskKey(for: device), accessible: kSecAttrAccessibleAfterFirstUnlock)
     }
 
-    func loadSessionAtRiskFlag(for userId: String) -> Bool {
-        guard let data = load(forKey: sessionAtRiskKey(for: userId)),
+    func loadSessionAtRiskFlag(forDevice device: String) -> Bool {
+        guard let data = load(forKey: sessionAtRiskKey(for: device)),
               data.count == 1 else { return false }
         return data[0] != 0
     }
 
-    func deleteSessionAtRiskFlag(for userId: String) {
-        delete(forKey: sessionAtRiskKey(for: userId))
-    }
-
-    // MARK: - Session Establishment Time (legacy)
-
-    // The session establishment time lived here, for the END_SESSION stale-check. Both went on
-    // 2026-09-27; only the delete is kept, to clear the entry older builds left behind when the
-    // session it dated is removed.
-
-    private func sessionEstablishedAtKey(for userId: String) -> String {
-        "construct.session.establishedAt.\(userId)"
-    }
-
-    func deleteSessionEstablishedAt(for userId: String) {
-        delete(forKey: sessionEstablishedAtKey(for: userId))
+    func deleteSessionAtRiskFlag(forDevice device: String) {
+        delete(forKey: sessionAtRiskKey(for: device))
     }
 
     // MARK: - Contact Request Mappings
@@ -744,10 +655,6 @@ class KeychainManager {
         load(forKey: key)
     }
 
-    func deleteRawData(forKey key: String) {
-        delete(forKey: key)
-    }
-
     // MARK: - Generic Helpers
     /// Every generic-password account this app owns whose name starts with `prefix`.
     ///
@@ -765,6 +672,17 @@ class KeychainManager {
             .filter(KeychainSessionAccounts.isSessionState)
     }
 
+    /// Delete the archived sessions older builds kept beside the core's previous states. Each is
+    /// a ratchet's chain keys, kept for a fallback nothing reaches since 2026-11-04.
+    @discardableResult
+    func deleteRetiredSessionArchives() -> Int {
+        let removed = deleteItems(withAccountPrefix: KeychainSessionAccounts.archivePrefix)
+        if removed > 0 {
+            Log.info("Deleted \(removed) retired session archive list(s)", category: "Keychain")
+        }
+        return removed
+    }
+
     /// Delete every item whose account starts with `prefix`; returns how many there were.
     @discardableResult
     func deleteItems(withAccountPrefix prefix: String) -> Int {
@@ -777,22 +695,60 @@ class KeychainManager {
     /// keychain is still in the login one, and a listing must not lose it. Attributes only, so
     /// the login keychain lists without a prompt.
     private func accounts(withPrefix prefix: String) -> [String] {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: true
-        ]
-        var found = Self.accounts(matching: KeychainPlacement.current(query))
+        var found = Self.listingQueries().flatMap { Self.accounts(matching: KeychainPlacement.current($0)) }
         if KeychainPlacement.hasLegacyKeychain {
+            // The login keychain ignores `kSecAttrAccessible`, so it is listed whole. It holds
+            // nothing behind user presence: the recovery phrase is never stored there.
+            let legacyQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+                kSecReturnAttributes as String: true
+            ]
             let moved = Set(found)
-            found += Self.accounts(matching: KeychainPlacement.legacy(query)).filter { !moved.contains($0) }
+            found += Self.accounts(matching: KeychainPlacement.legacy(legacyQuery)).filter { !moved.contains($0) }
         }
         return found.filter { $0.hasPrefix(prefix) }
     }
 
+    /// The accessibility classes this app's own items are written with, today and by older
+    /// builds (`WhenUnlocked` is what an add without `kSecAttrAccessible` got).
+    /// `WhenPasscodeSetThisDeviceOnly` is left out on purpose: it is the recovery phrase held
+    /// behind `.userPresence` (`RecoveryPhraseVault`).
+    nonisolated(unsafe) static let listedAccessibilities: [CFString] = [
+        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        kSecAttrAccessibleAfterFirstUnlock,
+        kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        kSecAttrAccessibleWhenUnlocked
+    ]
+
+    /// One query per class in `listedAccessibilities`, never one for every item. On a device, a
+    /// match-all that reaches an item behind `.userPresence` asks for Face ID or the passcode
+    /// synchronously, even for attributes. At launch that is the main thread during scene
+    /// creation, where no prompt can appear: on 2026-11-26 an iPad holding a recovery phrase
+    /// showed a white screen and was killed by the scene-create watchdog (0x8BADF00D) on every
+    /// launch. The simulator lists such an item without asking, so it never showed there.
+    /// The context forbids a prompt in case a listed class ever holds such an item.
+    static func listingQueries() -> [[String: Any]] {
+        listedAccessibilities.map { accessible in
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            return [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecMatchLimit as String: kSecMatchLimitAll,
+                kSecReturnAttributes as String: true,
+                kSecAttrAccessible as String: accessible,
+                kSecUseAuthenticationContext as String: context
+            ]
+        }
+    }
+
     private static func accounts(matching query: [String: Any]) -> [String] {
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecInteractionNotAllowed {
+            Log.fault("Keychain listing refused without a prompt: an item of a listed class needs authentication, and that class is missing from the listing", category: "Keychain")
+        }
+        guard status == errSecSuccess,
               let items = result as? [[String: Any]] else { return [] }
         return items.compactMap { $0[kSecAttrAccount as String] as? String }
     }

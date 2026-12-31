@@ -23,34 +23,30 @@ struct SynapsView: View {
     @Environment(ChatsViewModel.self) private var chatsViewModel
 
     /// People marked as contacts, in the order shown (`ContactsLive.contacts`).
-    private var contacts: [ContactRecord] { ContactsLive.shared.contacts() }
+    private var contacts: [ContactRecord] {
+        ChatContinuation.eachOnce(ContactsLive.shared.contacts(), left: leftAccounts)
+    }
+    @State private var leftAccounts: Set<String> = []
 
     @State private var searchText      = ""
     @FocusState private var isSearchFocused: Bool
     @State private var selectedContact: ContactRecord? = nil
-    @State private var pruneTarget:     ContactRecord? = nil
-    @State private var showPruneConfirm = false
+    /// Confirmed on the card; removed once the card has closed, so it does not empty while it leaves.
+    @State private var pruneTarget: String? = nil
     // Shared canvas transform — owned here so SynapsCloud can read them for
     // the lens while ZoomableCloud drives them via gestures.
     @State private var canvasScale:  CGFloat  = 1.0   // recalculated on appear
     @State private var canvasOffset: CGSize   = .zero
-    /// How far inside the visible area the lens ends: about the radius of a circle at the rim.
-    private static let lensInset: CGFloat = 14
     /// Height of what overlays the cloud's top edge (remote result, pending requests).
     @State private var topOverlayHeight: CGFloat = 0
 
     // MARK: - Remote search state
-    enum RemoteSearchState {
-        case idle
-        case searching
-        case found(Shared_Proto_Services_V1_UserProfile)
-        case notFound
+    // The state itself lives in `ContactRequestsViewModel` (`search(username:)`).
+    private var remoteState: ContactRequestsViewModel.RemoteSearchState {
+        contactRequestsVM?.remoteState ?? .idle
     }
-    @State private var remoteState: RemoteSearchState = .idle
+    private var sendingRequestToUserId: String? { contactRequestsVM?.sendingRequestToUserId }
     @State private var searchTask: Task<Void, Never>? = nil
-    /// Optimistic / session UI for “request sent” — UserDefaults alone does not invalidate the view.
-    @State private var pendingSentUserIds: Set<String> = []
-    @State private var sendingRequestToUserId: String? = nil
 
     // MARK: - QR Scanner
     @State private var showingQRScanner = false
@@ -95,7 +91,7 @@ struct SynapsView: View {
                 }
 
                 VStack(spacing: 0) {
-                    if !searchText.isEmpty, filteredContacts.isEmpty {
+                    if showsRemoteSearch, filteredContacts.isEmpty {
                         remoteSearchCard
                     }
                     if let vm = contactRequestsVM, !vm.incomingRequests.isEmpty, searchText.isEmpty {
@@ -107,10 +103,14 @@ struct SynapsView: View {
             .ctBackground()
             .navigationTitle(NSLocalizedString("synapses", comment: ""))
             .inlineNavTitle()
-            .connectionSubtitle()
             .searchable(text: $searchText, prompt: Text(LocalizedStringKey("search_prompt")))
             .searchFocused($isSearchFocused)
-            .onSubmit(of: .search) { dismissSearchKeyboard() }
+            // A username is looked up exactly as typed, so the keyboard must not improve it.
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .onSubmit(of: .search) { searchRemotely() }
             #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -135,33 +135,23 @@ struct SynapsView: View {
                 }
             }
             #endif
-            .onAppear {
-                rebuildContactMetrics()
-            }
+            .onAppear { rebuildContactMetrics() }
+            .readsLeftAccounts(into: $leftAccounts)
             .onChange(of: searchText) { _, newValue in
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                     canvasOffset = .zero
                 }
                 searchTask?.cancel()
-                remoteState = .idle
+                contactRequestsVM?.resetSearch()
                 if newValue.isEmpty {
                     dismissSearchKeyboard()
-                    return
-                }
-                searchTask = Task {
-                    try? await Task.sleep(nanoseconds: 500_000_000)  // 0.5s debounce
-                    guard !Task.isCancelled else { return }
-                    let query = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !query.isEmpty else { return }
-                    let hasLocalMatches = contacts.contains { $0.matches(query: query) }
-                    await performRemoteSearch(username: query, localMatchesExist: hasLocalMatches)
                 }
             }
             .onChange(of: contacts.count) { _, _ in
                 rebuildContactMetrics()
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)) { note in
-                guard notificationContainsSynapsesMetricChanges(note) else { return }
+                guard ContactMetrics.mayHaveChanged(by: note) else { return }
                 rebuildContactMetrics()
             }
             .task {
@@ -195,15 +185,12 @@ struct SynapsView: View {
             .sheet(isPresented: $showingQRScanner) {
                 RecoveryGated { QRScannerView { contactURL in handleScannedQR(contactURL) } }
             }
-            .sheet(item: $selectedContact) { user in
+            .sheet(item: $selectedContact, onDismiss: pruneConfirmed) { user in
                 UserProfileView(
                     userId: user.id,
                     showMessageButton: true,
                     onOpenChat: { chatsViewModel.openOrCreateChat(withContact: user.id) },
-                    onPrune: {
-                        pruneTarget = user
-                        showPruneConfirm = true
-                    }
+                    onPrune: { pruneTarget = user.id }
                 )
                 .sheetNavigation()
                 .environment(\.managedObjectContext, context)
@@ -227,23 +214,12 @@ struct SynapsView: View {
                 }
             }
         }
-        .confirmationDialog(
-            LocalizedStringKey("synapses_prune_title"),
-            isPresented: $showPruneConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(LocalizedStringKey("synapses_prune_action"), role: .destructive) {
-                if let user = pruneTarget {
-                    Task { await chatsViewModel.pruneContact(userId: user.id) }
-                }
-                pruneTarget = nil
-            }
-            Button(LocalizedStringKey("cancel"), role: .cancel) { pruneTarget = nil }
-        } message: {
-            if let name = pruneTarget?.displayName {
-                Text(String(format: NSLocalizedString("synapses_prune_message", comment: ""), name))
-            }
-        }
+    }
+
+    private func pruneConfirmed() {
+        guard let userId = pruneTarget else { return }
+        pruneTarget = nil
+        Task { await chatsViewModel.pruneContact(userId: userId) }
     }
 
     // MARK: - Cloud
@@ -279,11 +255,7 @@ struct SynapsView: View {
                 canvasScale:  canvasScale,
                 canvasOffset: canvasOffset,
                 focus:        focus,
-                // The oval stops a rim circle's radius short of the visible edges.
-                lens:         SynapsLens(radii: CGSize(
-                    width: Swift.max(0, visible.width / 2 - Self.lensInset),
-                    height: Swift.max(0, visible.height / 2 - Self.lensInset)
-                ))
+                lens:         SynapsLens(filling: visible.size)
             )
         }
         .frame(width: canvas.width, height: canvas.height)
@@ -302,21 +274,6 @@ struct SynapsView: View {
 
     private func rebuildContactMetrics() {
         contactMetricsByUser = ContactMetrics.byContact(contacts.map(\.id))
-    }
-
-    private func notificationContainsSynapsesMetricChanges(_ note: Notification) -> Bool {
-        let relevantEntities: Set<String> = ["User", "Chat", "Message"]
-        let keys = [NSInsertedObjectsKey, NSUpdatedObjectsKey, NSDeletedObjectsKey]
-        for key in keys {
-            guard let objects = note.userInfo?[key] as? Set<NSManagedObject> else { continue }
-            if objects.contains(where: { object in
-                guard let name = object.entity.name else { return false }
-                return relevantEntities.contains(name)
-            }) {
-                return true
-            }
-        }
-        return false
     }
 
     @MainActor
@@ -361,8 +318,7 @@ struct SynapsView: View {
     }
 
     private func isRequestAlreadySent(toUserId: String) -> Bool {
-        if pendingSentUserIds.contains(toUserId) { return true }
-        return contactRequestsVM?.hasPendingSentRequest(toUserId: toUserId) ?? false
+        contactRequestsVM?.isRequestAlreadySent(toUserId: toUserId) ?? false
     }
 
     // MARK: - Empty state
@@ -388,22 +344,39 @@ struct SynapsView: View {
     @ViewBuilder
     private var remoteSearchCard: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(LocalizedStringKey("synapses_remote_result_header"))
-                    .font(CTFont.ui(10, weight: .bold))
-                    .foregroundStyle(Color.CT.accent)
-                    .tracking(2)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            if case .found = remoteState {
+                HStack {
+                    Text(LocalizedStringKey("synapses_remote_result_header"))
+                        .font(CTFont.ui(10, weight: .bold))
+                        .foregroundStyle(Color.CT.accent)
+                        .tracking(2)
+                    Spacer()
+                }
+                .padding(.horizontal, CTSpace.m)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
 
-            Rectangle().fill(Color.CT.noise).frame(height: 1)
+                Rectangle().fill(Color.CT.noise).frame(height: 1)
+            }
 
             switch remoteState {
             case .idle:
-                EmptyView()
+                Button { searchRemotely() } label: {
+                    HStack {
+                        Text(String(format: NSLocalizedString("synapses_find_username", comment: ""), typedUsername))
+                            .font(CTFont.body)
+                            .foregroundStyle(Color.CT.accent)
+                        Spacer()
+                        Image(systemName: "magnifyingglass")
+                            .font(CTIcon.font(CTIcon.caption, weight: .semibold))
+                            .foregroundStyle(Color.CT.accent)
+                    }
+                    .padding(.horizontal, CTSpace.m)
+                    .padding(.vertical, CTSpace.m)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(A11y.Synaps.find)
 
             case .searching:
                 HStack {
@@ -413,8 +386,8 @@ struct SynapsView: View {
                     Spacer()
                     ProgressView().tint(Color.CT.accent).scaleEffect(0.7)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                .padding(.horizontal, CTSpace.m)
+                .padding(.vertical, CTSpace.m)
 
             case .found(let profile):
                 let alreadySent = isRequestAlreadySent(toUserId: profile.userID)
@@ -430,6 +403,7 @@ struct SynapsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if profile.hasDisplayName {
                             Text(profile.displayName)
+                                .typesetting(asScriptOf: profile.displayName)
                                 .font(CTFont.headline)
                                 .foregroundStyle(Color.CT.text)
                         }
@@ -474,7 +448,7 @@ struct SynapsView: View {
                                     .font(CTFont.ui(12, weight: .medium))
                             }
                             .foregroundStyle(Color.CT.bg)
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, CTSpace.m)
                             .padding(.vertical, 8)
                             .background(Color.CT.accent)
                             .clipShape(Capsule())
@@ -482,18 +456,14 @@ struct SynapsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                .padding(.horizontal, CTSpace.m)
+                .padding(.vertical, CTSpace.m)
 
             case .notFound:
-                HStack {
-                    Text(LocalizedStringKey("synapses_not_found"))
-                        .font(CTFont.body)
-                        .foregroundStyle(Color.CT.textDim)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
+                searchAnswer(NSLocalizedString("synapses_not_found", comment: ""))
+
+            case .failed(let reason):
+                searchAnswer(reason.resolved)
             }
 
             Rectangle().fill(Color.CT.noise).frame(height: 1)
@@ -501,53 +471,45 @@ struct SynapsView: View {
         .background(Color.CT.bg)
     }
 
+    private func searchAnswer(_ text: String) -> some View {
+        HStack {
+            Text(text)
+                .font(CTFont.body)
+                .foregroundStyle(Color.CT.textDim)
+                .accessibilityIdentifier(A11y.Synaps.answer)
+            Spacer()
+        }
+        .padding(.horizontal, CTSpace.m)
+        .padding(.vertical, CTSpace.m)
+    }
+
     // MARK: - Remote Search Logic
 
-    private func performRemoteSearch(username: String, localMatchesExist: Bool) async {
-        guard !localMatchesExist else { return }
-        remoteState = .searching
+    private var typedUsername: String { ContactName.handle(searchText) }
 
-        do {
-            guard let userId = try await UserServiceClient.shared.findUser(username: username) else {
-                remoteState = .notFound
-                return
-            }
-            let profile = try await UserServiceClient.shared.getUserProfile(userId: userId)
-            remoteState = .found(profile)
-        } catch {
-            remoteState = .notFound
-        }
+    /// Before the search is asked for, only a name somebody could have is offered.
+    private var showsRemoteSearch: Bool {
+        if case .idle = remoteState { return typedUsername.isValidUsername }
+        return !searchText.isEmpty
+    }
+
+    private func searchRemotely() {
+        dismissSearchKeyboard()
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        if case .searching = remoteState { return }
+        let vm = contactRequestsVM ?? ContactRequestsViewModel(viewContext: context)
+        contactRequestsVM = vm
+        let hasLocalMatches = contacts.contains { $0.matches(query: query) }
+        searchTask?.cancel()
+        searchTask = Task { await vm.search(username: query, localMatchesExist: hasLocalMatches) }
     }
 
     /// Sends a contact request to a discoverable user found via remote search.
     @MainActor
     private func sendContactRequest(to profile: Shared_Proto_Services_V1_UserProfile) async {
         guard let vm = contactRequestsVM else { return }
-        guard !isRequestAlreadySent(toUserId: profile.userID) else { return }
-        sendingRequestToUserId = profile.userID
-        defer { sendingRequestToUserId = nil }
-        do {
-            let requestId = try await vm.sendRequest(toUserId: profile.userID)
-            vm.markSentRequest(toUserId: profile.userID, requestId: requestId)
-            // Drive visible “request sent” state (UserDefaults alone is not @Observable).
-            pendingSentUserIds.insert(profile.userID)
-            remoteState = .found(profile)
-        } catch {
-            // Surface the failure instead of swallowing it — a silent catch here hid the
-            // real reason "Send request" did nothing (RPC rejected / no delivery). Log the
-            // exact error and tell the user so it's retryable and diagnosable.
-            // Transport blips surface as gRPC "Stream unexpectedly closed." — map to a
-            // human-readable connection message (RPC already retried in UserServiceClient).
-            Log.error("sendContactRequest failed for \(profile.userID.prefix(8))…: \(error)", category: "ContactRequest")
-            // A connection failure gets the request's own sentence; anything else, the general one.
-            // Classified by type, not by sniffing the error's words for "stream" or "timeout".
-            let appError = AppError.from(error)
-            if case .network = appError {
-                ErrorRouter.shared.report(.said(UserText("contact_request_send_failed")))
-            } else {
-                ErrorRouter.shared.report(appError)
-            }
-        }
+        await vm.sendContactRequest(to: profile)
     }
 
     // MARK: - Requests Section
@@ -568,6 +530,7 @@ struct SynapsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             if let name = request.displayName, !name.isEmpty {
                                 Text(name)
+                                    .typesetting(asScriptOf: name)
                                     .font(CTFont.body)
                                     .foregroundStyle(Color.CT.text)
                             } else if let username = request.username, !username.isEmpty {
@@ -590,6 +553,7 @@ struct SynapsView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -609,7 +573,7 @@ struct SynapsView: View {
                 displayName: profile.hasDisplayName ? profile.displayName : nil
             )
             searchText = ""
-            remoteState = .idle
+            contactRequestsVM?.resetSearch()
             chatsViewModel.openOrCreateChat(withContact: user.id)
         } catch {
             Log.error("addRemoteUserAndChat failed: \(error)", category: "SynapsView")
@@ -639,7 +603,6 @@ struct SynapsView: View {
                 let contactInfo = try await LinkParser.parseContactLink(url)
                 await MainActor.run {
                     showingQRScanner = false
-                    if contactInfo.userId == AuthSessionManager.shared.currentUserId { return }
                     if let chat = chatsViewModel.startChat(
                         redeeming: contactInfo
                     ) {
@@ -663,198 +626,6 @@ struct SynapsView: View {
 // MARK: - ZoomableCloud, SynapsCloudLayout, ContactMetrics
 // → moved to SynapsLayoutEngine.swift (shared with DesktopSynapsView)
 
-// MARK: - Cloud
-
-private struct SynapsCloud: View {
-    let layout:       SynapsCloudLayout
-    let metricsByUser: [String: ContactMetrics]
-    @Binding var selected: ContactRecord?
-    let canvasScale:  CGFloat
-    let canvasOffset: CGSize
-    /// The middle of the visible part of the canvas; the cloud's centre and the lens sit here.
-    let focus:        CGPoint
-    let lens:         SynapsLens
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.clear
-
-            ForEach(layout.items) { item in
-                let placed = place(item)
-                ContactCircle(
-                    user:         item.user,
-                    pitch:        SynapsCloudLayout.pitch,
-                    metrics:      metricsByUser[item.user.id] ?? .zero,
-                    lensScale:    placed.scale,
-                    lensOpacity:  placed.opacity,
-                    labelOpacity: placed.labelOpacity
-                ) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.72)) {
-                        selected = item.user
-                    }
-                }
-                .position(placed.position)
-            }
-        }
-    }
-
-    /// Where the lens draws a contact. ZoomableCloud scales the canvas about `focus` and then
-    /// pans it, so the contact's screen point is worked out, moved by the lens, and taken back
-    /// to the canvas point that lands there.
-    private func place(_ item: SynapsCloudLayout.Item) -> (position: CGPoint, scale: CGFloat, opacity: Double, labelOpacity: Double) {
-        let scale = Swift.max(canvasScale, 0.0001)
-        let screen = CGPoint(
-            x: focus.x + item.position.x * scale + canvasOffset.width,
-            y: focus.y + item.position.y * scale + canvasOffset.height
-        )
-        let (drawn, rim) = lens.draw(screen, centre: focus)
-        return (
-            position: CGPoint(
-                x: focus.x + (drawn.x - focus.x - canvasOffset.width) / scale,
-                y: focus.y + (drawn.y - focus.y - canvasOffset.height) / scale
-            ),
-            scale: SynapsLens.scale(atRim: rim),
-            opacity: SynapsLens.opacity(atRim: rim),
-            labelOpacity: SynapsLens.labelOpacity(atDistance: hypot(drawn.x - focus.x, drawn.y - focus.y))
-        )
-    }
-}
-
-// MARK: - Contact Circle
-
-private struct ContactCircle: View {
-    let user: ContactRecord
-    /// Centre-to-centre distance of neighbours (`SynapsCloudLayout.pitch`).
-    let pitch:        CGFloat
-    let metrics:      ContactMetrics
-    /// Size and opacity under the lens: full in the middle, smaller and dimmer at the edge.
-    let lensScale:    CGFloat
-    let lensOpacity:  Double
-    /// The name shows only around the middle.
-    let labelOpacity: Double
-    var onTap: () -> Void
-
-    @State private var touchMoved = false
-
-    // MARK: Size
-    //
-    // Frequency score drives rendered diameter in the range [0.50 … 0.66] × pitch, small
-    // enough that the name under each circle clears the row below.
-    private var effectiveSize: CGFloat {
-        let f = 0.50 + 0.16 * metrics.frequencyScore  // [0.50 … 0.66]
-        return pitch * f
-    }
-
-    /// Max width for the name under the avatar — slightly wider than the circle.
-    private var labelWidth: CGFloat {
-        min(pitch * 0.92, max(effectiveSize * 1.35, 56))
-    }
-
-    var body: some View {
-        // The circle is the view and stands exactly on its point; the name hangs under it as an
-        // overlay, two points below the rim, and takes no room of its own. Until 2026-10-08 the
-        // circle sat in a frame a fifth larger (room for the halo) with the name below that, so
-        // the name floated off the circle and the circle stood above its point.
-        ZStack {
-            ZStack {
-                if let data = user.avatar, let img = PlatformImage(data: data) {
-                    Image(platformImage: img)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Circle().fill(accentColor.opacity(0.12))
-                    IdenticonView(seed: user.id)
-                }
-            }
-            .frame(width: effectiveSize, height: effectiveSize)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(borderColor, lineWidth: metrics.activityRingLineWidth))
-            // Soft halo — ambient “this node is live” (not a feed preview).
-            .background {
-                if metrics.showsActivityHalo && !user.isBlocked {
-                    Circle()
-                        .stroke(Color.CT.accent.opacity(0.28), lineWidth: 3)
-                        .frame(width: effectiveSize * 1.14, height: effectiveSize * 1.14)
-                }
-            }
-
-            if metrics.unreadCount > 0 {
-                unreadBadge
-                    .offset(x: effectiveSize * 0.34, y: -effectiveSize * 0.34)
-            }
-        }
-        .overlay(alignment: .top) {
-            // A name of two words wraps onto a second line rather than being cut.
-            Text(user.resolvedDisplayName)
-                .font(CTFont.ui(10, weight: .medium))
-                .foregroundStyle(user.isBlocked ? Color.CT.textDim : Color.CT.text)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .truncationMode(.tail)
-                .multilineTextAlignment(.center)
-                .frame(width: labelWidth)
-                .fixedSize(horizontal: false, vertical: true)
-                .offset(y: effectiveSize + 2)
-                .opacity(labelOpacity)
-                .allowsHitTesting(false)
-        }
-        .scaleEffect(lensScale)
-        .opacity(lensOpacity)
-        // Use DragGesture(minimumDistance: 0) so we can distinguish a stationary
-        // tap from a drag that happens to end over the contact. Only fire onTap
-        // when the finger hasn't moved more than 8 pt — matching the parent
-        // canvas drag threshold — so pan/zoom never triggers navigation.
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { value in
-                    if hypot(value.translation.width, value.translation.height) > 8 {
-                        touchMoved = true
-                    }
-                }
-                .onEnded { value in
-                    defer { touchMoved = false }
-                    guard !touchMoved else { return }
-                    guard hypot(value.translation.width, value.translation.height) <= 8 else { return }
-                    onTap()
-                }
-        )
-        .accessibilityLabel(Text(accessibilityLabel))
-    }
-
-    private var unreadBadge: some View {
-        let n = metrics.unreadCount
-        let label = n > 99 ? "99+" : "\(n)"
-        return Text(label)
-            .font(CTFont.ui(n > 9 ? 8 : 9, weight: .bold))
-            .foregroundStyle(Color.CT.bg)
-            .padding(.horizontal, n > 9 ? 4 : 0)
-            .frame(minWidth: 15, minHeight: 15)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(Color.CT.accent)
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(Color.CT.bg.opacity(0.35), lineWidth: 0.5)
-            )
-    }
-
-    private var accessibilityLabel: String {
-        let name = user.resolvedDisplayName
-        if metrics.unreadCount > 0 {
-            return "\(name), \(metrics.unreadCount)"
-        }
-        return name
-    }
-
-    // MARK: Style
-
-    private var accentColor: Color { .hexagonAccent(for: user.id) }
-    private var borderColor: Color {
-        if user.isBlocked { return Color.red.opacity(0.55) }
-        return metrics.activityRingColor
-    }
-}
 
 // MARK: - Preview
 

@@ -32,31 +32,13 @@ final class PushWakeTests: XCTestCase {
         XCTAssertTrue(shouldOpenMessageStream(applicationIsBackground: false))
     }
 
-    /// The unary fetch is the wake. Reconnecting would mark the account online.
+    /// In the background the unary fetch is the wake; a stream opened there would mark the account
+    /// online. In the foreground the push asks the stream to prove itself.
     ///
-    /// Mutation: drop the background term — `return !foregroundLiveStream`.
-    func testABackgroundSilentPushDoesNotReconnectTheStream() {
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: true, foregroundLiveStream: false)
-        )
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: true, foregroundLiveStream: true)
-        )
-    }
-
-    /// The reconnect-storm skip stays. A live foreground stream is not torn down
-    /// by the push that the message itself produced.
-    func testALiveForegroundStreamIsNotReconnectedByASilentPush() {
-        XCTAssertFalse(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: false, foregroundLiveStream: true)
-        )
-    }
-
-    /// Foreground, stream down: the push is the signal to reconnect.
-    func testADownForegroundStreamStillReconnects() {
-        XCTAssertTrue(
-            shouldReconnectStreamOnSilentPush(applicationIsBackground: false, foregroundLiveStream: false)
-        )
+    /// Mutation: `return true`.
+    func testASilentPushChecksTheStreamInTheForegroundOnly() {
+        XCTAssertFalse(shouldCheckStreamOnSilentPush(applicationIsBackground: true))
+        XCTAssertTrue(shouldCheckStreamOnSilentPush(applicationIsBackground: false))
     }
 
     /// The wake replaces a dead VEIL listener. It does not count as a background
@@ -70,16 +52,17 @@ final class PushWakeTests: XCTestCase {
             port: 62404,
             since: Date(timeIntervalSince1970: 1_790_246_000)
         )
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: active,
             event: .backgroundWake,
+            mode: .auto,
             config: .default,
             now: Date(timeIntervalSince1970: 1_790_246_100)
         )
         XCTAssertEqual(outcome.state, .veilProbing)
         XCTAssertTrue(outcome.effects.contains(.requestProxyStop))
         XCTAssertTrue(outcome.effects.contains(.requestProxyStart))
-        XCTAssertTrue(outcome.effects.contains(.setVeilPort(nil)))
+        XCTAssertTrue(outcome.effects.contains(.setVeilPort(port: nil)))
     }
 
     /// A push must not move a direct phone onto the relay. ffeeddc6 was on
@@ -87,9 +70,10 @@ final class PushWakeTests: XCTestCase {
     ///
     /// Mutation: `return rotateRelay()` for every state.
     func testABackgroundWakeOnDirectDoesNotStartVeil() {
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: .direct(consecutiveFails: 0),
             event: .backgroundWake,
+            mode: .auto,
             config: .default,
             now: Date(timeIntervalSince1970: 1_790_246_100)
         )
@@ -104,13 +88,14 @@ final class PushWakeTests: XCTestCase {
     func testABackgroundStaleProxyStillDoesNotRotate() {
         let since = Date(timeIntervalSince1970: 1_790_246_000)
         let active = TransportState.veilActive(relay: "live.nearsky.org:443", port: 62404, since: since)
-        let outcome = TransportReducer.reduce(
+        let outcome = TransportReducer.route(
             state: active,
             event: .rpcFailed(
                 kind: .staleLocalProxy,
                 via: .veil(port: 62404, relay: "live.nearsky.org:443"),
                 foreground: false
             ),
+            mode: .auto,
             config: .default,
             now: since.addingTimeInterval(30)
         )

@@ -24,7 +24,7 @@ final class VoIPPushManager: NSObject {
     private var registeredDeviceId: String?
 
     /// Raw VoIP push payload callback. UUID is the one already reported to CallKit synchronously.
-    var onIncomingPush: (@Sendable ([AnyHashable: Any], UUID) -> Void)?
+    var onIncomingPush: (@MainActor ([AnyHashable: Any], UUID) -> Void)?
 
     private var registry: PKPushRegistry?
     private var sessionObserverTask: Task<Void, Never>?
@@ -120,22 +120,7 @@ final class VoIPPushManager: NSObject {
                 Log.info("VoIP token registered with server: \(ok)", category: "Calls")
                 return
             } catch {
-                var shouldRetry = false
-                if let rpcError = error as? RPCError {
-                    switch rpcError.code {
-                    case .unavailable, .deadlineExceeded:
-                        shouldRetry = true
-                    case .unauthenticated:
-                        Log.info("VoIP register UNAUTH — waiting for session recovery", category: "Calls")
-                        for _ in 0..<12 {
-                            if AuthSessionManager.shared.isSessionValid { break }
-                            try? await Task.sleep(for: .milliseconds(250))
-                        }
-                        shouldRetry = AuthSessionManager.shared.isSessionValid
-                    default:
-                        shouldRetry = false
-                    }
-                }
+                let shouldRetry = await TokenRegistrationRetry.shouldRetry(after: error, label: "Calls")
                 if shouldRetry && attempt < 2 {
                     let delay = Double(attempt + 1) * 2.0
                     Log.info("VoIP token registration failed (attempt \(attempt + 1)/3), retrying in \(Int(delay))s", category: "Calls")
@@ -156,10 +141,11 @@ final class VoIPPushManager: NSObject {
 
 extension VoIPPushManager: PKPushRegistryDelegate {
     nonisolated func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
+        let token = pushCredentials.token
         Task { @MainActor in
             guard type == .voIP else { return }
 
-            let tokenString = hex(pushCredentials.token)
+            let tokenString = hex(token)
             if voipToken != tokenString {
                 isRegisteredWithServer = false
             }
@@ -221,9 +207,13 @@ extension VoIPPushManager: PKPushRegistryDelegate {
         Log.info("Incoming VoIP push — CallKit notified sync (uuid=\(reportedUUID.uuidString.prefix(8))…)", category: "Calls")
 
         // Dispatch remaining setup to MainActor after CallKit obligation is fulfilled.
+        // `nonisolated(unsafe)`: the payload is the property list PushKit handed over, which
+        // nothing mutates after this point, and PushKit's completion may be called from any thread.
+        nonisolated(unsafe) let payloadForMain = dict
+        nonisolated(unsafe) let completionForMain = completion
         Task { @MainActor in
-            onIncomingPush?(dict, reportedUUID)
-            completion()
+            onIncomingPush?(payloadForMain, reportedUUID)
+            completionForMain()
         }
     }
 }

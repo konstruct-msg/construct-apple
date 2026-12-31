@@ -17,12 +17,47 @@
 #
 # Construct Desktop and the test targets keep their own versions on purpose and are not checked.
 #
+# `check_build_versions.sh archive` is the third, run by Xcode in the app target's "Check build
+# number" phase, on Archive only: Beta takes an even build number and Release an odd one. Both have
+# one bundle id and stand in one list in App Store Connect, Beta for TestFlight and Release for the
+# App Store (owner, 2026-12-24); the number tells them apart there.
+#
 # To bump: select the PROJECT "ConstructMessenger" (not a target) → Build Settings → Current
 # Project Version / Marketing Version.
 
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PBXPROJ="$ROOT/ConstructMessenger.xcodeproj/project.pbxproj"
+
+# parity CONFIGURATION NUMBER — silent and 0 when the number fits, an Xcode error and 1 when not.
+parity() {
+  local want name
+  case "$1" in
+    Beta) want=0; name=even ;;
+    Release) want=1; name=odd ;;
+    *) return 0 ;;
+  esac
+  if ! [[ "$2" =~ ^[1-9][0-9]*$ ]]; then
+    echo "error: build number '$2' is not a whole number: Current Project Version on the PROJECT"
+    return 1
+  fi
+  [ $(( $2 % 2 )) -eq "$want" ] && return 0
+  echo "error: $1 takes an $name build number: $2 does not fit, set $(( $2 + 1 )) (PROJECT ConstructMessenger → Build Settings → Current Project Version)"
+  return 1
+}
+
+if [ "${1:-}" = "archive" ]; then
+  parity "${CONFIGURATION:?run by Xcode}" "${CURRENT_PROJECT_VERSION:-}"
+  exit
+fi
+
+# The rule is tried on every run, and the phase that applies it must be in the app target.
+for row in "Beta 834 0" "Beta 833 1" "Release 835 0" "Release 834 1" "Debug 833 0" "Beta 8.4 1" "Release  1"; do
+  IFS=' ' read -r cfg num want <<<"$row"
+  [ "$cfg" = Release ] && [ -z "$want" ] && { want=$num; num=""; }
+  parity "$cfg" "$num" >/dev/null; got=$?
+  [ "$got" = "$want" ] || { echo "✗ parity rule: $cfg '$num' gave $got, expected $want"; exit 1; }
+done
 
 [ -f "$PBXPROJ" ] || { echo "✗ no $PBXPROJ"; exit 1; }
 
@@ -82,9 +117,14 @@ for config_id, config_name in project_configs:
         if not re.search(r"^\t\t\t\t" + key + r" = ", body, re.M):
             failures.append(f"project ({config_name}) does not set {key}")
 
+app = re.search(r"^\t\t\w{24} /\* Construct Messenger \*/ = \{\n\t\t\tisa = PBXNativeTarget;\n(.*?)^\t\t\};", text, re.S | re.M)
+phase = re.search(r"(\w{24}) /\* Check build number \*/,", app.group(1)) if app else None
+if not phase or "check_build_versions.sh\\\" archive" not in (block(phase.group(1)) or ""):
+    failures.append('"Construct Messenger" has no "Check build number" phase: an archive could carry any number')
+
 if failures:
     for f in failures:
         print(f"✗ {f}")
     sys.exit(1)
-print("✓ the app and its extension inherit one version from the project")
+print("✓ the app and its extension inherit one version from the project; an archive checks its number")
 EOF

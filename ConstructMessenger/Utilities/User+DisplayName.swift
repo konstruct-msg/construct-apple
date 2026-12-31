@@ -61,13 +61,11 @@ extension User {
 /// show the same contact under different names while both exist (`User.resolvedDisplayName` says
 /// why each step is where it is).
 enum ContactName {
+    /// The core's rule (construct-rules `names::shown`), one for every client: the alias, then the
+    /// shared name unless it is the generated one, then the username, then the generated name —
+    /// each trimmed, an empty one none.
     static func resolved(alias: String?, displayName: String, username: String, id: String) -> String {
-        if let alias = alias?.trimmingCharacters(in: .whitespacesAndNewlines), !alias.isEmpty {
-            return alias
-        }
-        if !displayName.isEmpty, !DisplayNameGenerator.isGenerated(displayName, for: id) { return displayName }
-        if !username.isEmpty { return username }
-        return DisplayNameGenerator.generate(from: id)
+        shownName(alias: alias, displayName: displayName, username: username, userId: id)
     }
 
     /// A username as typed into a search: `@alias` and `alias` are the same handle.
@@ -118,7 +116,7 @@ enum ContactName {
 
 extension User {
     /// Our own name or avatar changed: the profile we send carries this as its version
-    /// (`ProfileShare.editedAtMs`), so contacts apply it over the one they hold and ignore older ones.
+    /// (`SharedProfile.editedAtMs`), so contacts apply it over the one they hold and ignore older ones.
     func markProfileEdited(now: Date = Date()) {
         profileEditedAtMs = Int64((now.timeIntervalSince1970 * 1000).rounded())
     }

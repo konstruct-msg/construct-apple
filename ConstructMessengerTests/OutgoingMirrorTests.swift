@@ -82,28 +82,35 @@ final class OutgoingMirrorTests: XCTestCase {
                       "the fan-out was removed with the primary send; nothing may grow one back")
     }
 
-    /// Both retry branches have to call it, or the defect is back with the calls merely renamed.
+    /// Every resend mirrors, because the resend does it itself.
     ///
-    /// The assertions name the **call**, not the identifier. The first draft looked for
-    /// `mirrorStoredResend(` anywhere in the file and passed against a build where the call was
-    /// deleted — the function's own declaration contains that text. A source test that matches a
-    /// definition when it means a call is a test that cannot fail for the thing it is about.
+    /// Until 2026-11-21 each caller made its own call, and this test looked for one call anywhere
+    /// in the file. The batch retry had it; the single-message retry did not, and the test stayed
+    /// green while a message that failed its first send reached the peer on retry and none of our
+    /// own devices (Desktop log 2026-11-21). So the assertion reads the body of `sendAgain`, the
+    /// one path both retries take, and names the **call**: the declaration also contains
+    /// `mirrorResend(`.
     ///
-    /// Mutation: delete either call from MessageRetryManager — this reddens.
-    func testBothRetryBranchesMirror() throws {
+    /// Mutation: move the call out of `sendAgain`, or delete it — this reddens.
+    func testEveryResendMirrors() throws {
         let retry = sourceRoot.appendingPathComponent("Services/Messaging/MessageRetryManager.swift")
         let text = try String(contentsOf: retry, encoding: .utf8)
         XCTAssertTrue(text.contains("MultiDeviceSendCoordinator.shared.mirrorOutgoing("),
                       "the retry path must mirror — the composer path is not the only way a message is sent")
-        XCTAssertTrue(text.contains("await self.mirrorStoredResend("),
-                      "the stored-ciphertext resend is a second retry branch and needs the mirror too")
+
+        let start = try XCTUnwrap(text.range(of: "private func sendAgain("), "sendAgain is gone")
+        let rest = text[start.upperBound...]
+        let end = rest.range(of: "\n    }\n")?.lowerBound ?? rest.endIndex
+        XCTAssertTrue(rest[..<end].contains("await mirrorResend("), "sendAgain must mirror itself")
+
+        XCTAssertEqual(text.components(separatedBy: "mirrorResend(").count - 1, 2, "one declaration, one call")
+        XCTAssertEqual(text.components(separatedBy: "sendAgain(").count - 1, 3, "one declaration, and both retries")
+        XCTAssertEqual(text.components(separatedBy: "sendToRecipientDevices(").count - 1, 1, "no second way to resend")
     }
 }
 
-/// The plaintext both retry branches rebuild the mirror copy from.
-///
-/// The stored wire payload cannot serve: it is ciphertext bound to one ratchet, so a copy for
-/// another device has to be re-encrypted from the message itself.
+/// The plaintext a retry encrypts again from and the mirror copy is built from. A held copy cannot
+/// serve the mirror: it is ciphertext bound to one ratchet.
 final class RecoveredWirePlaintextTests: XCTestCase {
 
     private func makeMessage(text: String, contentType: MessageContentType = .regular) -> MessageRecord {
@@ -136,11 +143,84 @@ final class RecoveredWirePlaintextTests: XCTestCase {
         XCTAssertEqual(content.text.quoted.textPreview, "the question")
     }
 
-    /// Media is the one case that cannot be rebuilt — its wire plaintext is a binary album proto
-    /// the persisted model does not hold. `nil` is the honest answer, and the caller logs the skip
-    /// rather than mirroring something wrong.
-    func testMediaCannotBeRecovered() {
+    /// A media row rebuilds the album it sent. The composer stores the wire album as the row
+    /// (`encodeMediaAlbum(wireContent.mediaAlbum)`), so the copy for another device is the same
+    /// `MessageContent` the recipient got. Until 2026-11-21 this returned nil, and a photo that
+    /// went out on retry reached none of our own devices (three of the four in that day's log).
+    ///
+    /// Mutation: return nil for media again, or drop the quote — this reddens.
+    func testAMediaRowRebuildsTheAlbumItSent() throws {
+        var item = Shared_Proto_Messaging_V1_MediaMessage()
+        item.mediaID = "media-1"
+        var album = Shared_Proto_Messaging_V1_MediaAlbumMessage()
+        album.items = [item]
+        album.caption = "caption"
+        var quoted = Shared_Proto_Messaging_V1_QuotedMessage()
+        quoted.messageID = "8a0c1f6e-0000-0000-0000-000000000002"
+        album.quoted = quoted
+        var message = makeMessage(text: "", contentType: .media)
+        message.body = LocalMessagePayload.encodeMediaAlbum(album)
+
+        let recovered = try XCTUnwrap(MessageRetryManager.recoverWirePlaintext(for: message))
+        var sent = Shared_Proto_Messaging_V1_MessageContent()
+        sent.mediaAlbum = album
+        XCTAssertEqual(try Shared_Proto_Messaging_V1_MessageContent(serializedBytes: recovered), sent)
+    }
+
+    /// A media row with nothing to rebuild from — a pre-CTM1 text body, or an album with no
+    /// items — is nil, and the caller logs the skip rather than mirroring something wrong.
+    func testAMediaRowWithoutAnAlbumIsNotRecoverable() {
         XCTAssertNil(MessageRetryManager.recoverWirePlaintext(for: makeMessage(text: "caption", contentType: .media)))
+        var empty = makeMessage(text: "", contentType: .media)
+        empty.body = LocalMessagePayload.encodeMediaAlbum(Shared_Proto_Messaging_V1_MediaAlbumMessage())
+        XCTAssertNil(MessageRetryManager.recoverWirePlaintext(for: empty))
+    }
+
+    /// A voice note answering a photo goes out on retry as the voice note it was, quote and all.
+    /// It used to be read through `displayString` and sent as a text message whose text was the
+    /// voice note's JSON descriptor.
+    ///
+    /// Mutation: drop the `.messageContent` branch — this reddens.
+    func testAVoiceRowGoesOutAsTheVoiceNoteItSent() throws {
+        var voice = Shared_Proto_Messaging_V1_VoiceMessage()
+        voice.fileURL = "https://media.example/v1"
+        voice.durationMs = 4_000
+        var quoted = Shared_Proto_Messaging_V1_QuotedMessage()
+        quoted.messageID = "8a0c1f6e-0000-0000-0000-000000000003"
+        quoted.mediaType = .image
+        voice.quoted = quoted
+        var sent = Shared_Proto_Messaging_V1_MessageContent()
+        sent.voice = voice
+        var message = makeMessage(text: "")
+        message.body = LocalMessagePayload.storagePayload(forWireContent: sent)
+
+        let recovered = try XCTUnwrap(MessageRetryManager.recoverWirePlaintext(for: message))
+        XCTAssertEqual(try Shared_Proto_Messaging_V1_MessageContent(serializedBytes: recovered), sent)
+    }
+
+    /// A sticker has no display string, so it was not recoverable at all: never retried by
+    /// re-encryption and never copied to our other devices.
+    ///
+    /// Mutation: drop the `.messageContent` branch — this reddens.
+    func testAStickerRowIsRecoverable() throws {
+        var sticker = Shared_Proto_Messaging_V1_StickerRef()
+        sticker.emoji = "🙂"
+        var sent = Shared_Proto_Messaging_V1_MessageContent()
+        sent.sticker = sticker
+        var message = makeMessage(text: "")
+        message.body = LocalMessagePayload.storagePayload(forWireContent: sent)
+
+        let recovered = try XCTUnwrap(MessageRetryManager.recoverWirePlaintext(for: message))
+        XCTAssertEqual(try Shared_Proto_Messaging_V1_MessageContent(serializedBytes: recovered), sent)
+    }
+
+    /// A stored `MessageContent` with nothing in it is not a message to send.
+    ///
+    /// Mutation: drop the `content != nil` guard — this reddens.
+    func testAnEmptyMessageContentRowIsNotRecoverable() {
+        var message = makeMessage(text: "")
+        message.body = LocalMessagePayload.storagePayload(forWireContent: Shared_Proto_Messaging_V1_MessageContent())
+        XCTAssertNil(MessageRetryManager.recoverWirePlaintext(for: message))
     }
 
     /// A control payload that leaked into the transcript must not be mirrored as a message.

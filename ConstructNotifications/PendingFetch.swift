@@ -11,7 +11,7 @@
 
 import Foundation
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 struct PendingDelivery {
     let messageId: String
@@ -21,7 +21,7 @@ struct PendingDelivery {
 struct PendingPage {
     let deliveries: [PendingDelivery]
     let hasMore: Bool
-    /// Deliveries with no `SealedInner`: not readable by the peek.
+    /// Deliveries in the open that are not our own copies: not readable by the peek.
     let unsealed: Int
 }
 
@@ -62,12 +62,19 @@ enum PendingFetch {
                 request: ClientRequest(message: request, metadata: metadata),
                 options: options
             )
-            let sealed = response.messages.filter { !$0.sealedInnerData.isEmpty }
-            return PendingPage(
-                deliveries: sealed.map { PendingDelivery(messageId: $0.messageID, sealedInner: $0.sealedInnerData) },
-                hasMore: response.hasMore_p,
-                unsealed: response.messages.count - sealed.count
-            )
+            var deliveries: [PendingDelivery] = []
+            var unsealed = 0
+            for message in response.messages {
+                let kind = WaitingDelivery.of(
+                    senderId: message.senderID, sealedInner: message.sealedInnerData, myUserId: credentials.userId
+                )
+                switch kind {
+                case .sealed: deliveries.append(PendingDelivery(messageId: message.messageID, sealedInner: message.sealedInnerData))
+                case .ownCopy: break
+                case .unsealed: unsealed += 1
+                }
+            }
+            return PendingPage(deliveries: deliveries, hasMore: response.hasMore_p, unsealed: unsealed)
         }
     }
 }

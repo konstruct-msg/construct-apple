@@ -9,12 +9,30 @@
 import SwiftUI
 import AVFoundation
 import Observation
+import PhotosUI
 
 struct QRScannerView: View {
     @Environment(\.dismiss) private var dismiss
+    /// Offers "from photo" beside the camera. Off for the device-link scanner until vault
+    /// todo 248 decides whether linking may start from a picture.
+    let acceptsImages: Bool
+    /// Offers "paste" beside the camera. Off where the code must come from a screen the person
+    /// stands in front of.
+    let acceptsPaste: Bool
     let onCodeScanned: (String) -> Void
 
+    /// `imageHint` is the Mac's, which has no camera to point.
+    init(
+        acceptsImages: Bool = true, acceptsPaste: Bool = true, imageHint: LocalizedStringKey? = nil,
+        onCodeScanned: @escaping (String) -> Void
+    ) {
+        self.acceptsImages = acceptsImages
+        self.acceptsPaste = acceptsPaste
+        self.onCodeScanned = onCodeScanned
+    }
+
     @State private var scanner = QRCodeScanner()
+    @State private var pickedPhoto: PhotosPickerItem?
     @State private var showingPermissionAlert = false
     @State private var showDebugInfo = false
 
@@ -44,12 +62,14 @@ struct QRScannerView: View {
                     )
 
                     ScannerDimOverlay(scanRect: scanRect)
-                        .fill(Color.black.opacity(0.6), style: FillStyle(eoFill: true))
+                        .fill(Color.CT.mediaGround.opacity(0.6), style: FillStyle(eoFill: true))
 
                     ScannerCornerBrackets(scanRect: scanRect)
-                        .stroke(Color.AppBrand.button, lineWidth: 3)
+                        .stroke(Color.CT.accent, lineWidth: 3)
                 }
                 .ignoresSafeArea()
+
+                if scanner.watch.isResting { restingPanel }
 
                 // UI panels
                 VStack {
@@ -66,7 +86,7 @@ struct QRScannerView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("cancel") { dismiss() }
-                        .foregroundColor(.white)
+                        .foregroundColor(Color.CT.onMedia)
                 }
                 // The camera debug panel is a developer surface; until 2026-10-06 its button was in
                 // every build, release included.
@@ -76,8 +96,9 @@ struct QRScannerView: View {
                         showDebugInfo.toggle()
                     } label: {
                         Image(systemName: showDebugInfo ? "info.circle.fill" : "info.circle")
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.CT.onMedia)
                     }
+                    .accessibilityLabel(Text(LocalizedStringKey("diagnostics")))
                 }
                 #endif
             }
@@ -96,6 +117,9 @@ struct QRScannerView: View {
             .onChange(of: scanner.scannedCode) { _, newValue in
                 if let code = newValue { handleScannedCode(code) }
             }
+            .onChange(of: pickedPhoto) { _, item in
+                if let item { Task { await readPhoto(item) } }
+            }
         }
     }
 
@@ -105,37 +129,70 @@ struct QRScannerView: View {
         VStack(spacing: 14) {
             Text("scan_qr_code")
                 .font(CTFont.ui(17, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(Color.CT.onMedia)
 
             Text("position_qr_code_within_frame")
                 .font(CTFont.ui(15))
-                .foregroundColor(.white.opacity(0.8))
+                .foregroundColor(Color.CT.onMediaDim)
 
-            Button { handleClipboardPaste() } label: {
-                Label("paste_invite_link", systemImage: "doc.on.clipboard")
-                    .font(CTFont.ui(15))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.15))
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
+            // Side by side while they fit, stacked on a narrow screen or a large type size.
+            ViewThatFits {
+                HStack(spacing: CTSpace.s) { pasteButton; photoButton }
+                VStack(spacing: CTSpace.s) { pasteButton; photoButton }
             }
-            .accessibilityIdentifier(A11y.QRScanner.paste)
 
             if testMode {
                 Button { simulateQRCodeScan() } label: {
                     Label("Simulate QR Scan", systemImage: "camera.viewfinder")
                         .padding()
-                        .background(Color.blue)
-                        .foregroundColor(.white)
+                        .background(Color.CT.accent)
+                        .foregroundColor(Color.CT.onFill)
                         .cornerRadius(8)
                 }
             }
         }
         .padding()
-        .background(Color.black.opacity(0.7))
+        .background(Color.CT.mediaGround.opacity(0.7))
         .cornerRadius(12)
         .padding(.horizontal)
+    }
+
+    /// Nobody has shown a code for a while: the camera is off until somebody is there again.
+    private var restingPanel: some View {
+        VStack(spacing: CTSpace.s) {
+            Text("scanner_camera_resting")
+                .font(CTFont.ui(15))
+                .foregroundColor(Color.CT.onMedia)
+                .multilineTextAlignment(.center)
+            Button { scanner.startScanning() } label: {
+                Label("continue", systemImage: "camera").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.resume)
+        }
+        .padding()
+        .background(Color.CT.mediaGround.opacity(0.7))
+        .cornerRadius(12)
+        .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private var pasteButton: some View {
+        if acceptsPaste {
+            Button { handleClipboardPaste() } label: {
+                Label("paste_invite_link", systemImage: "doc.on.clipboard").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.paste)
+        }
+    }
+
+    @ViewBuilder
+    private var photoButton: some View {
+        if acceptsImages {
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                Label("qr_from_photo", systemImage: "photo").scannerCapsule()
+            }
+            .accessibilityIdentifier(A11y.QRScanner.photo)
+        }
     }
 
     // MARK: - Debug Panel
@@ -144,9 +201,9 @@ struct QRScannerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Camera Debug Info")
                 .font(.headline)
-                .foregroundColor(.white)
+                .foregroundColor(Color.CT.onMedia)
 
-            Divider().background(Color.white)
+            Divider().background(Color.CT.onMedia)
 
             debugInfoRow("Session Ready",
                          value: scanner.isSessionReady ? "✅ Yes" : "❌ No",
@@ -166,21 +223,21 @@ struct QRScannerView: View {
                 .font(.caption)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.blue)
-                .foregroundColor(.white)
+                .background(Color.CT.accent)
+                .foregroundColor(Color.CT.onFill)
                 .cornerRadius(6)
             }
             .padding(.top, 4)
         }
         .padding()
-        .background(Color.black.opacity(0.85))
+        .background(Color.CT.mediaGround.opacity(0.85))
         .cornerRadius(12)
         .padding(.horizontal)
     }
 
     private func debugInfoRow(_ label: String, value: String, color: Color) -> some View {
         HStack {
-            Text(label + ":").font(.caption).foregroundColor(.gray)
+            Text(label + ":").font(.caption).foregroundColor(Color.CT.textDim)
             Text(value).font(.caption).foregroundColor(color)
         }
     }
@@ -216,8 +273,7 @@ struct QRScannerView: View {
 
     private func simulateQRCodeScan() {
         let generator = InviteGenerator()
-        guard let userId = AuthSessionManager.shared.currentUserId,
-              let deviceId = KeychainManager.shared.loadDeviceID() else {
+        guard let userId = AuthSessionManager.shared.currentUserId else {
             Log.info("No authenticated user — cannot simulate invite")
             return
         }
@@ -225,7 +281,7 @@ struct QRScannerView: View {
             // Not journalled: this mints an invite to feed straight back into the scanner
             // on this same device, so it is never handed to anyone and listing it under
             // "issued invites" would be a row the user cannot account for.
-            let testCode = try generator.generateDeepLink(userId: userId, deviceId: deviceId, useHTTPS: false)
+            let testCode = try generator.generateLink(userId: userId, server: ServerConfig.inviteHost)
             Log.info("QRScannerView: Simulating Dynamic Invite scan")
             handleScannedCode(testCode.artifact)
         } catch {
@@ -242,6 +298,21 @@ struct QRScannerView: View {
         }
         Log.debug("QRScannerView: pasting from clipboard: \(text.prefix(80))", category: "QRScannerView")
         handleScannedCode(text)
+    }
+
+    /// A picture from Photos: its codes, through the same `handleScannedCode` as the camera.
+    private func readPhoto(_ item: PhotosPickerItem) async {
+        pickedPhoto = nil
+        let data = try? await item.loadTransferable(type: Data.self)
+        let codes = await Task.detached(priority: .userInitiated) {
+            data.map(QRImageDecoder.codes(inImageData:)) ?? []
+        }.value
+        guard let code = QRScanRouter.pick(codes) else {
+            dismiss()
+            ErrorRouter.shared.report(.said(UserText("qr_no_code_in_image")))
+            return
+        }
+        handleScannedCode(code)
     }
 
     private func checkCameraPermission() {
@@ -264,18 +335,9 @@ struct QRScannerView: View {
 
     private func handleScannedCode(_ code: String) {
         scanner.stopScanning()
-        let normalized = normalizeScannedCode(code)
-        Log.debug("QRScannerView: scanned=\(code.prefix(120)), normalized=\(normalized.prefix(120))", category: "QRScannerView")
+        Log.debug("QRScannerView: scanned=\(Log.link(code))", category: "QRScannerView")
 
-        // Compact binary invite in QR byte mode (AVFoundation may surface as Latin-1 string).
-        if let binary = InviteBinaryCodec.dataFromLatin1QRString(code),
-           InviteObject.isCompactBinary(binary) {
-            let encoded = InviteBinaryCodec.base64URLEncode(binary)
-            deliverScannedInvite("konstruct://add?invite=\(encoded)")
-            return
-        }
-
-        switch QRScanRouter.route(normalized) {
+        switch QRScanRouter.resolve(scanned: code) {
         case .deliver(let payload):
             deliverScannedInvite(payload)
         case .invalid:
@@ -294,17 +356,18 @@ struct QRScannerView: View {
         #endif
         onCodeScanned(payload)
     }
+}
 
-
-    private func normalizeScannedCode(_ code: String) -> String {
-        var value = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasPrefix("https://https://") {
-            value = value.replacingOccurrences(of: "https://https://", with: "https://")
-        } else if value.hasPrefix("http://https://") {
-            value = value.replacingOccurrences(of: "http://https://", with: "https://")
-        }
-        if value.hasPrefix("konstruct.cc/") { value = "https://\(value)" }
-        return value
+private extension View {
+    /// The scanner's secondary actions over the camera: paste, from photo.
+    nonisolated func scannerCapsule() -> some View {
+        font(CTFont.ui(15))
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.CT.onMedia.opacity(0.15))
+            .foregroundColor(Color.CT.onMedia)
+            .clipShape(Capsule())
     }
 }
 
@@ -359,16 +422,57 @@ private struct ScannerCornerBrackets: Shape {
     }
 }
 
+// MARK: - How long the camera looks
+
+/// Ends a look nobody answers. A camera left open heats the phone: on a 13 mini at a charger the
+/// system reported `serious` after four and a half minutes, with the app itself at 0.1% of the
+/// processor (vault todo 466).
+@MainActor
+@Observable
+final class CameraWatch {
+    /// The camera is off because the time ran out, not because a code was read or the screen left.
+    private(set) var isResting = false
+
+    @ObservationIgnored private let limit: Duration
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    init(limit: Duration = .seconds(60)) { self.limit = limit }
+
+    /// The camera is on. `stop` turns it off when the time is over; a new start counts from zero.
+    func started(stop: @escaping @MainActor () -> Void) {
+        ended()
+        timer = Task { [weak self, limit] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, let self else { return }
+            isResting = true
+            stop()
+        }
+    }
+
+    /// A code was read, or the screen is gone.
+    func ended() {
+        timer?.cancel()
+        timer = nil
+        isResting = false
+    }
+}
+
 // MARK: - QR Code Scanner Logic
+@MainActor
 @Observable
 class QRCodeScanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     var scannedCode: String?
     var isSessionReady = false  // ✅ NEW: Track when session is ready
 
+    let watch = CameraWatch()
+
     private var captureSession: AVCaptureSession?
     private var previewLayer: AVCaptureVideoPreviewLayer?
 
     func startScanning() {
+        // After a rest: the preview on screen is this session's.
+        if let captureSession { return run(captureSession) }
+
         // FIX: Setup session SYNCHRONOUSLY first
         let session = AVCaptureSession()
 
@@ -411,26 +515,43 @@ class QRCodeScanner: NSObject, AVCaptureMetadataOutputObjectsDelegate {
             Log.debug("Camera session ready")
         }
 
+        run(session)
+    }
+
+    private func run(_ session: AVCaptureSession) {
+        watch.started { [weak self] in self?.captureSession?.stopRunning() }
         // Only startRunning() is async - setup is sync
+        // startRunning() blocks, so Apple has it run off the main thread; this block is the
+        // only thing handed the session, and stopScanning() calls stopRunning(), which AVFoundation allows from any thread.
+        nonisolated(unsafe) let sessionToStart = session
         DispatchQueue.global(qos: .userInitiated).async {
-            session.startRunning()
+            sessionToStart.startRunning()
             Log.debug("Camera session started")
         }
     }
 
     func stopScanning() {
+        watch.ended()
         captureSession?.stopRunning()
     }
 
-    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
+    nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        // Delivered on DispatchQueue.main (see setMetadataObjectsDelegate). The AVFoundation
+        // objects are read here; only the plain values cross into the main actor.
+        let readable = metadataObjects.first as? AVMetadataMachineReadableCodeObject
+        let isCode = readable != nil
+        let value = readable?.stringValue
+        MainActor.assumeIsolated { handleMetadata(isCode: isCode, stringValue: value) }
+    }
+
+    private func handleMetadata(isCode: Bool, stringValue: String?) {
         guard scannedCode == nil else { return }
-        guard let metadataObject = metadataObjects.first,
-              let readableObject = metadataObject as? AVMetadataMachineReadableCodeObject else { return }
+        guard isCode else { return }
 
         // Prefer stringValue (UTF-8 text / base64url invite QR). For legacy byte-mode
         // CIv1 codes, AVFoundation may still surface a Latin-1 stringValue — recovery
         // happens in handleScannedCode. If both are nil, the frame is a no-op.
-        guard let stringValue = readableObject.stringValue, !stringValue.isEmpty else {
+        guard let stringValue, !stringValue.isEmpty else {
             #if DEBUG
             Log.debug(
                 "QRScanner: QR detected but stringValue nil/empty (byte-mode without Latin-1 surface?)",
@@ -507,17 +628,35 @@ struct QRCodeScannerViewRepresentable: UIViewRepresentable {
 
 #Preview {
     QRScannerView { code in
-        Log.info("Scanned: \(code)")
+        Log.info("Scanned: \(Log.link(code))")
     }
 }
 
 #else
 import SwiftUI
+import UniformTypeIdentifiers
 
-// macOS stub: QR scanning via camera is not available on macOS.
-// Contacts can be added manually or via drag-and-drop of QR code images.
+// macOS: no camera to scan with, so a QR comes from an image file — a screenshot of an
+// invite, the PNG of a VEIL front — through the same `QRScanRouter` as the phone's camera
+// (vault todo 376).
 struct QRScannerView: View {
+    /// Kept for the iOS signature; a Mac has only the file path.
+    let acceptsImages: Bool
+    /// Where the picture comes from, when it is not an invite.
+    let imageHint: LocalizedStringKey
     let onCodeScanned: (String) -> Void
+
+    init(
+        acceptsImages: Bool = true, acceptsPaste: Bool = true, imageHint: LocalizedStringKey? = nil,
+        onCodeScanned: @escaping (String) -> Void
+    ) {
+        self.acceptsImages = acceptsImages
+        self.imageHint = imageHint ?? "qr_scanning_unavailable_mac_hint"
+        self.onCodeScanned = onCodeScanned
+    }
+
+    @State private var importing = false
+    @State private var failure: LocalizedStringKey?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -527,12 +666,45 @@ struct QRScannerView: View {
             Text(LocalizedStringKey("qr_scanning_unavailable_mac"))
                 .font(CTFont.ui(17, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text(LocalizedStringKey("qr_scanning_unavailable_mac_hint"))
+            Text(imageHint)
                 .font(CTFont.ui(15))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
+            if acceptsImages {
+                CTButton(label: NSLocalizedString("qr_from_image", comment: ""), systemImage: "photo", role: .secondary) {
+                    importing = true
+                }
+                .accessibilityIdentifier(A11y.QRScanner.photo)
+            }
+            if let failure {
+                Text(failure)
+                    .font(CTFont.ui(13))
+                    .foregroundStyle(Color.CT.danger)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(40)
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            read(url)
+        }
+    }
+
+    private func read(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let codes = (try? Data(contentsOf: url)).map(QRImageDecoder.codes(inImageData:)) ?? []
+        guard let code = QRScanRouter.pick(codes) else {
+            failure = "qr_no_code_in_image"
+            return
+        }
+        switch QRScanRouter.resolve(scanned: code) {
+        case .deliver(let payload):
+            failure = nil
+            onCodeScanned(payload)
+        case .invalid:
+            failure = "invalid_qr_code_construct"
+        }
     }
 }
 #endif

@@ -15,11 +15,15 @@ struct IOSMessageInputView: View {
     private static let attachmentPreviewSpacing: CGFloat = ChatUIConstants.InputBar.attachFieldGap
 
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
+    @Binding var droppedImages: [DroppedPicture]
+    /// Files another screen put into this chat's composer (`ComposerFileDrafts`).
+    @Binding var droppedFileURLs: [URL]
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
     /// From the picker's Stickers tab. Sends at once — no composer strip.
     var onSendSticker: ((StickerReference) -> Void)? = nil
@@ -69,6 +73,11 @@ struct IOSMessageInputView: View {
             attachments.appendDroppedImages(newImages)
             droppedImages.removeAll()
         }
+        .onChange(of: droppedFileURLs) { _, files in
+            guard !files.isEmpty else { return }
+            attachments.handlePickedFiles(files)
+            droppedFileURLs.removeAll()
+        }
         .sheet(isPresented: $showMediaPicker) {
             MediaPickerSheet(
                 maxSelection: 99,
@@ -86,12 +95,12 @@ struct IOSMessageInputView: View {
 
     /// Where a tap on the queued attachment at `index` goes.
     ///
-    /// An image is opened in the editor directly; the review pager is for video, which has no
-    /// editor. An index the strip and the store disagree about (the strip drops attachments with no
+    /// A photo is opened in the editor directly; the review pager is for a video or an animation,
+    /// which have no editor. An index the strip and the store disagree about (the strip drops attachments with no
     /// poster frame) falls back to the review rather than opening an editor on the wrong photo.
     private func tapTarget(at index: Int) -> AttachmentTapTarget {
         guard attachments.selectedAttachments.indices.contains(index),
-              attachments.selectedAttachments[index].kind == .image else {
+              attachments.selectedAttachments[index].isEditable else {
             return .review(index: index)
         }
         return .edit(index: index)
@@ -101,16 +110,16 @@ struct IOSMessageInputView: View {
     private func attachmentDestination(_ target: AttachmentTapTarget) -> some View {
         switch target {
         case .edit(let index):
-            if attachments.selectedAttachments.indices.contains(index),
-               let image = attachments.selectedAttachments[index].displayImage {
+            if attachments.selectedAttachments.indices.contains(index) {
                 MediaEditorView(
-                    image: image,
+                    attachment: attachments.selectedAttachments[index],
                     onConfirm: { edited in
                         attachments.replaceImage(at: index, with: edited)
                         attachmentTap = nil
                     },
                     onCancel: { attachmentTap = nil }
                 )
+                .sheetNavigation(closes: false)
             }
         case .review(let index):
             AttachmentReviewView(
@@ -254,6 +263,7 @@ struct IOSMessageInputView: View {
             MessageInputTextBar(
                 text: $text,
                 canSend: canSend,
+                limit: attachments.textLimit,
                 onSend: sendMessage,
                 onStartVoice: startVoiceRecording,
                 onStartVideoNote: { isRecordingVideoNote = true }
@@ -265,7 +275,7 @@ struct IOSMessageInputView: View {
         // stack above, and two covers on one view do not both present.
         .fullScreenCover(isPresented: $isRecordingVideoNote) {
             VideoNoteRecordingView(
-                onSend: { note in onSend([note], []) },
+                onSend: { note in _ = onSend([note], []) },
                 onClose: { isRecordingVideoNote = false }
             )
             .presentationBackground(.clear)
@@ -312,7 +322,7 @@ struct IOSMessageInputView: View {
     private func sendMessage() {
         // Quality is stamped by the media picker (or camera/drop helpers below).
         // Do not batch-overwrite here — that used to fight the picker's HD / video menu.
-        onSend(attachments.selectedAttachments, attachments.selectedFileURLs)
+        guard onSend(attachments.selectedAttachments, attachments.selectedFileURLs) else { return }
         attachments.clear()
     }
 
@@ -354,17 +364,19 @@ struct CameraPickerView: UIViewControllerRepresentable {
 
 #Preview("Input") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
+    @Previewable @State var droppedFiles: [URL] = []
 
     VStack {
         Spacer()
         IOSMessageInputView(
             text: $text,
             droppedImages: $dropped,
+            droppedFileURLs: $droppedFiles,
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

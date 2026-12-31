@@ -24,6 +24,7 @@ actor ServerKeyManager {
     private static let cacheAgeKey = "construct.server.token_enc_pub.fetched_at"
     private static let cacheTTL: TimeInterval = 24 * 3600
     private static let delegationsKey = "construct.server.trust_delegations"
+    private static let trustAnsweredKey = "construct.server.trust_answered_at"
 
     /// Delegations of the server's hybrid signing keys (`server_trust.delegations`), as last
     /// served. Public data: each is signed by the offline root, and the core keeps only those a
@@ -33,12 +34,21 @@ actor ServerKeyManager {
     }
 
     /// Replaced whole when served: the server serves every delegation a client may still need.
-    /// Kept when nothing is served — a server that does not serve them yet says nothing. The same
-    /// rule for both carriers, `/.well-known` and `ServerTrustService`.
+    /// Kept when nothing is served — a server that does not serve them yet says nothing.
     nonisolated static func storeServerDelegations(_ delegations: [Data]) {
         guard !delegations.isEmpty else { return }
         UserDefaults.standard.set(delegations, forKey: delegationsKey)
         Log.info("ServerKeyManager: \(delegations.count) server key delegation(s) cached", category: "Stealth")
+    }
+
+    /// When `ServerTrustService` last answered, Unix seconds; nil: never. Its own date: the token
+    /// key's is renewed by every sender certificate, which brings no delegations.
+    nonisolated static func serverTrustAnsweredAt() -> Int64? {
+        (UserDefaults.standard.object(forKey: trustAnsweredKey) as? NSNumber)?.int64Value
+    }
+
+    nonisolated static func noteServerTrustAnswered(at date: Date = Date()) {
+        UserDefaults.standard.set(Int64(date.timeIntervalSince1970), forKey: trustAnsweredKey)
     }
 
     // MARK: - Public API
@@ -49,6 +59,11 @@ actor ServerKeyManager {
         guard let data = UserDefaults.standard.data(forKey: Self.cacheKey),
               data.count == 32 else { return nil }
         return try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: data)
+    }
+
+    /// The cached token-encryption key's 32 bytes, as the core takes it (`TokenWallet.spend`).
+    func tokenEncryptionKeyBytes() -> Data? {
+        tokenEncryptionKey()?.rawRepresentation
     }
 
     /// Whether a usable token-encryption key is cached. Callers peek this BEFORE consuming
@@ -97,14 +112,11 @@ actor ServerKeyManager {
     /// Fetch the token encryption key from the server if the cache is stale or missing.
     ///
     /// Under VEIL `on` the well-known is not fetched: it is a plain HTTPS request to the API host,
-    /// outside the tunnel (`decisions/veil-on-never-goes-direct.md`). The delegations are asked of
-    /// `ServerTrustService` instead; the token key arrives over gRPC anyway (`cacheFromGRPC`).
+    /// outside the tunnel (`decisions/veil-on-never-goes-direct.md`). The token key arrives over
+    /// gRPC anyway (`cacheFromGRPC`), and the delegations are `ServerTrustRefresh`'s in every mode.
     func prefetch() async {
         guard let url = Self.wellKnownURL(host: GRPCChannelManager.shared.currentHost,
-                                          mode: VeilProxyStore.loadMode()) else {
-            await ServerTrustClient.refresh()
-            return
-        }
+                                          mode: VeilProxyStore.loadMode()) else { return }
         let fetchedAt = UserDefaults.standard.double(forKey: Self.cacheAgeKey)
         let age = Date().timeIntervalSince1970 - fetchedAt
         guard age > Self.cacheTTL || UserDefaults.standard.data(forKey: Self.cacheKey) == nil else {
@@ -131,9 +143,6 @@ actor ServerKeyManager {
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 Log.debug("ServerKeyManager: token_encryption_key missing or invalid in well-known", category: "Stealth")
                 return
-            }
-            if let list = (json["server_trust"] as? [String: Any])?["delegations"] as? [String] {
-                Self.storeServerDelegations(list.compactMap { Data(base64Encoded: $0) })
             }
             let rootKey = json["token_encryption_key"] as? String
             let serverSection = json["server"] as? [String: Any]

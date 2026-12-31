@@ -7,6 +7,7 @@
 //
 
 import CoreData
+import os
 import XCTest
 @testable import Construct_Messenger
 
@@ -42,11 +43,11 @@ final class TranscriptWindowTests: XCTestCase {
 
     @discardableResult
     private func add(_ n: Int, body: String? = nil, type: MessageContentType = .regular, chat: String? = nil,
-                     status: DeliveryStatus = .delivered) throws -> String {
+                     status: DeliveryStatus = .delivered, orderKey: String? = nil) throws -> String {
         let id = String(format: "m%05d", n)
         try store.insert(MessageRecord(
             id: id, chatId: chat ?? chatId, fromUserId: "peer", toUserId: "me", isSentByMe: false,
-            timestamp: Date(timeIntervalSince1970: TimeInterval(n)), orderKey: key(n),
+            timestamp: Date(timeIntervalSince1970: TimeInterval(n)), orderKey: orderKey ?? key(n),
             body: LocalMessagePayload.encodeText(body ?? "message \(n)"), contentType: type,
             deliveryStatus: status, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
             replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil,
@@ -87,6 +88,19 @@ final class TranscriptWindowTests: XCTestCase {
     /// of them at the tip does not open the chat short of a page.
     /// Mutation: drop the receipt check in `visible` — the receipt shows; read one page only in
     /// `readFirstPage` — the window opens with fewer rows.
+    /// The view asks for one page per visit to the top, so a page has to bring rows.
+    func testARunOfHiddenRowsIsNotAPage() throws {
+        for n in 1...10 { try add(n) }
+        for n in 11...60 { try add(n, type: .sessionPing) }
+        for n in 61...90 { try add(n) }
+        let window = open()
+        XCTAssertEqual(window.rows.count, 30)
+        window.loadMore()
+        XCTAssertEqual(window.rows.first?.id, "m00001")
+        XCTAssertEqual(window.rows.count, 40)
+        XCTAssertFalse(window.hasMore)
+    }
+
     func testWhatIsNeverABubbleIsNotARow() throws {
         for n in 1...30 { try add(n) }
         try add(31, body: "__session_ping")
@@ -139,16 +153,17 @@ final class TranscriptWindowTests: XCTestCase {
         let window = open()
         let entry = try XCTUnwrap(window.entries.first)
 
-        var listChanged = false
-        withObservationTracking { _ = window.entries } onChange: { listChanged = true }
+        // `onChange` is `@Sendable`; a lock rather than a captured `var`.
+        let listChanged = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking { _ = window.entries } onChange: { listChanged.withLock { $0 = true } }
         try store.setDeliveryStatus(id, .sent)
         await eventually { entry.row.deliveryStatus == .sent }
-        XCTAssertFalse(listChanged, "a status is one row's business")
+        XCTAssertFalse(listChanged.withLock { $0 }, "a status is one row's business")
         XCTAssertTrue(window.entries.first === entry)
 
         try add(3)
         await eventually { window.entries.count == 3 }
-        XCTAssertTrue(listChanged, "a new row is the list's")
+        XCTAssertTrue(listChanged.withLock { $0 }, "a new row is the list's")
     }
 
     /// A row carries no text: emptied as `UnsealedMemory` empties it, the text is read again from
@@ -174,6 +189,53 @@ final class TranscriptWindowTests: XCTestCase {
         XCTAssertEqual(window.rows.count, 30)
     }
 
+    /// A chat that begins with our message: the row sits on the `pending` key until the server
+    /// places it below, and what the peer writes then lands below that key too. Both stay on
+    /// screen. The 2026-10-21 defect: a chat opened from a scanned invite went blank after the
+    /// first send and stayed blank until it was opened again.
+    /// Mutation: read from the oldest row's key when the window holds the whole chat — the placed
+    /// row and the reply drop out.
+    func testAChatThatBeginsWithOurSendKeepsItOnceTheServerPlacesIt() async throws {
+        let window = open()
+        XCTAssertEqual(window.rows.count, 0)
+        try addOurs(1, orderKey: ServerMessageOrder.pending(localMessageId: "m00001", composedAt: Date(timeIntervalSince1970: 0)))
+        await eventually { window.rows.map(\.id) == ["m00001"] }
+        try store.setOrderKey("m00001", serverKey(1))
+        try add(2, orderKey: serverKey(2))
+        await eventually { window.rows.map(\.id) == ids(1...2) }
+    }
+
+    /// The peer's reply arrives while our first message is still unplaced: it is below the
+    /// pending key and is shown all the same, above our bubble until that is placed.
+    /// Mutation: as above — the reply never appears.
+    func testAReplyBeforeOurSendIsPlacedIsShown() async throws {
+        let window = open()
+        try addOurs(5, orderKey: ServerMessageOrder.pending(localMessageId: "m00005", composedAt: Date(timeIntervalSince1970: 0)))
+        await eventually { window.rows.count == 1 }
+        try add(2, orderKey: serverKey(2))
+        await eventually { window.rows.map(\.id) == ["m00002", "m00005"] }
+    }
+
+    /// A key as the server gives one: digits, below the `pending` key. The `k…` keys of `add` are
+    /// letters and sort above it, which is not what a real chat holds.
+    private func serverKey(_ n: Int) -> String {
+        ServerMessageOrder.key(serverTimestampMilliseconds: Int64(1_000 + n), sequence: 0)!
+    }
+
+    @discardableResult
+    private func addOurs(_ n: Int, orderKey: String) throws -> String {
+        let id = String(format: "m%05d", n)
+        try store.insert(MessageRecord(
+            id: id, chatId: chatId, fromUserId: "me", toUserId: "peer", isSentByMe: true,
+            timestamp: Date(timeIntervalSince1970: TimeInterval(n)), orderKey: orderKey,
+            body: LocalMessagePayload.encodeText("ours \(n)"), contentType: .regular,
+            deliveryStatus: .sending, retryCount: 0, suiteId: 4, isEdited: false, editedAt: nil,
+            replyToMessageId: nil, replyQuote: nil, transcript: nil, transcriptLanguage: nil,
+            transcriptGeneratedAt: nil
+        ), searchText: nil)
+        return id
+    }
+
     /// The rows a read decrypted are not read again to be shown: the window's own read is the
     /// only one. Mutation: drop `hold` in `publish` — every bubble's text is a second read.
     func testShowingTheRowsReadsNothingAgain() throws {
@@ -185,6 +247,29 @@ final class TranscriptWindowTests: XCTestCase {
         window.start()
         for row in window.rows { _ = row.readableText; _ = row.replyQuote; _ = row.transcript }
         XCTAssertEqual(counting.singleReads, 0)
+    }
+
+    /// A photo's placeholder goes and the photo comes in one change of the list: between the two
+    /// there is no row without a body, and no shorter list. The debounce here is longer than the
+    /// test waits. Mutation: drop the `hasLost` branch — this reddens.
+    func testARowThatIsGoneLeavesAtOnceAndWithItsReplacement() async throws {
+        for n in 1...3 { try add(n) }
+        let window = TranscriptWindow(chatId: chatId, store: store, debounce: .seconds(60))
+        window.start()
+        try store.delete(["m00003"])
+        try add(4)
+        await eventually { window.entries.map(\.id) != ids(1...3) }
+        XCTAssertEqual(window.entries.map(\.id), ids(1...2) + ids(4...4))
+    }
+
+    /// A status is not a loss: it still waits with the rest. Mutation: read again for any id.
+    func testAChangedRowWaitsForTheDebounce() async throws {
+        try add(1, status: .sending)
+        let window = TranscriptWindow(chatId: chatId, store: store, debounce: .seconds(60))
+        window.start()
+        _ = try store.setDeliveryStatus("m00001", .delivered)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(window.rows.map(\.deliveryStatus), [.sending])
     }
 }
 
@@ -219,6 +304,9 @@ private final class CountingMessageStore: MessageStore, @unchecked Sendable {
     }
     func setBody(_ id: String, body: Data, searchText: String?) throws -> Bool { try base.setBody(id, body: body, searchText: searchText) }
     func setDeliveryStatus(_ id: String, _ status: DeliveryStatus) throws -> Bool { try base.setDeliveryStatus(id, status) }
+    func recordDeliveryReceipt(of peerId: String, for messageIds: [String], at receivedAt: Date) throws -> [String] {
+        try base.recordDeliveryReceipt(of: peerId, for: messageIds, at: receivedAt)
+    }
     func applySessionArchive(_ id: String, maxRetries: Int16) throws -> DeliveryStatusTransition.ArchiveOutcome? {
         try base.applySessionArchive(id, maxRetries: maxRetries)
     }

@@ -20,7 +20,6 @@ struct Construct_MessengerApp: App {
     @State private var authViewModel: AuthViewModel
     @State private var securityViewModel: SecurityViewModel
     @State private var recoveryViewModel: AccountRecoveryViewModel
-    @State private var socialRecoveryService: SocialRecoveryService
     /// Bumped when `LocalDataWipe` swaps the store for an empty one. Everything under
     /// `ContentView` is rebuilt with it, because a `@FetchRequest` that outlives the swap keeps
     /// objects from the removed store, and the next fetch on the view context throws "persistent
@@ -37,6 +36,9 @@ struct Construct_MessengerApp: App {
         let isPreview = PreviewDetector.isRunningInPreview
         // Before Core Data is touched: once moved, its old files are not opened again.
         LocalStoreImport.removeCoreDataLeftovers()
+        // Every front this install knows leaves the logs before the first line could name one.
+        LogRedaction.registerKnownFronts()
+        CoreLogLines.install()
         let importPending = !isPreview && LocalStoreImport.isDueAtLaunch
         _storeImportPending = State(initialValue: importPending)
         let container = isPreview
@@ -46,7 +48,6 @@ struct Construct_MessengerApp: App {
         _authViewModel = State(initialValue: AuthViewModel(context: container.viewContext, startRuntime: !isPreview && !importPending))
         _securityViewModel = State(initialValue: SecurityViewModel())
         _recoveryViewModel = State(initialValue: AccountRecoveryViewModel())
-        _socialRecoveryService = State(initialValue: SocialRecoveryService())
         // Eagerly load the CoreData stack so NSManagedObjectModel is registered
         // before any view body runs. On iOS 26 TabView / ZStack initialises
         // @FetchRequest for all children during the first layout pass; without
@@ -85,13 +86,13 @@ struct Construct_MessengerApp: App {
                     .environment(appDelegate.deepLinkHandler)
                     .id(storeGeneration)
             }
+            .softTopScrollEdge()
             .onReceive(NotificationCenter.default.publisher(for: .localStoreReplaced).receive(on: DispatchQueue.main)) { _ in
                 storeGeneration &+= 1
             }
             .environment(securityViewModel)
             .environment(authViewModel)   // PinLockView needs AuthViewModel for duress wipe
             .environment(recoveryViewModel)
-            .environment(socialRecoveryService)
             .task {
                 if PreviewDetector.isRunningInPreview {
                     return
@@ -103,11 +104,19 @@ struct Construct_MessengerApp: App {
                 MediaManager.shared.evictOldFiles()
                 // Packs that ship in the app, into the store once. No network; first launch only.
                 StickerService.shared.seedBundledPacks()
+                // Here and not in the Notes screen: the old list should not wait for someone to
+                // open it. After the import, which `StoreImportView` holds this task back for.
+                do {
+                    try LegacyNotes.moveOutOfDefaults()
+                    try LegacyNotes.moveIntoNotes()
+                } catch {
+                    Log.error("Notes: the old list not moved, next launch tries again — \(error)", category: "Storage")
+                }
                 StorageMigrationService.shared.migrateIfNeeded(
                     context: rootContainer.viewContext
                 )
                 // Start VEIL proxy if user has it enabled — async to allow .well-known cert fetch
-                await VeilProxyManager.shared.startIfEnabled()
+                await VeilProxyManager.shared.startIfNeeded()
                 // Kick the TransportRouter FSM into action. If the initial state demands ICE
                 // (mode=.on or censored region), this triggers the first proxy probe.
                 await TransportRouter.shared.bootstrap()
@@ -144,7 +153,7 @@ struct Construct_MessengerApp: App {
         // chrome's monospace at 17 pt, on the headline curve. Bar items are the
         // label colour (`barItem()`), the accent only on a confirming action.
         let titleSize = UIFontMetrics(forTextStyle: .headline).scaledValue(for: 17)
-        let titleFont = UIFont(name: "JetBrainsMono-SemiBold", size: titleSize)
+        let titleFont = UIFont(name: "OpenMono-SemiBold", size: titleSize)
             ?? .monospacedSystemFont(ofSize: titleSize, weight: .semibold)
         UINavigationBar.appearance().titleTextAttributes = [
             .foregroundColor: bright,

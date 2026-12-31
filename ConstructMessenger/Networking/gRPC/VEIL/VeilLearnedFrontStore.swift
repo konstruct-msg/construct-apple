@@ -28,7 +28,7 @@ import Foundation
 
 /// One front learned from a signature-verified blob.
 struct VeilLearnedFront: Codable, Equatable {
-    /// `host:port`, lowercased — the exact key `ConnectionLoopRelayBridge.buildRelay`
+    /// `host:port`, lowercased — the exact key `RelaySnapshot.buildRelay`
     /// and `VeilRelayTrust.verify` look up.
     let address: String
     /// TLS SNI to present.
@@ -149,7 +149,7 @@ final class VeilLearnedFrontKeychain: VeilLearnedFrontPersistence {
 /// Thread-safe, nonisolated access to the learned fronts.
 ///
 /// Nonisolated and synchronous because the consumers are: `VeilRelayTrust.verify`,
-/// `ConnectionLoopRelayBridge.buildRelay` and `VeilRelaySelector.cachedRelayAddresses()`
+/// `RelaySnapshot.buildRelay` and `VeilRelaySelector.cachedRelayAddresses()`
 /// — all called from non-async contexts on arbitrary threads, same as `DiscoveredRelayStore`.
 final class VeilLearnedFrontStore: @unchecked Sendable {
 
@@ -158,6 +158,10 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     private let lock = NSLock()
     private let persistence: VeilLearnedFrontPersistence
     private var cache: [VeilLearnedFront]?
+    /// Address → the pin a dial to it did not meet. Of this process only: whether a network forges
+    /// certificates is the network's doing (decisions/no-client-side-network-learning.md), and the
+    /// next dial finds out again.
+    private var disputed: [String: String] = [:]
 
     /// Non-private so tests can inject in-memory persistence.
     init(persistence: VeilLearnedFrontPersistence) {
@@ -192,10 +196,37 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     }
 
     /// The most recently learned front — the one a fresh import means to be used, which
-    /// `RelayPool.best()` would not otherwise pick (it prefers fewest failures, and a
-    /// seed relay starts at zero).
+    /// `RelayPool.order` would not lead with once it has failed.
     func mostRecent() -> VeilLearnedFront? {
         lock.withLock { loadLocked().first }
+    }
+
+    // MARK: What a dial met
+
+    /// Whether a dial to `address` met another key than the one held, and none since met this one.
+    /// Only then does a signed offer with a new key count (`judgeFrontPin`). The front is not
+    /// deleted: whoever can answer for its address with a certificate of their own could otherwise
+    /// delete every front a device has.
+    func isDisputed(_ address: String) -> Bool {
+        let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lock.withLock {
+            guard let pin = disputed[key] else { return false }
+            return loadLocked().first { $0.address == key }?.spki == pin
+        }
+    }
+
+    /// A handshake with `address` ended: the front showed the key of `pin`, or another one.
+    func met(_ address: String, pin: String, itsKey: Bool) {
+        let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let pin = pin.lowercased()
+        let news = lock.withLock { () -> Bool in
+            if itsKey {
+                if disputed[key] == pin { disputed[key] = nil }
+                return false
+            }
+            return disputed.updateValue(pin, forKey: key) != pin
+        }
+        if news { Log.error("VEIL learned: \(address) answers with another key", category: "VEIL") }
     }
 
     // MARK: Writes
@@ -208,6 +239,8 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     /// refusal to import, never as a reason to dial the address unpinned.
     @discardableResult
     func save(address: String, sni: String, spki: String, now: Date = Date()) -> Bool {
+        // Before either log line below names it — refused or not, it is a front (TODO 135).
+        LogRedaction.register([address, sni])
         guard let entry = VeilLearnedFrontCore.normalize(
             address: address, sni: sni, spki: spki, now: now
         ) else {
@@ -229,6 +262,7 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     func remove(_ address: String) -> Bool {
         let key = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return lock.withLock {
+            disputed[key] = nil
             let remaining = loadLocked().filter { $0.address != key }
             return persistLocked(remaining)
         }
@@ -238,6 +272,7 @@ final class VeilLearnedFrontStore: @unchecked Sendable {
     func clear() {
         lock.withLock {
             cache = []
+            disputed = [:]
             persistence.clear()
         }
     }

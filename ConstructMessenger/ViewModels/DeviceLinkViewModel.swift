@@ -18,7 +18,7 @@ final class DeviceLinkViewModel {
 
     // MARK: - State (Device A)
 
-    /// QR content to display: "konstruct://link?token=<linkToken>"
+    /// QR content to display: "konstruct://link?token=<linkToken>&fp=<hex>&s=<hex>"
     var qrContent: String? = nil
     /// When the current link token expires.
     var tokenExpiresAt: Date? = nil
@@ -37,7 +37,7 @@ final class DeviceLinkViewModel {
     // MARK: - State (New Device → Join Request flow)
 
     /// QR content encoding this device's join request, e.g.:
-    /// "konstruct://link-to-me?id=<deviceId>&pubkey=<base64>&name=<name>&platform=<platform>"
+    /// "konstruct://link-to-me?id=<deviceId>&pubkey=<base64>&fp=<hex>&name=<name>&platform=<platform>"
     var joinRequestQRContent: String? = nil
     /// True while the new device is waiting for the existing device to approve the join request.
     var isWaitingForApproval: Bool = false
@@ -46,13 +46,21 @@ final class DeviceLinkViewModel {
     /// Flow B: pending_device_id the phone just approved (for auto history-sync pairing).
     private(set) var approvedJoinPendingId: String? = nil
 
+    /// What the new device's QR says.
     struct PendingApprovalInfo {
+        let deviceId: String
+        let identityPublic: Data
+        /// Nil: a client older than device certificates.
+        let fingerprint: Data?
+        /// Answered on approval, so the new device knows which one let it in. Nil in an older code.
+        let secret: Data?
         let deviceName: String
-        let scannedURL: String
     }
 
     private var pollingTask: Task<Void, Never>? = nil
     private var joinDeviceId: String? = nil
+    /// Flow B: what the approving device answered to the secret in our QR.
+    private var approverProof = Data()
 
     // MARK: - Device A: Generate QR
 
@@ -64,13 +72,17 @@ final class DeviceLinkViewModel {
 
         do {
             let result = try await AuthServiceClient.shared.initiateDeviceLink()
-            var url = "konstruct://link?token=\(result.token)"
+            var fingerprint: Data?
             if let identity = try? CryptoManager.shared.localBundlePublicKeys().identityPublic,
                let hybrid = CryptoManager.shared.hybridIdentityPublicKey(),
                !hybrid.isEmpty {
-                let fp = historyQrFingerprint(identityPublic: identity, hybridPublic: hybrid)
-                url += "&fp=" + fp.map { String(format: "%02x", $0) }.joined()
+                fingerprint = historyQrFingerprint(identityPublic: identity, hybridPublic: hybrid)
             }
+            // The secret the new device proves its keys under, so this device can vouch for them
+            // (device certificates). It is in the QR and nowhere else — never sent to the server.
+            let linkSecret = newDeviceLinkSecret()
+            let url = try deviceLinkOfferQr(token: result.token, fingerprint: fingerprint, secret: linkSecret)
+            DeviceCertificateIssuer.shared.awaitLink(token: result.token, secret: linkSecret)
             qrContent = url
             tokenExpiresAt = Date(timeIntervalSince1970: TimeInterval(result.expiresAt))
             Log.info("Device link QR generated — expires \(result.expiresAt)", category: "DeviceLink")
@@ -79,7 +91,11 @@ final class DeviceLinkViewModel {
             // a DEBUG build it also goes to the log, where `scripts/two_sims.sh link` reads it and
             // pastes it into the other simulator's scanner. Release builds never print it: it
             // authorises joining this account, and the log is exportable from Settings.
+            // Beta is Release + DEBUG and runs on testers' phones, whose logs they export: the
+            // token goes to the log on a simulator only, where the stand needs it.
+            #if targetEnvironment(simulator)
             Log.debug("DeviceLink stand token: \(url)", category: "DeviceLink")
+            #endif
             #endif
         } catch {
             errorMessage = localizedError(error)
@@ -95,31 +111,29 @@ final class DeviceLinkViewModel {
 
     // MARK: - Device B: Scan and confirm
 
-    /// Updated scanAndLink — dispatches based on URL scheme.
+    /// A scanned code: the account's device offering to link us, or a new device asking to join.
     func scanAndLink(scannedURL: String) async {
-        if scannedURL.hasPrefix("konstruct://link-to-me") {
-            // Parse join request and surface a confirmation dialog in the view.
-            guard let components = URLComponents(string: scannedURL),
-                  let name = components.queryItems?
-                      .first(where: { $0.name == "name" })?.value?
-                      .removingPercentEncoding
-            else {
-                errorMessage = NSLocalizedString("device_link_invalid_qr", comment: "")
-                return
+        switch readDeviceLinkQr(text: scannedURL) {
+        case .joinRequest(let deviceId, let identityPublic, let fingerprint, let secret, let name, _):
+            // Surface a confirmation dialog in the view.
+            pendingApproval = PendingApprovalInfo(
+                deviceId: deviceId, identityPublic: identityPublic, fingerprint: fingerprint, secret: secret,
+                deviceName: name
+            )
+        case .offer(let token, let fingerprint, let secret):
+            if let fingerprint {
+                DeviceLinkPendingPin.store(fingerprint, forToken: token)
             }
-            pendingApproval = PendingApprovalInfo(deviceName: name, scannedURL: scannedURL)
-        } else if let token = extractToken(from: scannedURL), !token.isEmpty {
-            if let fp = Self.extractFp(from: scannedURL) {
-                DeviceLinkPendingPin.store(fp, forToken: token)
-            }
-            await confirmLink(token: token)
-        } else {
+            await confirmLink(token: token, linkSecret: secret)
+        case nil:
             errorMessage = NSLocalizedString("device_link_invalid_qr", comment: "")
         }
     }
 
-    /// Called when Device B has a raw link token (e.g. from deep link).
-    func confirmLink(token: String) async {
+    /// Called when Device B has a raw link token (e.g. from deep link). `linkSecret`: the `s` of
+    /// the old device's QR — without it the old device cannot vouch for this one, and its peers
+    /// see an unvouched device.
+    func confirmLink(token: String, linkSecret: Data? = nil) async {
         isLinking = true
         errorMessage = nil
         defer { isLinking = false }
@@ -129,6 +143,7 @@ final class DeviceLinkViewModel {
             KeychainManager.shared.deleteDeviceKeys()
             let (deviceId, bundle) = try CryptoManager.shared.generateRegistrationBundle()
             KeychainManager.shared.saveDeviceID(deviceId)
+            let linkIdentity = try CryptoManager.shared.prepareLinkIdentity(linkSecret: linkSecret)
 
             var publicKeys = Shared_Proto_Services_V1_DevicePublicKeys()
             publicKeys.verifyingKey = bundle.verifyingKey
@@ -143,7 +158,8 @@ final class DeviceLinkViewModel {
             let result = try await AuthServiceClient.shared.confirmDeviceLink(
                 linkToken: token,
                 deviceId: deviceId,
-                publicKeys: publicKeys
+                publicKeys: publicKeys,
+                linkKeyProof: linkIdentity.keyProof ?? Data()
             )
 
             Log.info("Device B: link confirmed — userId=\(result.userId.prefix(8))…", category: "DeviceLink")
@@ -166,9 +182,22 @@ final class DeviceLinkViewModel {
 
     // MARK: - New Device Join Request (Desktop onboarding — laptop shows QR for phone to scan)
 
+    /// A join request deletes this device's keys and makes new ones, so it may start only on a
+    /// device that holds no account. On macOS 15 the onboarding sheets were built again after
+    /// `completeDeviceLink` signed the device in, and the new screen's `.task` started a second
+    /// request: the keys the phone had just approved were deleted, and the Mac was left as a
+    /// device its account does not have (tester log 2026-10-29, Intel Mac on macOS 15.8).
+    nonisolated static func joinRequestMayStart(isAuthenticated: Bool) -> Bool {
+        !isAuthenticated
+    }
+
     /// Generates a one-time key pair and encodes a "join request" QR.
-    /// The phone scans this and calls `approveJoinRequest(from:)` to approve.
-    func generateJoinRequestQR() async {
+    /// The phone scans this and calls `approveJoinRequest` to approve.
+    func generateJoinRequestQR(isAuthenticated: Bool) async {
+        guard Self.joinRequestMayStart(isAuthenticated: isAuthenticated) else {
+            Log.error("generateJoinRequestQR refused: this device is already signed in", category: "DeviceLink")
+            return
+        }
         isGenerating = true
         errorMessage = nil
         joinRequestQRContent = nil
@@ -179,14 +208,19 @@ final class DeviceLinkViewModel {
             let (deviceId, bundle) = try CryptoManager.shared.generateRegistrationBundle()
             joinDeviceId = deviceId
             KeychainManager.shared.saveDeviceID(deviceId)
+            // The phone vouches for exactly the keys this fingerprint names, the hybrid key
+            // included — so the key exists, and is saved, before the QR does.
+            let linkIdentity = try CryptoManager.shared.prepareLinkIdentity(linkSecret: nil)
             let name = DeviceInfo.deviceName
             let platform = platformString()
-            let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
-            let pubkeyB64 = bundle.identityPublic.base64EncodedString()
-            var queryValueAllowed = CharacterSet.alphanumerics
-            queryValueAllowed.insert(charactersIn: "-._~")
-            let pubkeyEncoded = pubkeyB64.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? pubkeyB64
-            let url = "konstruct://link-to-me?id=\(deviceId)&pubkey=\(pubkeyEncoded)&name=\(encoded)&platform=\(platform)"
+            let secret = newDeviceLinkSecret()
+            let url = try deviceJoinRequestQr(
+                identityPublic: linkIdentity.identityPublic,
+                hybridPublic: linkIdentity.hybridPublic,
+                secret: secret,
+                name: name,
+                platform: platform
+            )
 
             try await AuthServiceClient.shared.submitJoinRequest(
                 deviceId: deviceId,
@@ -204,7 +238,7 @@ final class DeviceLinkViewModel {
             Log.info("DeviceLink stand join request: \(url)", category: "DeviceLink")
             #endif
             isWaitingForApproval = true
-            startPollingForApproval(pendingId: deviceId)
+            startPollingForApproval(pendingId: deviceId, approver: DeviceApprover(secret: secret))
             Log.info("Join request QR generated — deviceId=\(deviceId.prefix(8))…", category: "DeviceLink")
         } catch {
             errorMessage = localizedError(error)
@@ -218,47 +252,41 @@ final class DeviceLinkViewModel {
         isWaitingForApproval = false
     }
 
-    private func startPollingForApproval(pendingId: String) {
+    private func startPollingForApproval(pendingId: String, approver: DeviceApprover) {
         pollingTask?.cancel()
+        approverProof = Data()
         pollingTask = Task { [weak self] in
             guard let self else { return }
-            let deadline = Date().addingTimeInterval(10 * 60) // 10 min
-            while Date() < deadline, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled else { break }
-                do {
-                    if let result = try await AuthServiceClient.shared.checkDeviceLinkStatus(pendingId: pendingId) {
-                        let deviceId = self.joinDeviceId ?? pendingId
-                        // The keys are already in the key record `generateRegistrationBundle` saved.
-                        KeychainManager.shared.saveDeviceID(deviceId)
-                        self.isWaitingForApproval = false
-                        await self.finishLink(
-                            result: result,
-                            deviceId: deviceId,
-                            role: .linkedNewDevice,
-                            pendingDeviceId: pendingId
-                        )
-                        // Flow B: we showed the QR, so nothing pins the offering device on this
-                        // side. Recorded so the history verifier can tell it from a Flow A QR
-                        // without `fp`, which refuses.
-                        DeviceLinkPendingPin.markBundleOnly(userId: result.userId)
-                        break
-                    }
-                } catch DeviceLinkError.rejected {
-                    self.isWaitingForApproval = false
-                    self.errorMessage = DeviceLinkError.rejected.errorDescription
-                    break
-                } catch DeviceLinkError.expired {
-                    self.isWaitingForApproval = false
-                    self.errorMessage = DeviceLinkError.expired.errorDescription
-                    break
-                } catch {
-                    // Transient network error — keep polling
-                    Log.debug("checkDeviceLinkStatus polling: \(error)", category: "DeviceLink")
-                }
-            }
-            if self.linkOutcome == nil {
-                self.isWaitingForApproval = false
+            let join = DeviceJoin(
+                status: {
+                    let answer = try await AuthServiceClient.shared.joinRequestStatus(pendingId: pendingId)
+                    self.approverProof = answer.approverProof
+                    return answer.status
+                },
+                signIn: { try await AuthServiceClient.shared.signInAsJoinedDevice(deviceId: pendingId) }
+            )
+            // Cancelled: whoever cancelled has cleared the screen.
+            guard let outcome = try? await join.run() else { return }
+            self.isWaitingForApproval = false
+            switch outcome {
+            case .signedIn(let result):
+                let deviceId = self.joinDeviceId ?? pendingId
+                // The keys are already in the key record `generateRegistrationBundle` saved.
+                KeychainManager.shared.saveDeviceID(deviceId)
+                await self.finishLink(
+                    result: result,
+                    deviceId: deviceId,
+                    role: .linkedNewDevice,
+                    pendingDeviceId: pendingId
+                )
+                // Flow B: we showed the QR, so nothing pins the offering device on this
+                // side. Recorded so the history verifier can tell it from a Flow A QR
+                // without `fp`, which refuses.
+                DeviceLinkPendingPin.markBundleOnly(userId: result.userId)
+                await approver.hold(proof: self.approverProof, userId: result.userId)
+            case .ended(let end):
+                Log.error("join request ended: \(end)", category: "DeviceLink")
+                self.errorMessage = DeviceLinkError(end).errorDescription
             }
         }
     }
@@ -266,33 +294,29 @@ final class DeviceLinkViewModel {
     // MARK: - Phone: Approve a new device's join request
 
     /// Called by the phone when it scans the Desktop's "link-to-me" QR and the user confirms.
-    func approveJoinRequest(from scannedURL: String) async {
-        guard let components = URLComponents(string: scannedURL),
-              let pendingId  = components.queryItems?.first(where: { $0.name == "id" })?.value,
-              let pubkey     = components.queryItems?.first(where: { $0.name == "pubkey" })?.value,
-              let name       = components.queryItems?.first(where: { $0.name == "name" })?.value?.removingPercentEncoding,
-              let platform   = components.queryItems?.first(where: { $0.name == "platform" })?.value
-        else {
-            errorMessage = NSLocalizedString("device_link_invalid_qr", comment: "")
-            return
-        }
+    func approveJoinRequest(_ request: PendingApprovalInfo) async {
+        let pendingId = request.deviceId
         isLinking = true
         errorMessage = nil
         defer { isLinking = false }
         do {
             try await AuthServiceClient.shared.approveDeviceJoinRequest(
                 pendingId: pendingId,
-                newDeviceId: pendingId,
-                newDevicePublicKey: pubkey,
-                newDeviceName: name,
-                newDevicePlatform: platform
+                approverProof: try request.secret.map { try CryptoManager.shared.deviceLinkKeyProof(secret: $0) }
             )
             approvedJoinPendingId = pendingId
+            // A device joined our set: the cached own-device list is now one short.
+            MultiDeviceSendCoordinator.shared.invalidateOwnDeviceCache()
             // Flow B: the QR is the one out-of-band channel; the history sender checks the
             // new device's bundle identity against it (`qr_pin_mismatch`), not the directory alone.
-            // base64 here is the QR text boundary, not application logic.
-            if let identity = Data(base64Encoded: pubkey.removingPercentEncoding ?? pubkey) {
-                DeviceLinkPendingPin.storePeerIdentity(identity, forDeviceId: pendingId)
+            DeviceLinkPendingPin.storePeerIdentity(request.identityPublic, forDeviceId: pendingId)
+            // The QR's `fp` names the new device's keys, its hybrid key included; the core signs
+            // them only if the directory serves exactly those. A QR without it (a client older than
+            // device certificates) leaves the device unvouched.
+            if let fp = request.fingerprint {
+                DeviceCertificateIssuer.shared.vouch(deviceId: pendingId, evidence: .qrFingerprint(fp))
+            } else {
+                Log.info("device_cert device=\(pendingId.prefix(8))… QR names no fingerprint — not vouched", category: "DeviceLink")
             }
             if let userId = KeychainManager.shared.loadUserID() {
                 linkOutcome = DeviceLinkOutcome(
@@ -302,7 +326,7 @@ final class DeviceLinkViewModel {
                     pendingDeviceId: pendingId
                 )
             }
-            Log.info("Approved join request for '\(name)' (id=\(pendingId.prefix(8))…)", category: "DeviceLink")
+            Log.info("Approved join request for '\(request.deviceName)' (id=\(pendingId.prefix(8))…)", category: "DeviceLink")
         } catch {
             errorMessage = localizedError(error)
             Log.error("approveJoinRequest failed: \(error)", category: "DeviceLink")
@@ -368,35 +392,6 @@ final class DeviceLinkViewModel {
         }
     }
 
-    private func extractToken(from url: String) -> String? {
-        guard let components = URLComponents(string: url),
-              let item = components.queryItems?.first(where: { $0.name == "token" }) else {
-            return nil
-        }
-        return item.value
-    }
-
-    /// 64 hex chars → 32-byte Flow A pin. Missing `fp` is allowed (old QR); history
-    /// handshake then logs `qr_pin_absent` and refuses history, not the link.
-    static func extractFp(from url: String) -> Data? {
-        guard let components = URLComponents(string: url),
-              let value = components.queryItems?.first(where: { $0.name == "fp" })?.value,
-              value.count == 64
-        else { return nil }
-        var data = Data()
-        data.reserveCapacity(32)
-        var idx = value.startIndex
-        while idx < value.endIndex {
-            let next = value.index(idx, offsetBy: 2)
-            guard next <= value.endIndex, let byte = UInt8(value[idx..<next], radix: 16) else {
-                return nil
-            }
-            data.append(byte)
-            idx = next
-        }
-        return data.count == 32 ? data : nil
-    }
-
     private func localizedError(_ error: Error) -> String {
         if let grpcError = error as? RPCError {
             switch grpcError.code {
@@ -417,6 +412,8 @@ enum DeviceLinkError: LocalizedError, UserFacingError {
     case invalidQRCode
     case rejected
     case expired
+    case signInRefused
+    case letInUnreachable
 
     var userText: UserText {
         switch self {
@@ -424,6 +421,8 @@ enum DeviceLinkError: LocalizedError, UserFacingError {
         case .invalidQRCode:       return UserText("device_link_error_invalid_qr")
         case .rejected:            return UserText("device_link_error_rejected")
         case .expired:             return UserText("device_link_error_expired")
+        case .signInRefused:       return UserText("device_link_error_sign_in_refused")
+        case .letInUnreachable:    return UserText("device_link_error_let_in_unreachable")
         }
     }
 

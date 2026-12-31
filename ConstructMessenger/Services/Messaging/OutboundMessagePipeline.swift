@@ -69,9 +69,9 @@ struct RecipientSendReport {
         /// The server took every chunk of this copy.
         var accepted: Bool {
             guard let response else { return false }
-            switch response.status.lowercased() {
-            case "failed", "queued", "blocked": return false
-            default: return true
+            switch response.deliveryStatus {
+            case .sent, .delivered: return true
+            case .queued, .failed, .sending: return false
             }
         }
     }
@@ -143,7 +143,15 @@ final class OutboundMessagePipeline {
     /// not be built (`StealthDowngradeBlocked`, which callers queue on), a transport error that
     /// every copy hit. A failure on one device while another succeeded is in the report, not
     /// thrown — the message went, and the device is owed.
+    ///
+    /// Called again for a message, it sends what is held of each device's copy, as it was encrypted;
+    /// `encryptAgain` is for a device that said it could not read those bytes. `plan` may be empty
+    /// when the row cannot be rebuilt: then only a held copy goes.
+    ///
+    /// `purpose` has no default: every send says what it is for, because a suspended account may
+    /// make some of them and the server cannot refuse the rest (`SuspendedAccount`).
     func sendToRecipientDevices(
+        purpose: OutgoingKind,
         plan: ChunkedMessagePlan,
         baseMessageId: String,
         senderId: String,
@@ -151,8 +159,13 @@ final class OutboundMessagePipeline {
         timestamp: UInt64,
         kind: Kind = .message,
         spendUnit callerSpendUnit: TokenSpendUnit? = nil,
-        onlyDevices: [String]? = nil
+        onlyDevices: [String]? = nil,
+        encryptAgain: Bool = false
     ) async throws -> RecipientSendReport {
+        guard SuspendedAccount.allows(purpose) else {
+            Log.info("Outbound: \(baseMessageId.prefix(8))… not sent — the account is suspended", category: "Outbound")
+            throw AccountSuspended()
+        }
         if kind == .message {
             // Anything owed to this recipient rides out with the message instead of waiting for
             // the receipt grid. Receipts are the only traffic this client emits as a reflex to
@@ -163,8 +176,17 @@ final class OutboundMessagePipeline {
 
         let stealthOn = StealthPolicy.shared.shouldUseSealedSender()
         var targets = try await recipientTargets(for: recipientId, stealthOn: stealthOn)
+        // A retry owed to a device we could not fetch when the server named it. A device revoked
+        // since costs one request per attempt, and the queue bounds the attempts.
+        if let onlyDevices, !Set(onlyDevices).isSubset(of: targets.map(\.deviceId)) {
+            _ = try? await MultiDeviceSendCoordinator.shared.fetchRecipientBundles(
+                for: recipientId, naming: Set(onlyDevices)
+            )
+            targets = try await recipientTargets(for: recipientId, stealthOn: stealthOn)
+        }
         if kind == .control {
-            targets = targets.filter { CryptoManager.shared.hasSession(for: $0.deviceId) }
+            let reachable = Set(CryptoManager.shared.planControl(deviceIds: targets.map(\.deviceId)))
+            targets = targets.filter { reachable.contains($0.deviceId) }
             guard !targets.isEmpty else {
                 Log.debug("Outbound: control \(baseMessageId.prefix(8))… to \(recipientId.prefix(8))… — no device with a session", category: "Outbound")
                 return RecipientSendReport(copies: [], status: SendMessageResponse(messageId: baseMessageId, status: "sent"), owed: [])
@@ -206,36 +228,89 @@ final class OutboundMessagePipeline {
         // send as.
         let tagger = SenderSyncDeviceTag.Tagger.current
 
-        var copies: [RecipientSendReport.Copy] = []
-        for target in planned {
+        func sendCopies(to devices: [DeviceDeliveryTarget]) async throws -> [RecipientSendReport.Copy] {
+            var sent: [RecipientSendReport.Copy] = []
+            for target in devices {
+                do {
+                    let response = try await sendCopy(
+                        to: target,
+                        plan: plan,
+                        baseMessageId: baseMessageId,
+                        senderId: senderId,
+                        recipientId: recipientId,
+                        timestamp: timestamp,
+                        kind: kind,
+                        stealthOn: stealthOn,
+                        spendUnit: spendUnit,
+                        tagger: tagger,
+                        encryptAgain: encryptAgain
+                    )
+                    sent.append(.init(deviceId: target.deviceId, response: response, error: nil))
+                } catch let blocked as StealthDowngradeBlocked {
+                    // Ours to fix, not the device's: the sender certificate. Every copy would fail the
+                    // same way, and the callers' answer to it is to queue the whole message.
+                    throw blocked
+                } catch {
+                    // One device's failure says nothing about the next one's session or transport, so
+                    // the loop is not cut short. A partial multi-chunk copy never reassembles, so a
+                    // chunk that failed owes the device the whole message — `sendCopy` stops at the
+                    // first failed chunk for that reason.
+                    Log.error(
+                        "Outbound: copy of \(baseMessageId.prefix(8))… for \(target.deviceId.prefix(8))… failed: \(error)",
+                        category: "Outbound"
+                    )
+                    sent.append(.init(deviceId: target.deviceId, response: nil, error: error))
+                }
+            }
+            return sent
+        }
+
+        var copies = try await sendCopies(to: planned)
+
+        // The answer to this send names the devices the server holds. One we did not plan for gets
+        // its copy of this message now, while the plan is in hand; the retry queue cannot rebuild a
+        // media message. Until 2026-11-05 a peer's new device got nothing until the chat was next
+        // opened, and what it missed never came (todo/263).
+        let named = DeviceSetAnswer.named(in: copies)
+        let plannedIds = Set(targets.map(\.deviceId))
+        if kind == .message, !named.isEmpty, named != plannedIds {
             do {
-                let response = try await sendCopy(
-                    to: target,
-                    plan: plan,
-                    baseMessageId: baseMessageId,
-                    senderId: senderId,
-                    recipientId: recipientId,
-                    timestamp: timestamp,
-                    kind: kind,
-                    stealthOn: stealthOn,
-                    spendUnit: spendUnit,
-                    tagger: tagger
-                )
-                copies.append(.init(deviceId: target.deviceId, response: response, error: nil))
-            } catch let blocked as StealthDowngradeBlocked {
-                // Ours to fix, not the device's: the sender certificate. Every copy would fail the
-                // same way, and the callers' answer to it is to queue the whole message.
-                throw blocked
-            } catch {
-                // One device's failure says nothing about the next one's session or transport, so
-                // the loop is not cut short. A partial multi-chunk copy never reassembles, so a
-                // chunk that failed owes the device the whole message — `sendCopy` stops at the
-                // first failed chunk for that reason.
-                Log.error(
-                    "Outbound: copy of \(baseMessageId.prefix(8))… for \(target.deviceId.prefix(8))… failed: \(error)",
+                try await MultiDeviceSendCoordinator.shared.askAboutDeviceSet(named, ofPeer: recipientId)
+                let current = try await recipientTargets(for: recipientId, stealthOn: stealthOn)
+                let found = current.filter { !plannedIds.contains($0.deviceId) }
+                Log.info(
+                    "Outbound: server names \(named.count) device(s) of \(recipientId.prefix(8))…, we planned \(plannedIds.count); \(found.count) new with keys",
                     category: "Outbound"
                 )
-                copies.append(.init(deviceId: target.deviceId, response: nil, error: error))
+                do {
+                    copies += try await sendCopies(to: found)
+                } catch {
+                    // The message has already gone to the devices above, so queueing all of it
+                    // would send them a second ciphertext. Only these devices are owed.
+                    copies += found.map { .init(deviceId: $0.deviceId, response: nil, error: error) }
+                }
+            } catch {
+                Log.error(
+                    "Outbound: could not ask for the device set of \(recipientId.prefix(8))… the server named: \(error)",
+                    category: "Outbound"
+                )
+                copies += named.subtracting(plannedIds).sorted().map {
+                    .init(deviceId: $0, response: nil, error: error)
+                }
+            }
+        } else if let toJudge = DeviceSetAnswer.setToJudge(
+            kind: kind, named: named, planned: plannedIds,
+            unjudged: PeerDeviceJudgement.unjudged(ofPeer: recipientId)
+        ) {
+            // Asked once per set, so a device the key server cannot vouch for does not cost a
+            // request per message; opening the chat asks again.
+            do {
+                try await MultiDeviceSendCoordinator.shared.askAboutDeviceSet(toJudge, ofPeer: recipientId)
+            } catch {
+                Log.info(
+                    "Outbound: could not ask to judge a device of \(recipientId.prefix(8))…: \(error)",
+                    category: "Outbound"
+                )
             }
         }
 
@@ -314,6 +389,28 @@ final class OutboundMessagePipeline {
         )
     }
 
+    /// Open a session with every device of `recipientId` we hold none with, for a send that does
+    /// not open one itself: a call (`CallManager.prepareOfferDevices`). A device that cannot be
+    /// opened is left out; the others are not.
+    func openMissingSessions(withDevicesOf recipientId: String) async {
+        let targets: [DeviceDeliveryTarget]
+        do {
+            targets = try await recipientTargets(
+                for: recipientId, stealthOn: StealthPolicy.shared.shouldUseSealedSender()
+            )
+        } catch {
+            Log.error("Outbound: no devices of \(recipientId.prefix(8))… to open sessions with: \(error)", category: "Outbound")
+            return
+        }
+        for target in targets {
+            do {
+                try await ensureSession(with: target, recipientId: recipientId)
+            } catch {
+                Log.error("Outbound: no session with \(target.deviceId.prefix(8))… of \(recipientId.prefix(8))…: \(error)", category: "Outbound")
+            }
+        }
+    }
+
     /// A session with `target`, opening one from its bundle when there is none.
     ///
     /// The bundle comes with the target when a fetch produced it, and is fetched — through the
@@ -347,7 +444,8 @@ final class OutboundMessagePipeline {
     // MARK: - One copy
 
     /// Every chunk of `plan` to one device: encrypt to its ratchet, seal to its key, send under a
-    /// wire id that names it to nobody but itself.
+    /// wire id that names it to nobody but itself. In what order, and what a second call sends, is
+    /// `HeldCopyDelivery`.
     private func sendCopy(
         to target: DeviceDeliveryTarget,
         plan: ChunkedMessagePlan,
@@ -358,72 +456,75 @@ final class OutboundMessagePipeline {
         kind: Kind,
         stealthOn: Bool,
         spendUnit: TokenSpendUnit?,
-        tagger: SenderSyncDeviceTag.Tagger?
+        tagger: SenderSyncDeviceTag.Tagger?,
+        encryptAgain: Bool
     ) async throws -> SendMessageResponse {
-        try await ensureSession(with: target, recipientId: recipientId)
-
         let tag = MultiDeviceSendCoordinator.senderSyncTag(
             baseMessageId: baseMessageId,
             targetDeviceId: target.deviceId,
             targetIdentityPublic: target.identityPublic,
             tagger: tagger
         )
-
-        var responses: [SendMessageResponse] = []
-        for (index, payload) in plan.payloads.enumerated() {
-            let chunkMessageId = DeviceDeliveryPlan.wireId(
+        func wireId(_ index: Int, of count: Int) -> String {
+            DeviceDeliveryPlan.wireId(
                 baseMessageId: baseMessageId, tag: tag, audience: target.audience,
-                chunkIndex: index, chunkCount: plan.payloads.count
+                chunkIndex: index, chunkCount: count
             )
+        }
 
-            // All encryption goes through the Rust orchestrator — PQXDH, DR state and wire-payload
-            // packing are handled inside handleEvent(.outgoingMessage). Addressed by device: the
-            // seam passes a device id through unchanged.
-            let encryptedPayload = try OutboundSessionService.shared.encryptOutgoing(
-                plaintext: payload,
-                messageId: chunkMessageId,
-                toDevice: target.deviceId
-            )
-            if kind == .message {
-                OutgoingWirePayloadStore.shared.saveChunk(
+        let delivery = HeldCopyDelivery(
+            messageId: kind == .message ? baseMessageId : nil,
+            deviceId: target.deviceId,
+            store: LocalRepositories.heldCopies,
+            encrypt: {
+                guard !plan.payloads.isEmpty else { throw NothingToSend() }
+                try await self.ensureSession(with: target, recipientId: recipientId)
+                // All encryption goes through the Rust orchestrator — PQXDH, DR state and
+                // wire-payload packing are handled inside handleEvent(.outgoingMessage). Addressed
+                // by device: the seam passes a device id through unchanged.
+                let frames = try plan.payloads.enumerated().map { index, payload in
+                    try OutboundSessionService.shared.encryptOutgoing(
+                        plaintext: payload,
+                        messageId: wireId(index, of: plan.payloads.count),
+                        toDevice: target.deviceId
+                    )
+                }
+                CryptoManager.shared.saveSessionToKeychain(forDevice: target.deviceId)
+                return frames
+            },
+            send: { encryptedPayload, index, count in
+                let response = try await Self.sendEncrypted(
+                    encryptedPayload,
+                    chunkMessageId: wireId(index, of: count),
                     baseMessageId: baseMessageId,
-                    chunkMessageId: chunkMessageId,
-                    wirePayload: encryptedPayload,
-                    recipientDeviceId: target.deviceId
+                    senderId: senderId,
+                    recipientId: recipientId,
+                    recipientDeviceId: target.deviceId,
+                    recipientIdentityKey: target.identityPublic,
+                    timestamp: timestamp,
+                    stealthOn: stealthOn,
+                    spendUnit: spendUnit
                 )
-            }
-
-            let response = try await Self.sendEncrypted(
-                encryptedPayload,
-                chunkMessageId: chunkMessageId,
-                baseMessageId: baseMessageId,
-                senderId: senderId,
-                recipientId: recipientId,
-                recipientDeviceId: target.deviceId,
-                recipientIdentityKey: target.identityPublic,
-                timestamp: timestamp,
-                stealthOn: stealthOn,
-                spendUnit: spendUnit
-            )
-            responses.append(response)
-
-            // Sealed path: the server reassigns wire ids — remember them so server-side delivery
-            // receipts can be matched back to the local message row. A control has no row.
-            if kind == .message, !response.messageId.isEmpty {
-                ServerMessageIdMap.shared.record(serverId: response.messageId, localId: baseMessageId)
-            }
-            // A partial set never reassembles, so a refused chunk owes the device the whole
-            // message; the remaining chunks would be ratchet advances for nothing.
-            if !RecipientSendReport.Copy(deviceId: target.deviceId, response: response, error: nil).accepted {
-                break
-            }
-
-            if index < plan.payloads.count - 1 {
+                // Recorded before the send too, with the copy that is held; here for an install on
+                // Core Data, whose map is not the store the copy is held in. A control has no row.
+                if kind == .message, !response.messageId.isEmpty {
+                    ServerMessageIdMap.shared.record(serverId: response.messageId, localId: baseMessageId)
+                }
+                return response
+            },
+            pause: {
                 let jitterMs = UInt64.random(in: ChunkedDeliveryConfig.chunkSendJitterMinMs...ChunkedDeliveryConfig.chunkSendJitterMaxMs)
                 try await Task.sleep(nanoseconds: jitterMs * 1_000_000)
             }
+        )
+        let responses: [SendMessageResponse]
+        do {
+            responses = try await delivery.deliver(encryptAgain: encryptAgain)
+        } catch let unsealed as FirstFlightNotSealed {
+            // Just encrypted and already unsealable: nothing a second attempt now would change.
+            PerformanceMetrics.shared.record(.stealthSealFailure, label: "chunked")
+            throw StealthDowngradeBlocked(reason: "first flight not sealed: \(unsealed.reason)")
         }
-        CryptoManager.shared.saveSessionToKeychain(forDevice: target.deviceId)
         return Self.aggregate(responses: responses, baseMessageId: baseMessageId)
     }
 
@@ -434,9 +535,9 @@ final class OutboundMessagePipeline {
     /// deanonymisation vector the sealed path exists to prevent. Fails closed with
     /// `StealthDowngradeBlocked` so the caller queues and retries.
     ///
-    /// Also the retry manager's reseal: a stored ciphertext is re-sent through here with the
-    /// device it was encrypted for, and the ratchet does not advance.
-    static func sendEncrypted(
+    /// Also how a held copy goes again: sealed anew, the same ciphertext, and the ratchet does not
+    /// advance.
+    private static func sendEncrypted(
         _ encryptedPayload: Data,
         chunkMessageId: String,
         baseMessageId: String,
@@ -474,6 +575,8 @@ final class OutboundMessagePipeline {
                 contentType: .generic,
                 spendUnit: spendUnit
             )
+        } catch let unsealed as FirstFlightNotSealed {
+            throw unsealed
         } catch {
             Log.error("STEALTH: seal failed under stealth-on — refusing identified downgrade, queueing: \(error)", category: "Outbound")
             PerformanceMetrics.shared.record(.stealthSealFailure, label: "chunked")
@@ -481,7 +584,7 @@ final class OutboundMessagePipeline {
         }
 
         // Sealed path with one-shot enforce recovery: on a privacy_pass rejection the wallet is
-        // force-replenished and the SealedInner rebuilt (fresh token + delivery tag; the DR
+        // force-replenished and the SealedInner rebuilt (fresh token, same delivery tag; the DR
         // payload is reused — the ratchet does not advance). Never downgrades to an identified
         // send (StealthSendRecovery invariant).
         return try await StealthSendRecovery.sendSealed(sealedInner, rebuild: { afterCredentialRejection in
@@ -562,6 +665,7 @@ final class OutboundMessagePipeline {
         var errorCode = ""
         var retryAfterMs: Int64 = 0
         var attemptId = ""
+        var recipientActiveDevices: [String] = []
         let firstServerOrderedResponse = responses
             .filter { $0.serverOrderKey != nil }
             .min { ($0.serverOrderKey ?? "") < ($1.serverOrderKey ?? "") }
@@ -590,6 +694,10 @@ final class OutboundMessagePipeline {
             if r.retryAfterMs > retryAfterMs {
                 retryAfterMs = r.retryAfterMs
             }
+            // The last chunk's answer is the newest statement of the set.
+            if !r.recipientActiveDevices.isEmpty {
+                recipientActiveDevices = r.recipientActiveDevices
+            }
         }
         return SendMessageResponse(
             messageId: baseMessageId,
@@ -599,7 +707,42 @@ final class OutboundMessagePipeline {
             retryable: retryable,
             errorCode: errorCode,
             retryAfterMs: retryAfterMs,
-            attemptId: attemptId
+            attemptId: attemptId,
+            recipientActiveDevices: recipientActiveDevices
         )
+    }
+}
+
+/// What the answer to a send says about the recipient's devices.
+///
+/// `named` and `shouldAsk` are the core's rule (`construct-rules` `device_set`, construct-core
+/// 0.78.0), which Android calls too; this is only the conversion to Swift types. Until then both
+/// lived here and Android asked the key server before every send instead (todo 321).
+enum DeviceSetAnswer {
+    /// The set the server named across these copies, the last answer naming any winning; empty
+    /// when none did.
+    nonisolated static func named(in copies: [RecipientSendReport.Copy]) -> Set<String> {
+        Set(deviceSetNamed(answers: copies.compactMap { $0.response?.recipientActiveDevices }))
+    }
+
+    /// Whether this named set is one the key server has not been asked about yet. **The set is the
+    /// address, not a timer**: the same set is asked about once, a changed one again.
+    nonisolated static func shouldAsk(named: Set<String>, alreadyAsked: Set<String>?) -> Bool {
+        deviceSetShouldAsk(named: named.sorted(), alreadyAsked: alreadyAsked?.sorted())
+    }
+
+    /// The set to ask the key server about so that a device seen without a verdict, from a first
+    /// message or a single bundle fetch, gets one. Nil when this send has no reason to ask.
+    ///
+    /// Only a message asks: a receipt answers someone's message, and receiving fetches nothing.
+    /// The set the server named is the newer statement; without one, the plan.
+    nonisolated static func setToJudge(
+        kind: OutboundMessagePipeline.Kind,
+        named: Set<String>,
+        planned: Set<String>,
+        unjudged: @autoclosure () -> [String]
+    ) -> Set<String>? {
+        guard kind == .message, !unjudged().isEmpty else { return nil }
+        return named.isEmpty ? planned : named
     }
 }

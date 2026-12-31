@@ -11,34 +11,40 @@
 		0B30150B2702D505361B1132 /* envelope.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFE05E5D0228AA8842AFB44B /* envelope.pb.swift */; };
 		0FC5363023189B3889CE3C0C /* identity.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B493D3DD2C627D27FA9D63 /* identity.pb.swift */; };
 		1BAFBBB8EE1A9752BC25C486 /* PendingFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0840D4A6B253EEE9A78C33D /* PendingFetch.swift */; };
+		2CF784C164E1515D2A65E802 /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
+		2DE9CCD89CC0F89795E7CDA1 /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
 		39E74390774DDC8AEF7E3DF6 /* AlertDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F734356F8B330F7BA68866 /* AlertDecision.swift */; };
 		3C115A50FBFB0709D9F86B58 /* KeychainSessionAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A687996108D7C600B7516A /* KeychainSessionAccounts.swift */; };
 		41A8B543B0C9F75021679A07 /* p2p.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 730A6AAC1A242A10E1F8533F /* p2p.pb.swift */; };
 		460D93398052DBB0EFB9BACD /* ServerEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */; };
 		52DC79E18C4774AA8E0544D8 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16BC8E3CB4A389C0E7CFF2E /* NotificationService.swift */; };
 		58B16C1D7FB166CB8B7BC3A2 /* AlertDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F734356F8B330F7BA68866 /* AlertDecision.swift */; };
+		5A1E00012FF0000000C0FFEE /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1E00022FF0000000C0FFEE /* Sparkle */; };
 		68AFEF4061D54FD4D885332F /* ConstructTransport.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC6F98B0C3691C35F17194D3 /* ConstructTransport.xcframework */; };
+		6D1F0A3B9C2E4F7081A5B6C8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */; };
 		6DE5ACACF78379CA40F3CA93 /* GRPCProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = C48D13418225FD1E00C36CA5 /* GRPCProtobuf */; };
 		8DD84F66E1149D4D2FB16527 /* construct_core.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4353680E29D849BBB5D3D7 /* construct_core.swift */; };
 		983D8CEEA21D3825DF8CAF47 /* presence.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF79150D32A846F0FA15935 /* presence.pb.swift */; };
-		99CE88BE6EDCCC14FE05FC7A /* GRPCNIOTransportHTTP2 in Frameworks */ = {isa = PBXBuildFile; productRef = 383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2 */; };
+		99CE88BE6EDCCC14FE05FC7A /* GRPCNIOTransportHTTP2TransportServices in Frameworks */ = {isa = PBXBuildFile; productRef = 383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2TransportServices */; };
 		A7F0BE0A652D54DFD1628A0E /* messaging_service.grpc.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1F9C893CEADEA41590BFBA /* messaging_service.grpc.swift */; };
 		ACDE1C1688919CC6C388B8CE /* KonstructNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E780D9E6B3962C7EEABAAE17 /* KonstructNotifications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B0CE429B73F37394CB85F82D /* MessageAlertSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */; };
 		B6A82B54985E4B690AB05577 /* ServerEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */; };
 		B802DE8CEDE6947AC460CE1E /* ServerEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */; };
 		BF0A1D232FCF418600D0597C /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = BF0A1D222FCF418600D0597C /* WhisperKit */; };
 		BF3DE8702F62C2000058C1AA /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		BF3DE8722F62C2000058C1AA /* GRPCCore in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8712F62C2000058C1AA /* GRPCCore */; };
 		BF3DE8742F62C2000058C1AA /* GRPCProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8732F62C2000058C1AA /* GRPCProtobuf */; };
-		BF3DE8762F62C2000058C1AA /* GRPCNIOTransportHTTP2 in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2 */; };
+		BF3DE8762F62C2000058C1AA /* GRPCNIOTransportHTTP2TransportServices in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2TransportServices */; };
 		BF3DE8782F62C2000058C1AA /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = BF3DE8772F62C2000058C1AA /* SwiftProtobuf */; };
 		BF3DE8792F62C2000058C1AA /* ConstructTransport.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = FC6F98B0C3691C35F17194D3 /* ConstructTransport.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		BF7098D12F01D3C400CC6F04 /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; };
 		BF7098D22F01D3C400CC6F04 /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; };
 		BFCB6D932F7C4C4800C59B83 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = BFCB6D922F7C4C4800C59B83 /* WebRTC */; };
+		BFCB6D962F7C4C4800C59B83 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = BFCB6D952F7C4C4800C59B83 /* WebRTC */; };
 		BFF6FC9D2F4C3E1F00A31F36 /* GRPCCore in Frameworks */ = {isa = PBXBuildFile; productRef = BFF6FC9C2F4C3E1F00A31F36 /* GRPCCore */; };
 		BFF6FCF42F4C4CCA00A31F36 /* GRPCProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = BFF6FCF32F4C4CCA00A31F36 /* GRPCProtobuf */; };
-		BFF6FCF92F4C4D6600A31F36 /* GRPCNIOTransportHTTP2 in Frameworks */ = {isa = PBXBuildFile; productRef = BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2 */; };
+		BFF6FCF92F4C4D6600A31F36 /* GRPCNIOTransportHTTP2TransportServices in Frameworks */ = {isa = PBXBuildFile; productRef = BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2TransportServices */; };
 		BFF6FD002F4C4E5300A31F36 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = BFF6FCFF2F4C4E5300A31F36 /* SwiftProtobuf */; };
 		D53B306E5EB491C5ED642DCD /* messaging_service.pb.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84FCF4EAB8938FBE5C954C79 /* messaging_service.pb.swift */; };
 		DD5541DF807C06D2B40247EA /* ConstructCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF7098D02F01D3C400CC6F04 /* ConstructCore.xcframework */; };
@@ -94,6 +100,8 @@
 /* Begin PBXFileReference section */
 		06A687996108D7C600B7516A /* KeychainSessionAccounts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = KeychainSessionAccounts.swift; path = ConstructMessenger/Security/KeychainSessionAccounts.swift; sourceTree = SOURCE_ROOT; };
 		1FC23B2B49E141EBA1C6CE15 /* ConstructMessenger.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodeld; name = ConstructMessenger.xcdatamodeld; path = ConstructMessenger/ConstructMessenger.xcdatamodeld; sourceTree = "<group>"; };
+		478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessageAlertSettings.swift; sourceTree = "<group>"; };
+		6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		730A6AAC1A242A10E1F8533F /* p2p.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = p2p.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/signaling/p2p.pb.swift; sourceTree = SOURCE_ROOT; };
 		7CF79150D32A846F0FA15935 /* presence.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = presence.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/signaling/presence.pb.swift; sourceTree = SOURCE_ROOT; };
 		80B493D3DD2C627D27FA9D63 /* identity.pb.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = identity.pb.swift; path = ConstructMessenger/Networking/gRPC/Generated/core/identity.pb.swift; sourceTree = SOURCE_ROOT; };
@@ -152,6 +160,13 @@
 			);
 			target = BF3DE82F2F62C1C30058C1AA /* Construct Desktop */;
 		};
+		BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				PQXDHTestBundles.swift,
+			);
+			target = BF3DE83B2F62C1C40058C1AA /* Construct DesktopTests */;
+		};
 		BFC092FD2FE40C97009B1BAE /* Exceptions for "Construct Desktop" folder in "Construct Messenger" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -199,6 +214,9 @@
 		};
 		BF8A96FB2EFF0FAF009C5EF7 /* ConstructMessengerTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BF4490012FA0000000000001 /* Exceptions for "ConstructMessengerTests" folder in "Construct DesktopTests" target */,
+			);
 			path = ConstructMessengerTests;
 			sourceTree = "<group>";
 		};
@@ -210,7 +228,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				068895AE2C1F0AADFF68BB17 /* GRPCCore in Frameworks */,
-				99CE88BE6EDCCC14FE05FC7A /* GRPCNIOTransportHTTP2 in Frameworks */,
+				99CE88BE6EDCCC14FE05FC7A /* GRPCNIOTransportHTTP2TransportServices in Frameworks */,
 				6DE5ACACF78379CA40F3CA93 /* GRPCProtobuf in Frameworks */,
 				E26244F0638D3D4B9A067DAA /* SwiftProtobuf in Frameworks */,
 				DD5541DF807C06D2B40247EA /* ConstructCore.xcframework in Frameworks */,
@@ -224,7 +242,7 @@
 				BFF6FC9D2F4C3E1F00A31F36 /* GRPCCore in Frameworks */,
 				BFCB6D932F7C4C4800C59B83 /* WebRTC in Frameworks */,
 				BFF6FD002F4C4E5300A31F36 /* SwiftProtobuf in Frameworks */,
-				BFF6FCF92F4C4D6600A31F36 /* GRPCNIOTransportHTTP2 in Frameworks */,
+				BFF6FCF92F4C4D6600A31F36 /* GRPCNIOTransportHTTP2TransportServices in Frameworks */,
 				BF0A1D232FCF418600D0597C /* WhisperKit in Frameworks */,
 				BF7098D12F01D3C400CC6F04 /* ConstructCore.xcframework in Frameworks */,
 				BFF6FCF42F4C4CCA00A31F36 /* GRPCProtobuf in Frameworks */,
@@ -240,8 +258,10 @@
 				BF3DE8792F62C2000058C1AA /* ConstructTransport.xcframework in Frameworks */,
 				BF3DE8722F62C2000058C1AA /* GRPCCore in Frameworks */,
 				BF3DE8742F62C2000058C1AA /* GRPCProtobuf in Frameworks */,
-				BF3DE8762F62C2000058C1AA /* GRPCNIOTransportHTTP2 in Frameworks */,
+				BF3DE8762F62C2000058C1AA /* GRPCNIOTransportHTTP2TransportServices in Frameworks */,
 				BF3DE8782F62C2000058C1AA /* SwiftProtobuf in Frameworks */,
+				BFCB6D962F7C4C4800C59B83 /* WebRTC in Frameworks */,
+				5A1E00012FF0000000C0FFEE /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -328,8 +348,10 @@
 			children = (
 				A16BC8E3CB4A389C0E7CFF2E /* NotificationService.swift */,
 				EFA1A37D17E9A7D4557EE9CA /* Info.plist */,
+				6D1F0A3B9C2E4F7081A5B6C7 /* PrivacyInfo.xcprivacy */,
 				E7A70662FB36326215776D2D /* ConstructNotifications.entitlements */,
 				A8F734356F8B330F7BA68866 /* AlertDecision.swift */,
+				478C3CB1A9C3FAB6F5A3A830 /* MessageAlertSettings.swift */,
 				E0840D4A6B253EEE9A78C33D /* PendingFetch.swift */,
 				99A0A0B62A803AAD651F41E2 /* ServerEndpoint.swift */,
 				F5781CECBCA2E5FB8866E17D /* NotificationService-Bridging-Header.h */,
@@ -345,6 +367,8 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = BF103A7C2EED889800324CEA /* Build configuration list for PBXNativeTarget "Construct Messenger" */;
 			buildPhases = (
+				C0DE00B1C0DE00B1C0DE00B1 /* Check build number */,
+				C0DE00A1C0DE00A1C0DE00A1 /* Check construct-core */,
 				BF103A6B2EED889800324CEA /* Sources */,
 				BF103A6C2EED889800324CEA /* Frameworks */,
 				BF103A6D2EED889800324CEA /* Resources */,
@@ -362,7 +386,7 @@
 			packageProductDependencies = (
 				BFF6FC9C2F4C3E1F00A31F36 /* GRPCCore */,
 				BFF6FCF32F4C4CCA00A31F36 /* GRPCProtobuf */,
-				BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2 */,
+				BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2TransportServices */,
 				BFF6FCFF2F4C4E5300A31F36 /* SwiftProtobuf */,
 				BFCB6D922F7C4C4800C59B83 /* WebRTC */,
 				BF0A1D222FCF418600D0597C /* WhisperKit */,
@@ -375,6 +399,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = BF3DE84E2F62C1C40058C1AA /* Build configuration list for PBXNativeTarget "Construct Desktop" */;
 			buildPhases = (
+				C0DE00A2C0DE00A2C0DE00A2 /* Check construct-core */,
 				BF3DE82C2F62C1C30058C1AA /* Sources */,
 				BF3DE82D2F62C1C30058C1AA /* Frameworks */,
 				BF3DE82E2F62C1C30058C1AA /* Resources */,
@@ -391,8 +416,10 @@
 			packageProductDependencies = (
 				BF3DE8712F62C2000058C1AA /* GRPCCore */,
 				BF3DE8732F62C2000058C1AA /* GRPCProtobuf */,
-				BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2 */,
+				BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2TransportServices */,
 				BF3DE8772F62C2000058C1AA /* SwiftProtobuf */,
+				BFCB6D952F7C4C4800C59B83 /* WebRTC */,
+				5A1E00022FF0000000C0FFEE /* Sparkle */,
 			);
 			productName = "Construct Desktop";
 			productReference = BF3DE8302F62C1C30058C1AA /* Construct Desktop.app */;
@@ -476,7 +503,7 @@
 			name = "Konstruct Notifications";
 			packageProductDependencies = (
 				EDA879377E8BAF2452B5BF6B /* GRPCCore */,
-				383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2 */,
+				383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2TransportServices */,
 				C48D13418225FD1E00C36CA5 /* GRPCProtobuf */,
 				294D54FD21A4550FBEE9D6E7 /* SwiftProtobuf */,
 			);
@@ -534,6 +561,7 @@
 				BFF6FCFE2F4C4E5300A31F36 /* XCRemoteSwiftPackageReference "swift-protobuf" */,
 				BFCB6D912F7C4C4800C59B83 /* XCLocalSwiftPackageReference "Packages/WebRTC" */,
 				BF0A1D212FCF418600D0597C /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
+				5A1E00032FF0000000C0FFEE /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = BF103A702EED889800324CEA /* Products */;
@@ -555,6 +583,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6D1F0A3B9C2E4F7081A5B6C8 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -595,6 +624,69 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		C0DE00A1C0DE00A1C0DE00A1 /* Check construct-core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check construct-core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The libraries must be the build construct-core.lock names, or the app dies at launch on\n# UniFFI's checksum. The scheme's pre-action installs them; this stops the build if it could not.\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_core_pin.py\" slices\n";
+			showEnvVarsInLog = 0;
+		};
+		C0DE00A2C0DE00A2C0DE00A2 /* Check construct-core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check construct-core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The libraries must be the build construct-core.lock names, or the app dies at launch on\n# UniFFI's checksum. The scheme's pre-action installs them; this stops the build if it could not.\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_core_pin.py\" slices\n";
+			showEnvVarsInLog = 0;
+		};
+		C0DE00B1C0DE00B1C0DE00B1 /* Check build number */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 8;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check build number";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+			shellPath = /bin/sh;
+			shellScript = "# Archive only: Beta takes an even build number, Release an odd one.\n\"${PROJECT_DIR}/scripts/check_build_versions.sh\" archive\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		36E36DE4B561ACFB44D6BCEE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -604,6 +696,7 @@
 				58B16C1D7FB166CB8B7BC3A2 /* AlertDecision.swift in Sources */,
 				1BAFBBB8EE1A9752BC25C486 /* PendingFetch.swift in Sources */,
 				B6A82B54985E4B690AB05577 /* ServerEndpoint.swift in Sources */,
+				B0CE429B73F37394CB85F82D /* MessageAlertSettings.swift in Sources */,
 				3C115A50FBFB0709D9F86B58 /* KeychainSessionAccounts.swift in Sources */,
 				8DD84F66E1149D4D2FB16527 /* construct_core.swift in Sources */,
 				D53B306E5EB491C5ED642DCD /* messaging_service.pb.swift in Sources */,
@@ -621,6 +714,7 @@
 			files = (
 				39E74390774DDC8AEF7E3DF6 /* AlertDecision.swift in Sources */,
 				460D93398052DBB0EFB9BACD /* ServerEndpoint.swift in Sources */,
+				2CF784C164E1515D2A65E802 /* MessageAlertSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -629,6 +723,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B802DE8CEDE6947AC460CE1E /* ServerEndpoint.swift in Sources */,
+				2DE9CCD89CC0F89795E7CDA1 /* MessageAlertSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -702,7 +797,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructNotifications/NotificationService-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -729,7 +824,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructNotifications/NotificationService-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
 			};
@@ -766,7 +861,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Messenger.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Messenger";
 			};
@@ -794,7 +889,7 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructNotifications/NotificationService-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
 			};
@@ -816,21 +911,20 @@
 				INFOPLIST_FILE = ConstructMessenger/Info.plist;
 				INFOPLIST_KEY_BGTaskSchedulerPermittedIdentifiers = "com.construct.message-refresh com.construct.maintenance";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
-				INFOPLIST_KEY_DEFAULT_SERVER_URL = "https://ams.kostruct.cc";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Construct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to unlock Construct Messenger.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Used to transfer your backup directly to a nearby device over WiFi.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Construct uses the microphone to record voice messages and make encrypted calls.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Construct saves photos and videos to your library when you choose to save them from a chat.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Construct needs access to your photo library so you can attach photos and videos to messages.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Konstruct uses Face ID to unlock the app and to protect your recovery phrase.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Konstruct uses the local network to move your messages or a backup between nearby devices, and to find a connection nearby when the usual one does not work.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Konstruct uses the microphone to record voice messages and make encrypted calls.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Konstruct saves photos and videos to your library when you choose to save them from a chat.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Konstruct needs access to your photo library so you can attach photos and videos to messages.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "To transcribe your voice messages into text on-device using Apple’s Speech Recognition. Audio never leaves your device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "fetch remote-notification";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.3;
@@ -850,7 +944,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_INCLUDE_PATHS = "$(PROJECT_DIR)";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
 			};
 			name = Beta;
@@ -892,7 +986,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 740;
+				CURRENT_PROJECT_VERSION = 841;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -914,7 +1008,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 0.26.0;
+				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -962,7 +1056,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 740;
+				CURRENT_PROJECT_VERSION = 841;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -978,7 +1072,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 0.26.0;
+				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -1004,21 +1098,20 @@
 				INFOPLIST_FILE = ConstructMessenger/Info.plist;
 				INFOPLIST_KEY_BGTaskSchedulerPermittedIdentifiers = "com.construct.message-refresh com.construct.maintenance";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
-				INFOPLIST_KEY_DEFAULT_SERVER_URL = "https://ams.kostruct.cc";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Construct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to unlock Construct Messenger.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Used to transfer your backup directly to a nearby device over WiFi.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Construct uses the microphone to record voice messages and make encrypted calls.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Construct saves photos and videos to your library when you choose to save them from a chat.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Construct needs access to your photo library so you can attach photos and videos to messages.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Konstruct uses Face ID to unlock the app and to protect your recovery phrase.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Konstruct uses the local network to move your messages or a backup between nearby devices, and to find a connection nearby when the usual one does not work.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Konstruct uses the microphone to record voice messages and make encrypted calls.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Konstruct saves photos and videos to your library when you choose to save them from a chat.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Konstruct needs access to your photo library so you can attach photos and videos to messages.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "To transcribe your voice messages into text on-device using Apple’s Speech Recognition. Audio never leaves your device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "fetch remote-notification";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.3;
@@ -1038,7 +1131,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_INCLUDE_PATHS = "$(PROJECT_DIR)";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
 			};
 			name = Debug;
@@ -1059,21 +1152,20 @@
 				INFOPLIST_FILE = ConstructMessenger/Info.plist;
 				INFOPLIST_KEY_BGTaskSchedulerPermittedIdentifiers = "com.construct.message-refresh com.construct.maintenance";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
-				INFOPLIST_KEY_DEFAULT_SERVER_URL = "https://ams.kostruct.cc";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Construct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to unlock Construct Messenger.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Used to transfer your backup directly to a nearby device over WiFi.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Construct uses the microphone to record voice messages and make encrypted calls.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Construct saves photos and videos to your library when you choose to save them from a chat.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Construct needs access to your photo library so you can attach photos and videos to messages.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and to capture photos and videos for your messages.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Konstruct uses Face ID to unlock the app and to protect your recovery phrase.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Konstruct uses the local network to move your messages or a backup between nearby devices, and to find a connection nearby when the usual one does not work.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Konstruct uses the microphone to record voice messages and make encrypted calls.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Konstruct saves photos and videos to your library when you choose to save them from a chat.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Konstruct needs access to your photo library so you can attach photos and videos to messages.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "To transcribe your voice messages into text on-device using Apple’s Speech Recognition. Audio never leaves your device.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIBackgroundModes = "fetch remote-notification";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.3;
@@ -1093,7 +1185,7 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_INCLUDE_PATHS = "$(PROJECT_DIR)";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2,6";
 			};
 			name = Release;
@@ -1107,8 +1199,9 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 55;
 				DEAD_CODE_STRIPPING = YES;
+				DESKTOP_UPDATES_ENABLED = NO;
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1129,14 +1222,14 @@
 				INFOPLIST_FILE = "Construct Desktop/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct needs access to your camera to scan QR codes and add contacts.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and for video calls.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.3.2;
+				MARKETING_VERSION = 0.3.45;
 				PRODUCT_BUNDLE_IDENTIFIER = "maximeliseyev.construct-desktop";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1146,7 +1239,7 @@
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -1159,8 +1252,9 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 55;
 				DEAD_CODE_STRIPPING = YES;
+				DESKTOP_UPDATES_ENABLED = YES;
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1181,14 +1275,14 @@
 				INFOPLIST_FILE = "Construct Desktop/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct needs access to your camera to scan QR codes and add contacts.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and for video calls.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.3.2;
+				MARKETING_VERSION = 0.3.45;
 				PRODUCT_BUNDLE_IDENTIFIER = "maximeliseyev.construct-desktop";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1198,7 +1292,7 @@
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Beta;
 		};
@@ -1211,8 +1305,9 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 55;
 				DEAD_CODE_STRIPPING = YES;
+				DESKTOP_UPDATES_ENABLED = NO;
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1233,14 +1328,14 @@
 				INFOPLIST_FILE = "Construct Desktop/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Konstruct;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct needs access to your camera to scan QR codes and add contacts.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Konstruct uses the camera to scan invite QR codes and for video calls.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.3.2;
+				MARKETING_VERSION = 0.3.45;
 				PRODUCT_BUNDLE_IDENTIFIER = "maximeliseyev.construct-desktop";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1250,7 +1345,7 @@
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_OBJC_BRIDGING_HEADER = "ConstructMessenger/ConstructMessenger-Bridging-Header.h";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.7;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};
@@ -1274,7 +1369,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Desktop.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Desktop";
 			};
 			name = Debug;
@@ -1299,7 +1394,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Desktop.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Desktop";
 			};
 			name = Beta;
@@ -1324,7 +1419,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Desktop.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Desktop";
 			};
 			name = Release;
@@ -1346,7 +1441,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_TARGET_NAME = "Construct Desktop";
 			};
 			name = Debug;
@@ -1368,7 +1463,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_TARGET_NAME = "Construct Desktop";
 			};
 			name = Beta;
@@ -1390,7 +1485,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TEST_TARGET_NAME = "Construct Desktop";
 			};
 			name = Release;
@@ -1426,7 +1521,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Messenger.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Messenger";
 			};
@@ -1463,7 +1558,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/ConstructMessenger";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Construct Messenger.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Construct Messenger";
 			};
@@ -1506,7 +1601,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 740;
+				CURRENT_PROJECT_VERSION = 841;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = PK2473XF3P;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1521,12 +1616,11 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 0.26.0;
+				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -1615,6 +1709,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		5A1E00032FF0000000C0FFEE /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.0;
+			};
+		};
 		BF0A1D212FCF418600D0597C /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift";
@@ -1633,10 +1735,10 @@
 		};
 		BFF6FCF72F4C4D6600A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/grpc/grpc-swift-nio-transport";
+			repositoryURL = "https://github.com/maxeliseyev/grpc-swift-nio-transport";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.4.2;
+				kind = exactVersion;
+				version = "2.11.0-construct.2";
 			};
 		};
 		BFF6FCFE2F4C4E5300A31F36 /* XCRemoteSwiftPackageReference "swift-protobuf" */ = {
@@ -1663,10 +1765,15 @@
 			package = BFF6FCFE2F4C4E5300A31F36 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
 			productName = SwiftProtobuf;
 		};
-		383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2 */ = {
+		383E8627EE6D864F27D659CD /* GRPCNIOTransportHTTP2TransportServices */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BFF6FCF72F4C4D6600A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */;
-			productName = GRPCNIOTransportHTTP2;
+			productName = GRPCNIOTransportHTTP2TransportServices;
+		};
+		5A1E00022FF0000000C0FFEE /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A1E00032FF0000000C0FFEE /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 		BF0A1D222FCF418600D0597C /* WhisperKit */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1683,10 +1790,10 @@
 			package = BFF6FCF22F4C4CCA00A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-protobuf" */;
 			productName = GRPCProtobuf;
 		};
-		BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2 */ = {
+		BF3DE8752F62C2000058C1AA /* GRPCNIOTransportHTTP2TransportServices */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BFF6FCF72F4C4D6600A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */;
-			productName = GRPCNIOTransportHTTP2;
+			productName = GRPCNIOTransportHTTP2TransportServices;
 		};
 		BF3DE8772F62C2000058C1AA /* SwiftProtobuf */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -1694,6 +1801,11 @@
 			productName = SwiftProtobuf;
 		};
 		BFCB6D922F7C4C4800C59B83 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BFCB6D912F7C4C4800C59B83 /* XCLocalSwiftPackageReference "Packages/WebRTC" */;
+			productName = WebRTC;
+		};
+		BFCB6D952F7C4C4800C59B83 /* WebRTC */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BFCB6D912F7C4C4800C59B83 /* XCLocalSwiftPackageReference "Packages/WebRTC" */;
 			productName = WebRTC;
@@ -1708,10 +1820,10 @@
 			package = BFF6FCF22F4C4CCA00A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-protobuf" */;
 			productName = GRPCProtobuf;
 		};
-		BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2 */ = {
+		BFF6FCF82F4C4D6600A31F36 /* GRPCNIOTransportHTTP2TransportServices */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BFF6FCF72F4C4D6600A31F36 /* XCRemoteSwiftPackageReference "grpc-swift-nio-transport" */;
-			productName = GRPCNIOTransportHTTP2;
+			productName = GRPCNIOTransportHTTP2TransportServices;
 		};
 		BFF6FCFF2F4C4E5300A31F36 /* SwiftProtobuf */ = {
 			isa = XCSwiftPackageProductDependency;

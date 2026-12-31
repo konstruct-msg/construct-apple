@@ -1,0 +1,38 @@
+# "Get access" in the network settings: offered where it can work, one link for one tap, and what
+# came is put into use.
+
+name: the button is offered under On, where nothing goes out
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: offersRequest = mode == .auto && !configured
+replace: offersRequest = mode != .off && !configured
+
+name: the button is offered without a session
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: && signedIn && serverGives
+replace: && serverGives
+
+name: Auto promises to turn on without access
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: configured ? "censorship_protection_footer_auto" : "censorship_protection_footer_auto_no_access"
+replace: "censorship_protection_footer_auto"
+
+name: a second tap spends another link
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: guard state != .asking else { return }
+replace: 
+
+name: what came is not put into use
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: await use()
+replace: 
+
+name: the day's limit reads as a failure
+file: ConstructMessenger/ViewModels/AccessRequest.swift
+tests: ConstructMessengerTests/AccessRequestTests
+find: { state = .quota } else
+replace: { state = .failed } else

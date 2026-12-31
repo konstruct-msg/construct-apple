@@ -26,6 +26,12 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
 }
 
 /// ContentType - Type of message content
+///
+/// Numbering: a reader that meets a type it does not know inside a KNST frame (byte 5) decides by
+/// the number. From 128 up the type is silent and is dropped; below 128 it is a message the reader
+/// cannot show, and a placeholder says so. So a new silent type takes a number from 128 up and a
+/// new visible one a number below; numbers already given keep their meaning.
+/// conformance/knst_content_types.json `first_silent_number` carries the boundary.
 public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
 
@@ -161,6 +167,43 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
   /// Framed side channel inside the ciphertext: knst_byte5 = true, sealed_inner_content_type =
   /// false. Server forwards opaquely. decisions/profile-share-is-a-typed-versioned-state.md
   case profile // = 29
+
+  /// READ_SYNC — how far the reader has read each chat, as `ReadMarkers` (below), from one of the
+  /// reader's devices to its OTHER devices, so their unread counts agree. Never to a contact: a
+  /// contact gets only the delivery receipt (14). Sent only when the account has more than one
+  /// device — the core's `plan_send(recipient_is_self: true)` is empty otherwise.
+  ///
+  /// Framed side channel inside the ciphertext: knst_byte5 = true. The envelope OUTSIDE says
+  /// SENDER_SYNC (23), like every copy to an own device, so the relay cannot tell a read marker
+  /// from a copy of a sent message by its type. A receiver applies markers only from its own
+  /// account's devices; one from anyone else is dropped.
+  /// decisions/read-state-syncs-between-own-devices.md
+  case readSync // = 30
+
+  /// ACCOUNT_KEY — the account's key, from one of its devices to another that asked for it. The
+  /// first types of the silent range: an app that does not know them drops them.
+  ///
+  /// Framed side channel inside the ciphertext: knst_byte5 = true. OUTSIDE it is SENDER_SYNC (23),
+  /// like every copy to an own device: the relay cannot tell that a key passed. The body is made and
+  /// read by construct-core alone (CFE 0x06). Never sent unasked, and refused from a device the
+  /// receiver does not believe.
+  /// decisions/the-account-key-is-made-passed-and-replaced.md
+  case accountKey // = 128
+
+  /// ACCOUNT_KEY_REQUEST — a device of the account asks another for the key. The body is the
+  /// fingerprint (32) of the key it means: the one the server lists. Otherwise as ACCOUNT_KEY.
+  case accountKeyRequest // = 129
+
+  /// CHAT_JOINS — which chats the person joined into one because an account was replaced by a new
+  /// one, as `ChatJoins` (below), from one of their devices to their OTHER devices. Never to a
+  /// contact: it says that two accounts are one person.
+  ///
+  /// Framed side channel inside the ciphertext: knst_byte5 = true. OUTSIDE it is SENDER_SYNC (23),
+  /// like every copy to an own device. Taken only from a device of the account the receiver
+  /// believes; from anyone else it is dropped. From the silent range: an app that does not know it
+  /// drops it, and sends its own list once it does.
+  /// decisions/joined-chats-reach-own-devices.md
+  case chatJoins // = 130
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -187,6 +230,10 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     case 27: self = .contactCard
     case 28: self = .decryptionError
     case 29: self = .profile
+    case 30: self = .readSync
+    case 128: self = .accountKey
+    case 129: self = .accountKeyRequest
+    case 130: self = .chatJoins
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -211,6 +258,10 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     case .contactCard: return 27
     case .decryptionError: return 28
     case .profile: return 29
+    case .readSync: return 30
+    case .accountKey: return 128
+    case .accountKeyRequest: return 129
+    case .chatJoins: return 130
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -235,6 +286,10 @@ public nonisolated enum Shared_Proto_Core_V1_ContentType: SwiftProtobuf.Enum, Sw
     .contactCard,
     .decryptionError,
     .profile,
+    .readSync,
+    .accountKey,
+    .accountKeyRequest,
+    .chatJoins,
   ]
 
 }
@@ -703,8 +758,10 @@ public nonisolated struct Shared_Proto_Core_V1_SealedInner: Sendable {
   /// Recipient user ID (local to destination server)
   public var recipientUserID: String = String()
 
-  /// Random anti-replay tag (32 bytes)
-  /// Destination server stores tags for 24h; duplicate tag = drop
+  /// Names this copy (32 bytes): SHA-256 over the message before it was sealed, so sending the same
+  /// copy again carries the same tag. The destination server derives the message id from it, and the
+  /// sender derives the same id before it sends (conformance/knst_sealed_copy.json). A repeat within
+  /// 7 days is answered like a delivery, with that id, and writes nothing.
   public var deliveryTag: Data = Data()
 
   /// SenderCertificate encrypted to recipient's identity key
@@ -1024,6 +1081,90 @@ public nonisolated struct Shared_Proto_Core_V1_AvatarRef: Sendable {
   public init() {}
 }
 
+/// The payload of CONTENT_TYPE_READ_SYNC (30): how far this account has read each chat, from one
+/// of its devices to the others. One marker per chat whose boundary moved since the last send.
+///
+/// A marker names the last read message by what every device of the reader holds alike — the id
+/// and the sender's timestamp from inside the ciphertext — never by a server position, which is
+/// different in each device's mailbox. A receiver keeps the boundary per partner and applies a
+/// marker only if it is later: `last_read_sent_at_ms` greater, or equal with a greater
+/// `last_read_message_id` (byte order). Incoming messages at or before the boundary count as read,
+/// including ones that arrive after the marker.
+public nonisolated struct Shared_Proto_Core_V1_ReadMarkers: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var markers: [Shared_Proto_Core_V1_ReadMarker] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Core_V1_ReadMarker: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The ServerUserId of the contact the chat is with.
+  public var partnerUserID: String = String()
+
+  /// The last read incoming message, by its id from inside the ciphertext, lowercased.
+  public var lastReadMessageID: String = String()
+
+  /// That message's timestamp by its sender's clock, ms since the epoch.
+  public var lastReadSentAtMs: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// The payload of CONTENT_TYPE_CHAT_JOINS (130): every record its sender holds, not only the
+/// changed ones, so a list that was lost is made good by the next. An empty payload is an empty list.
+///
+/// Per `past_account` one record stands: the greater `revision`; if equal, the one that says
+/// "separate"; then the smaller `next_account` (byte order); then the smaller `continued_at_ms`. If
+/// the standing records lead round in a circle, the one with the smallest `past_account` in it
+/// counts as "separate". A receiver whose list, after taking this one, says more than this one does
+/// answers with its own.
+public nonisolated struct Shared_Proto_Core_V1_ChatJoins: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var joins: [Shared_Proto_Core_V1_ChatJoin] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Core_V1_ChatJoin: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 16 bytes: the account the chat was with.
+  public var pastAccount: Data = Data()
+
+  /// 16 bytes: the account it went on with. Empty: the two are separate again.
+  public var nextAccount: Data = Data()
+
+  /// How many times this record was changed, from 1. What is compared; time never is, except to
+  /// choose the same date everywhere.
+  public var revision: UInt32 = 0
+
+  /// When the chat went on, by the clock of the device where it did, shown to the person. Ms since
+  /// the epoch; 0 when separate.
+  public var continuedAtMs: Int64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Shared_Proto_Core_V1_ContactCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1035,6 +1176,15 @@ public nonisolated struct Shared_Proto_Core_V1_ContactCard: Sendable {
   /// 32 bytes: the account's Ed25519 recovery public key (route_id = SHA-256(0x0001 || key)).
   public var accountAddress: Data = Data()
 
+  /// The generation of `intake_key` (construct-core `IntakeKeyState`). A holder replaces its key
+  /// only with a higher generation (`intake_offer`). 0 — absent — is a key from before
+  /// 2026-10-29, when each device minted its own; every generation minted since is above it.
+  ///
+  /// One meaning, two readers: a card from a contact is their account's key; a card from our own
+  /// account, opened by a session with one of our devices (inside SENDER_SYNC), is our account's
+  /// key. construct-docs decisions/intake-key-is-the-accounts-not-the-devices.md.
+  public var intakeGeneration: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1045,7 +1195,7 @@ public nonisolated struct Shared_Proto_Core_V1_ContactCard: Sendable {
 fileprivate nonisolated let _protobuf_package = "shared.proto.core.v1"
 
 nonisolated extension Shared_Proto_Core_V1_ContentType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONTENT_TYPE_UNSPECIFIED\0\u{1}CONTENT_TYPE_E2EE_SIGNAL\0\u{1}CONTENT_TYPE_E2EE_MLS\0\u{2}\u{8}CONTENT_TYPE_WEBRTC_SIGNAL\0\u{1}CONTENT_TYPE_PRESENCE\0\u{1}CONTENT_TYPE_CALL_SIGNAL\0\u{1}CONTENT_TYPE_HEARTBEAT\0\u{1}CONTENT_TYPE_DELIVERY_RECEIPT\0\u{2}\u{6}CONTENT_TYPE_KEY_EXCHANGE\0\u{1}CONTENT_TYPE_SESSION_RESET\0\u{1}CONTENT_TYPE_KEY_SYNC\0\u{1}CONTENT_TYPE_SENDER_SYNC\0\u{1}CONTENT_TYPE_SESSION_RESET_INIT\0\u{1}CONTENT_TYPE_SESSION_PING\0\u{1}CONTENT_TYPE_SESSION_READY\0\u{1}CONTENT_TYPE_CONTACT_CARD\0\u{1}CONTENT_TYPE_DECRYPTION_ERROR\0\u{1}CONTENT_TYPE_PROFILE\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CONTENT_TYPE_UNSPECIFIED\0\u{1}CONTENT_TYPE_E2EE_SIGNAL\0\u{1}CONTENT_TYPE_E2EE_MLS\0\u{2}\u{8}CONTENT_TYPE_WEBRTC_SIGNAL\0\u{1}CONTENT_TYPE_PRESENCE\0\u{1}CONTENT_TYPE_CALL_SIGNAL\0\u{1}CONTENT_TYPE_HEARTBEAT\0\u{1}CONTENT_TYPE_DELIVERY_RECEIPT\0\u{2}\u{6}CONTENT_TYPE_KEY_EXCHANGE\0\u{1}CONTENT_TYPE_SESSION_RESET\0\u{1}CONTENT_TYPE_KEY_SYNC\0\u{1}CONTENT_TYPE_SENDER_SYNC\0\u{1}CONTENT_TYPE_SESSION_RESET_INIT\0\u{1}CONTENT_TYPE_SESSION_PING\0\u{1}CONTENT_TYPE_SESSION_READY\0\u{1}CONTENT_TYPE_CONTACT_CARD\0\u{1}CONTENT_TYPE_DECRYPTION_ERROR\0\u{1}CONTENT_TYPE_PROFILE\0\u{1}CONTENT_TYPE_READ_SYNC\0\u{2}b\u{1}CONTENT_TYPE_ACCOUNT_KEY\0\u{1}CONTENT_TYPE_ACCOUNT_KEY_REQUEST\0\u{1}CONTENT_TYPE_CHAT_JOINS\0")
 }
 
 nonisolated extension Shared_Proto_Core_V1_MessagePriority: SwiftProtobuf._ProtoNameProviding {
@@ -1853,9 +2003,154 @@ nonisolated extension Shared_Proto_Core_V1_AvatarRef: SwiftProtobuf.Message, Swi
   }
 }
 
+nonisolated extension Shared_Proto_Core_V1_ReadMarkers: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReadMarkers"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}markers\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.markers) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.markers.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.markers, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_ReadMarkers, rhs: Shared_Proto_Core_V1_ReadMarkers) -> Bool {
+    if lhs.markers != rhs.markers {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Core_V1_ReadMarker: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ReadMarker"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}partner_user_id\0\u{3}last_read_message_id\0\u{3}last_read_sent_at_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.partnerUserID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.lastReadMessageID) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.lastReadSentAtMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.partnerUserID.isEmpty {
+      try visitor.visitSingularStringField(value: self.partnerUserID, fieldNumber: 1)
+    }
+    if !self.lastReadMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.lastReadMessageID, fieldNumber: 2)
+    }
+    if self.lastReadSentAtMs != 0 {
+      try visitor.visitSingularUInt64Field(value: self.lastReadSentAtMs, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_ReadMarker, rhs: Shared_Proto_Core_V1_ReadMarker) -> Bool {
+    if lhs.partnerUserID != rhs.partnerUserID {return false}
+    if lhs.lastReadMessageID != rhs.lastReadMessageID {return false}
+    if lhs.lastReadSentAtMs != rhs.lastReadSentAtMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Core_V1_ChatJoins: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChatJoins"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}joins\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.joins) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.joins.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.joins, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_ChatJoins, rhs: Shared_Proto_Core_V1_ChatJoins) -> Bool {
+    if lhs.joins != rhs.joins {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Core_V1_ChatJoin: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChatJoin"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}past_account\0\u{3}next_account\0\u{1}revision\0\u{3}continued_at_ms\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.pastAccount) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.nextAccount) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.revision) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.continuedAtMs) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.pastAccount.isEmpty {
+      try visitor.visitSingularBytesField(value: self.pastAccount, fieldNumber: 1)
+    }
+    if !self.nextAccount.isEmpty {
+      try visitor.visitSingularBytesField(value: self.nextAccount, fieldNumber: 2)
+    }
+    if self.revision != 0 {
+      try visitor.visitSingularUInt32Field(value: self.revision, fieldNumber: 3)
+    }
+    if self.continuedAtMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.continuedAtMs, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Core_V1_ChatJoin, rhs: Shared_Proto_Core_V1_ChatJoin) -> Bool {
+    if lhs.pastAccount != rhs.pastAccount {return false}
+    if lhs.nextAccount != rhs.nextAccount {return false}
+    if lhs.revision != rhs.revision {return false}
+    if lhs.continuedAtMs != rhs.continuedAtMs {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Shared_Proto_Core_V1_ContactCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ContactCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}intake_key\0\u{3}account_address\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}intake_key\0\u{3}account_address\0\u{3}intake_generation\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1865,6 +2160,7 @@ nonisolated extension Shared_Proto_Core_V1_ContactCard: SwiftProtobuf.Message, S
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularBytesField(value: &self.intakeKey) }()
       case 2: try { try decoder.decodeSingularBytesField(value: &self.accountAddress) }()
+      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.intakeGeneration) }()
       default: break
       }
     }
@@ -1877,12 +2173,16 @@ nonisolated extension Shared_Proto_Core_V1_ContactCard: SwiftProtobuf.Message, S
     if !self.accountAddress.isEmpty {
       try visitor.visitSingularBytesField(value: self.accountAddress, fieldNumber: 2)
     }
+    if self.intakeGeneration != 0 {
+      try visitor.visitSingularUInt32Field(value: self.intakeGeneration, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Shared_Proto_Core_V1_ContactCard, rhs: Shared_Proto_Core_V1_ContactCard) -> Bool {
     if lhs.intakeKey != rhs.intakeKey {return false}
     if lhs.accountAddress != rhs.accountAddress {return false}
+    if lhs.intakeGeneration != rhs.intakeGeneration {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

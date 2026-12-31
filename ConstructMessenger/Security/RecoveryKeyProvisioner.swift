@@ -22,7 +22,8 @@ final class RecoveryKeyProvisioner {
         /// This device knows the address already; nothing to do.
         case alreadyKnown
         /// The account has a key this device has not seen (set up on another device, or another
-        /// device of the account won a race). The gate's confirm path covers it.
+        /// device of the account won a race). Nothing is shown for it: the address is asked for by
+        /// `RecoveryGated` when the person reaches for an invite.
         case setElsewhere
         /// Created and accepted; the phrase waits in the vault for its copy.
         case provisioned
@@ -31,18 +32,32 @@ final class RecoveryKeyProvisioner {
         /// The server could not be reached or refused for a passing reason. A pending phrase, if
         /// one was made, stays for the next attempt.
         case deferred
+
+        /// Whether the recovery setup opens by itself after the first orientation. Only when no
+        /// key could be made without a screen. A key set elsewhere is not one: a linked device
+        /// has no phrase to show, and the setup asked it for the phrase at the end of linking
+        /// (2026-10-22) — the device does not learn the address with the link yet (decision
+        /// point 7), and nothing short of an invite needs it.
+        var opensSetup: Bool { self == .needsVisibleSetup }
     }
 
     struct Dependencies {
-        var knownAddress: () -> Data?
+        /// This account's address, only when the server confirms it (`AccountAddress.confirmedOwn`).
+        /// A stored one alone is not enough: a Keychain item outlives the account it was made for,
+        /// and taking it on trust skipped the key for a new account and put the old address into
+        /// its invites, which the server refused (2026-10-21).
+        var knownAddress: () async -> Data?
         /// Whether the server holds a key for the account. Throws when it cannot be asked.
         var serverHasKey: () async throws -> Bool
         var generatePhrase: () throws -> String
-        /// Derives, signs and calls `SetRecoveryKey`; returns the public key on success.
+        /// Derives, signs and calls `SetRecoveryKey` with the hybrid key; returns the account's
+        /// address (the key's Ed25519 half) on success.
         var upload: (_ phrase: String, _ userId: String) async throws -> Data
         /// True when the server refused because another key is set.
         var isOtherKeySet: (Error) -> Bool
         var rememberAddress: (Data) -> Void
+        /// The phrase over the account's key, while the words are at hand.
+        var signAccountKey: @MainActor (_ phrase: String) -> Void = { _ in }
         /// Notes that the key was made without a screen, so the copy is owed (`RecoveryBackupMarks`).
         var markSilent: (_ userId: String) -> Void
         var store: RecoveryPhraseStore
@@ -69,7 +84,7 @@ final class RecoveryKeyProvisioner {
 
     private func run(userId: String) async -> Outcome {
         let d = dependencies
-        if d.knownAddress() != nil { return .alreadyKnown }
+        if await d.knownAddress() != nil { return .alreadyKnown }
 
         // A phrase made on an earlier launch whose upload never got an answer goes first, before
         // anything is asked: the server may already hold its key.
@@ -96,9 +111,9 @@ final class RecoveryKeyProvisioner {
         }
         guard let phrase else { return .deferred }
 
-        let publicKey: Data
+        let address: Data
         do {
-            publicKey = try await d.upload(phrase, userId)
+            address = try await d.upload(phrase, userId)
         } catch where d.isOtherKeySet(error) {
             // Not ours, and never will be: the phrase names nothing.
             d.store.forgetPending()
@@ -109,7 +124,8 @@ final class RecoveryKeyProvisioner {
             return .deferred
         }
 
-        d.rememberAddress(publicKey)
+        d.rememberAddress(address)
+        d.signAccountKey(phrase)
         d.markSilent(userId)
         if !d.store.promotePending(account: userId) {
             // The key is set and the address known, but the phrase could not move behind
@@ -124,26 +140,17 @@ final class RecoveryKeyProvisioner {
 extension RecoveryKeyProvisioner.Dependencies {
     static var live: Self {
         Self(
-            knownAddress: { AccountAddress.own() },
+            knownAddress: { await AccountAddress.confirmedOwn() },
             serverHasKey: { try await AuthServiceClient.shared.getRecoveryStatus().isSetup },
             generatePhrase: { try generateMnemonic(wordCount: 12) },
             upload: { phrase, userId in
-                let seed = try mnemonicToSeed(mnemonic: phrase)
-                let keypair = try deriveRecoveryKeypair(seed: seed)
-                let timestamp = Int64(Date().timeIntervalSince1970)
-                let signature = try signRecoveryChallenge(
-                    privateKey: keypair.privateKey,
-                    message: "CONSTRUCT_RECOVERY_SETUP:\(userId):\(timestamp)"
-                )
-                _ = try await AuthServiceClient.shared.setRecoveryKey(
-                    publicKey: keypair.publicKey,
-                    signature: Data(signature),
-                    timestamp: timestamp
-                )
-                return keypair.publicKey
+                let signed = try RecoveryKey.setup(phrase: phrase, accountId: userId)
+                _ = try await AuthServiceClient.shared.setRecoveryKey(signed)
+                return signed.address
             },
             isOtherKeySet: { ($0 as? RPCError)?.code == .alreadyExists },
             rememberAddress: { AccountAddress.rememberOwn($0) },
+            signAccountKey: { AccountKeyService.shared.sign(withPhrase: $0) },
             markSilent: { RecoveryBackupMarks().markSilent(account: $0) },
             store: RecoveryPhraseVault.shared
         )

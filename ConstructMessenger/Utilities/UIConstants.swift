@@ -117,16 +117,6 @@ struct OpacityLevel {
     static let veryHigh: Double = 0.95
 }
 
-// MARK: - ChatView Specific Constants
-
-struct ChatViewConstants {
-    /// Search functionality delays
-    struct SearchDelay {
-        /// Delay before scrolling to first search result
-        static let scrollToResult: TimeInterval = 0.2
-    }
-}
-
 // MARK: - Font Styles
 
 struct FontStyle {
@@ -290,18 +280,18 @@ extension Color {
 struct ConstructFont {
     /// Monospace — the chrome, and technical content inside it.
     ///
-    /// JetBrains Mono, bundled since 2026-09-21 (`Fonts/`, `UIAppFonts`); SF Mono only if the
+    /// OpenMono, bundled since 2026-09-21 (`Fonts/`, `UIAppFonts`); SF Mono only if the
     /// family does not resolve. `ThemeTypographyTests` asserts the four PostScript names do.
     /// - Parameter relativeTo: when given, the face scales with Dynamic Type — on both paths, so
     ///   that the bundled face and the fallback agree. `nil` keeps the fixed size.
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo: Font.TextStyle? = nil) -> Font {
-        if let _ = fontExists("JetBrainsMono-Regular") {
+        if let _ = fontExists("OpenMono-Regular") {
             let name: String
             switch weight {
-            case .medium:   name = "JetBrainsMono-Medium"
-            case .semibold: name = "JetBrainsMono-SemiBold"
-            case .bold:     name = "JetBrainsMono-Bold"
-            default:        name = "JetBrainsMono-Regular"
+            case .medium:   name = "OpenMono-Medium"
+            case .semibold: name = "OpenMono-SemiBold"
+            case .bold:     name = "OpenMono-Bold"
+            default:        name = "OpenMono-Regular"
             }
             if let relativeTo { return .custom(name, size: size, relativeTo: relativeTo) }
             return .custom(name, size: size)
@@ -416,9 +406,16 @@ struct OutgoingBubbleShape: Shape {
 // MARK: - QR Code Constants
 
 struct QRCodeSize {
-    static func standard(in containerWidth: CGFloat) -> CGFloat {
-        min(containerWidth * 0.8, 350)
+    /// The side of a QR code that fits the width and, with its paper and a margin, the visible
+    /// height — so a camera can see all of it at once. iPhone in landscape is the case: 352 pt of
+    /// code in about 310 pt of screen, and no scroll position showed it whole.
+    static func standard(in containerWidth: CGFloat, visibleHeight: CGFloat = .infinity) -> CGFloat {
+        max(minimum, min(containerWidth * 0.8, maximum, visibleHeight - 2 * padding - 2 * heightMargin))
     }
+    static let maximum: CGFloat = 350
+    /// A floor, so a very short window still gets a code worth pointing a camera at. Not measured.
+    static let minimum: CGFloat = 160
+    static let heightMargin: CGFloat = 12
     static let padding: CGFloat = 20
     static let cornerRadius: CGFloat = 20
     static let shadowRadius: CGFloat = 10

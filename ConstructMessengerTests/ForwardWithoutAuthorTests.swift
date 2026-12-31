@@ -66,14 +66,6 @@ final class ForwardWithoutAuthorTests: XCTestCase {
         XCTAssertEqual(waveform, [0.5, 1.0])
     }
 
-    /// A shared profile means "this is who shared it" — forwarding it would carry exactly that.
-    func testASharedProfileIsNotForwarded() {
-        let body = json(["type": "profile", "displayName": "n", "timestamp": 1])
-        XCTAssertNotNil(MessageBubbleContentParsing.parseProfileMessage(body), "the fixture must be a profile")
-        // A row stored before CTM1 answers `plainText` with the JSON itself.
-        XCTAssertNil(ForwardItem.content(legacyBody: body, plainText: body, sticker: nil))
-    }
-
     func testAnUploadStillInFlightIsNotForwarded() {
         let body = json(["type": "media", "caption": "", "media": [["_placeholder": true]]])
         XCTAssertTrue(UploadPlaceholderBody.isSentinel(body))

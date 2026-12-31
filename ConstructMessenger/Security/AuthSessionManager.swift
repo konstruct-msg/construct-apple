@@ -31,7 +31,7 @@ class AuthSessionManager {
     }
 
     /// Update the in-memory userId and persist it to Keychain without touching tokens or expiry.
-    /// Use this when the userId is recovered from a JWT claim or an auth response,
+    /// Use this when the userId is recovered from the token's `sub` claim or an auth response,
     /// and the session token itself does not need to change.
     func updateUserId(_ uid: String) {
         guard !uid.isEmpty else { return }
@@ -39,6 +39,22 @@ class AuthSessionManager {
         self.userId = uid
         syncAuthCache()
     }
+
+    #if DEBUG
+    /// Puts back what a test found: the account it replaced, or none. `updateUserId` cannot say
+    /// «none», and a test that skipped the restore when there was no account left its own id in
+    /// the simulator's Keychain — every later test then took that peer for this account
+    /// (`DeviceCertificateLinkTests`, 11 red on a simulator nobody had signed in on, 2026-11-20).
+    func restoreUserIdForTesting(_ uid: String?) {
+        guard let uid, !uid.isEmpty else {
+            KeychainManager.shared.deleteUserID()
+            self.userId = nil
+            syncAuthCache()
+            return
+        }
+        updateUserId(uid)
+    }
+    #endif
 
     /// Clears stored tokens so restoreOrAuthenticateDevice() will fall through to device
     /// signing-key auth. Does NOT remove device keys, userId, or deviceId — identity is preserved.
@@ -98,6 +114,11 @@ class AuthSessionManager {
         return Date().addingTimeInterval(bufferTime) < expires
     }
 
+    /// PASETO v4.public only — a legacy RS256 JWT is not accepted since 2026-10-24.
+    nonisolated static func isAcceptedCachedToken(_ token: String) -> Bool {
+        sessionTokenClaims(token: token) != nil
+    }
+
     // Load token from keychain on init or when needed
     func loadSessionToken() {
         sessionToken = KeychainManager.shared.loadSessionToken()
@@ -105,11 +126,9 @@ class AuthSessionManager {
         userId = KeychainManager.shared.loadUserID()
 
         if let token = sessionToken {
-            // Dual-format during JWT → PASETO v4.public migration.
-            // Accept PASETO v4.public and legacy RS256 JWT; reject anything else.
-            let fmt = TokenUtils.format(of: token)
-            guard fmt == .paseto || fmt == .jwt else {
-                Log.error("Unsupported token format in cached token: \(fmt). Clearing session.", category: "SessionManager")
+            // Anything else is cleared, and the invalidation re-authenticates the device with its key.
+            guard Self.isAcceptedCachedToken(token) else {
+                Log.error("Cached token is not v4.public. Clearing session.", category: "SessionManager")
                 clearSession()
                 isSessionInvalidated = true
                 return
@@ -141,7 +160,6 @@ class AuthSessionManager {
         
         Log.info("Tokens saved - expires in: \(expiresIn / 60) minutes", category: "SessionManager")
         isSessionInvalidated = false
-        Task { await TokenRefreshCoordinator.shared.resetInvalidation() }
         syncAuthCache()
     }
 
@@ -155,6 +173,8 @@ class AuthSessionManager {
         // display name and resume the old Redis stream cursor.
         UserDefaults.standard.removeObject(forKey: "local_display_name")
         StreamCursorStore.clear()
+        // It may hold the words the account was recovered with.
+        AccountKeyService.shared.forget()
         // `construct.pendingCursor` has no writer since the offline fetch stopped paging
         // (`MessageStreamManager.fetchMissedMessages`) — kept here so upgraded installs still
         // shed the abandoned value rather than leaving a stale cursor for a future reader to

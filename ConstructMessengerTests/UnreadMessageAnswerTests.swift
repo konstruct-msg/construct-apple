@@ -18,8 +18,8 @@ final class UnreadMessageAnswerTests: XCTestCase {
 
     private var savedKey: Data?
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         if !CryptoManager.shared.isInitialized {
             CryptoManager.shared.setLocalUserId(UUID().uuidString)
             _ = try CryptoManager.shared.generateRegistrationBundle()
@@ -30,9 +30,9 @@ final class UnreadMessageAnswerTests: XCTestCase {
         UserDefaults.standard.set(TestCertificateServer.shared.verifyingKey, forKey: VeilCertFetcher.cachedBundleSigningKeyKey)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         UserDefaults.standard.set(savedKey, forKey: VeilCertFetcher.cachedBundleSigningKeyKey)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Mutation: hand the keys over only in `openReceiving` again — no error is produced.
@@ -44,19 +44,14 @@ final class UnreadMessageAnswerTests: XCTestCase {
 
         let messageId = UUID().uuidString
         // Mid-ratchet, no handshake, on a state this device does not hold.
-        var actions = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
+        let actions = try CryptoManager.shared.handleOrchestratorEvent(.messageReceived(
             messageId: messageId,
             from: writer.deviceId,
             data: handBuiltWirePayload(messageNumber: 5, suiteId: 4),
-            contentType: 0,
             senderCertificate: certificate,
-            envelopeSession: nil
+            envelopeSession: nil,
+            envelope: facts()
         ))
-        if actions.contains(where: { if case .checkAckInDb = $0 { return true }; return false }) {
-            actions = try CryptoManager.shared.handleOrchestratorEvent(
-                .ackDbResult(messageId: messageId, isProcessed: false)
-            )
-        }
 
         XCTAssertTrue(
             actions.contains {

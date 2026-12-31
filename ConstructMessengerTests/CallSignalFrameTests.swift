@@ -25,7 +25,7 @@ final class CallSignalFrameTests: XCTestCase {
     private func realPayload() throws -> Data {
         let (alice, aliceId) = try makeTestDevice()
         let (bob, bobId) = try makeTestDevice()
-        _ = try alice.initSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: try bob.pqxdhTestBundle())
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("offer".utf8))
         _ = try bob.pqxdhTestReceive(from: alice, first: first)
         return try bob.encryptToWire(contactId: aliceId, plaintext: Data("candidate".utf8))
@@ -36,8 +36,8 @@ final class CallSignalFrameTests: XCTestCase {
     /// Mutation: have `encode` or `decode` rebuild the payload from anything but its bytes.
     func testThePayloadSurvivesByteForByte() throws {
         let payload = try realPayload()
-        XCTAssertNotNil(
-            try wirePayloadUnpack(data: payload).identityProofCiphertext,
+        XCTAssertTrue(
+            WireHeaderForTests(payload).answersKemIdentity,
             "the fixture must carry the answer to the KEM identity key"
         )
         XCTAssertEqual(try Frame.decode(Frame.encode(wirePayload: payload)), payload)

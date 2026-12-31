@@ -1,0 +1,20 @@
+# The open chat's row flashed blue, then grey, on every click. Source-wiring checks run in the
+# iOS suite; the colour itself was measured on a macOS stand (vault todo 448).
+
+name: a chat row lets the list take the keyboard
+file: Construct Desktop/Views/DesktopChatsListView.swift
+tests: ConstructMessengerTests/DesktopSidebarSelectionTests
+find:                     .background(SidebarSelectionTone())
+replace:                     // No tone.
+
+name: the list still accepts the keyboard
+file: Construct Desktop/Views/SidebarSelectionTone.swift
+tests: ConstructMessengerTests/DesktopSidebarSelectionTests
+find:             table.refusesFirstResponder = true
+replace:             // Accepts it.
+
+name: the list keeps the keyboard it got at launch
+file: Construct Desktop/Views/SidebarSelectionTone.swift
+tests: ConstructMessengerTests/DesktopSidebarSelectionTests
+find:             if window.firstResponder === table { window.makeFirstResponder(nil) }
+replace:             // Keeps it.

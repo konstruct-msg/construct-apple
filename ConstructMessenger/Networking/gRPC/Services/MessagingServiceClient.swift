@@ -8,7 +8,7 @@
 import Foundation
 import CoreData
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 import SwiftProtobuf
 #if canImport(UIKit)
 import UIKit
@@ -247,10 +247,14 @@ final class MessagingServiceClient: Sendable {
     /// Returns how many entries landed. Fewer than sent is not an error: an epoch already past its
     /// grace or a window longer than the server's cap is dropped entry by entry, and a partly
     /// usable publish beats a refused one.
-    func publishIntakeTags(_ entries: [(epoch: UInt64, tag: Data)]) async throws -> UInt32 {
+    /// `currentGeneration` above `generation` means the publish was refused as stale.
+    func publishIntakeTags(
+        _ entries: [(epoch: UInt64, tag: Data)], generation: UInt32
+    ) async throws -> (accepted: UInt32, currentGeneration: UInt32) {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.sendMessage) { grpcClient in
             let msgClient = Shared_Proto_Services_V1_MessagingService.Client(wrapping: grpcClient)
             var request = Shared_Proto_Services_V1_PublishIntakeTagsRequest()
+            request.generation = generation
             request.tags = entries.map { entry in
                 var e = Shared_Proto_Services_V1_IntakeTagEntry()
                 e.epoch = entry.epoch
@@ -258,7 +262,16 @@ final class MessagingServiceClient: Sendable {
                 return e
             }
             let response = try await msgClient.publishIntakeTags(request: .init(message: request))
-            return response.accepted
+            return (response.accepted, response.currentGeneration)
+        }
+    }
+
+    /// Our account's intake generation on the server and whether any tag is live this epoch.
+    func getIntakeState() async throws -> (generation: UInt32, hasLiveTags: Bool) {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.sendMessage) { grpcClient in
+            let msgClient = Shared_Proto_Services_V1_MessagingService.Client(wrapping: grpcClient)
+            let response = try await msgClient.getIntakeState(request: .init(message: .init()))
+            return (response.generation, response.hasTagsForCurrentEpoch_p)
         }
     }
 
@@ -292,6 +305,10 @@ final class MessagingServiceClient: Sendable {
             Log.debug("sendSealedMessage RPC → attemptId=\(attemptId) payloadBytes=\(sealedInner.count)", category: "MessagingServiceClient")
 
             let response = try await msgClient.sendSealedMessage(request: .init(message: request))
+            // Under warn the only way a sender learns its tag for this recipient is stale
+            // (decisions/intake-key-is-the-accounts-not-the-devices.md, point 1).
+            let verdict = response.intakeVerdict
+            await MainActor.run { IntakeCredentialService.shared.noteVerdict(verdict, sealedInner: sealedInner) }
 
             let errorCodeRaw = response.error.errorCode
             let retryAfterMs = response.error.hasRetryAfterMs ? response.error.retryAfterMs : 0
@@ -325,7 +342,8 @@ final class MessagingServiceClient: Sendable {
                 retryable: retryable,
                 errorCode: errorCodeStr,
                 retryAfterMs: retryAfterMs,
-                attemptId: echoedAttemptId
+                attemptId: echoedAttemptId,
+                recipientActiveDevices: response.recipientActiveDevices
             )
         }
     }
@@ -466,6 +484,9 @@ final class MessagingServiceClient: Sendable {
         let response = try await msgClient.getPendingMessages(
             request: .init(message: request)
         )
+        if response.hasGap {
+            MailboxGapNotice.record(afterCursor: response.gap.afterCursor, resumesAt: response.gap.resumesAt)
+        }
 
         var failed: [FailedMessage] = []
         let chatMessages = response.messages.enumerated().compactMap { index, msg -> ChatMessage? in
@@ -484,6 +505,7 @@ final class MessagingServiceClient: Sendable {
                 )
             }()
             // SESSION_RESET_INIT: identified path — sealed deliveries use the generic path below.
+            // Receive guard (with END_SESSION below) until `RetiredSessionControl.removeAfter`.
             if msg.contentType == .sessionResetInit {
                 let message = ChatMessage(
                     id: msg.messageID,
@@ -491,7 +513,7 @@ final class MessagingServiceClient: Sendable {
                     to: "",
                     timestamp: UInt64(msg.timestamp),
                     serverOrderKey: serverOrderKey,
-                    contentType: 24,
+                    contentType: Shared_Proto_Core_V1_ContentType.sessionResetInit.byte,
                     rawPayload: msg.encryptedPayload
                 )
                 guard message.wire != nil else {
@@ -511,7 +533,7 @@ final class MessagingServiceClient: Sendable {
                     to: "",
                     timestamp: UInt64(msg.timestamp),
                     serverOrderKey: serverOrderKey,
-                    contentType: 21,
+                    contentType: Shared_Proto_Core_V1_ContentType.sessionReset.byte,
                     rawPayload: msg.encryptedPayload
                 )
             }

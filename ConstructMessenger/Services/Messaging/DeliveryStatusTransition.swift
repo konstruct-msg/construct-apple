@@ -136,16 +136,13 @@ enum DeliveryStatusTransition {
 
 /// A `.sending` row whose process is gone, and an upload placeholder the retry fetch selected.
 ///
-/// The launch reset wrote `.queued` for every `.sending` row. That is the right retry entry for
-/// a real message and the wrong one for an upload: its stored body is the sentinel
-/// `UploadPlaceholderBody` names, so the re-encrypt filter ("no wire payload, and the row has
-/// decrypted content") sent that JSON to the peer as text. `.failed` is what the retry fetch
-/// already selects for a real message. A placeholder spends the retry budget instead, because a
-/// body that is not a message has no attempt that can succeed.
+/// Only `.queued` rows wake the outbox at launch. Restore a real send there if the old retry
+/// fetch would already have selected it as `.failed`. Never queue the upload sentinel: unlike
+/// a real message it has no recoverable body, and retry once sent that JSON as chat text.
 enum StuckSend {
     enum Disposition: Equatable {
         case leave
-        case failForRetry
+        case restoreSend
         case retirePlaceholder
     }
 
@@ -160,7 +157,7 @@ enum StuckSend {
         bodyIsUploadSentinel: Bool
     ) -> Disposition {
         guard statusIsSending, !ownedByThisProcess else { return .leave }
-        return bodyIsUploadSentinel ? .retirePlaceholder : .failForRetry
+        return bodyIsUploadSentinel ? .retirePlaceholder : .restoreSend
     }
 
     /// `nil` leaves the row alone. `retryCeiling` is the same constant the retry fetch compares
@@ -174,8 +171,8 @@ enum StuckSend {
         switch disposition {
         case .leave:
             return nil
-        case .failForRetry:
-            return Write(status: .failed, retryCount: retryCount)
+        case .restoreSend:
+            return Write(status: retryCount < retryCeiling ? .queued : .failed, retryCount: retryCount)
         case .retirePlaceholder:
             return Write(status: .failed, retryCount: max(retryCount, retryCeiling))
         }

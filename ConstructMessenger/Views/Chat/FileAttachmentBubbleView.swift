@@ -18,9 +18,12 @@ import UIKit
 struct FileAttachmentBubbleView: View {
     let fileContent: FileMessageContent
     let isSentByMe: Bool
+    /// The message these files are, for the now-playing banner.
+    var source: PlaybackSource? = nil
 
     @State private var downloadedURLs: [String: URL] = [:] // mediaId → temp file URL
-    @State private var downloading: Set<String> = []
+    /// The downloads under way, by media id, and how far each is.
+    @State private var downloading: [String: Double] = [:]
     @State private var previewURL: URL?
     @State private var videoPlayerURL: URL? // drives full-screen video player
     @State private var videoThumbnails: [String: PlatformImage] = [:]
@@ -34,7 +37,9 @@ struct FileAttachmentBubbleView: View {
                     AudioFileRow(
                         file: file,
                         isSentByMe: isSentByMe,
-                        isDownloading: downloading.contains(file.mediaId),
+                        downloading: downloading[file.mediaId],
+                        stop: { stop(file) },
+                        source: source.map { PlaybackSource(chatId: $0.chatId, messageId: $0.messageId, fileName: file.filename) },
                         load: { try await loadAudio(file) },
                         open: { openOrDownload(file) }
                     )
@@ -46,8 +51,8 @@ struct FileAttachmentBubbleView: View {
                 }
             }
             if !fileContent.caption.isEmpty {
-                Text(fileContent.caption)
-                    .font(CTFont.ui(ChatUIConstants.Typography.captionSize))
+                CaptionText(caption: fileContent.caption)
+                    .messageFont()
                     .foregroundColor(isSentByMe ? Color.CT.outMsgText : Color.CT.text)
                     .padding(.top, 2)
             }
@@ -95,7 +100,7 @@ struct FileAttachmentBubbleView: View {
                             .scaledToFill()
                     } else {
                         Rectangle()
-                            .fill(Color.black.opacity(0.6))
+                            .fill(Color.CT.mediaGround.opacity(0.6))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -110,21 +115,19 @@ struct FileAttachmentBubbleView: View {
                 )
 
                 // Play / Download overlay
-                ZStack {
-                    Rectangle()
-                        .fill(Color.black.opacity(0.55))
-                        .frame(
-                            width: ChatUIConstants.Media.playButtonSize,
-                            height: ChatUIConstants.Media.playButtonSize
-                        )
-                    if downloading.contains(file.mediaId) {
-                        ProgressView().tint(Color.CT.accent).scaleEffect(1.2)
-                    } else {
+                if downloading[file.mediaId] == nil {
+                    ZStack {
+                        Rectangle()
+                            .fill(Color.CT.mediaBadge)
+                            .frame(
+                                width: ChatUIConstants.Media.playButtonSize,
+                                height: ChatUIConstants.Media.playButtonSize
+                            )
                         Image(systemName: downloadedURLs[file.mediaId] != nil
                               ? "play.circle.fill"
                               : "arrow.down.circle.fill")
                             .font(CTIcon.font(CTIcon.overlay, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.CT.onMedia)
                             .accessibilityHidden(true)
                     }
                 }
@@ -136,17 +139,24 @@ struct FileAttachmentBubbleView: View {
                         Spacer()
                         Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
                             .font(CTFont.mono(10))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.CT.onMedia)
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color.black.opacity(0.5))
+                            .background(Color.CT.mediaGround.opacity(0.5))
                             .padding(6)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 180)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Over the button, not in its label: a button inside another is not reliably tapped.
+        .overlay {
+            if let fraction = downloading[file.mediaId] {
+                TransferRing(fraction: fraction, stop: { stop(file) })
+            }
+        }
         #if os(macOS)
         .contextMenu { saveAsButton(file) }
         #endif
@@ -176,10 +186,9 @@ struct FileAttachmentBubbleView: View {
 
                 Spacer()
 
-                if downloading.contains(file.mediaId) {
-                    ProgressView()
-                        .tint(isSentByMe ? Color.CT.outMsgText : Color.CT.accent)
-                        .scaleEffect(0.8)
+                if downloading[file.mediaId] != nil {
+                    // The ring's place.
+                    Color.clear.frame(width: ChatUIConstants.TransferRing.rowDiameter, height: 1)
                 } else if downloadedURLs[file.mediaId] != nil {
                     Image(systemName: "checkmark.circle.fill")
                         .font(CTFont.body)
@@ -190,8 +199,20 @@ struct FileAttachmentBubbleView: View {
                         .foregroundColor(isSentByMe ? Color.CT.outMsgText.opacity(0.8) : Color.CT.accent)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if let fraction = downloading[file.mediaId] {
+                TransferRing(
+                    fraction: fraction,
+                    diameter: ChatUIConstants.TransferRing.rowDiameter,
+                    color: isSentByMe ? Color.CT.outMsgText : Color.CT.accent,
+                    ground: .clear,
+                    stop: { stop(file) }
+                )
+            }
+        }
         #if os(macOS)
         .contextMenu { saveAsButton(file) }
         #endif
@@ -207,20 +228,20 @@ struct FileAttachmentBubbleView: View {
     /// Write a copy where the person chooses. The file is downloaded first if it has not been
     /// opened yet; cancelling the panel is not an error.
     private func saveAs(_ file: FileMessageContent.FileEntry) {
-        guard !downloading.contains(file.mediaId) else { return }
+        guard downloading[file.mediaId] == nil else { return }
         Task { @MainActor in
             do {
                 let url: URL
                 if let cached = downloadedURLs[file.mediaId] {
                     url = cached
                 } else {
-                    downloading.insert(file.mediaId)
-                    defer { downloading.remove(file.mediaId) }
+                    downloading[file.mediaId] = 0
+                    defer { downloading[file.mediaId] = nil }
                     url = try await downloadFile(file)
                     downloadedURLs[file.mediaId] = url
                 }
                 if MediaSaver.export(fileAt: url, suggestedName: file.filename) == .failed {
-                    Log.error("File save failed: \(file.filename)", category: "FileAttachment")
+                    Log.error("File save failed (media \(file.mediaId.prefix(8))…)", category: "FileAttachment")
                 }
             } catch {
                 Log.error("File download failed: \(error)", category: "FileAttachment")
@@ -234,20 +255,20 @@ struct FileAttachmentBubbleView: View {
             previewURL = url
             return
         }
-        guard !downloading.contains(file.mediaId) else { return }
-        downloading.insert(file.mediaId)
+        guard downloading[file.mediaId] == nil else { return }
+        downloading[file.mediaId] = 0
 
         Task {
             do {
                 let url = try await downloadFile(file)
                 await MainActor.run {
                     downloadedURLs[file.mediaId] = url
-                    downloading.remove(file.mediaId)
+                    downloading[file.mediaId] = nil
                     previewURL = url
                 }
             } catch {
                 await MainActor.run {
-                    downloading.remove(file.mediaId)
+                    downloading[file.mediaId] = nil
                     Log.error("File download failed: \(error)", category: "FileAttachment")
                 }
             }
@@ -259,15 +280,15 @@ struct FileAttachmentBubbleView: View {
             videoPlayerURL = url
             return
         }
-        guard !downloading.contains(file.mediaId) else { return }
-        downloading.insert(file.mediaId)
+        guard downloading[file.mediaId] == nil else { return }
+        downloading[file.mediaId] = 0
 
         Task {
             do {
                 let url = try await downloadFile(file)
                 await MainActor.run {
                     downloadedURLs[file.mediaId] = url
-                    downloading.remove(file.mediaId)
+                    downloading[file.mediaId] = nil
                     videoPlayerURL = url
                 }
                 // Generate thumbnail in background after download
@@ -276,7 +297,7 @@ struct FileAttachmentBubbleView: View {
                 #endif
             } catch {
                 await MainActor.run {
-                    downloading.remove(file.mediaId)
+                    downloading[file.mediaId] = nil
                     Log.error("Video download failed: \(error)", category: "FileAttachment")
                 }
             }
@@ -287,11 +308,15 @@ struct FileAttachmentBubbleView: View {
     @MainActor
     private func loadAudio(_ file: FileMessageContent.FileEntry) async throws -> Data {
         if let url = downloadedURLs[file.mediaId] { return try Data(contentsOf: url) }
-        downloading.insert(file.mediaId)
-        defer { downloading.remove(file.mediaId) }
+        downloading[file.mediaId] = 0
+        defer { downloading[file.mediaId] = nil }
         let url = try await downloadFile(file)
         downloadedURLs[file.mediaId] = url
         return try Data(contentsOf: url)
+    }
+
+    private func stop(_ file: FileMessageContent.FileEntry) {
+        MediaManager.shared.downloads.stop(file.mediaId)
     }
 
     /// Shared download helper — saves decrypted data to a stable temp file.
@@ -299,12 +324,17 @@ struct FileAttachmentBubbleView: View {
         let data = try await MediaManager.shared.downloadAndDecryptMedia(
             mediaId: file.mediaId,
             mediaUrl: file.mediaUrl,
-            mediaKey: file.mediaKey
+            mediaKey: file.mediaKey,
+            onProgress: { received in
+                guard file.size > 0 else { return }
+                let fraction = min(1, Double(received) / Double(file.size))
+                Task { @MainActor in
+                    // Not after it ended: the entry is what says it is under way.
+                    if downloading[file.mediaId] != nil { downloading[file.mediaId] = fraction }
+                }
+            }
         )
-        let tmpURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(file.filename)
-        try data.write(to: tmpURL)
-        return tmpURL
+        return try OpenedFiles.write(data, mediaId: file.mediaId, name: file.filename)
     }
 
     #if canImport(UIKit)
@@ -355,79 +385,128 @@ struct FileAttachmentBubbleView: View {
 /// A music file in a chat: played in place, at its own speed, by the player voice messages use —
 /// so a track and a voice message never sound together. The name opens the system preview
 /// (sharing, saving) as any other file does.
+/// A music file: play, the native position slider, the time gone and left. The track goes to
+/// the lock screen under its file name (`NowPlaying`).
 private struct AudioFileRow: View {
     let file: FileMessageContent.FileEntry
     let isSentByMe: Bool
-    let isDownloading: Bool
+    /// How far the download under way is; `nil` when there is none.
+    let downloading: Double?
+    let stop: () -> Void
+    let source: PlaybackSource?
     let load: () async throws -> Data
     let open: () -> Void
 
     @ObservedObject private var player = AudioPlayerService.shared
     @State private var data: Data?
+    /// Where the slider is while a finger holds it; the seek lands when it lets go.
+    @State private var scrub: Double?
 
     private var foreground: Color { isSentByMe ? Color.CT.outMsgText : Color.CT.text }
     private var secondary: Color { isSentByMe ? Color.CT.outMsgText.opacity(0.7) : Color.CT.textDim }
     private var tint: Color { isSentByMe ? Color.CT.outMsgText : Color.CT.accent }
+    private var isActive: Bool { player.isActive(file.mediaId) }
 
     var body: some View {
-        HStack(spacing: CTLayout.chromeGap) {
-            Button(action: toggle) {
-                Group {
-                    if isDownloading {
-                        ProgressView().scaleEffect(0.8)
-                    } else {
+        HStack(alignment: isActive ? .top : .center, spacing: CTLayout.chromeGap) {
+            Group {
+                if let downloading {
+                    TransferRing(
+                        fraction: downloading,
+                        diameter: ChatUIConstants.TransferRing.rowDiameter,
+                        color: tint,
+                        ground: .clear,
+                        stop: stop
+                    )
+                } else {
+                    Button(action: toggle) {
                         Image(systemName: player.isPlaying(file.mediaId) ? "pause.circle.fill" : "play.circle.fill")
                             .font(CTIcon.font(CTIcon.overlay, weight: .regular))
+                            .foregroundStyle(tint)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(NSLocalizedString(
+                        player.isPlaying(file.mediaId) ? "audio_pause" : "audio_play", comment: "")))
                 }
-                .foregroundStyle(tint)
-                .frame(width: CTIcon.overlay, height: CTIcon.overlay)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(NSLocalizedString(
-                player.isPlaying(file.mediaId) ? "audio_pause" : "audio_play", comment: "")))
+            .frame(width: CTIcon.overlay, height: CTIcon.overlay)
 
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                Button(action: open) {
                     Text(file.filename)
                         .font(CTFont.ui(13, weight: .medium))
                         .foregroundColor(foreground)
                         .lineLimit(1)
-                    if player.isActive(file.mediaId) {
-                        ProgressView(value: player.progress)
-                            .progressViewStyle(.linear)
-                            .tint(tint)
-                        Text("\(formatMediaDuration(player.elapsed)) / \(formatMediaDuration(player.totalDuration))")
-                            .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
-                            .foregroundColor(secondary)
-                    } else {
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
-                            .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
-                            .foregroundColor(secondary)
-                    }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                if isActive {
+                    position
+                } else {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
+                        .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
+                        .foregroundColor(secondary)
+                }
             }
-            .buttonStyle(.plain)
         }
+    }
+
+    @ViewBuilder
+    private var position: some View {
+        let times = AudioPosition.times(fraction: scrub ?? player.progress, duration: player.totalDuration)
+        Slider(
+            value: Binding(get: { scrub ?? player.progress }, set: { scrub = $0 }),
+            in: 0...1,
+            onEditingChanged: { editing in
+                guard !editing, let fraction = scrub else { return }
+                seek(to: fraction)
+                scrub = nil
+            }
+        )
+        .controlSize(.small)
+        .tint(tint)
+        .accessibilityLabel(Text(NSLocalizedString("audio_position", comment: "")))
+        .accessibilityValue(Text(formatMediaDuration(times.elapsed)))
+        HStack {
+            Text(formatMediaDuration(times.elapsed))
+            Spacer(minLength: CTLayout.chromeGap)
+            Text("−" + formatMediaDuration(times.remaining))
+        }
+        .font(CTFont.mono(ChatUIConstants.Typography.systemSize))
+        .foregroundColor(secondary)
+        .monospacedDigit()
+    }
+
+    private func seek(to fraction: Double) {
+        guard let data else { return }
+        player.seek(mediaId: file.mediaId, data: data, to: fraction, naturalRate: true, title: file.filename, source: source)
     }
 
     private func toggle() {
         if let data {
-            player.togglePlay(mediaId: file.mediaId, data: data, naturalRate: true)
+            player.togglePlay(mediaId: file.mediaId, data: data, naturalRate: true, title: file.filename, source: source)
             return
         }
-        guard !isDownloading else { return }
+        guard downloading == nil else { return }
         Task { @MainActor in
             do {
                 let bytes = try await load()
                 data = bytes
-                player.togglePlay(mediaId: file.mediaId, data: bytes, naturalRate: true)
+                player.togglePlay(mediaId: file.mediaId, data: bytes, naturalRate: true, title: file.filename, source: source)
             } catch {
                 Log.error("Audio file download failed: \(error)", category: "FileAttachment")
             }
         }
+    }
+}
+
+/// The two times under a track's slider, from where the slider stands.
+enum AudioPosition {
+    static func times(fraction: Double, duration: TimeInterval) -> (elapsed: TimeInterval, remaining: TimeInterval) {
+        let total = max(duration, 0)
+        let elapsed = min(max(fraction, 0), 1) * total
+        return (elapsed, total - elapsed)
     }
 }
 
@@ -443,11 +522,17 @@ private struct VideoPlayerView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
         vc.player = AVPlayer(url: url)
+        MediaPlaybackAudio.activate()
         vc.player?.play()
         return vc
     }
 
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ uiViewController: AVPlayerViewController, coordinator: ()) {
+        uiViewController.player?.pause()
+        MediaPlaybackAudio.deactivate()
+    }
 }
 #endif
 
@@ -459,9 +544,9 @@ private struct MacVideoPlayerSheet: View {
     @State private var player: AVPlayer?
 
     var body: some View {
-        VideoPlayer(player: player)
+        PlayerSurface(player: player)
             .frame(minWidth: 640, idealWidth: 960, minHeight: 400, idealHeight: 600)
-            .background(Color.black)
+            .background(Color.CT.mediaGround)
             .onAppear {
                 let p = AVPlayer(url: url)
                 player = p

@@ -180,7 +180,7 @@ struct PinLockView: View {
     // MARK: - Custom Numpad
 
     // "bio" → biometric quick-trigger (or empty), "del" → backspace. Both interactive
-    // → SF Symbols per design system. Digits stay JetBrains Mono.
+    // → SF Symbols per design system. Digits stay OpenMono.
     private static let numpadRows: [[String]] = [
         ["1", "2", "3"],
         ["4", "5", "6"],
@@ -215,6 +215,7 @@ struct PinLockView: View {
                         .foregroundStyle(Color.CT.accent)
                         .frame(width: keySize, height: keySize)
                 }
+                .accessibilityLabel(Text(String(format: NSLocalizedString("use_biometric", comment: ""), securityViewModel.biometricDisplayName)))
                 .buttonStyle(.plain)
             } else {
                 Color.clear.frame(width: keySize, height: keySize)
@@ -229,6 +230,7 @@ struct PinLockView: View {
                     .foregroundStyle(pin.isEmpty ? Color.CT.textDim.opacity(0.4) : Color.CT.text)
                     .frame(width: keySize, height: keySize)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("delete")))
             .buttonStyle(.plain)
             .disabled(pin.isEmpty)
         default:

@@ -35,6 +35,7 @@ private final class OrchestratorPeer {
     init() throws {
         let device = try makeTestDevice()
         self.core = device.core
+        core.keepOpenedIn(store: LocalStoreSession.inMemoryForTesting().store)
         self.userId = device.deviceId
     }
 
@@ -50,7 +51,7 @@ private final class OrchestratorPeer {
     // MARK: Session init
 
     func initSenderSession(to contactId: String, bundle: Bundle) throws {
-        _ = try core.initSession(contactId: contactId, recipientBundle: bundle)
+        _ = try core.reopenSession(contactId: contactId, recipientBundle: bundle)
     }
 
     func initReceiverSession(from sender: OrchestratorPeer, firstMsg: Data) throws {
@@ -72,7 +73,8 @@ private final class OrchestratorPeer {
         let actions = try core.handleEvent(event: .outgoingCallSignal(
             contactId: contactId,
             messageId: UUID().uuidString,
-            protoBytes: protoBytes
+            // Framed, as `CallManager` sends it: the type is in the frame and nowhere else.
+            protoBytes: ChunkedMessageCodec.frameWhole(protoBytes, contentType: 12, messageId: UUID())
         ))
         for action in actions {
             if case .sendEncryptedMessage(let to, let payload, _, _) = action, to == contactId {
@@ -83,29 +85,15 @@ private final class OrchestratorPeer {
     }
 
     /// Receive a wire payload and return the resulting orchestrator actions.
-    /// Handles the checkAckInDb round-trip transparently (matches MessageRouter behaviour).
-    func receiveWirePayload(_ wirePayload: Data,
-                            from contactId: String,
-                            contentType: UInt8) throws -> [CfeAction] {
-        var actions = try core.handleEvent(event: .messageReceived(
+    func receiveWirePayload(_ wirePayload: Data, from contactId: String) throws -> [CfeAction] {
+        try core.handleEvent(event: .messageReceived(
             messageId: UUID().uuidString,
             from: contactId,
             data: wirePayload,
-            contentType: contentType,
             senderCertificate: nil,
-            envelopeSession: nil
+            envelopeSession: nil,
+            envelope: facts()
         ))
-
-        // Rust ACK-cache miss after restart: respond synchronously and use the follow-up actions.
-        if actions.count == 1, case .checkAckInDb(let ackId) = actions[0] {
-            if let followup = try? core.handleEvent(event: .ackDbResult(messageId: ackId,
-                                                                        isProcessed: false)),
-               !followup.isEmpty {
-                actions = followup
-            }
-        }
-
-        return actions
     }
 }
 
@@ -127,7 +115,7 @@ private enum PeerError: Error, CustomStringConvertible {
 
 // MARK: - Helpers
 
-/// Bootstraps a two-party PQXDH v2 session (initSession / the responder init from the wire payload).
+/// Bootstraps a two-party PQXDH v2 session (reopenSession / the responder init from the wire payload).
 /// After this returns, both peers have an active DR session and can exchange messages via handleEvent.
 private func establishSession(alice: OrchestratorPeer,
                               bob: OrchestratorPeer) throws {
@@ -142,6 +130,7 @@ private func establishSession(alice: OrchestratorPeer,
 
 // MARK: - Tests
 
+@MainActor
 final class CallSignalE2EETests: XCTestCase {
 
     // MARK: 1. outgoingCallSignal sets contentType = 12
@@ -190,7 +179,7 @@ final class CallSignalE2EETests: XCTestCase {
 
         let wirePayload = try alice.sendCallSignal(to: bob.userId,
                                                    protoBytes: Data("offer-sdp".utf8))
-        let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId, contentType: 12)
+        let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId)
 
         let hasCallSignalDecrypted = actions.contains { a in
             if case .callSignalDecrypted = a { return true }
@@ -220,11 +209,11 @@ final class CallSignalE2EETests: XCTestCase {
         let originalProto = Data([0x0A, 0x10] + (0..<32).map { UInt8($0) } + [0xFF, 0xFE, 0xFD])
 
         let wirePayload = try alice.sendCallSignal(to: bob.userId, protoBytes: originalProto)
-        let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId, contentType: 12)
+        let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId)
 
         var receivedProto: Data?
         for action in actions {
-            if case .callSignalDecrypted(_, _, let bytes) = action {
+            if case .callSignalDecrypted(_, _, let bytes, _) = action {
                 receivedProto = bytes
                 break
             }
@@ -256,7 +245,7 @@ final class CallSignalE2EETests: XCTestCase {
 
         for (i, protoBytes) in signals.enumerated() {
             let wirePayload = try alice.sendCallSignal(to: bob.userId, protoBytes: protoBytes)
-            let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId, contentType: 12)
+            let actions = try bob.receiveWirePayload(wirePayload, from: alice.userId)
 
             let signalAction = actions.first { a in
                 if case .callSignalDecrypted = a { return true }
@@ -264,7 +253,7 @@ final class CallSignalE2EETests: XCTestCase {
             }
             XCTAssertNotNil(signalAction, "Signal \(i) must produce callSignalDecrypted")
 
-            if case .callSignalDecrypted(_, _, let received) = signalAction! {
+            if case .callSignalDecrypted(_, _, let received, _) = signalAction! {
                 XCTAssertEqual(received, protoBytes, "Signal \(i) proto bytes must match")
             }
         }
@@ -286,16 +275,16 @@ final class CallSignalE2EETests: XCTestCase {
 
         // Bob → Alice: reply after session init (Bob has been the receiver so far)
         let msg1 = try bob.encryptMessage("hello alice", to: alice.userId)
-        _ = try alice.receiveWirePayload(msg1, from: bob.userId, contentType: 1)
+        _ = try alice.receiveWirePayload(msg1, from: bob.userId)
 
         // Alice → Bob: normal message
         let aliceMsg = try alice.encryptMessage("hi bob, going to call you", to: bob.userId)
-        _ = try bob.receiveWirePayload(aliceMsg, from: alice.userId, contentType: 1)
+        _ = try bob.receiveWirePayload(aliceMsg, from: alice.userId)
 
         // Now Alice sends a call signal — should still work after text exchange
         let callProto = Data("sdp-offer-after-chat".utf8)
         let callPayload = try alice.sendCallSignal(to: bob.userId, protoBytes: callProto)
-        let callActions = try bob.receiveWirePayload(callPayload, from: alice.userId, contentType: 12)
+        let callActions = try bob.receiveWirePayload(callPayload, from: alice.userId)
 
         let signalDecrypted = callActions.first { a in
             if case .callSignalDecrypted = a { return true }
@@ -304,7 +293,7 @@ final class CallSignalE2EETests: XCTestCase {
         XCTAssertNotNil(signalDecrypted,
                         "callSignalDecrypted must be produced even mid-conversation")
 
-        if case .callSignalDecrypted(_, _, let received) = signalDecrypted! {
+        if case .callSignalDecrypted(_, _, let received, _) = signalDecrypted! {
             XCTAssertEqual(received, callProto)
         }
     }
@@ -344,7 +333,7 @@ final class CallSignalE2EETests: XCTestCase {
                        "Alice's first-ever send after session init must be msgNum=0")
 
         // Bob receives — must produce callSignalDecrypted, not silently drop.
-        let actions = try bob.receiveWirePayload(callWire, from: alice.userId, contentType: 12)
+        let actions = try bob.receiveWirePayload(callWire, from: alice.userId)
 
         let callSignalAction = actions.first { a in
             if case .callSignalDecrypted = a { return true }
@@ -354,7 +343,7 @@ final class CallSignalE2EETests: XCTestCase {
                         "ct=12 with msgNum=0 MUST produce callSignalDecrypted — " +
                         "this was the exact production bug where EE80D3DE was silently dropped")
 
-        if case .callSignalDecrypted(_, _, let received) = callSignalAction! {
+        if case .callSignalDecrypted(_, _, let received, _) = callSignalAction! {
             XCTAssertEqual(received, callProto,
                            "Proto bytes must be intact through E2EE for ct=12 msgNum=0")
         }

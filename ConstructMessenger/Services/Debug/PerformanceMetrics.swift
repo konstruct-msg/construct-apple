@@ -37,7 +37,6 @@ enum MetricEvent: String {
     case grpcConnectEnd         = "grpc_connect_end"
     case veilProxyStartBegin     = "veil_proxy_start_begin"
     case veilProxyStartEnd       = "veil_proxy_start_end"
-    case streamOpenStart        = "stream_open_start"
     case streamOpenEnd          = "stream_open_end"
 
     // Routing/failover
@@ -98,15 +97,21 @@ enum MetricEvent: String {
     /// real near-top scroll or a short-window `contentFits` fill. `label` = message count on screen.
     case loadMoreUnprompted = "load_more_unprompted"
 
+    /// The UIKit transcript (`ChatViewport`) opened a chat and the tail never landed: three quiet
+    /// ticks, nobody touching, no inset moving, and the newest message still not in view. The blank
+    /// chat the transcript migration exists to end; the soak needs zero of these
+    /// (`decisions/chat-viewport-owned-inset.md`). `label` = message count. Once per opening.
+    case viewportLastMessageMissingAfterOpen = "viewport_last_message_missing_after_open"
+
+    /// The UIKit transcript landed its tail on an opening nobody touched: the soak's denominator,
+    /// `cold_opens_quiet ≥ 50` in the decision. Wired 2026-11-08 with the path going to testers
+    /// (todo/257); until then neither this nor the metric above was recorded anywhere.
+    case viewportColdOpenQuiet = "viewport_cold_open_quiet"
+
     /// An END_SESSION or SESSION_RESET_INIT carrier reached the ordinary wire-payload path instead
     /// of early-exiting. The core would unpack the sentinel as a wire payload and never archive the
     /// session — a desync that only heals by luck. `label` = the content type that got through.
     case controlCarrierReachedWirePath = "control_carrier_reached_wire_path"
-
-    /// A delivery receipt was NOT re-sent because one for the same message went out inside the
-    /// window (`ReceiptResendThrottle`). Under a healthy stream this stays near zero; a large
-    /// number is the redelivery storm being absorbed instead of amplified. `label` = call site.
-    case receiptResendThrottled = "receipt_resend_throttled"
 
     /// More than one message id rode out in a single receipt (`DeliveryReceiptBatcher`). Every tick
     /// is `label - 1` encrypt+ratchet+RPC cycles that did not happen; on a healthy stream this
@@ -137,40 +142,18 @@ enum MetricEvent: String {
     /// (`pending` / `deferred`).
     case streamCursorStalled = "stream_cursor_stalled"
 
-    /// The core answered a `checkAckInDb` round-trip with the verdict "duplicate" — a terminal,
-    /// benign disposition. Counted rather than logged loud: under redelivery this is the single
-    /// highest-volume event on the receive path (6296 of 6302 fallthroughs in the 2026-08-04 run),
-    /// and it is exactly the traffic the server should stop sending, not something we did wrong.
-    /// `label` = `msgNum=<n>`.
-    case duplicateAfterAckCheck = "duplicate_after_ack_check"
-
-    /// A `checkAckInDb` round-trip came back empty while our answer was "not processed". Empty is
-    /// the core's encoding for three different verdicts (`orchestrator.rs`): duplicate, init lock
-    /// held, END_SESSION cooldown. Our own answer rules out the first, so this is one of the two
-    /// "come back later" cases — the message was dropped without a routing decision and only the
-    /// server's redelivery brings it back.
-    ///
-    /// Measured 2026-08-05 (build 577): it fires, five times inside one session re-establishment,
-    /// on ordinary message bodies (msgNum 0-3) — and none of them came back. The cursor policy was
-    /// `.durable` while the log line promised redelivery, so the watermark advanced past them. Now
-    /// `.deferred`: both causes of an empty verdict are transient, so holding the cursor is what
-    /// "pending redelivery" was always supposed to mean.
-    case ackCheckResumedWithoutDecision = "ack_check_resumed_without_decision"
-
     /// MessageRouter fallthrough for an ordinary message body: the core returned actions, none of
     /// them routable, and no row was written. Sibling of `noRoutingDecisionControl`.
     ///
-    /// Named for the message, not for "duplicate" as originally planned: once duplicates are
-    /// answered above by `duplicateAfterAckCheck`, what reaches the fallthrough is the genuinely
-    /// undecided remainder (`NotifyError` for QUEUE_FULL / ROUTING_ERROR, suppressed heal). A
-    /// counter called `duplicate` would have gone to zero and read like a fix. `label` = action list.
+    /// Named for the message, not for "duplicate": the core names duplicates, so what reaches the
+    /// fallthrough is the genuinely undecided remainder (`NotifyError` for ROUTING_ERROR).
+    /// `label` = action list.
     case noRoutingDecisionMessage = "no_routing_decision_message"
 
-    /// The core required a durable ACK record (`CfeAction.persistAck`) and the routing pass ended
-    /// `.durable` without one being written. Replaces `persistAckPlatformOnlyMemory`, which fired
-    /// on every decrypted message and so counted traffic rather than the gap it was named for —
-    /// the same inversion `chunkReassemblyExpired` corrected. `label` = `msgNum=<n>`.
-    case persistAckWithoutDurableWrite = "persist_ack_without_durable_write"
+    /// The core named a message a duplicate and no durable mark says we handled it: the sign of a
+    /// message lost between its key and its row (todo 428). `label` = message id prefix. The
+    /// `DUPLICATE_WITHOUT_MARK` log line counts the same in a release build, where metrics are off.
+    case duplicateWithoutMark = "duplicate_without_mark"
 
     /// An incoming message the ratchet could not read was held behind the tie-break confirm gate
     /// instead of being answered — a decrypt failure (`dr_fail_pending_confirm`) or a heal request
@@ -294,15 +277,6 @@ enum MetricEvent: String {
     /// used to be the call site, of which there is one.
     case stealthCopyForSibling = "stealth_copy_for_sibling"
 
-    /// The fast-UDP transport (engine-QUIC / native H3) was suppressed on this network because it
-    /// failed to carry data. `label` = the ladder rung just armed (`rung1` 5min · `rung2` 1h ·
-    /// `rung3` 24h), which is the gauge for "how permanently is QUIC blocked where this user is".
-    ///
-    /// Benign by itself — it means the fallback worked — so it stays a counter, not an ERROR (1a).
-    /// What it answers is whether the ladder converges: a device that keeps re-arming `rung1` is a
-    /// device whose evidence is being erased between attempts, which is the defect this replaced.
-    case quicSuppressed = "quic_suppressed"
-
     /// A network path change reached a live fast-UDP stream. `migrated` = the QUIC connection was
     /// carried across and the stream kept running · `reconnected` = the migration was not confirmed
     /// and the stream was reopened, which is what always happened before 2026-08-24.
@@ -363,12 +337,6 @@ enum MetricEvent: String {
     /// `sendSessionControlCore`. `label` = `<logTag>:replaced` | `<logTag>:gone`.
     case controlRetrySuperseded = "control_retry_superseded"
 
-    /// A `checkAckInDb` action reached a handler other than `MessageRouter`, which owns the
-    /// round-trip. Nothing answers it there any more, so the message does not route — loud on
-    /// purpose: the previous behaviour (answer from a detached Task, discard the verdict) could
-    /// consume the core's buffered message and throw its routing decision away. `label` = handler.
-    case ackCheckOutsideRouter = "ack_check_outside_router"
-
     /// A terminal disposition that did NOT put the message in front of the user: dropped,
     /// undecryptable, superseded, or given up on. No receipt is sent — the stream cursor
     /// advances on its own (`StreamCursorTracker`, default `.durable`), and a `.delivered`
@@ -379,13 +347,6 @@ enum MetricEvent: String {
     /// `invalid_chunk`, `stale_pending`, `binary_init_discarded`,
     /// `tie_break_win`).
     case undeliveredNoReceipt = "undelivered_no_receipt"
-
-    /// A durable ACK was written but the in-memory dedup cache could not be warmed, because
-    /// the orchestrator core was not up. Correctness is unaffected — Core Data owns dedup and
-    /// every reader falls through to it — but the hot-path guard is colder than intended.
-    /// Should be zero in a normal run: `markProcessed` is only reached after a decrypt, which
-    /// already requires the core. A non-zero count means that assumption is wrong somewhere.
-    case ackCacheWarmSkippedNoCore = "ack_cache_warm_skipped_no_core"
 
     /// How a per-device copy addressed to the recipient's account was judged on arrival.
     /// `label` = `ours` · `foreign` · `undecidable`.

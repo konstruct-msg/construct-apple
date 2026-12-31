@@ -19,7 +19,11 @@ struct DiagnosticsView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(ChatsViewModel.self) private var chatsViewModel
+    @State private var pickingLogChat = false
     
+    @State private var recording = LogCollector.shared.recording
+    @State private var confirmingRecordingOff = false
     @State private var logText: String = ""
     @State private var logSize: String = ""
     /// Bumped when a preview read is no longer the screen's. A read started on
@@ -79,8 +83,43 @@ struct DiagnosticsView: View {
         let prefix = String(token.prefix(DiagnosticsConfig.apnsTokenPreviewPrefixLength))
         return String(format: NSLocalizedString("diagnostics_apns_token_received_format", comment: ""), prefix)
     }
-    private var isLogCollectionEnabled: Bool {
-        LogCollector.shared.isEnabled
+    private enum RecordingChoice: Hashable { case off, threeDays, untilTurnedOff }
+
+    private var recordingChoice: Binding<RecordingChoice> {
+        Binding {
+            switch recording {
+            case .off: return .off
+            case .until: return .threeDays
+            case .untilTurnedOff: return .untilTurnedOff
+            }
+        } set: { choice in
+            switch choice {
+            case .off: confirmingRecordingOff = recording != .off
+            case .threeDays: record(.threeDays(from: Date()))
+            case .untilTurnedOff: record(.untilTurnedOff)
+            }
+        }
+    }
+
+    private var recordingNote: String {
+        switch recording {
+        case .off:
+            return NSLocalizedString("diagnostics_record_hint", comment: "")
+        case .until(let end):
+            return String(format: NSLocalizedString("diagnostics_record_until", comment: ""),
+                          end.formatted(date: .abbreviated, time: .shortened))
+        case .untilTurnedOff:
+            return NSLocalizedString("diagnostics_record_open_hint", comment: "")
+        }
+    }
+
+    private func record(_ new: LogRecording) {
+        LogCollector.shared.setRecording(new) {
+            // A crash from before is still with MetricKit, which keeps it for a week.
+            CrashDiagnosticsCollector.shared.collectPastPayloads()
+            refresh()
+        }
+        recording = LogCollector.shared.recording
     }
     private var registrationStatusText: String {
         push.isRegisteredWithServer
@@ -99,6 +138,9 @@ struct DiagnosticsView: View {
             VStack(spacing: SettingsLayout.sectionSpacing) {
                 
 
+                // Push state and developer tools are Debug only: a Beta build gives testers the
+                // log and nothing else (owner, 2026-11-03).
+                #if DEBUG
                 // MARK: - Push Notifications
                 VStack(alignment: .leading, spacing: DiagnosticsLayout.sectionHintSpacing) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -126,13 +168,12 @@ struct DiagnosticsView: View {
                     if !push.isRegisteredWithServer {
                         Text(LocalizedStringKey("diagnostics_server_token_warning"))
                             .font(CTFont.mono(11))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.CT.debug)
                             .padding(.horizontal, SettingsLayout.footerHorizontalPadding)
                     }
                 }
                 
-                #if DEBUG
-                // MARK: - Dev Tools (Debug only)
+                // MARK: - Dev Tools
                 VStack(alignment: .leading, spacing: DiagnosticsLayout.sectionHintSpacing) {
                     VStack(alignment: .leading, spacing: 0) {
                         CTSettingsSectionHeader(title: NSLocalizedString("developer", comment: ""), color: .orange)
@@ -151,7 +192,7 @@ struct DiagnosticsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(LocalizedStringKey("diagnostics_skip_backlog_title"))
                                         .font(CTFont.mono(14))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.CT.debug)
                                     Text(heldEntry.map {
                                         String(
                                             format: NSLocalizedString("diagnostics_skip_backlog_held", comment: ""),
@@ -170,6 +211,7 @@ struct DiagnosticsView: View {
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(heldEntry == nil)
@@ -181,13 +223,13 @@ struct DiagnosticsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(LocalizedStringKey("diagnostics_owned_inset_title"))
                                         .font(CTFont.mono(14))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.CT.debug)
                                     Text(LocalizedStringKey("diagnostics_owned_inset_hint"))
                                         .font(CTFont.mono(11))
                                         .foregroundStyle(Color.CT.textDim)
                                 }
                             }
-                            .tint(.orange)
+                            .tint(Color.CT.debug)
                             .padding(.horizontal, SettingsLayout.rowHorizontalPadding)
                             .padding(.vertical, SettingsLayout.rowVerticalPadding)
                             .onChange(of: ownedInsetStackEnabled) { _, on in
@@ -197,26 +239,26 @@ struct DiagnosticsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(LocalizedStringKey("diagnostics_video_calls_title"))
                                         .font(CTFont.mono(14))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.CT.debug)
                                     Text(LocalizedStringKey("diagnostics_video_calls_hint"))
                                         .font(CTFont.mono(11))
                                         .foregroundStyle(Color.CT.textDim)
                                 }
                             }
-                            .tint(.orange)
+                            .tint(Color.CT.debug)
                             .padding(.horizontal, SettingsLayout.rowHorizontalPadding)
                             .padding(.vertical, SettingsLayout.rowVerticalPadding)
                             Toggle(isOn: $stealthOverrideEnabled) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(LocalizedStringKey("diagnostics_stealth_override_title"))
                                         .font(CTFont.mono(14))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.CT.debug)
                                     Text(LocalizedStringKey("diagnostics_stealth_override_hint"))
                                         .font(CTFont.mono(11))
                                         .foregroundStyle(Color.CT.textDim)
                                 }
                             }
-                            .tint(.orange)
+                            .tint(Color.CT.debug)
                             .padding(.horizontal, SettingsLayout.rowHorizontalPadding)
                             .padding(.vertical, SettingsLayout.rowVerticalPadding)
                             ConstructActionRow(systemImage: "arrow.clockwise", title: LocalizedStringKey("diagnostics_force_spk_rotation"), role: .secondary) {
@@ -284,7 +326,7 @@ struct DiagnosticsView: View {
                     HStack(spacing: SettingsLayout.rowContentSpacing) {
                         Image(systemName: "doc.text")
                             .font(CTIcon.font(CTIcon.row, weight: .semibold))
-                            .foregroundStyle(isLogCollectionEnabled ? Color.CT.accent : Color.CT.textDim)
+                            .foregroundStyle(recording != .off ? Color.CT.accent : Color.CT.textDim)
                             .lineLimit(1)
                             .fixedSize()
                             .frame(minWidth: SettingsLayout.rowIconMinWidth, alignment: .center)
@@ -292,11 +334,21 @@ struct DiagnosticsView: View {
                             .font(CTFont.mono(16, weight: .bold))
                             .foregroundStyle(Color.CT.text)
                         Spacer()
-                        Text(isLogCollectionEnabled
-                             ? NSLocalizedString("diagnostics_status_active", comment: "")
-                             : NSLocalizedString("diagnostics_status_off", comment: ""))
-                            .font(CTFont.mono(14))
-                            .foregroundStyle(isLogCollectionEnabled ? Color.CT.accent : Color.CT.textDim)
+                        Picker(LocalizedStringKey("diagnostics_log_collection"), selection: recordingChoice) {
+                            Text(LocalizedStringKey("diagnostics_status_off")).tag(RecordingChoice.off)
+                            Text(LocalizedStringKey("diagnostics_record_days")).tag(RecordingChoice.threeDays)
+                            Text(LocalizedStringKey("diagnostics_record_open")).tag(RecordingChoice.untilTurnedOff)
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .confirmationDialog(
+                            LocalizedStringKey("diagnostics_record_off_title"),
+                            isPresented: $confirmingRecordingOff, titleVisibility: .visible
+                        ) {
+                            Button(LocalizedStringKey("diagnostics_record_off_confirm"), role: .destructive) { record(.off) }
+                            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+                        }
                     }
                     .padding(.horizontal, SettingsLayout.rowHorizontalPadding)
                     .padding(.vertical, SettingsLayout.rowVerticalPadding)
@@ -323,13 +375,20 @@ struct DiagnosticsView: View {
                     }
                 }
 
+                CTSectionFooter(recordingNote)
+
                 // MARK: - Actions
                 CTSectionGroup {
                     
                     ConstructActionRow(systemImage: "square.and.arrow.up", title: LocalizedStringKey("diagnostics_share_logs"), role: .accent) {
                         shareArchive()
                     }
+                    ConstructRowDivider(indent: SettingsLayout.rowDividerIndent)
+                    ConstructActionRow(systemImage: "paperplane", title: LocalizedStringKey("diagnostics_send_logs_to_chat"), role: .accent) {
+                        pickingLogChat = true
+                    }
                 }
+                CTSectionFooter("diagnostics_log_contents")
 
                 // MARK: - Recent Logs
                 if !logText.isEmpty {
@@ -338,7 +397,7 @@ struct DiagnosticsView: View {
                         CTSectionGroup {
                             Text(logText)
                                 .font(CTFont.mono(DiagnosticsLayout.recentLogFontSize))
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(Color.CT.text)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(DiagnosticsLayout.recentLogPadding)
                                 .textSelection(.enabled)
@@ -352,8 +411,6 @@ struct DiagnosticsView: View {
                     ConstructActionRow(systemImage: "trash", title: LocalizedStringKey("diagnostics_clear_logs"), role: .destructive) {
                         clearLogs()
                     }
-                    .disabled(!isLogCollectionEnabled)
-                    .opacity(isLogCollectionEnabled ? 1 : DiagnosticsLayout.disabledActionOpacity)
                 }
             }
             .padding(.vertical, SettingsLayout.screenVerticalPadding)
@@ -362,6 +419,13 @@ struct DiagnosticsView: View {
         #if os(iOS)
         .screenTitle(NSLocalizedString("diagnostics", comment: ""), shown: showNavBar)
         #endif
+        .sheet(isPresented: $pickingLogChat) {
+            ForwardPickerView(onPick: sendLogs(to:), title: NSLocalizedString("diagnostics_send_logs_to_chat", comment: ""))
+                .sheetNavigation()
+                #if os(macOS)
+                .frame(minWidth: 420, minHeight: 480)
+                #endif
+        }
         .onAppear {
             // Pull MetricKit's retained window now. Its own delivery fires at most once every
             // 24h, which would mean a crash reported today is not shareable until tomorrow —
@@ -373,10 +437,9 @@ struct DiagnosticsView: View {
             logPreviewGeneration += 1
         }
         #if DEBUG
-        .confirmationDialog(
+        .alert(
             LocalizedStringKey("diagnostics_force_silent_reinit"),
-            isPresented: $showReinitPicker,
-            titleVisibility: .visible
+            isPresented: $showReinitPicker
         ) {
             ForEach(reinitTargets) { target in
                 Button(target.name) { forceSilentReinit(target) }
@@ -395,6 +458,7 @@ struct DiagnosticsView: View {
         #if DEBUG
         refreshStealthTokens()
         #endif
+        recording = LogCollector.shared.recording
         let bytes = LogCollector.shared.getTotalLogSize()
         if bytes > 0 {
             logSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
@@ -404,7 +468,8 @@ struct DiagnosticsView: View {
 
         let files = LogCollector.shared.getAllLogFiles()
         guard let first = files.first else {
-            logText = ""
+            logPreviewGeneration += 1
+            logText = LogCollector.shared.recentLines(DiagnosticsConfig.recentLogLineLimit).joined(separator: "\n")
             return
         }
 
@@ -421,6 +486,22 @@ struct DiagnosticsView: View {
 
     private func shareArchive() {
         DiagnosticLogShare.present()
+    }
+
+    /// The archive goes into the picked chat's composer; the person sends it there as an ordinary
+    /// encrypted file. Nothing is sent from here.
+    private func sendLogs(to chat: ChatRecord) {
+        guard let archive = try? LogCollector.shared.createLogArchive() else {
+            Log.error("Failed to create log archive for a chat", category: "Diagnostics")
+            return
+        }
+        ComposerFileDrafts.shared.hand([archive], to: chat.id)
+        chatsViewModel.selectedTab = 0
+        chatsViewModel.chatToOpen = chat.id
+        #if os(macOS)
+        // Settings is a window of its own, over the one the chat opens in.
+        MacChatWindows.bringToFront()
+        #endif
     }
 
     private func clearLogs() {
@@ -458,7 +539,7 @@ struct DiagnosticsView: View {
     /// This is not a claimed fix for the reported crash on leaving Diagnostics — that has no
     /// diagnosis yet and needs the crash report. It is a disproportionate read, fixed on its
     /// own merits.
-    private static func readLogPreview(from url: URL, lineLimit: Int) -> String {
+    nonisolated private static func readLogPreview(from url: URL, lineLimit: Int) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
         defer { try? handle.close() }
         guard let end = try? handle.seekToEnd() else { return "" }
@@ -490,7 +571,7 @@ struct DiagnosticsView: View {
         tokenBalance = TokenWalletService.shared.balance
         tokenlessSends = PerformanceMetrics.shared.count(event: .stealthTokenlessSend)
         if let outcome = BlindTokenService.shared.lastOutcome {
-            if case .ok = outcome { tokenOutcomeOk = true } else { tokenOutcomeOk = false }
+            if case .issued = outcome { tokenOutcomeOk = true } else { tokenOutcomeOk = false }
             var label = outcome.diagnosticLabel
             if let at = BlindTokenService.shared.lastOutcomeDate {
                 let mins = Int(Date().timeIntervalSince(at) / 60)
@@ -527,10 +608,10 @@ struct DiagnosticsView: View {
     /// PQXDH v2 carrier (msgNum=0, KEM ciphertext in the header) on a session they already have —
     /// the input a host used to mishandle (see decisions/host-dropped-action-returns).
     ///
-    /// `initializeSessionProactively` is exactly the right primitive: it fetches the bundle and
-    /// replaces the held session (`reopenSession`), and it does NOT send END_SESSION or a
-    /// SESSION_RESET_INIT — announcing is the coordinator's job, and announcing is precisely what
-    /// we must not do here.
+    /// The reopen is asked for by name: the bundle the key server serves names a device, and
+    /// `initializeSession` replaces our session with that device (`reopenSession`). A proactive run
+    /// would leave a held session alone (todo/253). Nothing is sent to the peer — announcing is
+    /// precisely what we must not do here.
     ///
     /// Send **two** messages afterwards. The first proves the carrier was decrypted; the second,
     /// which still carries the handshake header until the peer answers, proves the peer kept the
@@ -539,22 +620,20 @@ struct DiagnosticsView: View {
         reinitStatus = "re-initialising…"
         reinitOk = true
         Task { @MainActor in
-            await SessionInitializationService.shared.initializeSessionProactively(
-                userId: target.id,
-                // A person pressed a button that says "re-initialise". Deferring that would be
-                // a control that does nothing and says nothing.
-                hasOutboundWork: true,
-                onSuccess: {
-                    reinitStatus = "OK → \(target.name): now send TWO messages"
-                    reinitOk = true
-                    Log.info("DIAG[silent_reinit]: re-initialised with \(target.id.prefix(8))… — peer still holds the old session; next send is an X3DH carrier", category: "Diagnostics")
-                },
-                onFailure: { error in
-                    reinitStatus = "failed: \(error.localizedDescription)"
-                    reinitOk = false
-                    Log.error("DIAG[silent_reinit]: failed for \(target.id.prefix(8))…: \(error)", category: "Diagnostics")
-                }
-            )
+            do {
+                let service = SessionInitializationService.shared
+                let bundle = try await service.fetchPublicKeyWithRetry(
+                    userId: target.id, consumeOneTimePrekey: true
+                )
+                try service.initializeSession(userId: target.id, bundle: bundle)
+                reinitStatus = "OK → \(target.name): now send TWO messages"
+                reinitOk = true
+                Log.info("DIAG[silent_reinit]: re-initialised with \(target.id.prefix(8))… — peer still holds the old session", category: "Diagnostics")
+            } catch {
+                reinitStatus = "failed: \(error.localizedDescription)"
+                reinitOk = false
+                Log.error("DIAG[silent_reinit]: failed for \(target.id.prefix(8))…: \(error)", category: "Diagnostics")
+            }
         }
     }
 
@@ -612,7 +691,7 @@ struct DiagnosticsView: View {
         KeychainManager.shared.deleteAllKeys()       // identity_key, signing_key, crypto_private_keys_json, sessions
         KeychainManager.shared.deleteDeviceKeys()    // deviceId, deviceSigningKey, deviceIdentityKey
         KeychainManager.shared.deleteOtpks()     // crypto_otpks (OTPK bundle)
-        KeychainManager.shared.deleteMlsStore()  // mls_store (MLS group store snapshot)
+        LegacyMlsStore.remove()                  // mls_store (an older build)
         KeychainManager.shared.deleteSessionToken()
         KeychainManager.shared.deleteRefreshToken()
 

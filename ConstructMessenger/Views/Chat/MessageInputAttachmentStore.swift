@@ -29,9 +29,9 @@ final class MessageInputAttachmentStore: ObservableObject {
     @Published private(set) var selectedAttachments: [MediaAttachment] = []
     @Published private(set) var selectedFileURLs: [URL] = []
 
-    func appendDroppedImages(_ images: [PlatformImage]) {
+    func appendDroppedImages(_ images: [DroppedPicture]) {
         guard !images.isEmpty else { return }
-        selectedAttachments.append(contentsOf: images.map { MediaAttachment(image: $0) })
+        selectedAttachments.append(contentsOf: images.map(\.attachment))
     }
 
     /// Append already-built attachments (custom media picker Add / camera).
@@ -70,19 +70,15 @@ final class MessageInputAttachmentStore: ObservableObject {
         min(max(destination, 0), max(0, count - 1))
     }
 
-    /// Swap in an edited image, keeping everything else about the attachment.
-    ///
-    /// The edit replaces `displayImage` **and** `originalData`: leaving the original bytes in
-    /// place would send the uncropped picture while the composer showed the cropped one, and
-    /// the sender would only find out by looking at the transcript. Quality falls back to
-    /// compressed — "original" means the file as picked, and this is no longer that file.
-    func replaceImage(at index: Int, with image: PlatformImage) {
+    /// Put the edited photo in the place of the one it was made from. It is a whole attachment and
+    /// not a picture to swap in: the bytes that are sent and the picture that is shown change
+    /// together, or the uncropped photo would go out while the composer showed the cropped one.
+    func replaceImage(at index: Int, with replacement: MediaAttachment) {
         guard selectedAttachments.indices.contains(index),
               selectedAttachments[index].kind == .image else { return }
-        let replacement = MediaAttachment(image: image, quality: .compressed)
         selectedAttachments[index] = replacement
         Log.debug(
-            "Edited attachment replaced at index \(index): \(Int(image.size.width))x\(Int(image.size.height)), \(replacement.originalData.count) bytes",
+            "Edited attachment replaced at index \(index): \(Int(replacement.displayImage?.size.width ?? 0))x\(Int(replacement.displayImage?.size.height ?? 0)), \(replacement.originalData.count) bytes",
             category: "MessageInput"
         )
     }
@@ -95,6 +91,14 @@ final class MessageInputAttachmentStore: ObservableObject {
     func clear() {
         selectedAttachments.removeAll()
         selectedFileURLs.removeAll()
+    }
+
+    /// What the text beside these attachments may be (`MessageValidator.refusal`): a caption under
+    /// pictures, one message with files, and any length alone.
+    var textLimit: ComposerTextLimit {
+        if !selectedAttachments.isEmpty { return .upTo(MessageSizeLimits.maxCaptionCharacters) }
+        if !selectedFileURLs.isEmpty { return .upTo(MessageSizeLimits.maxTextCharacters) }
+        return .splits
     }
 
     func canSend(text: String) -> Bool {
@@ -118,7 +122,7 @@ final class MessageInputAttachmentStore: ObservableObject {
             guard let data = try? await item.loadTransferable(type: Data.self),
                   let image = PlatformImage(data: data) else { continue }
 
-            if Int64(data.count) > MessageSizeLimits.maxImageBytes {
+            if Int64(data.count) > MessageSizeLimits.maxUploadBytes {
                 Log.error("Photo too large", category: "MessageInput")
                 continue
             }
@@ -144,7 +148,7 @@ final class MessageInputAttachmentStore: ObservableObject {
 
         let attrs = try? FileManager.default.attributesOfItem(atPath: movie.url.path)
         let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
-        if fileSize > MessageSizeLimits.maxVideoBytes {
+        if fileSize > MessageSizeLimits.maxVideoSourceBytes {
             Log.error("Video too large (\(fileSize) bytes)", category: "MessageInput")
             try? FileManager.default.removeItem(at: movie.url)
             return nil
@@ -182,11 +186,16 @@ final class MessageInputAttachmentStore: ObservableObject {
         #endif
     }
 
-    func handlePickedFiles(_ urls: [URL]) {
-        let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "gif", "webp", "bmp", "tiff"]
+    /// Whether a picked, pasted or dropped file goes as a photo — by its name, never by whether
+    /// the bytes draw: `NSImage` draws a PDF's first page, so a dropped PDF went as a picture of
+    /// it (2026-10-14).
+    nonisolated static func sendsAsImage(_ url: URL) -> Bool {
+        ["jpg", "jpeg", "png", "heic", "gif", "webp", "bmp", "tiff"].contains(url.pathExtension.lowercased())
+    }
 
+    func handlePickedFiles(_ urls: [URL]) {
         for url in urls {
-            if imageExtensions.contains(url.pathExtension.lowercased()) {
+            if Self.sendsAsImage(url) {
                 loadImages(from: [url])
             } else {
                 do {
@@ -209,7 +218,7 @@ final class MessageInputAttachmentStore: ObservableObject {
             guard let data = try? Data(contentsOf: url),
                   let image = PlatformImage(data: data) else { continue }
 
-            if Int64(data.count) > MessageSizeLimits.maxImageBytes { continue }
+            if Int64(data.count) > MessageSizeLimits.maxUploadBytes { continue }
 
             let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "image/jpeg"
             selectedAttachments.append(

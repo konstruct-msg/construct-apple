@@ -8,8 +8,8 @@
 //  A recording is a list of segments, one per uninterrupted stretch. `AVCaptureMovieFileOutput`
 //  cannot pause on iOS and cannot change its input mid-file, so pausing ends a segment and
 //  resuming — or switching camera — starts the next. `recording()` joins them without
-//  re-encoding, for the review while paused and for the send;
-//  the one encode is the send's (`MediaManager.videoNoteRender`: the centre 3:4 at 720×960, HEVC,
+//  re-encoding (unless the camera was switched, `VideoNoteJoin`), for the review while paused and
+//  for the send; the other encode is the send's (`MediaManager.videoNoteRender`: the centre 3:4 at 720×960, HEVC,
 //  SDR), which also strips metadata.
 //
 //  The viewfinder shows the centre 3:4 of the same frames (`aspectFill` on a 3:4 view), so what
@@ -46,7 +46,8 @@ final class VideoNoteRecorder: NSObject {
 
     private(set) var phase: Phase = .idle
     private(set) var position: AVCaptureDevice.Position = .front
-    /// Recorded time across segments, updated while recording.
+    /// Recorded time across segments, updated each second while recording — as it is shown. Ten
+    /// times a second, the redraws were heard in a quiet note as ticks.
     private(set) var elapsed: TimeInterval = 0
 
     @ObservationIgnored let session = AVCaptureSession()
@@ -61,6 +62,7 @@ final class VideoNoteRecorder: NSObject {
     @ObservationIgnored private var finishedDuration: TimeInterval = 0
     @ObservationIgnored private var segmentStart: Date?
     @ObservationIgnored private var ticker: Timer?
+    @ObservationIgnored private var troubleObservers: [NSObjectProtocol] = []
     /// Resumed when the segment being written lands on disk.
     @ObservationIgnored private var segmentFinished: CheckedContinuation<Void, Never>?
 
@@ -72,11 +74,29 @@ final class VideoNoteRecorder: NSObject {
         guard await AVCaptureDevice.requestAccess(for: .video) else { throw RecorderError.cameraDenied }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw RecorderError.microphoneDenied }
         try configure()
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+        // The audio session too, off the main thread: activating it there is what iOS warns "can
+        // lead to UI unresponsiveness".
+        let running = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             queue.async { [session] in
+                do {
+                    let audio = AVAudioSession.sharedInstance()
+                    try audio.setCategory(
+                        .playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP])
+                    try audio.setActive(true)
+                } catch {
+                    Log.error("Video note: no audio session: \(error)", category: "VideoNoteRecorder")
+                    return done.resume(returning: false)
+                }
                 session.startRunning()
-                done.resume()
+                // Refused by the system, a session says so by not running. Recorded anyway, the
+                // note was a blank card with its seconds counting (owner, build 814, 2026-12-11).
+                done.resume(returning: session.isRunning)
             }
+        }
+        guard running else {
+            logRefusal()
+            await stopSession()
+            throw RecorderError.configurationFailed
         }
         startSegment()
     }
@@ -108,7 +128,7 @@ final class VideoNoteRecorder: NSObject {
         if let joined, joined.segments == segments.count { return joined.url }
         if let joined { try? FileManager.default.removeItem(at: joined.url) }
         guard !segments.isEmpty, finishedDuration > 0 else { throw RecorderError.nothingRecorded }
-        let url = try await Self.join(segments)
+        let url = try await VideoNoteJoin.join(segments)
         joined = (segments.count, url)
         return url
     }
@@ -117,7 +137,7 @@ final class VideoNoteRecorder: NSObject {
     func finish() async throws -> URL {
         if phase == .recording { await endSegment() }
         phase = .finishing
-        stopSession()
+        await stopSession()
         defer {
             joined = nil
             discardSegments()
@@ -128,7 +148,7 @@ final class VideoNoteRecorder: NSObject {
 
     func cancel() async {
         if phase == .recording { await endSegment() }
-        stopSession()
+        await stopSession()
         if let joined { try? FileManager.default.removeItem(at: joined.url) }
         joined = nil
         discardSegments()
@@ -153,15 +173,47 @@ final class VideoNoteRecorder: NSObject {
 
         // The capture session would set the app's audio session itself, to play-and-record with
         // the earpiece as the output — and the review while paused would then play at a whisper.
+        // `start()` sets it, on the session queue.
         session.automaticallyConfiguresApplicationAudioSession = false
-        let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try audio.setActive(true)
+        // Without it the system refuses the camera while it counts another app in the foreground
+        // — which it does on an iPhone too: interruption reason 4 on a 14 Pro Max, with nothing
+        // else on the screen (2026-12-11; the same in developer.apple.com/forums/thread/785206).
+        // Supported because the app has the `voip` background mode (iOS 18 and later).
+        if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
+        logTroubles()
 
         guard session.canAddOutput(output) else { throw RecorderError.configurationFailed }
         session.addOutput(output)
+        orientOutput()
         // A note never reaches the minute; a fragment is only for crash recovery of long movies.
         output.movieFragmentInterval = .invalid
+    }
+
+    /// What the system says when it stops the session or cannot run it: without this a note that
+    /// will not record leaves nothing to read.
+    private func logTroubles() {
+        for name in [AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
+            troubleObservers.append(NotificationCenter.default.addObserver(
+                forName: name, object: session, queue: nil
+            ) { note in
+                let error = note.userInfo?[AVCaptureSessionErrorKey] as? NSError
+                let reason = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+                Log.error(
+                    "Video note: \(error.map { "\($0.domain) \($0.code)" } ?? "interrupted, reason \(reason ?? 0)")",
+                    category: "VideoNoteRecorder")
+            })
+        }
+    }
+
+    /// What the next log needs to tell why: whether the camera was allowed beside other apps, and
+    /// how many scenes of our own there are — a second one is a screen the phone is shown on.
+    private func logRefusal() {
+        let scenes = UIApplication.shared.connectedScenes.map { "\($0.session.role.rawValue):\($0.activationState.rawValue)" }
+        Log.error(
+            "Video note: the camera did not start; interrupted=\(session.isInterrupted) "
+                + "besideApps=\(session.isMultitaskingCameraAccessEnabled)/\(session.isMultitaskingCameraAccessSupported) "
+                + "scenes=\(scenes)",
+            category: "VideoNoteRecorder")
     }
 
     private func attachCamera(_ position: AVCaptureDevice.Position, configuring: Bool = true) throws {
@@ -176,19 +228,39 @@ final class VideoNoteRecorder: NSObject {
         }
         session.addInput(input)
         videoInput = input
-        if let connection = output.connection(with: .video) {
-            // Portrait, written as the track's transform; the send's encode turns it into pixels.
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-            if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .auto }
+        orientOutput()
+    }
+
+    /// Set the recording's connection up. Made anew with every camera, and absent until the output
+    /// is in the session, so it is done after both.
+    private func orientOutput() {
+        guard let connection = output.connection(with: .video) else { return }
+        // Portrait, written as the track's transform; the send's encode turns it into pixels.
+        if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+        if connection.isVideoStabilizationSupported { connection.preferredVideoStabilizationMode = .auto }
+        // The front camera is recorded as the viewfinder shows it, a mirror. Left to the system the
+        // viewfinder mirrors and the file does not, and the note came out turned over (owner,
+        // 2026-12-11). Also in the track's transform, so a note of both cameras has two of them.
+        if connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = videoInput?.device.position == .front
         }
     }
 
-    private func stopSession() {
+    /// Returns once the session has stopped: the caller closes the recorder next, and the preview
+    /// layer let go of a session still stopping commits the session's configuration on the main
+    /// thread and waits for it.
+    private func stopSession() async {
         ticker?.invalidate()
         ticker = nil
-        queue.async { [session] in
-            session.stopRunning()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        troubleObservers.forEach(NotificationCenter.default.removeObserver)
+        troubleObservers = []
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.async { [session] in
+                session.stopRunning()
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                done.resume()
+            }
         }
     }
 
@@ -202,7 +274,7 @@ final class VideoNoteRecorder: NSObject {
         segments.append(url)
         segmentStart = Date()
         phase = .recording
-        ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
@@ -227,36 +299,6 @@ final class VideoNoteRecorder: NSObject {
         segments = []
         finishedDuration = 0
         elapsed = 0
-    }
-
-    /// One file from the segments, in order, without re-encoding.
-    private static func join(_ segments: [URL]) async throws -> URL {
-        let composition = AVMutableComposition()
-        guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-        else { throw RecorderError.configurationFailed }
-        var cursor = CMTime.zero
-        for url in segments {
-            let asset = AVURLAsset(url: url)
-            let duration = try await asset.load(.duration)
-            guard duration > .zero else { continue }
-            let range = CMTimeRange(start: .zero, duration: duration)
-            if let v = try await asset.loadTracks(withMediaType: .video).first {
-                try video.insertTimeRange(range, of: v, at: cursor)
-                video.preferredTransform = try await v.load(.preferredTransform)
-            }
-            if let a = try await asset.loadTracks(withMediaType: .audio).first {
-                try audio.insertTimeRange(range, of: a, at: cursor)
-            }
-            cursor = cursor + duration
-        }
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("note-\(UUID().uuidString)").appendingPathExtension("mov")
-        guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-            throw RecorderError.configurationFailed
-        }
-        try await export.export(to: url, as: .mov)
-        return url
     }
 }
 

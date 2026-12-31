@@ -18,20 +18,20 @@ final class MultiDeviceReceiveRegressionTests: XCTestCase {
 
     private var context: NSManagedObjectContext!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         let container = PersistenceController(inMemory: true).container
         context = container.viewContext
         LocalRepositories.usePeerDevicesForTesting(CoreDataPeerDeviceStore(container: container))
         LocalRepositories.useContactsForTesting(container)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         LocalRepositories.usePeerDevicesForTesting(nil)
         LocalRepositories.useContactsForTesting(nil)
         context = nil
         SessionAddressing.pinnedIdentityKeyOverrideForTesting = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     @discardableResult
@@ -105,62 +105,27 @@ final class MultiDeviceReceiveRegressionTests: XCTestCase {
         XCTAssertNil(SessionAddressing.identityKey(ofDevice: ""))
     }
 
-    // MARK: - The duplicate guard refusing the handler that armed it
+    // MARK: - Who answers "handled before?"
 
-    /// `routeIncomingMessage` marks a SENDER_SYNC processed **before** calling its handler, to
-    /// close the redelivery window. The handler then asks `decryptMessage`, once per candidate
-    /// session, which of our own devices sent it — and every candidate was refused on the strength
-    /// of that claim.
-    ///
-    /// The result was not an error anyone saw: `messageNumber == 0` survived, because an unopened
-    /// first message takes the init path, which does not consult the guard. Everything after it was
-    /// dropped with "no own-device session opened", on every multi-device account, silently.
-    ///
-    /// This pins the shape of the fix rather than the crypto: the walk must ask about the session,
-    /// and must not re-ask a message-level question its own caller already answered.
-    ///
-    /// Mutation: drop `claimedByThisHandler` at the call site in `openSenderSync` — this reddens.
-    func testTheCandidateWalkDoesNotConsultItsOwnClaim() throws {
-        let source = try XCTUnwrap(
-            try? String(
-                contentsOf: URL(fileURLWithPath: #filePath)
-                    .deletingLastPathComponent().deletingLastPathComponent()
-                    .appendingPathComponent("ConstructMessenger/Services/Messaging/MessageRouter.swift"),
-                encoding: .utf8
-            )
-        )
-        let walk = try XCTUnwrap(source.range(of: "private func openSenderSync"))
-        let body = String(source[walk.lowerBound...].prefix(1400))
-        XCTAssertTrue(
-            body.contains("claimedByThisHandler: true"),
-            "openSenderSync decrypts one id once per candidate; without this it is refused by the "
-            + "mark routeIncomingMessage made before calling it"
-        )
+    /// Exactly the one carrier the core's router does not read is deduplicated here; a copy from a
+    /// sibling and an ordinary message are not, whether they open a session or follow one. Real
+    /// wire payloads, so the second carries message number 1.
+    /// Mutation: add any other carrier to the set — this reddens.
+    func testOnlyTheCarrierTheCoreDoesNotRouteIsDeduplicatedHere() throws {
+        let (writer, _) = try makeTestDevice()
+        let (reader, readerId) = try makeTestDevice()
+        _ = try writer.reopenSession(contactId: readerId, recipientBundle: try reader.pqxdhTestBundle())
+        let first = try writer.encryptToWire(contactId: readerId, plaintext: Data("0".utf8))
+        let second = try writer.encryptToWire(contactId: readerId, plaintext: Data("1".utf8))
+        func message(_ type: Shared_Proto_Core_V1_ContentType, _ wire: Data = Data()) -> ChatMessage {
+            ChatMessage(id: "m", from: "a", to: "b", timestamp: 0, contentType: type.byte, rawPayload: wire)
+        }
+        XCTAssertEqual(message(.e2EeSignal, second).messageNumber, 1, "premise: a message past the first")
 
-        // And the claim itself is still made — removing it would reopen the redelivery window the
-        // mark exists to close, which is a different regression with the same symptom.
-        XCTAssertTrue(
-            source.contains("if message.isSenderSync {\n            PersistentACKStore.shared.markProcessed("),
-            "the pre-claim must stay: it is what dedups the server's second delivery"
-        )
+        XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.senderSync)))
+        XCTAssertTrue(MessageRouter.isDeduplicatedHere(message(.decryptionError)))
+        XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.e2EeSignal, first)))
+        XCTAssertFalse(MessageRouter.isDeduplicatedHere(message(.e2EeSignal, second)))
     }
 
-    /// The guard still does its job for everyone else. It exists so a redelivered message does not
-    /// decrypt against an advanced ratchet and archive a healthy session.
-    ///
-    /// Mutation: default `claimedByThisHandler` to true — this reddens.
-    func testEveryOtherCallerStillGetsTheGuard() throws {
-        let source = try XCTUnwrap(
-            try? String(
-                contentsOf: URL(fileURLWithPath: #filePath)
-                    .deletingLastPathComponent().deletingLastPathComponent()
-                    .appendingPathComponent("ConstructMessenger/Security/CryptoManager.swift"),
-                encoding: .utf8
-            )
-        )
-        XCTAssertTrue(source.contains("claimedByThisHandler: Bool = false"),
-                      "the bypass must be opt-in; defaulting it on removes the guard everywhere")
-        XCTAssertTrue(source.contains("if !claimedByThisHandler, PersistentACKStore.shared.isProcessedInMemory"),
-                      "the guard must still run for callers that did not claim the message")
-    }
 }

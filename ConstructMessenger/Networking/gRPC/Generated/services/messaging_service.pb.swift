@@ -100,6 +100,74 @@ public nonisolated enum Shared_Proto_Services_V1_ErrorCode: SwiftProtobuf.Enum, 
 
 }
 
+/// The server's answer to an envelope's intake credential.
+///
+/// Only NOT_ACCEPTED means "the key you hold for this recipient is not accepted now": the sender
+/// stops presenting it until the epoch rolls and pays tokens meanwhile, then tries it once more.
+/// Not dropped: the commonest cause is a recipient device whose window lapsed while it was off,
+/// and that key works again as soon as the device publishes; a dropped key would never come back,
+/// because the recipient has no reason to send its card again. Every other value keeps the key
+/// in use.
+public nonisolated enum Shared_Proto_Services_V1_IntakeVerdict: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Not reported: SendMessage, or a server older than the field. Keep the key.
+  case unspecified // = 0
+
+  /// The envelope carried no intake tag.
+  case none // = 1
+
+  /// The tag is one the recipient published for the current or previous epoch; no token owed.
+  case accepted // = 2
+
+  /// The tag was read and the recipient does not accept it: unsealed but not in the recipient's
+  /// set, the wrong length, or the recipient published nothing for these epochs.
+  case notAccepted // = 3
+
+  /// The server could not check: its tag store was unavailable, it has no token key, or the tag
+  /// did not open with the server's key (the sender sealed to a stale server key — a fault of the
+  /// seal, not of the intake key). Not a statement about the key: a sender must not suspend a
+  /// working key because the server was down or rotated.
+  case unchecked // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .none
+    case 2: self = .accepted
+    case 3: self = .notAccepted
+    case 4: self = .unchecked
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .none: return 1
+    case .accepted: return 2
+    case .notAccepted: return 3
+    case .unchecked: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Shared_Proto_Services_V1_IntakeVerdict] = [
+    .unspecified,
+    .none,
+    .accepted,
+    .notAccepted,
+    .unchecked,
+  ]
+
+}
+
 /// ReactionEventType - Type of reaction event
 public nonisolated enum Shared_Proto_Services_V1_ReactionEventType: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -358,6 +426,15 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
     set {response = .p2PHandoff(newValue)}
   }
 
+  /// The mailbox lost messages after the Subscribe cursor; sent once, before the first delivery.
+  public var mailboxGap: Shared_Proto_Services_V1_MailboxGap {
+    get {
+      if case .mailboxGap(let v)? = response {return v}
+      return Shared_Proto_Services_V1_MailboxGap()
+    }
+    set {response = .mailboxGap(newValue)}
+  }
+
   /// Response ID (correlates to request_id)
   public var responseID: String {
     get {_responseID ?? String()}
@@ -369,8 +446,10 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
   public mutating func clearResponseID() {self._responseID = nil}
 
   /// Opaque server-assigned stream position cursor.
-  /// Clients SHOULD persist the latest value and pass it as SubscribeRequest.since_cursor
-  /// on the next reconnect to avoid re-reading already-delivered messages.
+  /// Persist the checkpoint of the durably completed frame prefix, not the last received frame.
+  /// Echo it unchanged as SubscribeRequest.since_cursor on reconnect. A checkpoint may carry
+  /// independent positions in multiple mailbox sources; clients must not parse or synthesize it.
+  /// Delivery is at-least-once; this read offset never authorizes mailbox deletion.
   public var streamCursor: String {
     get {_streamCursor ?? String()}
     set {_streamCursor = newValue}
@@ -379,18 +458,6 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
   public var hasStreamCursor: Bool {self._streamCursor != nil}
   /// Clears the value of `streamCursor`. Subsequent reads from it will return its default value.
   public mutating func clearStreamCursor() {self._streamCursor = nil}
-
-  /// Rate-limit PoW challenge for the stream send path.
-  /// Populated when the oneof error has error_code = RATE_LIMIT.
-  /// Replaces the legacy JSON-encoded challenge in error_message.
-  public var rateLimitChallenge: Shared_Proto_Services_V1_RateLimitChallenge {
-    get {_rateLimitChallenge ?? Shared_Proto_Services_V1_RateLimitChallenge()}
-    set {_rateLimitChallenge = newValue}
-  }
-  /// Returns true if `rateLimitChallenge` has been explicitly set.
-  public var hasRateLimitChallenge: Bool {self._rateLimitChallenge != nil}
-  /// Clears the value of `rateLimitChallenge`. Subsequent reads from it will return its default value.
-  public mutating func clearRateLimitChallenge() {self._rateLimitChallenge = nil}
 
   /// Echoed from MessageStreamRequest.attempt_id for "attempt → decision" tracing.
   public var attemptID: String {
@@ -424,6 +491,8 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
     /// Only sent when both peers have DEVICE_CAPABILITIES_P2P_MESSAGING capability.
     /// See: signaling/p2p.proto
     case p2PHandoff(Shared_Proto_Signaling_V1_P2PHandoffRequest)
+    /// The mailbox lost messages after the Subscribe cursor; sent once, before the first delivery.
+    case mailboxGap(Shared_Proto_Services_V1_MailboxGap)
 
   }
 
@@ -431,7 +500,6 @@ public nonisolated struct Shared_Proto_Services_V1_MessageStreamResponse: Sendab
 
   fileprivate var _responseID: String? = nil
   fileprivate var _streamCursor: String? = nil
-  fileprivate var _rateLimitChallenge: Shared_Proto_Services_V1_RateLimitChallenge? = nil
   fileprivate var _attemptID: String? = nil
 }
 
@@ -447,11 +515,10 @@ public nonisolated struct Shared_Proto_Services_V1_SubscribeRequest: Sendable {
   /// Subscribe to presence updates for these users?
   public var includePresence: Bool = false
 
-  /// Resume cursor: last Redis stream ID received by the client on a previous
-  /// connection.  When present, the server will deliver only messages AFTER this
-  /// position, avoiding re-delivery of already-seen messages on reconnect.
-  /// Clients should persist the last stream_cursor value from MessageStreamResponse
-  /// and send it here when re-opening the stream after a disconnect.
+  /// Opaque checkpoint from MessageStreamResponse.stream_cursor for this authenticated mailbox.
+  /// Resume only after the corresponding frame prefix is durably completed. Echo the token
+  /// unchanged; it need not be a single Redis ID. Legacy numeric checkpoints remain readable.
+  /// This is a read offset only, never an ACK or a request to trim the mailbox.
   public var sinceCursor: String {
     get {_sinceCursor ?? String()}
     set {_sinceCursor = newValue}
@@ -656,28 +723,6 @@ public nonisolated struct Shared_Proto_Services_V1_SendSealedMessageRequest: Sen
   fileprivate var _attemptID: String? = nil
 }
 
-/// RateLimitChallenge - Proof-of-Work challenge issued on soft rate-limit breach.
-/// Client must solve this challenge before retrying the send.
-/// difficulty: 4 = x1.5 limit, 6 = x3 limit, 8 = x5+ limit
-public nonisolated struct Shared_Proto_Services_V1_RateLimitChallenge: Sendable {
-  // SwiftProtobuf.Message conformance is added in an extension below. See the
-  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
-  // methods supported on all messages.
-
-  /// Random hex string the client must hash against
-  public var challenge: String = String()
-
-  /// Argon2 difficulty level
-  public var difficulty: UInt32 = 0
-
-  /// Unix millis — challenge expires in 60 seconds
-  public var expiresAt: Int64 = 0
-
-  public var unknownFields = SwiftProtobuf.UnknownStorage()
-
-  public init() {}
-}
-
 /// SendMessageResponse - Send message response
 public nonisolated struct Shared_Proto_Services_V1_SendMessageResponse: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -706,17 +751,6 @@ public nonisolated struct Shared_Proto_Services_V1_SendMessageResponse: Sendable
   /// Clears the value of `error`. Subsequent reads from it will return its default value.
   public mutating func clearError() {self._error = nil}
 
-  /// PoW challenge issued when rate limit is soft-exceeded.
-  /// Client must solve this challenge before retrying.
-  public var rateLimitChallenge: Shared_Proto_Services_V1_RateLimitChallenge {
-    get {_rateLimitChallenge ?? Shared_Proto_Services_V1_RateLimitChallenge()}
-    set {_rateLimitChallenge = newValue}
-  }
-  /// Returns true if `rateLimitChallenge` has been explicitly set.
-  public var hasRateLimitChallenge: Bool {self._rateLimitChallenge != nil}
-  /// Clears the value of `rateLimitChallenge`. Subsequent reads from it will return its default value.
-  public mutating func clearRateLimitChallenge() {self._rateLimitChallenge = nil}
-
   /// Echoed from SendMessageRequest.attempt_id for client-side tracing.
   public var attemptID: String {
     get {_attemptID ?? String()}
@@ -727,12 +761,35 @@ public nonisolated struct Shared_Proto_Services_V1_SendMessageResponse: Sendable
   /// Clears the value of `attemptID`. Subsequent reads from it will return its default value.
   public mutating func clearAttemptID() {self._attemptID = nil}
 
+  /// SendSealedMessage only: what the server made of SealedInner.intake_tag_sealed. Set under
+  /// MSG_STEALTH_TOKEN_POLICY=warn as well as enforce — under warn nothing is refused, and until
+  /// 2026-10-29 a sender holding a stale intake key had no way to learn it, so the key lived
+  /// forever (construct-docs decisions/intake-key-is-the-accounts-not-the-devices.md).
+  ///
+  /// Tells the sender nothing it would not learn under enforce from the refusal itself, and the
+  /// server nothing new. Unset on SendMessage and from a server that predates the field.
+  public var intakeVerdict: Shared_Proto_Services_V1_IntakeVerdict = .unspecified
+
+  /// SendSealedMessage only: the recipient's active devices as the server holds them now, sorted.
+  /// The sender compares this with the devices it planned for; on a difference it asks
+  /// GetPreKeyBundles, which carries the certificates, and sends the copies this message still
+  /// owes. This set is a reason to ask and never a list of keys to trust. Empty says nothing:
+  /// a server older than the field, a failed lookup, a recipient on another server, or a recipient
+  /// addressed by key by an envelope that names none of its devices.
+  ///
+  /// Tells a sender of a recipient addressed by account id what GetPreKeyBundlesResponse
+  /// .active_devices tells any caller. For a recipient addressed by key it is set only when
+  /// SealedInner.recipient_device names a device of that account, signed out or not: that door
+  /// answers the same whether or not the address has an account, and a key alone must not change
+  /// that. A sender holding the key and the account id can check that they are one account.
+  /// construct-docs decisions/the-send-answer-names-the-device-set.md.
+  public var recipientActiveDevices: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _error: Shared_Proto_Services_V1_MessageError? = nil
-  fileprivate var _rateLimitChallenge: Shared_Proto_Services_V1_RateLimitChallenge? = nil
   fileprivate var _attemptID: String? = nil
 }
 
@@ -1018,7 +1075,8 @@ public nonisolated struct Shared_Proto_Services_V1_GetPendingMessagesRequest: Se
   /// Clears the value of `sinceCursor`. Subsequent reads from it will return its default value.
   public mutating func clearSinceCursor() {self._sinceCursor = nil}
 
-  /// Maximum number of messages to return (default: 50, max: 100)
+  /// Strict maximum number of messages to return (default: 50, capped at 100).
+  /// Zero returns no messages without consuming them; negative values are INVALID_ARGUMENT.
   public var limit: Int32 {
     get {_limit ?? 0}
     set {_limit = newValue}
@@ -1098,6 +1156,43 @@ public nonisolated struct Shared_Proto_Services_V1_GetPendingMessagesResponse: S
   /// Whether more messages are available
   public var hasMore_p: Bool = false
 
+  /// Set when the mailbox no longer holds everything after `since_cursor` (see MailboxGap).
+  public var gap: Shared_Proto_Services_V1_MailboxGap {
+    get {_gap ?? Shared_Proto_Services_V1_MailboxGap()}
+    set {_gap = newValue}
+  }
+  /// Returns true if `gap` has been explicitly set.
+  public var hasGap: Bool {self._gap != nil}
+  /// Clears the value of `gap`. Subsequent reads from it will return its default value.
+  public mutating func clearGap() {self._gap = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _gap: Shared_Proto_Services_V1_MailboxGap? = nil
+}
+
+/// The device's mailbox lost messages it never delivered: the queue keeps them a limited time and
+/// up to a limited count, and what it trimmed after the cursor the client asked from is gone.
+/// The server cannot say whose messages they were — only the interval. The client tells the
+/// person (construct-docs decisions/mailbox-gap-is-reported.md); it does not refetch.
+///
+/// Set when the stream's largest deleted id is newer than the cursor. Deletions other than
+/// trimming (a blocked sender's messages purged) count too; that over-reports, never hides.
+public nonisolated struct Shared_Proto_Services_V1_MailboxGap: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Source-local diagnostic position from the client's requested checkpoint (Redis ms-seq).
+  /// Not the full opaque resume token when the mailbox has multiple sources. Clients use this
+  /// and resumes_at to show an interval, not to subscribe or advance their saved checkpoint.
+  public var afterCursor: String = String()
+
+  /// Oldest position still held in that SAME source (Redis ms-seq); empty when none is held.
+  public var resumesAt: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1155,6 +1250,12 @@ public nonisolated struct Shared_Proto_Services_V1_PublishIntakeTagsRequest: Sen
   /// already past its grace, and caps how many one call may carry.
   public var tags: [Shared_Proto_Services_V1_IntakeTagEntry] = []
 
+  /// The generation of the key these tags are derived from. Above the account's: the set for
+  /// these epochs is replaced (the old key stops being accepted — a rotation takes effect now,
+  /// not when the old window runs out). Equal: added to the set. Below: nothing is stored.
+  /// 0 is a build from before generations and behaves as it did: added while the account is at 0.
+  public var generation: UInt32 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1170,6 +1271,37 @@ public nonisolated struct Shared_Proto_Services_V1_PublishIntakeTagsResponse: Se
   /// dropped individually rather than failing the call.
   public var accepted: UInt32 = 0
 
+  /// The account's generation after this call. Above the one sent means the publish was refused
+  /// as stale: the caller's key is behind, and the newer one is due from its own devices.
+  public var currentGeneration: UInt32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Services_V1_GetIntakeStateRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Shared_Proto_Services_V1_GetIntakeStateResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The highest generation the account has published; 0 if none, or only pre-generation tags.
+  public var generation: UInt32 = 0
+
+  /// Whether the account has any tag for the current epoch. False with a non-zero generation
+  /// means no device of the account is publishing.
+  public var hasTagsForCurrentEpoch_p: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1181,6 +1313,10 @@ fileprivate nonisolated let _protobuf_package = "shared.proto.services.v1"
 
 nonisolated extension Shared_Proto_Services_V1_ErrorCode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_RECIPIENT_NOT_FOUND\0\u{1}ERROR_CODE_BLOCKED\0\u{1}ERROR_CODE_RATE_LIMIT\0\u{1}ERROR_CODE_TOO_LARGE\0\u{1}ERROR_CODE_ENCRYPTION_FAILED\0\u{1}ERROR_CODE_OFFLINE\0\u{2}\u{f}ERROR_CODE_INTERNAL\0")
+}
+
+nonisolated extension Shared_Proto_Services_V1_IntakeVerdict: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0INTAKE_VERDICT_UNSPECIFIED\0\u{1}INTAKE_VERDICT_NONE\0\u{1}INTAKE_VERDICT_ACCEPTED\0\u{1}INTAKE_VERDICT_NOT_ACCEPTED\0\u{1}INTAKE_VERDICT_UNCHECKED\0")
 }
 
 nonisolated extension Shared_Proto_Services_V1_ReactionEventType: SwiftProtobuf._ProtoNameProviding {
@@ -1368,7 +1504,7 @@ nonisolated extension Shared_Proto_Services_V1_MessageStreamRequest: SwiftProtob
 
 nonisolated extension Shared_Proto_Services_V1_MessageStreamResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MessageStreamResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}message\0\u{1}receipt\0\u{1}typing\0\u{1}ack\0\u{1}error\0\u{1}presence\0\u{3}heartbeat_ack\0\u{3}p2p_handoff\0\u{4}\u{2}response_id\0\u{3}stream_cursor\0\u{4}\u{a}rate_limit_challenge\0\u{3}attempt_id\0\u{c}\u{9}\u{1}\u{c}\u{c}\u{9}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}message\0\u{1}receipt\0\u{1}typing\0\u{1}ack\0\u{1}error\0\u{1}presence\0\u{3}heartbeat_ack\0\u{3}p2p_handoff\0\u{4}\u{2}response_id\0\u{3}stream_cursor\0\u{4}\u{b}attempt_id\0\u{3}mailbox_gap\0\u{b}rate_limit_challenge\0\u{c}\u{15}\u{1}\u{c}\u{9}\u{1}\u{c}\u{c}\u{9}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1482,8 +1618,20 @@ nonisolated extension Shared_Proto_Services_V1_MessageStreamResponse: SwiftProto
       }()
       case 10: try { try decoder.decodeSingularStringField(value: &self._responseID) }()
       case 11: try { try decoder.decodeSingularStringField(value: &self._streamCursor) }()
-      case 21: try { try decoder.decodeSingularMessageField(value: &self._rateLimitChallenge) }()
       case 22: try { try decoder.decodeSingularStringField(value: &self._attemptID) }()
+      case 23: try {
+        var v: Shared_Proto_Services_V1_MailboxGap?
+        var hadOneofValue = false
+        if let current = self.response {
+          hadOneofValue = true
+          if case .mailboxGap(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.response = .mailboxGap(v)
+        }
+      }()
       default: break
       }
     }
@@ -1527,7 +1675,7 @@ nonisolated extension Shared_Proto_Services_V1_MessageStreamResponse: SwiftProto
       guard case .p2PHandoff(let v)? = self.response else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
     }()
-    case nil: break
+    default: break
     }
     try { if let v = self._responseID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 10)
@@ -1535,11 +1683,11 @@ nonisolated extension Shared_Proto_Services_V1_MessageStreamResponse: SwiftProto
     try { if let v = self._streamCursor {
       try visitor.visitSingularStringField(value: v, fieldNumber: 11)
     } }()
-    try { if let v = self._rateLimitChallenge {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
-    } }()
     try { if let v = self._attemptID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 22)
+    } }()
+    try { if case .mailboxGap(let v)? = self.response {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1548,7 +1696,6 @@ nonisolated extension Shared_Proto_Services_V1_MessageStreamResponse: SwiftProto
     if lhs.response != rhs.response {return false}
     if lhs._responseID != rhs._responseID {return false}
     if lhs._streamCursor != rhs._streamCursor {return false}
-    if lhs._rateLimitChallenge != rhs._rateLimitChallenge {return false}
     if lhs._attemptID != rhs._attemptID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -1876,49 +2023,9 @@ nonisolated extension Shared_Proto_Services_V1_SendSealedMessageRequest: SwiftPr
   }
 }
 
-nonisolated extension Shared_Proto_Services_V1_RateLimitChallenge: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".RateLimitChallenge"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}challenge\0\u{1}difficulty\0\u{3}expires_at\0")
-
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.challenge) }()
-      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.difficulty) }()
-      case 3: try { try decoder.decodeSingularInt64Field(value: &self.expiresAt) }()
-      default: break
-      }
-    }
-  }
-
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if !self.challenge.isEmpty {
-      try visitor.visitSingularStringField(value: self.challenge, fieldNumber: 1)
-    }
-    if self.difficulty != 0 {
-      try visitor.visitSingularUInt32Field(value: self.difficulty, fieldNumber: 2)
-    }
-    if self.expiresAt != 0 {
-      try visitor.visitSingularInt64Field(value: self.expiresAt, fieldNumber: 3)
-    }
-    try unknownFields.traverse(visitor: &visitor)
-  }
-
-  public static func ==(lhs: Shared_Proto_Services_V1_RateLimitChallenge, rhs: Shared_Proto_Services_V1_RateLimitChallenge) -> Bool {
-    if lhs.challenge != rhs.challenge {return false}
-    if lhs.difficulty != rhs.difficulty {return false}
-    if lhs.expiresAt != rhs.expiresAt {return false}
-    if lhs.unknownFields != rhs.unknownFields {return false}
-    return true
-  }
-}
-
 nonisolated extension Shared_Proto_Services_V1_SendMessageResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}message_number\0\u{3}server_timestamp\0\u{1}success\0\u{1}error\0\u{3}rate_limit_challenge\0\u{3}attempt_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}message_id\0\u{3}message_number\0\u{3}server_timestamp\0\u{1}success\0\u{1}error\0\u{4}\u{2}attempt_id\0\u{3}intake_verdict\0\u{3}recipient_active_devices\0\u{b}rate_limit_challenge\0\u{c}\u{6}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1931,8 +2038,9 @@ nonisolated extension Shared_Proto_Services_V1_SendMessageResponse: SwiftProtobu
       case 3: try { try decoder.decodeSingularInt64Field(value: &self.serverTimestamp) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.success) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._error) }()
-      case 6: try { try decoder.decodeSingularMessageField(value: &self._rateLimitChallenge) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self._attemptID) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self.intakeVerdict) }()
+      case 9: try { try decoder.decodeRepeatedStringField(value: &self.recipientActiveDevices) }()
       default: break
       }
     }
@@ -1958,12 +2066,15 @@ nonisolated extension Shared_Proto_Services_V1_SendMessageResponse: SwiftProtobu
     try { if let v = self._error {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
     } }()
-    try { if let v = self._rateLimitChallenge {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-    } }()
     try { if let v = self._attemptID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 7)
     } }()
+    if self.intakeVerdict != .unspecified {
+      try visitor.visitSingularEnumField(value: self.intakeVerdict, fieldNumber: 8)
+    }
+    if !self.recipientActiveDevices.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.recipientActiveDevices, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1973,8 +2084,9 @@ nonisolated extension Shared_Proto_Services_V1_SendMessageResponse: SwiftProtobu
     if lhs.serverTimestamp != rhs.serverTimestamp {return false}
     if lhs.success != rhs.success {return false}
     if lhs._error != rhs._error {return false}
-    if lhs._rateLimitChallenge != rhs._rateLimitChallenge {return false}
     if lhs._attemptID != rhs._attemptID {return false}
+    if lhs.intakeVerdict != rhs.intakeVerdict {return false}
+    if lhs.recipientActiveDevices != rhs.recipientActiveDevices {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2394,7 +2506,7 @@ nonisolated extension Shared_Proto_Services_V1_PendingMessage: SwiftProtobuf.Mes
 
 nonisolated extension Shared_Proto_Services_V1_GetPendingMessagesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GetPendingMessagesResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}next_cursor\0\u{3}has_more\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}messages\0\u{3}next_cursor\0\u{3}has_more\0\u{1}gap\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2405,12 +2517,17 @@ nonisolated extension Shared_Proto_Services_V1_GetPendingMessagesResponse: Swift
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.messages) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.nextCursor) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.hasMore_p) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._gap) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.messages.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.messages, fieldNumber: 1)
     }
@@ -2420,6 +2537,9 @@ nonisolated extension Shared_Proto_Services_V1_GetPendingMessagesResponse: Swift
     if self.hasMore_p != false {
       try visitor.visitSingularBoolField(value: self.hasMore_p, fieldNumber: 3)
     }
+    try { if let v = self._gap {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2427,6 +2547,42 @@ nonisolated extension Shared_Proto_Services_V1_GetPendingMessagesResponse: Swift
     if lhs.messages != rhs.messages {return false}
     if lhs.nextCursor != rhs.nextCursor {return false}
     if lhs.hasMore_p != rhs.hasMore_p {return false}
+    if lhs._gap != rhs._gap {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_MailboxGap: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MailboxGap"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}after_cursor\0\u{3}resumes_at\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.afterCursor) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.resumesAt) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.afterCursor.isEmpty {
+      try visitor.visitSingularStringField(value: self.afterCursor, fieldNumber: 1)
+    }
+    if !self.resumesAt.isEmpty {
+      try visitor.visitSingularStringField(value: self.resumesAt, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_MailboxGap, rhs: Shared_Proto_Services_V1_MailboxGap) -> Bool {
+    if lhs.afterCursor != rhs.afterCursor {return false}
+    if lhs.resumesAt != rhs.resumesAt {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2518,7 +2674,7 @@ nonisolated extension Shared_Proto_Services_V1_IntakeTagEntry: SwiftProtobuf.Mes
 
 nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PublishIntakeTagsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tags\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tags\0\u{1}generation\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2527,6 +2683,7 @@ nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsRequest: SwiftPr
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.tags) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.generation) }()
       default: break
       }
     }
@@ -2536,11 +2693,15 @@ nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsRequest: SwiftPr
     if !self.tags.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.tags, fieldNumber: 1)
     }
+    if self.generation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.generation, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Shared_Proto_Services_V1_PublishIntakeTagsRequest, rhs: Shared_Proto_Services_V1_PublishIntakeTagsRequest) -> Bool {
     if lhs.tags != rhs.tags {return false}
+    if lhs.generation != rhs.generation {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2548,7 +2709,7 @@ nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsRequest: SwiftPr
 
 nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PublishIntakeTagsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}accepted\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}accepted\0\u{3}current_generation\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2557,6 +2718,7 @@ nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsResponse: SwiftP
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularUInt32Field(value: &self.accepted) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.currentGeneration) }()
       default: break
       }
     }
@@ -2566,11 +2728,69 @@ nonisolated extension Shared_Proto_Services_V1_PublishIntakeTagsResponse: SwiftP
     if self.accepted != 0 {
       try visitor.visitSingularUInt32Field(value: self.accepted, fieldNumber: 1)
     }
+    if self.currentGeneration != 0 {
+      try visitor.visitSingularUInt32Field(value: self.currentGeneration, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Shared_Proto_Services_V1_PublishIntakeTagsResponse, rhs: Shared_Proto_Services_V1_PublishIntakeTagsResponse) -> Bool {
     if lhs.accepted != rhs.accepted {return false}
+    if lhs.currentGeneration != rhs.currentGeneration {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_GetIntakeStateRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetIntakeStateRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    // Load everything into unknown fields
+    while try decoder.nextFieldNumber() != nil {}
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_GetIntakeStateRequest, rhs: Shared_Proto_Services_V1_GetIntakeStateRequest) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Shared_Proto_Services_V1_GetIntakeStateResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetIntakeStateResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}generation\0\u{3}has_tags_for_current_epoch\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.generation) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.hasTagsForCurrentEpoch_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.generation != 0 {
+      try visitor.visitSingularUInt32Field(value: self.generation, fieldNumber: 1)
+    }
+    if self.hasTagsForCurrentEpoch_p != false {
+      try visitor.visitSingularBoolField(value: self.hasTagsForCurrentEpoch_p, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Shared_Proto_Services_V1_GetIntakeStateResponse, rhs: Shared_Proto_Services_V1_GetIntakeStateResponse) -> Bool {
+    if lhs.generation != rhs.generation {return false}
+    if lhs.hasTagsForCurrentEpoch_p != rhs.hasTagsForCurrentEpoch_p {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

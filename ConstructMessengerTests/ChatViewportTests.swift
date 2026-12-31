@@ -249,7 +249,6 @@ final class ChatViewportTests: XCTestCase {
                 layoutPrimed: false,
                 contentFits: false,
                 visibleMinY: 0,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             ),
@@ -263,7 +262,6 @@ final class ChatViewportTests: XCTestCase {
                 layoutPrimed: false,
                 contentFits: true,
                 visibleMinY: 400,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -276,7 +274,6 @@ final class ChatViewportTests: XCTestCase {
                 layoutPrimed: true,
                 contentFits: false,
                 visibleMinY: 12,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -289,25 +286,23 @@ final class ChatViewportTests: XCTestCase {
                 layoutPrimed: true,
                 contentFits: false,
                 visibleMinY: 2560,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
         )
     }
 
-    func testSearchAndInFlightLoadsAreRefused() {
-        for (search, loading, more) in [(true, false, true), (false, true, true), (false, false, false)] {
+    func testInFlightAndExhaustedLoadsAreRefused() {
+        for (loading, more) in [(true, true), (false, false)] {
             XCTAssertFalse(
                 Viewport.shouldLoadOlderHistory(
                     layoutPrimed: true,
                     contentFits: true,
                     visibleMinY: 0,
-                    isSearchActive: search,
                     isLoadingMore: loading,
                     hasMoreMessages: more
                 ),
-                "search=\(search) loading=\(loading) more=\(more)"
+                "loading=\(loading) more=\(more)"
             )
         }
     }
@@ -319,7 +314,6 @@ final class ChatViewportTests: XCTestCase {
             Viewport.countChangeAction(
                 oldCount: 0, newCount: 30,
                 mode: .readingHistory,
-                searchActive: false,
                 incomingFollowSuppressed: false
             ),
             .openTranscript,
@@ -340,14 +334,13 @@ final class ChatViewportTests: XCTestCase {
             Viewport.countChangeAction(
                 oldCount: 30, newCount: 31,
                 mode: .following,
-                searchActive: false,
                 incomingFollowSuppressed: false
             ),
             .follow
         )
 
         let viewport = Viewport()
-        viewport.handleTranscriptCountChange(oldCount: 30, newCount: 31, searchActive: false)
+        viewport.handleTranscriptCountChange(oldCount: 30, newCount: 31)
         XCTAssertEqual(viewport.mode, .following)
         XCTAssertNil(viewport.positionId)
         XCTAssertFalse(viewport.showJumpButton)
@@ -360,7 +353,6 @@ final class ChatViewportTests: XCTestCase {
             Viewport.countChangeAction(
                 oldCount: 50, newCount: 30,
                 mode: .following,
-                searchActive: false,
                 incomingFollowSuppressed: false
             ),
             .none
@@ -372,7 +364,6 @@ final class ChatViewportTests: XCTestCase {
             Viewport.countChangeAction(
                 oldCount: 30, newCount: 31,
                 mode: .readingHistory,
-                searchActive: false,
                 incomingFollowSuppressed: false
             ),
             .none
@@ -395,7 +386,6 @@ final class ChatViewportTests: XCTestCase {
             Viewport.countChangeAction(
                 oldCount: 30, newCount: 31,
                 mode: viewport.mode,
-                searchActive: false,
                 incomingFollowSuppressed: viewport.incomingFollowSuppressed
             ),
             .none,
@@ -788,5 +778,62 @@ final class ChatViewportTests: XCTestCase {
         )
         XCTAssertEqual(viewport.mode, .readingHistory)
         XCTAssertTrue(viewport.showJumpButton)
+    }
+
+    // MARK: - A window that ends before the newest message
+
+    /// Its end is on screen and nobody is at the newest message: following there would run to the
+    /// tail page by page. Mutation: drop the `endsBeforeNewest` branch in `flags` — both redden.
+    func testTheEndOfSuchAWindowIsNotFollowed() {
+        for fits in [false, true] {
+            XCTAssertEqual(
+                Viewport.flags(
+                    current: .init(following: true, showJumpButton: false), distanceFromBottom: 0,
+                    contentFits: fits, insetSettling: false, layoutPrimed: true, endsBeforeNewest: true
+                ),
+                .init(following: false, showJumpButton: true)
+            )
+        }
+    }
+
+    func testNewerRowsAreAskedForNearTheEndOfSuchAWindowOnly() {
+        let viewport = Viewport()
+        viewport.noteTailLanded()
+        func at(_ distance: CGFloat) -> Bool {
+            viewport.updateScrollOffset(
+                distanceFromBottom: distance, contentFits: false, contentHeight: 4000,
+                visibleMinY: 3200 - distance, messageCount: 45
+            )
+            return viewport.shouldLoadNewerHistory(isLoadingMore: false)
+        }
+        XCTAssertFalse(at(0), "the tail is the newest message")
+        viewport.endsBeforeNewest = true
+        XCTAssertTrue(at(100))
+        XCTAssertFalse(viewport.shouldLoadNewerHistory(isLoadingMore: true))
+        XCTAssertFalse(at(900))
+    }
+
+    /// The passes before the row is measured lay the tail out and report it, and the composer is
+    /// still being measured then. Mutation: leave `mode` alone in `noteScrollTargetResolved` — the
+    /// next inset change would land the chat on its newest message, away from the line.
+    func testAChatOpenedAtAMessageDoesNotFollowTheTail() {
+        let viewport = Viewport()
+        viewport.handleTranscriptCountChange(oldCount: 0, newCount: 60)
+        viewport.open(at: "line", holding: "m1", anchor: .top)
+        XCTAssertEqual(viewport.scrollTargetId, "line")
+        XCTAssertEqual(viewport.positionId, "m1")
+        viewport.updateScrollOffset(
+            distanceFromBottom: 0, contentFits: false, contentHeight: 4000, visibleMinY: 3200, messageCount: 60
+        )
+        XCTAssertEqual(viewport.mode, .following, "the fresh layout reports the tail")
+        viewport.noteInsetDelta(composer: 0, safeAreaBottom: 0, containerHeight: 800)
+        viewport.noteInsetDelta(composer: 60, safeAreaBottom: 0, containerHeight: 800)
+        XCTAssertTrue(viewport.insetSettling)
+        viewport.noteScrollTargetResolved()
+        viewport.updateScrollOffset(
+            distanceFromBottom: 2000, contentFits: false, contentHeight: 4000, visibleMinY: 1200, messageCount: 60
+        )
+        XCTAssertEqual(viewport.mode, .readingHistory)
+        XCTAssertNil(viewport.scrollTargetId)
     }
 }

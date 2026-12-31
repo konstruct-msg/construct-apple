@@ -385,6 +385,28 @@ final class TranscriptOffsetPolicyTests: XCTestCase {
         )
     }
 
+    /// The bars the transcript scrolls under cover a row put at the very top. Mutation: leave
+    /// `topInset` out of the target — the row stands behind the bar.
+    func testARowAtTheTopClearsTheBars() {
+        func offset(_ anchor: CGFloat) -> CGFloat {
+            Policy.rowOffset(
+                rowMinY: 2000, rowHeight: 100, anchor: anchor,
+                contentHeight: 4000, viewportHeight: viewport, bottomInset: inset, topInset: 90
+            )
+        }
+        XCTAssertEqual(offset(0), 1910)
+        XCTAssertEqual(offset(0.5), 1700, "centred between the bars")
+    }
+
+    /// A chat's first layout has no width and its rows are several times as tall: a place measured
+    /// in it is not a place in the next one. Mutation: `isOf` always true — the chat opens at its
+    /// end instead of the "new messages" line.
+    func testAMeasurementIsUsedInItsOwnLayoutOnly() {
+        let sample = TranscriptRowSample(messageId: "line", minY: 11749, height: 30, contentHeight: 20427.3)
+        XCTAssertFalse(sample.isOf(contentHeight: 2228))
+        XCTAssertTrue(sample.isOf(contentHeight: 20427))
+    }
+
     /// Anchor 1 puts the row's bottom on the bottom edge of the visible area.
     func testBottomAnchorPutsTheRowAtTheBottom() {
         XCTAssertEqual(
@@ -435,6 +457,32 @@ final class TranscriptOffsetPolicyTests: XCTestCase {
                 contentHeight: 4000, viewportHeight: viewport, bottomInset: inset
             ),
             1145
+        )
+    }
+
+    // MARK: - A page of older rows (Desktop)
+
+    func testOnlyRowsAddedAboveAreAPrepend() {
+        XCTAssertTrue(Policy.isPrepend(oldFirst: "b", oldLast: "z", first: "a", last: "z"))
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "y", first: "b", last: "z"), "a new message")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "z", first: "b", last: "z"), "nothing moved")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: "b", oldLast: "y", first: "a", last: "z"), "another list")
+        XCTAssertFalse(Policy.isPrepend(oldFirst: nil, oldLast: nil, first: "a", last: "z"), "the first page")
+    }
+
+    /// The numbers of the Desktop stand, 2026-12-22: 30 rows, then 20 above them. The row under the
+    /// reader's eye stays there, so the offset moves by exactly what was added.
+    func testAPageAboveMovesTheOffsetByItsHeight() {
+        XCTAssertEqual(
+            Policy.afterPrepend(contentHeight: 2496, previousContentHeight: 1536, viewportHeight: 600, currentOffsetY: 40),
+            .hold(offsetY: 1000)
+        )
+    }
+
+    func testAPageAboveAShortTranscriptLeavesItAtItsEnd() {
+        XCTAssertEqual(
+            Policy.afterPrepend(contentHeight: 1400, previousContentHeight: 400, viewportHeight: 600, currentOffsetY: 0),
+            .none
         )
     }
 }

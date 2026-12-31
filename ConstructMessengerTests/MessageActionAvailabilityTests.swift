@@ -23,11 +23,11 @@ final class MessageActionAvailabilityTests: XCTestCase {
     private typealias Parsing = MessageBubbleContentParsing
 
     private func actionable(
-        profile: Bool = false, media: Bool = false, file: Bool = false, voice: Bool = false,
+        media: Bool = false, file: Bool = false, voice: Bool = false,
         text: String = "Что там за логика"
     ) -> Bool {
         Parsing.carriesActionableText(
-            isProfile: profile, isMedia: media, isFile: file, isVoice: voice, text: text
+            isMedia: media, isFile: file, isVoice: voice, text: text
         )
     }
 
@@ -37,14 +37,6 @@ final class MessageActionAvailabilityTests: XCTestCase {
     /// Mutation: drop `!isVoice`.
     func testAVoiceMessageOffersNoTextActions() {
         XCTAssertFalse(actionable(voice: true, text: "{\"type\":\"voice\",\"mediaId\":\"…\"}"))
-    }
-
-    /// The one the old Quote & Reply gate also missed. A profile share renders as a card; its
-    /// payload is a serialised contact.
-    ///
-    /// Mutation: drop `!isProfile`.
-    func testAProfileShareOffersNoTextActions() {
-        XCTAssertFalse(actionable(profile: true, text: "{\"type\":\"profile\"}"))
     }
 
     /// Media and file were already excluded from Quote & Reply and stay excluded — a caption is

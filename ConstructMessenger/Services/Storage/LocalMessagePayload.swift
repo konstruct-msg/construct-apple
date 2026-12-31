@@ -17,7 +17,7 @@ enum LocalMessagePayloadKind: UInt8 {
     case mediaAlbum = 0x02
     /// Serialized `Shared_Proto_Messaging_V1_MessageContent` (text/media/voice/…).
     case messageContent = 0x03
-    /// `ProfileShareData.toBinaryData()` if a profile row is ever persisted.
+    /// Reserved: no build writes it (the untyped profile layout it was for is gone, 2026-12-04).
     case profileBinary = 0x04
 }
 
@@ -132,6 +132,13 @@ enum LocalMessagePayload: Equatable {
     /// quote and search on 2026-10-05. Anything a person reads goes through this.
     var readableText: String {
         Self.readableText(fromBody: displayString)
+    }
+
+    /// What search finds the message by: its words, or nil for a message that has none. Until
+    /// 2026-12-23 the writers indexed `plainText`, and a caption was never found.
+    var searchText: String? {
+        let words = readableText
+        return words.isEmpty ? nil : words
     }
 
     /// The text of a text message, or nil for anything else. What may be sent again as a text

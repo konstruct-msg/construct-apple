@@ -6,7 +6,7 @@
 // Source: services/veil_service.proto
 //
 // For information on using the generated types, please see the documentation:
-//   https://github.com/grpc/grpc-swift
+//   https://github.com/grpc/grpc-swift-2
 
 import GRPCCore
 import GRPCProtobuf
@@ -96,9 +96,9 @@ extension Shared_Proto_Services_V1_VeilService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_IssueVeilCapabilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_IssueVeilCapabilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func issueVeilCapability<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueVeilCapabilityRequest>,
@@ -121,9 +121,9 @@ extension Shared_Proto_Services_V1_VeilService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_IssueBootstrapVoucherRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_IssueBootstrapVoucherResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         func issueBootstrapVoucher<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueBootstrapVoucherRequest>,
@@ -177,9 +177,9 @@ extension Shared_Proto_Services_V1_VeilService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_IssueVeilCapabilityRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_IssueVeilCapabilityResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func issueVeilCapability<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueVeilCapabilityRequest>,
@@ -213,9 +213,9 @@ extension Shared_Proto_Services_V1_VeilService {
         ///   - serializer: A serializer for `Shared_Proto_Services_V1_IssueBootstrapVoucherRequest` messages.
         ///   - deserializer: A deserializer for `Shared_Proto_Services_V1_IssueBootstrapVoucherResponse` messages.
         ///   - options: Options to apply to this RPC.
-        ///   - handleResponse: A closure which handles the response, the result of which is
-        ///       returned to the caller. Returning from the closure will cancel the RPC if it
-        ///       hasn't already finished.
+        ///   - handleResponse: A closure which handles the response and returns its result to
+        ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+        ///       already finished.
         /// - Returns: The result of `handleResponse`.
         public func issueBootstrapVoucher<Result>(
             request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueBootstrapVoucherRequest>,
@@ -250,9 +250,9 @@ extension Shared_Proto_Services_V1_VeilService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_IssueVeilCapabilityRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func issueVeilCapability<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueVeilCapabilityRequest>,
@@ -281,9 +281,9 @@ extension Shared_Proto_Services_V1_VeilService.ClientProtocol {
     /// - Parameters:
     ///   - request: A request containing a single `Shared_Proto_Services_V1_IssueBootstrapVoucherRequest` message.
     ///   - options: Options to apply to this RPC.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func issueBootstrapVoucher<Result>(
         request: GRPCCore.ClientRequest<Shared_Proto_Services_V1_IssueBootstrapVoucherRequest>,
@@ -315,9 +315,9 @@ extension Shared_Proto_Services_V1_VeilService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func issueVeilCapability<Result>(
         _ message: Shared_Proto_Services_V1_IssueVeilCapabilityRequest,
@@ -350,9 +350,9 @@ extension Shared_Proto_Services_V1_VeilService.ClientProtocol {
     ///   - message: request message to send.
     ///   - metadata: Additional metadata to send, defaults to empty.
     ///   - options: Options to apply to this RPC, defaults to `.defaults`.
-    ///   - handleResponse: A closure which handles the response, the result of which is
-    ///       returned to the caller. Returning from the closure will cancel the RPC if it
-    ///       hasn't already finished.
+    ///   - handleResponse: A closure which handles the response and returns its result to
+    ///       the caller. Returning from the closure will cancel the RPC if it hasn't
+    ///       already finished.
     /// - Returns: The result of `handleResponse`.
     public func issueBootstrapVoucher<Result>(
         _ message: Shared_Proto_Services_V1_IssueBootstrapVoucherRequest,

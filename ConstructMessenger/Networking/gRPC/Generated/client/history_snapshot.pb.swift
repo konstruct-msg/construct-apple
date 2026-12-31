@@ -25,41 +25,125 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-public nonisolated struct Construct_Client_History_V1_HistoryManifest: Sendable {
+public nonisolated struct Construct_Client_History_V1_HistoryManifest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// 1
-  public var formatVersion: UInt32 = 0
+  public var formatVersion: UInt32 {
+    get {_storage._formatVersion}
+    set {_uniqueStorage()._formatVersion = newValue}
+  }
 
   /// 16 random bytes
-  public var snapshotID: Data = Data()
+  public var snapshotID: Data {
+    get {_storage._snapshotID}
+    set {_uniqueStorage()._snapshotID = newValue}
+  }
 
   /// 16-byte UUID
-  public var userID: Data = Data()
+  public var userID: Data {
+    get {_storage._userID}
+    set {_uniqueStorage()._userID = newValue}
+  }
 
   /// CryptoDeviceId, 32 lowercase hex
-  public var sourceDeviceID: String = String()
+  public var sourceDeviceID: String {
+    get {_storage._sourceDeviceID}
+    set {_uniqueStorage()._sourceDeviceID = newValue}
+  }
 
-  public var createdAtUnix: Int64 = 0
+  public var createdAtUnix: Int64 {
+    get {_storage._createdAtUnix}
+    set {_uniqueStorage()._createdAtUnix = newValue}
+  }
 
-  public var appVersion: String = String()
+  public var appVersion: String {
+    get {_storage._appVersion}
+    set {_uniqueStorage()._appVersion = newValue}
+  }
 
-  public var contactCount: UInt32 = 0
+  public var contactCount: UInt32 {
+    get {_storage._contactCount}
+    set {_uniqueStorage()._contactCount = newValue}
+  }
 
-  public var chatCount: UInt32 = 0
+  public var chatCount: UInt32 {
+    get {_storage._chatCount}
+    set {_uniqueStorage()._chatCount = newValue}
+  }
 
-  public var messageCount: UInt32 = 0
+  public var messageCount: UInt32 {
+    get {_storage._messageCount}
+    set {_uniqueStorage()._messageCount = newValue}
+  }
 
-  public var reactionCount: UInt32 = 0
+  public var reactionCount: UInt32 {
+    get {_storage._reactionCount}
+    set {_uniqueStorage()._reactionCount = newValue}
+  }
 
-  public var mediaBlobCount: UInt32 = 0
+  public var mediaBlobCount: UInt32 {
+    get {_storage._mediaBlobCount}
+    set {_uniqueStorage()._mediaBlobCount = newValue}
+  }
 
-  public var mediaByteCount: UInt64 = 0
+  public var mediaByteCount: UInt64 {
+    get {_storage._mediaByteCount}
+    set {_uniqueStorage()._mediaByteCount = newValue}
+  }
 
   /// 1 transcript, 2 media, 3 both (file). 0 is malformed.
-  public var phase: UInt32 = 0
+  public var phase: UInt32 {
+    get {_storage._phase}
+    set {_uniqueStorage()._phase = newValue}
+  }
+
+  /// set in a CTT1 type 0x04 transfer and in no other
+  public var sharedChat: Construct_Client_History_V1_HistorySharedChat {
+    get {_storage._sharedChat ?? Construct_Client_History_V1_HistorySharedChat()}
+    set {_uniqueStorage()._sharedChat = newValue}
+  }
+  /// Returns true if `sharedChat` has been explicitly set.
+  public var hasSharedChat: Bool {_storage._sharedChat != nil}
+  /// Clears the value of `sharedChat`. Subsequent reads from it will return its default value.
+  public mutating func clearSharedChat() {_uniqueStorage()._sharedChat = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// A contact hands the chat they had with a past account of the receiver over to the new one
+/// (construct-docs/decisions/a-contact-hands-over-the-shared-chat.md). user_id above is then the
+/// receiver's account, as in every transfer. Such a stream carries messages, reactions and media,
+/// and no contact, chat, call or peer device; a record of those is a record_order failure.
+///
+/// The channel key takes the secret of the receiver's code last, under a salt of its own:
+///   HKDF-SHA256(ecdh || kem_ss || secret, "construct_shared_chat_v1", info = snapshot_id)
+/// The manifest is sealed in a chunk of its own, and the sender stops there. The receiver shows it,
+/// and when the person takes the chat writes back 32 bytes nobody else can make:
+///   HKDF-SHA256(channel key, "construct_shared_chat_consent_v1", info = snapshot_id)
+/// A connection that ends without them was a refusal: no message has left the sender.
+///
+/// The code: konstruct://take-chat?id=<device id>&fp=<hex>&s=<hex>, 32-byte fp and secret.
+public nonisolated struct Construct_Client_History_V1_HistorySharedChat: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// 16-byte UUID: whose copy it is
+  public var fromAccount: Data = Data()
+
+  /// the receiver's accounts the chat was with; at least one
+  public var pastAccounts: [Data] = []
+
+  public var firstMessageUnixMs: Int64 = 0
+
+  public var lastMessageUnixMs: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -143,6 +227,7 @@ public nonisolated struct Construct_Client_History_V1_HistoryMessage: @unchecked
     set {_uniqueStorage()._timestampUnixMs = newValue}
   }
 
+  /// unset in a shared chat: from_user_id says whose it is
   public var isSentByMe: Bool {
     get {_storage._isSentByMe}
     set {_uniqueStorage()._isSentByMe = newValue}
@@ -217,6 +302,14 @@ public nonisolated struct Construct_Client_History_V1_HistoryMessage: @unchecked
   public var suiteID: UInt32 {
     get {_storage._suiteID}
     set {_uniqueStorage()._suiteID = newValue}
+  }
+
+  /// The account that handed this message over as a copy of a shared chat; unset for a message this
+  /// account's own devices exchanged. Travels between a person's own devices, never in a shared
+  /// chat: a copy of a copy is refused. 16-byte UUID. A body added later starts at field 18.
+  public var copiedFrom: Data {
+    get {_storage._copiedFrom}
+    set {_uniqueStorage()._copiedFrom = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -324,7 +417,168 @@ fileprivate nonisolated let _protobuf_package = "construct.client.history.v1"
 
 nonisolated extension Construct_Client_History_V1_HistoryManifest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HistoryManifest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}format_version\0\u{3}snapshot_id\0\u{3}user_id\0\u{3}source_device_id\0\u{3}created_at_unix\0\u{3}app_version\0\u{3}contact_count\0\u{3}chat_count\0\u{3}message_count\0\u{3}reaction_count\0\u{3}media_blob_count\0\u{3}media_byte_count\0\u{1}phase\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}format_version\0\u{3}snapshot_id\0\u{3}user_id\0\u{3}source_device_id\0\u{3}created_at_unix\0\u{3}app_version\0\u{3}contact_count\0\u{3}chat_count\0\u{3}message_count\0\u{3}reaction_count\0\u{3}media_blob_count\0\u{3}media_byte_count\0\u{1}phase\0\u{3}shared_chat\0")
+
+  fileprivate class _StorageClass {
+    var _formatVersion: UInt32 = 0
+    var _snapshotID: Data = Data()
+    var _userID: Data = Data()
+    var _sourceDeviceID: String = String()
+    var _createdAtUnix: Int64 = 0
+    var _appVersion: String = String()
+    var _contactCount: UInt32 = 0
+    var _chatCount: UInt32 = 0
+    var _messageCount: UInt32 = 0
+    var _reactionCount: UInt32 = 0
+    var _mediaBlobCount: UInt32 = 0
+    var _mediaByteCount: UInt64 = 0
+    var _phase: UInt32 = 0
+    var _sharedChat: Construct_Client_History_V1_HistorySharedChat? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _formatVersion = source._formatVersion
+      _snapshotID = source._snapshotID
+      _userID = source._userID
+      _sourceDeviceID = source._sourceDeviceID
+      _createdAtUnix = source._createdAtUnix
+      _appVersion = source._appVersion
+      _contactCount = source._contactCount
+      _chatCount = source._chatCount
+      _messageCount = source._messageCount
+      _reactionCount = source._reactionCount
+      _mediaBlobCount = source._mediaBlobCount
+      _mediaByteCount = source._mediaByteCount
+      _phase = source._phase
+      _sharedChat = source._sharedChat
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularUInt32Field(value: &_storage._formatVersion) }()
+        case 2: try { try decoder.decodeSingularBytesField(value: &_storage._snapshotID) }()
+        case 3: try { try decoder.decodeSingularBytesField(value: &_storage._userID) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._sourceDeviceID) }()
+        case 5: try { try decoder.decodeSingularInt64Field(value: &_storage._createdAtUnix) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._appVersion) }()
+        case 7: try { try decoder.decodeSingularUInt32Field(value: &_storage._contactCount) }()
+        case 8: try { try decoder.decodeSingularUInt32Field(value: &_storage._chatCount) }()
+        case 9: try { try decoder.decodeSingularUInt32Field(value: &_storage._messageCount) }()
+        case 10: try { try decoder.decodeSingularUInt32Field(value: &_storage._reactionCount) }()
+        case 11: try { try decoder.decodeSingularUInt32Field(value: &_storage._mediaBlobCount) }()
+        case 12: try { try decoder.decodeSingularUInt64Field(value: &_storage._mediaByteCount) }()
+        case 13: try { try decoder.decodeSingularUInt32Field(value: &_storage._phase) }()
+        case 14: try { try decoder.decodeSingularMessageField(value: &_storage._sharedChat) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._formatVersion != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._formatVersion, fieldNumber: 1)
+      }
+      if !_storage._snapshotID.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._snapshotID, fieldNumber: 2)
+      }
+      if !_storage._userID.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._userID, fieldNumber: 3)
+      }
+      if !_storage._sourceDeviceID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sourceDeviceID, fieldNumber: 4)
+      }
+      if _storage._createdAtUnix != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._createdAtUnix, fieldNumber: 5)
+      }
+      if !_storage._appVersion.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._appVersion, fieldNumber: 6)
+      }
+      if _storage._contactCount != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._contactCount, fieldNumber: 7)
+      }
+      if _storage._chatCount != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._chatCount, fieldNumber: 8)
+      }
+      if _storage._messageCount != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._messageCount, fieldNumber: 9)
+      }
+      if _storage._reactionCount != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._reactionCount, fieldNumber: 10)
+      }
+      if _storage._mediaBlobCount != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._mediaBlobCount, fieldNumber: 11)
+      }
+      if _storage._mediaByteCount != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._mediaByteCount, fieldNumber: 12)
+      }
+      if _storage._phase != 0 {
+        try visitor.visitSingularUInt32Field(value: _storage._phase, fieldNumber: 13)
+      }
+      try { if let v = _storage._sharedChat {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Construct_Client_History_V1_HistoryManifest, rhs: Construct_Client_History_V1_HistoryManifest) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._formatVersion != rhs_storage._formatVersion {return false}
+        if _storage._snapshotID != rhs_storage._snapshotID {return false}
+        if _storage._userID != rhs_storage._userID {return false}
+        if _storage._sourceDeviceID != rhs_storage._sourceDeviceID {return false}
+        if _storage._createdAtUnix != rhs_storage._createdAtUnix {return false}
+        if _storage._appVersion != rhs_storage._appVersion {return false}
+        if _storage._contactCount != rhs_storage._contactCount {return false}
+        if _storage._chatCount != rhs_storage._chatCount {return false}
+        if _storage._messageCount != rhs_storage._messageCount {return false}
+        if _storage._reactionCount != rhs_storage._reactionCount {return false}
+        if _storage._mediaBlobCount != rhs_storage._mediaBlobCount {return false}
+        if _storage._mediaByteCount != rhs_storage._mediaByteCount {return false}
+        if _storage._phase != rhs_storage._phase {return false}
+        if _storage._sharedChat != rhs_storage._sharedChat {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Construct_Client_History_V1_HistorySharedChat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".HistorySharedChat"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}from_account\0\u{3}past_accounts\0\u{3}first_message_unix_ms\0\u{3}last_message_unix_ms\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -332,81 +586,36 @@ nonisolated extension Construct_Client_History_V1_HistoryManifest: SwiftProtobuf
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.formatVersion) }()
-      case 2: try { try decoder.decodeSingularBytesField(value: &self.snapshotID) }()
-      case 3: try { try decoder.decodeSingularBytesField(value: &self.userID) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.sourceDeviceID) }()
-      case 5: try { try decoder.decodeSingularInt64Field(value: &self.createdAtUnix) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.appVersion) }()
-      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.contactCount) }()
-      case 8: try { try decoder.decodeSingularUInt32Field(value: &self.chatCount) }()
-      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.messageCount) }()
-      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.reactionCount) }()
-      case 11: try { try decoder.decodeSingularUInt32Field(value: &self.mediaBlobCount) }()
-      case 12: try { try decoder.decodeSingularUInt64Field(value: &self.mediaByteCount) }()
-      case 13: try { try decoder.decodeSingularUInt32Field(value: &self.phase) }()
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.fromAccount) }()
+      case 2: try { try decoder.decodeRepeatedBytesField(value: &self.pastAccounts) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.firstMessageUnixMs) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self.lastMessageUnixMs) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if self.formatVersion != 0 {
-      try visitor.visitSingularUInt32Field(value: self.formatVersion, fieldNumber: 1)
+    if !self.fromAccount.isEmpty {
+      try visitor.visitSingularBytesField(value: self.fromAccount, fieldNumber: 1)
     }
-    if !self.snapshotID.isEmpty {
-      try visitor.visitSingularBytesField(value: self.snapshotID, fieldNumber: 2)
+    if !self.pastAccounts.isEmpty {
+      try visitor.visitRepeatedBytesField(value: self.pastAccounts, fieldNumber: 2)
     }
-    if !self.userID.isEmpty {
-      try visitor.visitSingularBytesField(value: self.userID, fieldNumber: 3)
+    if self.firstMessageUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.firstMessageUnixMs, fieldNumber: 3)
     }
-    if !self.sourceDeviceID.isEmpty {
-      try visitor.visitSingularStringField(value: self.sourceDeviceID, fieldNumber: 4)
-    }
-    if self.createdAtUnix != 0 {
-      try visitor.visitSingularInt64Field(value: self.createdAtUnix, fieldNumber: 5)
-    }
-    if !self.appVersion.isEmpty {
-      try visitor.visitSingularStringField(value: self.appVersion, fieldNumber: 6)
-    }
-    if self.contactCount != 0 {
-      try visitor.visitSingularUInt32Field(value: self.contactCount, fieldNumber: 7)
-    }
-    if self.chatCount != 0 {
-      try visitor.visitSingularUInt32Field(value: self.chatCount, fieldNumber: 8)
-    }
-    if self.messageCount != 0 {
-      try visitor.visitSingularUInt32Field(value: self.messageCount, fieldNumber: 9)
-    }
-    if self.reactionCount != 0 {
-      try visitor.visitSingularUInt32Field(value: self.reactionCount, fieldNumber: 10)
-    }
-    if self.mediaBlobCount != 0 {
-      try visitor.visitSingularUInt32Field(value: self.mediaBlobCount, fieldNumber: 11)
-    }
-    if self.mediaByteCount != 0 {
-      try visitor.visitSingularUInt64Field(value: self.mediaByteCount, fieldNumber: 12)
-    }
-    if self.phase != 0 {
-      try visitor.visitSingularUInt32Field(value: self.phase, fieldNumber: 13)
+    if self.lastMessageUnixMs != 0 {
+      try visitor.visitSingularInt64Field(value: self.lastMessageUnixMs, fieldNumber: 4)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Construct_Client_History_V1_HistoryManifest, rhs: Construct_Client_History_V1_HistoryManifest) -> Bool {
-    if lhs.formatVersion != rhs.formatVersion {return false}
-    if lhs.snapshotID != rhs.snapshotID {return false}
-    if lhs.userID != rhs.userID {return false}
-    if lhs.sourceDeviceID != rhs.sourceDeviceID {return false}
-    if lhs.createdAtUnix != rhs.createdAtUnix {return false}
-    if lhs.appVersion != rhs.appVersion {return false}
-    if lhs.contactCount != rhs.contactCount {return false}
-    if lhs.chatCount != rhs.chatCount {return false}
-    if lhs.messageCount != rhs.messageCount {return false}
-    if lhs.reactionCount != rhs.reactionCount {return false}
-    if lhs.mediaBlobCount != rhs.mediaBlobCount {return false}
-    if lhs.mediaByteCount != rhs.mediaByteCount {return false}
-    if lhs.phase != rhs.phase {return false}
+  public static func ==(lhs: Construct_Client_History_V1_HistorySharedChat, rhs: Construct_Client_History_V1_HistorySharedChat) -> Bool {
+    if lhs.fromAccount != rhs.fromAccount {return false}
+    if lhs.pastAccounts != rhs.pastAccounts {return false}
+    if lhs.firstMessageUnixMs != rhs.firstMessageUnixMs {return false}
+    if lhs.lastMessageUnixMs != rhs.lastMessageUnixMs {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -534,7 +743,7 @@ nonisolated extension Construct_Client_History_V1_HistoryChat: SwiftProtobuf.Mes
 
 nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".HistoryMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}from_user_id\0\u{3}to_user_id\0\u{3}timestamp_unix_ms\0\u{3}is_sent_by_me\0\u{3}message_content\0\u{3}reply_to_message_id\0\u{3}reply_to_content\0\u{3}is_edited\0\u{3}edited_at_unix_ms\0\u{3}transcript_text\0\u{3}transcript_language\0\u{3}transcript_generated_at_unix\0\u{3}suite_id\0\u{3}media_album\0\u{3}profile_share\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}from_user_id\0\u{3}to_user_id\0\u{3}timestamp_unix_ms\0\u{3}is_sent_by_me\0\u{3}message_content\0\u{3}reply_to_message_id\0\u{3}reply_to_content\0\u{3}is_edited\0\u{3}edited_at_unix_ms\0\u{3}transcript_text\0\u{3}transcript_language\0\u{3}transcript_generated_at_unix\0\u{3}suite_id\0\u{3}media_album\0\u{3}profile_share\0\u{3}copied_from\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -551,6 +760,7 @@ nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.
     var _transcriptLanguage: String = String()
     var _transcriptGeneratedAtUnix: Int64 = 0
     var _suiteID: UInt32 = 0
+    var _copiedFrom: Data = Data()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -575,6 +785,7 @@ nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.
       _transcriptLanguage = source._transcriptLanguage
       _transcriptGeneratedAtUnix = source._transcriptGeneratedAtUnix
       _suiteID = source._suiteID
+      _copiedFrom = source._copiedFrom
     }
   }
 
@@ -640,6 +851,7 @@ nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.
             _storage._body = .profileShare(v)
           }
         }()
+        case 17: try { try decoder.decodeSingularBytesField(value: &_storage._copiedFrom) }()
         default: break
         }
       }
@@ -705,6 +917,9 @@ nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.
       }()
       default: break
       }
+      if !_storage._copiedFrom.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._copiedFrom, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -728,6 +943,7 @@ nonisolated extension Construct_Client_History_V1_HistoryMessage: SwiftProtobuf.
         if _storage._transcriptLanguage != rhs_storage._transcriptLanguage {return false}
         if _storage._transcriptGeneratedAtUnix != rhs_storage._transcriptGeneratedAtUnix {return false}
         if _storage._suiteID != rhs_storage._suiteID {return false}
+        if _storage._copiedFrom != rhs_storage._copiedFrom {return false}
         return true
       }
       if !storagesAreEqual {return false}

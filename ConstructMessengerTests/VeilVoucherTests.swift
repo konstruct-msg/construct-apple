@@ -2,8 +2,7 @@
 //  VeilVoucherTests.swift
 //  ConstructMessengerTests
 //
-//  The bootstrap-voucher decisions, and the renewal pacing that the voucher's 45-minute
-//  lifetime broke.
+//  The bootstrap-voucher decisions.
 //
 
 import XCTest
@@ -11,38 +10,6 @@ import GRPCCore
 @testable import Construct_Messenger
 
 final class VeilVoucherTests: XCTestCase {
-
-    // MARK: - Renewal pacing
-
-    func testRetryIntervalKeepsTheCeilingForALongLivedCapability() {
-        // 90 days left — the old flat hour was right here and stays.
-        let interval = VeilCapabilityRenewer.retryInterval(
-            secondsLeft: 90 * 24 * 3600, ceiling: 3600, floor: 60
-        )
-        XCTAssertEqual(interval, 3600)
-    }
-
-    func testRetryIntervalFitsInsideAVoucherLifetime() {
-        // VOUCHER_TTL_SECS is 2700. A flat hour meant one failed attempt consumed the only
-        // retry the capability would ever get, and it then expired — taking the transport
-        // the peer needs to register in the first place.
-        let interval = VeilCapabilityRenewer.retryInterval(
-            secondsLeft: 2700, ceiling: 3600, floor: 60
-        )
-        XCTAssertLessThan(interval, 2700)
-        XCTAssertEqual(interval, 900)
-        XCTAssertGreaterThanOrEqual(2700 / interval, 2, "a voucher must get more than one attempt")
-    }
-
-    func testRetryIntervalNeverDropsBelowTheFloor() {
-        // Nearly dead: without a floor this becomes a retry loop on every VEIL RPC success.
-        XCTAssertEqual(
-            VeilCapabilityRenewer.retryInterval(secondsLeft: 30, ceiling: 3600, floor: 60), 60
-        )
-        XCTAssertEqual(
-            VeilCapabilityRenewer.retryInterval(secondsLeft: 0, ceiling: 3600, floor: 60), 60
-        )
-    }
 
     // MARK: - Availability
 
@@ -171,95 +138,6 @@ final class VeilVoucherTests: XCTestCase {
             XCTAssertNil(VeilVoucherRedemption.messageIfVoucher(text),
                          "must not claim \(text.isEmpty ? "<empty>" : text)")
         }
-    }
-
-    @MainActor
-    func testCapabilityTargetPrefersALearnedFrontOverTheSeed() throws {
-        // The bug behind a voucher-bootstrapped device losing its front after 45
-        // minutes: the pipeline asked for `VEILConfig.ruRelayAddress` no matter which
-        // relay the device was actually on, so the learned front's B2 expired with no
-        // replacement ever requested.
-        //
-        // An empty store of its own, not `.shared`: the shared one is the Keychain, and a
-        // stand simulator that has learned a front made "nothing learned" false (TODO 84).
-        let store = VeilLearnedFrontStore(persistence: MemoryLearnedFrontPersistence())
-        let address = "target.example:443"
-
-        let seed = VeilProxyManager.shared.capabilityTargetAddress(learnedFronts: store)
-        XCTAssertEqual(seed, VEILConfig.hardcodedRelayAddresses.first,
-                       "with nothing learned and no active relay, the seed is the target")
-
-        XCTAssertTrue(store.save(
-            address: address, sni: "target.example", spki: String(repeating: "e", count: 64)
-        ))
-        XCTAssertEqual(VeilProxyManager.shared.capabilityTargetAddress(learnedFronts: store), address,
-                       "a learned front must be the pipeline's target, not the seed")
-    }
-
-    @MainActor
-    func testCapabilityCandidatesRankThePreferredRelayFirstAndEndAtTheSeed() throws {
-        // Second half of the same bug: preferring the *active* relay is not enough. A
-        // device settled on the seed holds a live capability for it, so an active-first
-        // target no-ops forever while the learned front — the one nothing else renews —
-        // keeps the 45-minute B2 it arrived on. The queue has to contain every relay the
-        // device depends on, so a tick can walk past a satisfied one.
-        let store = VeilLearnedFrontStore.shared
-        let learned = "candidates.example:443"
-        try XCTSkipUnless(store.pin(for: learned) == nil, "address must start unlearned")
-        defer { store.remove(learned) }
-
-        XCTAssertTrue(store.save(
-            address: learned, sni: "candidates.example", spki: String(repeating: "c", count: 64)
-        ))
-
-        let candidates = VeilProxyManager.shared.capabilityCandidateAddresses(
-            preferring: "preferred.example:443"
-        )
-        XCTAssertEqual(candidates.first, "preferred.example:443",
-                       "the relay that just proved it works is tried first")
-        XCTAssertTrue(candidates.contains(learned),
-                      "a learned front stays in the queue even when it is not the active relay")
-        if let floor = VEILConfig.hardcodedRelayAddresses.last {
-            XCTAssertEqual(candidates.last, floor, "the seed pool is the floor, never the head")
-        }
-        XCTAssertEqual(Set(candidates).count, candidates.count, "no duplicates")
-    }
-
-    @MainActor
-    func testCapabilityCandidatesDoNotRepeatTheSeedWhenItIsAlsoPreferred() throws {
-        guard let seed = VEILConfig.hardcodedRelayAddresses.first else {
-            throw XCTSkip("no bundled front since 2026-10-02 — nothing to repeat (VeilBundledFrontPolicyTests)")
-        }
-        let candidates = VeilProxyManager.shared.capabilityCandidateAddresses(preferring: seed)
-        XCTAssertEqual(candidates.filter { $0 == seed }.count, 1)
-    }
-
-    @MainActor
-    func testTheCandidateTailIsTheSeedPoolItselfNotANamedSeed() {
-        // Phase 6 guard: the queue's floor must be whatever `seedRelays` holds, so that
-        // emptying the seed pool leaves a device with only what it actually learned.
-        // Naming `ruRelayAddress` here would survive that edit and send the pipeline at
-        // an address no anchor can pin.
-        let candidates = VeilProxyManager.shared.capabilityCandidateAddresses()
-        for seed in VEILConfig.hardcodedRelayAddresses {
-            XCTAssertTrue(candidates.contains(seed), "every bundled seed belongs in the queue")
-        }
-        if VEILConfig.hardcodedRelayAddresses.isEmpty {
-            // Its own empty store: the shared one is the Keychain, where a stand simulator
-            // may have learned a front (TODO 84).
-            let empty = VeilLearnedFrontStore(persistence: MemoryLearnedFrontPersistence())
-            XCTAssertNil(VeilProxyManager.shared.capabilityTargetAddress(learnedFronts: empty),
-                         "no seeds and nothing learned means there is nothing to ask for")
-        }
-    }
-
-    @MainActor
-    func testAnUnknownRelayAlwaysNeedsCapabilityWork() {
-        // The predicate that lets a tick walk past a satisfied relay: an address with
-        // nothing in either store must read as unfinished business.
-        XCTAssertTrue(VeilProxyManager.shared.needsCapabilityWork("never.seen.example:443"))
-        XCTAssertFalse(VeilProxyManager.shared.needsCapabilityWork(""),
-                       "an empty address is not a relay")
     }
 
     @MainActor

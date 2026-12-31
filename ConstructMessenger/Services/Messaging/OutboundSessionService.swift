@@ -31,42 +31,19 @@ final class OutboundSessionService {
 
     // MARK: - Rust Timer Support
 
-    private var rustTimers: [String: Task<Void, Never>] = [:]
-    private let rustTimersLock = NSLock()
+    private let rustTimers = CoreTimers { timerId in
+        do {
+            SessionActionExecutor.shared.execute(
+                try CryptoManager.shared.handleOrchestratorEvent(.timerFired(timerId: timerId), tag: "rust_timer")
+            )
+        } catch {
+            Log.error("Timer \(timerId.prefix(24))… not delivered to the core: \(error)", category: "OutboundSession")
+        }
+    }
 
     /// Schedules (or reschedules) a Rust-requested timer. Fires `timerFired` after `delayMs`.
     func scheduleRustTimer(timerId: String, delayMs: UInt64) {
-        cancelRustTimer(timerId: timerId)
-        let task = Task { @MainActor [weak self] in
-            let ns = UInt64(delayMs) * 1_000_000
-            try? await Task.sleep(nanoseconds: ns)
-            guard !Task.isCancelled, let self else { return }
-            let event = CfeIncomingEvent.timerFired(timerId: timerId)
-            if let actions = try? CryptoManager.shared.handleOrchestratorEvent(event, tag: "rust_timer"),
-               !actions.isEmpty {
-                self.executeRustTimerActions(actions)
-            }
-            _ = self.rustTimersLock.withLock { self.rustTimers.removeValue(forKey: timerId) }
-        }
-        rustTimersLock.withLock { rustTimers[timerId] = task }
-        Log.debug("Rust timer scheduled: \(timerId) in \(delayMs)ms", category: "OutboundSession")
-    }
-
-    /// Cancels a pending Rust-requested timer.
-    func cancelRustTimer(timerId: String) {
-        rustTimersLock.withLock {
-            if let existing = rustTimers.removeValue(forKey: timerId) {
-                existing.cancel()
-                Log.debug("Rust timer cancelled: \(timerId)", category: "OutboundSession")
-            }
-        }
-    }
-
-    private func executeRustTimerActions(_ actions: [CfeAction]) {
-        // Delegate to the centralised executor — it handles scheduleTimer/cancelTimer,
-        // notifyError, saveToSecureStore, and the rest of the
-        // CfeAction surface exhaustively. See SessionActionExecutor.
-        SessionActionExecutor.shared.executeOffRouter(actions, site: "rust_timer")
+        rustTimers.schedule(timerId, delayMs: delayMs)
     }
 
     // MARK: - Outgoing Encryption
@@ -91,7 +68,7 @@ final class OutboundSessionService {
         plaintext: Data,
         messageId: String,
         toDevice recipientDeviceId: String,
-        contentType: UInt8 = 0
+        contentType: UInt8 = Shared_Proto_Core_V1_ContentType.unspecified.byte
     ) throws -> Data {
         guard let contactId = SessionAddressing.asDevice(recipientDeviceId) else {
             throw CryptoManagerError.sessionNotFound
@@ -172,7 +149,7 @@ final class OutboundSessionService {
             plaintext: plaintext,
             messageId: messageId,
             toDevice: recipientDeviceId,
-            contentType: 0
+            contentType: Shared_Proto_Core_V1_ContentType.unspecified.byte
         )
     }
 
@@ -291,14 +268,12 @@ final class OutboundSessionService {
     /// Hands the id to `DeliveryReceiptBatcher`; the seal key is each device's own, resolved by
     /// the pipeline at send time. Fail-closed under stealth: dropped, never sent identified.
     ///
-    /// The send is **not** immediate. Ids owed to the same contact inside the batcher's window
-    /// leave as one receipt, which is what the `messageIds` list in the proto was always for. Under
-    /// a redelivery replay that is the difference between one encrypt+ratchet+RPC and several
-    /// hundred; a checkmark arriving half a second later is not the difference between anything.
+    /// The send is **not** immediate. The core's rule (`OwedReceiptsState`) names many ids in one
+    /// receipt, which is what the `messageIds` list in the proto was always for, and says when it
+    /// leaves; a refused one goes again to the devices that missed it.
     static func sendDeliveryReceipt(
         for messageIds: [String],
-        to contactId: String,
-        in context: NSManagedObjectContext
+        to contactId: String
     ) {
         // Never to our own account. A SENDER_SYNC is a copy of a message *we* sent, arriving on
         // another of our own devices: `from` and `to` are both us, so `otherUserId` on the receive
@@ -324,8 +299,10 @@ final class OutboundSessionService {
         // re-establish for a peer named "".
         guard !contactId.isEmpty else { return }
         Task { @MainActor in
+            // Turned off in Security: nothing is owed (`owe` asks). The contact card below is not a
+            // receipt and still goes — without it their envelopes to us keep buying tokens.
             for messageId in messageIds {
-                DeliveryReceiptBatcher.shared.enqueue(messageId: messageId, to: contactId)
+                DeliveryReceiptBatcher.shared.owe(messageId: messageId, to: contactId)
             }
             // We heard from them: hand them our card if a device of theirs still lacks it. Here
             // and not on every incoming envelope, because this is the one place that means "a
@@ -349,6 +326,9 @@ final class OutboundSessionService {
         return devices.filter { CryptoManager.shared.hasSession(for: $0) }
     }
 
+    /// The devices a `sendContactCard` call is handing the card to right now.
+    private var contactCardsInFlight = DevicesInFlight()
+
     /// Whether any device of `contactId` we can reach is still without our contact card.
     static func peerNeedsOurContactCard(_ contactId: String) -> Bool {
         !IntakeCredentialService.shared.devicesNeedingOurKey(among: sessionDevices(of: contactId)).isEmpty
@@ -361,9 +341,9 @@ final class OutboundSessionService {
     /// Sent to each of their devices once — when we first hear from it and when we first write to
     /// it, whichever comes first (`decisions/contact-card-carries-the-address-back.md`). Hearing
     /// counts because an invite carries the inviter's address and nothing back: the redeemer's
-    /// address reaches the inviter here, as soon as the redeemer says anything. Never swept across
-    /// the contact graph: a hundred sealed control envelopes at once, each paid for, for contacts
-    /// the user may never talk to again.
+    /// address reaches the inviter here, as soon as the redeemer says anything. Swept across the
+    /// contact graph only after a rotation (`IntakeCredentialService.rotate`), spread over an hour:
+    /// each card then travels with that contact's tag and costs no token.
     ///
     /// A device that has not seen the recovery phrase sends the key alone; the card is still worth
     /// its envelope.
@@ -373,25 +353,35 @@ final class OutboundSessionService {
     /// hands any relay a credential it can spend on us.
     func sendContactCard(to contactId: String) async {
         guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return }
+        // Asked at the send, not when it was scheduled: a rotation's sweep spreads over an hour,
+        // and someone blocked within it gets nothing.
+        guard !BlockedContacts.isBlocked(contactId) else { return }
         guard StealthPolicy.shared.shouldUseSealedSender() else {
             // Stealth off: the key would go out identified, and the mechanism it feeds is the
             // sealed one. Leave the peer unmarked so the next send retries.
             return
         }
-        let owed = IntakeCredentialService.shared.devicesNeedingOurKey(among: Self.sessionDevices(of: contactId))
+        // Taken before the first suspension, given back when this call ends. Everything between
+        // the owed check and `markOurKeySent` awaits, so without it every caller arriving in that
+        // window sees the same devices owed and sends its own card: a Desktop catching up on 28
+        // messages from a contact's new device sent that contact 31 cards in one second, hit the
+        // server's sealed-sender limit, and the user's own sends behind them failed (log
+        // 2026-11-21). A device another call is handing the card to is not owed to this one.
+        let owed = contactCardsInFlight.take(
+            IntakeCredentialService.shared.devicesNeedingOurKey(among: Self.sessionDevices(of: contactId))
+        )
         guard !owed.isEmpty else { return }
+        defer { contactCardsInFlight.release(owed) }
 
+        // No key of a generation yet (unreadable, or due from our own devices), or one the server
+        // does not hold yet: no card now, the devices stay owed and the next exchange retries.
+        guard let ownKey = IntakeCredentialService.shared.publishedOwnKey() else { return }
         let ownAddress = await AccountAddress.confirmedOwn()
-        let card: Data
-        do {
-            card = try ContactCardPayload(
-                intakeKey: IntakeCredentialService.shared.ownIntakeKey(),
-                accountAddress: ownAddress
-            ).encoded()
-        } catch {
-            Log.error("Contact card did not encode: \(error)", category: "Intake")
-            return
-        }
+        let card = contactCardEncode(card: ContactCard(
+            intakeKey: ownKey.key,
+            accountAddress: ownAddress,
+            intakeGeneration: ownKey.generation
+        ))
         let frameId = UUID().uuidString.lowercased()
 
         do {
@@ -403,7 +393,8 @@ final class OutboundSessionService {
             // One copy per device of theirs that we hold a session with: the key is the account's,
             // but each of their devices seals to us on its own and needs it in hand.
             let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
-                plan: .whole(card, contentType: 27, messageId: UUID(uuidString: frameId) ?? UUID()),
+                purpose: .upkeep,
+                plan: .whole(card, contentType: Shared_Proto_Core_V1_ContentType.contactCard.byte, messageId: UUID(uuidString: frameId) ?? UUID()),
                 baseMessageId: frameId,
                 senderId: myId,
                 recipientId: contactId,
@@ -431,11 +422,17 @@ final class OutboundSessionService {
     /// same id — and a checkmark that lands on one device only is what a two-device sender saw
     /// until 2026-09-22: the row on their iPad never moved. Best-effort, as before: a device
     /// without a session is not opened for a receipt.
+    ///
+    /// To `onlyDevices` when an earlier attempt reached the others. Answers with the devices that
+    /// did not take it and could still: they are owed it (`DeliveryReceiptBatcher`). A receipt
+    /// that cannot be sealed, or a device without a session, is not owed — it is dropped, as before.
+    @discardableResult
     func sendEncryptedDeliveryReceipt(
         messageIds: [String],
-        to contactId: String
-    ) async {
-        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return }
+        to contactId: String,
+        onlyDevices: [String] = []
+    ) async -> [String] {
+        guard let myId = AuthSessionManager.shared.currentUserId, !myId.isEmpty else { return [] }
         let receiptId = UUID().uuidString.lowercased()
 
         // Build binary proto payload: Shared_Proto_Signaling_V1_DeliveryReceipt
@@ -450,7 +447,7 @@ final class OutboundSessionService {
 
         guard let payloadData = try? receipt.serializedData() else {
             Log.error("E2E receipt: failed to serialize proto", category: "OutboundSession")
-            return
+            return []
         }
 
         do {
@@ -464,25 +461,33 @@ final class OutboundSessionService {
             // decisions/sealed-sender-anti-abuse-economics.md) — and N copies to one account ride
             // on one spend unit.
             let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
-                plan: .whole(payloadData, contentType: 14, messageId: UUID(uuidString: receiptId) ?? UUID()),
+                purpose: .upkeep,
+                plan: .whole(payloadData, contentType: Shared_Proto_Core_V1_ContentType.deliveryReceipt.byte, messageId: UUID(uuidString: receiptId) ?? UUID()),
                 baseMessageId: receiptId,
                 senderId: myId,
                 recipientId: contactId,
                 timestamp: UInt64(Date().timeIntervalSince1970),
-                kind: .control
+                kind: .control,
+                onlyDevices: onlyDevices.isEmpty ? nil : onlyDevices
             )
             if report.copies.isEmpty {
                 Log.debug("E2E receipt skip — no session for \(contactId.prefix(8))…", category: "OutboundSession")
             } else {
                 Log.info("E2E receipt sent: \(messageIds.count) msg(s) → \(contactId.prefix(8))… on \(report.accepted.count)/\(report.copies.count) device(s)", category: "OutboundSession")
             }
+            return report.owed
         } catch let blocked as StealthDowngradeBlocked {
             Log.error("E2E receipt: cannot seal — DROPPED, sender not revealed → \(contactId.prefix(8))… (\(blocked.reason))", category: "OutboundSession")
             PerformanceMetrics.shared.record(.stealthSealFailure, label: "receipt-dropped")
             // No device to seal to → nudge bundle/session so a later receipt can seal.
             SessionLifecycleController.shared.reestablishSessionForQueuedOutbound(to: contactId)
+            return []
         } catch {
-            Log.error("E2E receipt failed to \(contactId.prefix(8))…: \(error.localizedDescription)", category: "OutboundSession")
+            // Every copy failed the same way (the server's limit, the transport): each device it
+            // was for is owed it still. One without a session was not one of them.
+            let owed = onlyDevices.isEmpty ? Self.sessionDevices(of: contactId) : onlyDevices
+            Log.error("E2E receipt failed to \(contactId.prefix(8))…: \(error.localizedDescription) — \(owed.count) device(s) owed", category: "OutboundSession")
+            return owed
         }
     }
 
@@ -526,7 +531,6 @@ final class OutboundSessionService {
         case .session(let contactId):
             guard !rawBytes.isEmpty else {
                 KeychainManager.shared.deleteSession(for: contactId)
-                KeychainManager.shared.deleteSessionSuiteId(userId: contactId)
                 Log.debug("Deleted hot session for \(contactId.prefix(8))… (Rust archive_session)", category: "OutboundSession")
                 return CryptoManager.shared.saveOrchestratorStateCFE()
             }
@@ -561,5 +565,29 @@ final class OutboundSessionService {
             }
             return ok // send-critical: carries the ratchet coordination state
         }
+    }
+}
+
+/// Devices one call has taken to send something to, so a call arriving meanwhile leaves them out.
+///
+/// The send it guards awaits between deciding a device is owed and recording that it was served;
+/// two calls inside that window both decide the same way. A taken device is held until the
+/// taking call gives it back, whatever its send did: a failed one stays owed and the next call
+/// takes it again. No timer — the call that took it is the one that ends it.
+struct DevicesInFlight {
+    private(set) var held: Set<String> = []
+
+    /// The devices of `owed` nobody holds, now held by the caller. The order of `owed` is kept.
+    mutating func take(_ owed: [String]) -> [String] {
+        var taken: [String] = []
+        for device in owed where !held.contains(device) {
+            held.insert(device)
+            taken.append(device)
+        }
+        return taken
+    }
+
+    mutating func release(_ devices: [String]) {
+        held.subtract(devices)
     }
 }

@@ -1,0 +1,122 @@
+# The operator suspended this account (todo 467). What is closed is the core's rule and is mutated
+# there; here is the wiring. python3 -I scripts/mutation_battery.py scripts/mutations/suspended_account.txt
+
+name: a refused call tells nothing
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard state.refused(statusCode: UInt32(rpc.code.rawValue), trailer: trailer(of: rpc)), wasOpen else { return }
+replace: guard false, wasOpen else { return }
+
+name: the number is not read
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: Array(error.metadata[stringValues: metadataKey]).first
+replace: "1"
+
+name: a restart forgets it
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: try LocalRepositories.keyValue.put(key, try state.toBytes())
+replace: _ = try state.toBytes()
+
+name: the screens are not told
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: Task { @MainActor in shared.show() }
+replace: 
+
+name: the next account inherits it
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: Self.lock.withLock { Self.held = nil }
+replace: 
+
+name: a late answer is the next account's
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard state === Self.state(), state.trustLevel(level: Int32(clamping: level)) else { return }
+replace: guard Self.state().trustLevel(level: Int32(clamping: level)) else { return }
+
+name: the queue is not drained when it closes
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: MessageRetryManager.shared.processAllQueuedMessages(currentUserId: userId)
+replace: _ = userId
+
+name: the photos are not given up when it closes
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: DurablePhotoUploads.shared.giveUpWaiting()
+replace: 
+
+name: the pipeline sends anything
+file: ConstructMessenger/Services/Messaging/OutboundMessagePipeline.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard SuspendedAccount.allows(purpose) else {
+replace: guard true else {
+
+name: the pipeline closes upkeep too
+file: ConstructMessenger/Services/Messaging/OutboundMessagePipeline.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard SuspendedAccount.allows(purpose) else {
+replace: guard SuspendedAccount.allows(.words) else {
+
+name: a given up message keeps its attempts
+file: ConstructMessenger/Services/Messaging/MessageRetryManager.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: try store.setRetryCount(id, retryCeiling)
+replace: _ = store
+
+name: a photo is uploaded under a suspension
+file: ConstructMessenger/Services/Media/DurablePhotoUploads.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard SuspendedAccount.allows(.words) else {
+replace: guard true else {
+
+name: what failed meanwhile leaves when it opens
+file: ConstructMessenger/Services/Session/SuspendedAccount.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: if !state.allows(outgoing: .words) { await shared.giveUpWaiting() }
+replace: 
+
+name: a given up photo leaves later
+file: ConstructMessenger/Services/Media/DurablePhotoUploads.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: !MessageRetryManager.isGivenUp(row) else { continue }
+replace: row.id == id else { continue }
+
+name: a call starts
+file: ConstructMessenger/Services/Calls/CallManager+Outgoing.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard SuspendedAccount.allows(.call) else {
+replace: guard true else {
+
+name: an offer rings
+file: ConstructMessenger/Services/Calls/CallManager+Incoming.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: guard SuspendedAccount.allows(.call) || active?.session.id == callId else {
+replace: guard true else {
+
+name: try again later
+file: ConstructMessenger/Utilities/AppError.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: case let e as RPCError where SuspendedAccount.isNamed(by: e):
+replace: case let e as RPCError where false && SuspendedAccount.isNamed(by: e):
+
+name: a message is still answered
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: !message.isClosed && !SuspendedAccount.shared.isSuspended
+replace: !message.isClosed
+
+name: a message is still forwarded
+file: ConstructMessenger/Views/Chat/MessageBubble.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: self.onForward = SuspendedAccount.shared.isSuspended ? nil : onForward
+replace: self.onForward = onForward
+
+name: the letter names nothing
+file: ConstructMessenger/Views/Chat/SuspendedAccountBar.swift
+tests: ConstructMessengerTests/SuspendedAccountTests
+find: items.append(URLQueryItem(name: "body", value: "ID: \(deviceId)"))
+replace: _ = deviceId

@@ -44,7 +44,9 @@ enum VideoQuality: String, Sendable, CaseIterable {
 
     /// What a compressed export renders; nil for passthrough.
     var render: VideoRender? {
-        bounds.map { VideoRender(bounds: $0, cropAspect: nil, h264Preset: h264Preset) }
+        bounds.map {
+            VideoRender(bounds: $0, cropAspect: nil, bitsPerSecond: self == .p720 ? 2_000_000 : 4_000_000, h264Preset: h264Preset)
+        }
     }
 
     /// H.264 at the same size, for a source the HEVC encoder refuses.
@@ -71,6 +73,9 @@ enum VideoQuality: String, Sendable, CaseIterable {
 struct VideoRender: Sendable {
     let bounds: (long: CGFloat, short: CGFloat)
     let cropAspect: CGFloat?
+    /// The most the file may take, sound included. The export presets have rates of their own and
+    /// no regard for the picture's size: about 6 Mbit/s for a 720×960 note (2026-12-11).
+    let bitsPerSecond: Double
     /// H.264 at the same size, for a source the HEVC encoder refuses.
     let h264Preset: String
 }
@@ -78,6 +83,17 @@ struct VideoRender: Sendable {
 enum MediaKind: Sendable {
     case image
     case video
+}
+
+/// Where an edited photo came from, so that the editor opened again can give back what was cut.
+final class EditedPhoto: Sendable {
+    let original: MediaAttachment
+    let edit: PhotoEdit
+
+    init(original: MediaAttachment, edit: PhotoEdit) {
+        self.original = original
+        self.edit = edit
+    }
 }
 
 // @unchecked Sendable: the only non-Sendable field is the immutable display image
@@ -109,12 +125,20 @@ struct MediaAttachment: Identifiable, @unchecked Sendable {
     /// A forward's copy: uploaded under a new key, never matched to an earlier upload of the same
     /// bytes (`MediaUploadReuse.forSend`).
     var isForwarded = false
+    /// A GIF or WebP of more than one frame. Sent as it is, whatever the quality: re-encoding keeps one.
+    let isAnimated: Bool
+    /// The photo this one was made from in the editor, and how. It stays on this device.
+    var editedFrom: EditedPhoto?
+
+    /// Whether the photo editor takes it: it gives back one frame, so not a video and not an animation.
+    var isEditable: Bool { kind == .image && !isAnimated && displayImage != nil }
 
     // MARK: - Image initializers
 
     init(originalData: Data, mimeType: String, displayImage: PlatformImage?, quality: MediaQuality = .compressed) {
         self.kind = .image
         self.originalData = originalData
+        self.isAnimated = pictureFile(data: originalData)?.isAnimated ?? false
         self.mimeType = mimeType
         self.displayImage = displayImage
         self.quality = quality
@@ -156,6 +180,7 @@ struct MediaAttachment: Identifiable, @unchecked Sendable {
     ) {
         self.kind = .video
         self.originalData = Data()
+        self.isAnimated = false
         self.mimeType = mimeType
         self.displayImage = poster
         self.quality = .compressed

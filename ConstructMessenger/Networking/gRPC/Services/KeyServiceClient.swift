@@ -8,7 +8,7 @@
 import Foundation
 import CoreData
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 // MARK: - Key Transparency result store
 
@@ -18,7 +18,7 @@ import GRPCNIOTransportHTTP2
 /// Reset logic: after `successesNeededToReset` consecutive successful verifications
 /// the `failureCount` is cleared — this prevents permanent red state after a
 /// transient outage or misconfiguration that has since been resolved.
-final class KTStore {
+final class KTStore: Sendable {
     static let shared = KTStore()
     private init() {}
 
@@ -75,10 +75,41 @@ final class KTStore {
 }
 
 
+/// Under what name the key server is asked for an account's keys.
+///
+/// Another account's: none. The fetch right before a first sealed send would otherwise name the
+/// pair the send hides, and key-service reads nothing off the caller but the rate bucket.
+///
+/// Our own: this device's. There is no pair to hide, and the bucket is then this device's alone.
+/// Unnamed, it is the address's, and two devices of one account at home spend one budget of ten a
+/// minute between them: the first history transfer after a link was refused for that (todo/475).
+/// `decisions/own-keys-are-asked-under-own-name.md`.
+enum KeyCaller: Equatable {
+    case thisDevice
+    case unnamed
+
+    static func asking(about account: String, session: AuthSnapshot) -> KeyCaller {
+        guard session.token != nil, let own = session.userId, !own.isEmpty else { return .unnamed }
+        return own.caseInsensitiveCompare(account) == .orderedSame ? .thisDevice : .unnamed
+    }
+}
+
 final class KeyServiceClient: Sendable {
     static let shared = KeyServiceClient()
 
     private init() {}
+
+    /// Every read of an account's keys goes through here (`KeyCaller`).
+    private func read<Result: Sendable>(
+        keysOf account: String,
+        timeout: TimeInterval,
+        _ operation: @Sendable @escaping (GRPCClient<HTTP2ClientTransport.TransportServices>) async throws -> Result
+    ) async throws -> Result {
+        switch KeyCaller.asking(about: account, session: GRPCAuthCache.shared.snapshot) {
+        case .thisDevice: try await GRPCChannelManager.shared.performRPC(timeout: timeout, operation)
+        case .unnamed: try await GRPCChannelManager.shared.performSealedRPC(timeout: timeout, operation)
+        }
+    }
 
     // MARK: - Get Pre-Key Bundles (multi-device)
 
@@ -91,11 +122,18 @@ final class KeyServiceClient: Sendable {
         deviceIds: [String] = [],
         consumeOneTimePrekey: Bool
     ) async throws -> [DeviceBundleData] {
-        // Over the sealed channel, so the server/gateway does not learn who is fetching whose
-        // bundle — the fetch right before a first sealed send would otherwise name the pair the
-        // send hides. Bundles are public keys, and key-service reads no caller identity here
-        // beyond the rate bucket (per IP when unnamed), so the unauthenticated fetch is safe.
-        let (bundles, activeDevices) = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+        try await getAccountBundles(
+            userId: userId, deviceIds: deviceIds, consumeOneTimePrekey: consumeOneTimePrekey
+        ).devices
+    }
+
+    /// The devices, and the account key the server names with them; nil: none.
+    func getAccountBundles(
+        userId: String,
+        deviceIds: [String] = [],
+        consumeOneTimePrekey: Bool
+    ) async throws -> (devices: [DeviceBundleData], accountKey: NamedAccountKey?) {
+        let (bundles, activeDevices, accountKey) = try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_GetPreKeyBundlesRequest()
@@ -127,7 +165,8 @@ final class KeyServiceClient: Sendable {
                     deviceId: deviceBundle.deviceID,
                     bundle: bundle,
                     platform: deviceBundle.platform,
-                    hybridIdentityKey: b.hasHybridIdentityKey ? b.hybridIdentityKey : Data()
+                    hybridIdentityKey: b.hasHybridIdentityKey ? b.hybridIdentityKey : Data(),
+                    deviceCertificate: deviceBundle.hasDeviceCertificate ? deviceBundle.deviceCertificate : nil
                 )
             }
             // Carried out of the closure beside the bundles, and deliberately not folded into
@@ -135,7 +174,7 @@ final class KeyServiceClient: Sendable {
             // hybrid-PQ verification), and `active_devices` is the server's own answer about which
             // devices exist. Merging the two would destroy the only distinction that makes
             // pruning safe. See `SessionAddressing.reconcileDevices`.
-            return (accepted, response.activeDevices)
+            return (accepted, response.activeDevices, response.hasAccountKey ? NamedAccountKey(response.accountKey) : nil)
         }
         // Recorded here rather than at each call site: a registry every caller has to remember to
         // update is stale for whichever path was added last, and the staleness is invisible —
@@ -148,12 +187,25 @@ final class KeyServiceClient: Sendable {
         // which is what a seal or a teardown addressed to a specific device needs. Two stores, two
         // questions — "which devices does this account have right now" and "which devices have we
         // pinned a key for" — and the second is the one an envelope may be built against.
-        let pins = bundles.map { (deviceId: $0.deviceId, identityKey: $0.bundle.identityPublic) }
-        // Written before returning, not fired off: the caller's next move is usually to act on
-        // these devices, and a write that lands after that would leave the first use of a
-        // newly-linked device reading an incomplete set. This function is not on the main actor.
-        SessionAddressing.reconcileDevices(pins, activeSet: activeDevices, ofPeer: userId)
-        return bundles
+        await PeerDeviceVetting.recordAnswer(
+            ofPeer: userId,
+            bundles: bundles,
+            activeSet: activeDevices,
+            isFullAnswer: deviceIds.isEmpty,
+            accountKey: accountKey
+        )
+        return (bundles, accountKey)
+    }
+
+    /// The account's key and what its devices say of each other. An account without a key is an
+    /// answer.
+    func getAccountKey(userId: String) async throws -> Shared_Proto_Services_V1_GetAccountKeyResponse {
+        try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundles) { grpcClient in
+            let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_GetAccountKeyRequest()
+            request.userID = userId
+            return try await keyClient.getAccountKey(request: .init(message: request))
+        }
     }
 
     // MARK: - Get Pre-Key Bundle (replaces CryptoAPI.getPublicKey)
@@ -184,9 +236,7 @@ final class KeyServiceClient: Sendable {
         deviceId: String? = nil,
         consumeOneTimePrekey: Bool
     ) async throws -> PublicKeyBundleData {
-        // See getPreKeyBundles: the sealed (unauthenticated) channel, so the server/gateway
-        // can't correlate (caller, target) at session-init time.
-        let fetched = try await GRPCChannelManager.shared.performSealedRPC(timeout: GRPCTimeouts.getPreKeyBundle) { grpcClient -> PreKeyBundleFetchResult in
+        let fetched = try await read(keysOf: userId, timeout: GRPCTimeouts.getPreKeyBundle) { grpcClient -> PreKeyBundleFetchResult in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_GetPreKeyBundleRequest()
@@ -226,7 +276,10 @@ final class KeyServiceClient: Sendable {
                     KTStore.shared.recordVerified()
                     Log.info("KT: inclusion proof verified for device \(response.deviceID)", category: "KT")
                     ktStatus = .verified
-                case .unavailable, nil:
+                case .unavailable:
+                    // The proof stays unjudged; the next bundle's is judged with the key.
+                    Task { await ServerTrustRefresh.shared.ifDue(.keyMissing) }
+                case nil:
                     break
                 case let failure?:
                     KTStore.shared.recordFailure()
@@ -488,51 +541,40 @@ final class KeyServiceClient: Sendable {
 
     // MARK: - Rotate Signed Pre-Key
 
-    /// Atomically rotate both the classical (X25519) and Kyber signed pre-keys.
+    /// Both keys of `rotation` in one request, so the server updates them in one transaction.
     ///
-    /// Both keys are included in a single RotateSignedPreKeyRequest so the server
-    /// updates them in one transaction — preventing desynchronization where one key
-    /// rotates successfully but the other does not.
-    ///
-    /// - Parameters:
-    ///   - newClassicKey: New X25519 SPK generated by the Rust core via `rotateSignedPrekey()`
-    ///   - newKyberKey:   The core's pending Kyber SPK (`beginKyberSpkRotation`). Commit it only
-    ///                    after this call returns successfully.
-    @discardableResult
-    func rotateSignedPreKey(
+    /// `hybridSignatures`: the hybrid (ML-DSA) signatures go along and are stored atomically with
+    /// the keys, so the published bundle never has a hybrid identity with an unsigned fresh SPK
+    /// (the breakage that hard-rejects initiators).
+    static func rotationRequest(
         deviceId: String,
-        newClassicKey: (keyId: UInt32, publicKey: Data, signature: Data),
-        newKyberKey: KyberPrekeyUpload? = nil,
-        reason: Shared_Proto_Services_V1_SignedPreKeyRotationReason = .scheduled,
-        // Hybrid (ML-DSA) signatures over the new SPK / Kyber SPK. When provided the server stores
-        // them atomically with the rotation, so the published bundle never has a hybrid identity
-        // with an unsigned fresh SPK (the breakage that hard-rejects initiators).
-        signedPreKeyHybridSignature: Data? = nil,
-        kyberSignedPreKeyHybridSignature: Data? = nil
+        rotation: SpkRotation,
+        reason: Shared_Proto_Services_V1_SignedPreKeyRotationReason,
+        hybridSignatures: Bool
+    ) -> Shared_Proto_Services_V1_RotateSignedPreKeyRequest {
+        var signed = Shared_Proto_Services_V1_SignedPreKeyUpload()
+        signed.keyID = rotation.classic.keyId
+        signed.publicKey = rotation.classic.publicKey
+        signed.signature = rotation.classic.signature
+
+        var request = Shared_Proto_Services_V1_RotateSignedPreKeyRequest()
+        request.deviceID = deviceId
+        request.newSignedPreKey = signed
+        request.newKyberSignedPreKey = kyberSignedUpload(rotation.kyber)
+        request.reason = reason
+        if hybridSignatures {
+            request.signedPreKeyHybridSignature = rotation.classic.hybridSignature
+            request.kyberSignedPreKeyHybridSignature = rotation.kyber.hybridSignature
+        }
+        return request
+    }
+
+    /// Confirm the rotation to the core (`commitSpkRotation`) only after this returns.
+    func rotateSignedPreKey(
+        _ request: Shared_Proto_Services_V1_RotateSignedPreKeyRequest
     ) async throws -> Shared_Proto_Services_V1_RotateSignedPreKeyResponse {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.rotateSignedPreKey) { grpcClient in
             let keyClient = Shared_Proto_Services_V1_KeyService.Client(wrapping: grpcClient)
-
-            var signed = Shared_Proto_Services_V1_SignedPreKeyUpload()
-            signed.keyID = newClassicKey.keyId
-            signed.publicKey = newClassicKey.publicKey
-            signed.signature = newClassicKey.signature
-
-            var request = Shared_Proto_Services_V1_RotateSignedPreKeyRequest()
-            request.deviceID = deviceId
-            request.newSignedPreKey = signed
-            request.reason = reason
-            if let spkHybrid = signedPreKeyHybridSignature, !spkHybrid.isEmpty {
-                request.signedPreKeyHybridSignature = spkHybrid
-            }
-
-            if let kyberSpk = newKyberKey {
-                request.newKyberSignedPreKey = Self.kyberSignedUpload(kyberSpk)
-                if let kyberHybrid = kyberSignedPreKeyHybridSignature, !kyberHybrid.isEmpty {
-                    request.kyberSignedPreKeyHybridSignature = kyberHybrid
-                }
-            }
-
             return try await keyClient.rotateSignedPreKey(
                 request: .init(message: request)
             )

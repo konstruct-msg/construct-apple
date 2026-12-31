@@ -63,6 +63,13 @@ struct TranscriptRowSample: Equatable {
     let messageId: String
     let minY: CGFloat
     let height: CGFloat
+    /// The height of the whole transcript the row was measured in.
+    let contentHeight: CGFloat
+
+    /// Whether the measurement is of the content laid out now. The first layout of a chat has no
+    /// width yet and stands its rows five times as tall: a place in it, taken for a place in the
+    /// next one, opened the chat at its end instead of the "new messages" line (2026-12-23).
+    func isOf(contentHeight now: CGFloat) -> Bool { abs(contentHeight - now) <= 1 }
 }
 
 /// A pending guest scroll: which row, where to put it, and which request this is.
@@ -96,9 +103,9 @@ final class TranscriptGeometryHistory {
 
 /// The transcript scroll view: sentinel, rows, bottom clearance, bottom anchor.
 ///
-/// `bottomContentPad` is a parameter rather than a constant because the two hosts disagree today
-/// and will keep disagreeing until PR-3b: iOS passes `Shell.messageBottomClearance`, Desktop
-/// passes its `130`. In PR-3 it becomes the measured composer height on iOS.
+/// `bottomContentPad` is the host's: on Desktop, and on iOS where the composer is an overlay, the
+/// composer's measured height plus `Shell.messageBottomClearance`; where the composer is a
+/// safe-area inset, the clearance alone.
 ///
 /// The pad is rendered **inside** the stack, before `id("bottom")` — the ordering invariant from
 /// 2026-06-20. A follow that targets the anchor must land above the composer glass, not flush
@@ -123,8 +130,14 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
     /// Measured at 30 / 90 / 230 in the PR-3 merge gate; if it hitches, the flag goes off — that is
     /// what the flag is for.
     ///
-    /// Desktop passes `false` and keeps the lazy stack until its own step (PR-3b).
+    /// Desktop passes `true` since 2026-11-12, ahead of the iOS soak the decision waited for: its
+    /// lazy stack hung the window in a layout loop (`TranscriptLayoutLoopDetector`).
     var usesEagerStack: Bool = false
+
+    /// Rows are added at the end without anyone having written them: the window stands around an
+    /// old message and grows down (`TranscriptWindow.hasNewer`). The end is not the newest message,
+    /// and holding on to it would run through the whole chat.
+    var endsBeforeNewest: Bool = false
 
     /// Called once the `ScrollViewProxy` exists. The parent registers it with whoever owns scroll.
     var onProxyReady: (ScrollViewProxy) -> Void
@@ -142,6 +155,9 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
     @ViewBuilder var sentinel: () -> Sentinel
     @ViewBuilder var rows: () -> Rows
 
+    /// One per transcript on screen, so a loop is reported once per chat opened.
+    @State private var loopProbe = TranscriptLayoutLoopProbe()
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -154,6 +170,7 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
                 }
                 .padding(.top, topContentPad)
                 .padding(.horizontal)
+                .coordinateSpace(name: TranscriptMarks.space)
             }
             .background(Color.CT.bg) // base under the glass panels
             .accessibilityIdentifier(accessibilityIdentifier ?? "")
@@ -164,7 +181,7 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
             // stand 2026-08-19, where the eager path opened on the oldest message with zero pins.
             // This role is what keeps the bottom as the content grows, and it is why following
             // needs no `scrollTo` at all.
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(endsBeforeNewest ? nil : .bottom, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture { onTapBackground() }
             .onScrollGeometryChange(for: ChatScrollGeometry.self) { geo in
@@ -180,6 +197,12 @@ struct ChatTranscriptContainer<Sentinel: View, Rows: View>: View {
                     safeAreaBottom: geo.contentInsets.bottom
                 )
             } action: { old, new in
+                if let report = loopProbe.detector.note(new, at: ProcessInfo.processInfo.systemUptime) {
+                    Log.error(
+                        report + " stack=\(usesEagerStack ? "eager" : "lazy")",
+                        category: "ChatTranscript"
+                    )
+                }
                 onGeometryChange(old, new)
             }
             .onScrollPhaseChange { _, phase in

@@ -56,8 +56,15 @@ final class StickerPackTests: XCTestCase {
     }
 
     private func freshStore() -> StickerPackStore {
-        StickerPackStore(root: FileManager.default.temporaryDirectory
-            .appendingPathComponent("sticker-packs-\(UUID().uuidString)", isDirectory: true))
+        let suite = "sticker-packs-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        // The suite by name: a closure over `defaults` would be a non-Sendable capture.
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        return StickerPackStore(
+            root: FileManager.default.temporaryDirectory
+                .appendingPathComponent("sticker-packs-\(UUID().uuidString)", isDirectory: true),
+            defaults: defaults
+        )
     }
 
     private func blobReader(_ dir: URL) -> (StickerPack.Entry) throws -> Data? {
@@ -203,9 +210,9 @@ final class StickerPackTests: XCTestCase {
         let pack = try StickerPack.verify(manifestBytes: bytes, allowUnsigned: true)
         try store.install(pack, manifestBytes: bytes, blobBytes: blobReader(fixtureDir))
 
-        try store.setInstalled(pack.id, true)
+        store.setInstalled(pack.id, true)
         XCTAssertEqual(store.installedPacks(), [pack.id])
-        try store.setInstalled(pack.id, false)
+        store.setInstalled(pack.id, false)
         XCTAssertEqual(store.installedPacks(), [])
 
         let a = try XCTUnwrap(pack.reference(at: 0))

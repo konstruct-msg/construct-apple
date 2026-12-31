@@ -27,18 +27,28 @@ struct MainTabView: View {
         // accept buttons go out of sync (our button bypassed CallKit, leaving
         // the system banner hanging). The custom sheet is preserved for non-iOS
         // platforms (where CallKit doesn't exist) in their own MainTab variant.
-        callContent
-            .debugMetricsOverlay()
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if CallsFeature.isEnabled, isActiveOrConnecting, !isCallExpanded,
-                   let session = activeCallSession {
-                    InCallMiniBar(
-                        peerName: session.peerName,
-                        isConnecting: isConnectingState,
-                        onTap: { isCallExpanded = true }
-                    )
+        // Above the tabs, not a `safeAreaInset` on them: the system navigation bars inside each
+        // tab do not move for an inset, and the card lay over the title and the back button
+        // (2026-10-17). In a stack the whole interface, bars included, moves down under it.
+        VStack(spacing: 0) {
+            if CallsFeature.isEnabled, isActiveOrConnecting, !isCallExpanded,
+               let session = activeCallSession {
+                InCallMiniBar(
+                    peerName: session.peerName,
+                    isConnecting: isConnectingState,
+                    onTap: { isCallExpanded = true }
+                )
+            }
+            NowPlayingBanner { source in
+                if ChatOnScreen.shared.bring(source.message) {
+                    chatsViewModel.selectedTab = 0
+                    chatsViewModel.chatToOpen = source.chatId
                 }
             }
+            callContent
+                .debugMetricsOverlay()
+        }
+        .background(Color.CT.bg.ignoresSafeArea())
             .fullScreenCover(isPresented: fullScreenCoverBinding) {
                 if let session = activeCallSession ?? incomingVideoSession, let callManager {
                     ObservedInCallView(
@@ -80,9 +90,11 @@ struct MainTabView: View {
     /// One tab view at every width (wave 5.5c, owner 2026-10-08): a tab bar on the phone, the
     /// system sidebar on the iPad, which folds into a tab bar of its own. Every tab carries a
     /// title as well as a symbol — a vertical bar (iPhone Duo) and the sidebar show the title.
-    /// SwiftUI loads each tab's content lazily on first selection. Tab values match the legacy
-    /// indices: chats 0, synaps 1, calls 2 (when enabled), settings 3-or-2. A conversation hides
-    /// the tab bar itself (`ChatView`, `hidesTabBar()`).
+    /// SwiftUI loads each tab's content lazily on first selection. Tab values: chats 0, synaps 1,
+    /// settings 2. Recents went on 2026-11-26 (owner): calls stand in their conversations
+    /// (`CallTranscript`), a contact's calls are in their card. Notes are a row of the chat list
+    /// (`ChatsListEntry`) — a tab of their own was tried for a day. A conversation hides the tab
+    /// bar itself (`ChatView`, `hidesTabBar()`).
     @ViewBuilder
     private var callContent: some View {
         @Bindable var vm = chatsViewModel
@@ -103,16 +115,7 @@ struct MainTabView: View {
                     .accessibilityIdentifier(A11y.Tab.synaps)
             }
 
-            if CallsFeature.isEnabled {
-                Tab(value: 2) {
-                    CallHistoryView()
-                } label: {
-                    Label(NSLocalizedString("calls_recents", comment: ""), systemImage: "phone")
-                        .accessibilityIdentifier(A11y.Tab.calls)
-                }
-            }
-
-            Tab(value: settingsTab) {
+            Tab(value: 2) {
                 SettingsView()
                     .environment(chatsViewModel)
             } label: {
@@ -125,9 +128,6 @@ struct MainTabView: View {
         .toolbarBackground(.hidden, for: .tabBar)
         .ctBackground()
     }
-
-    /// Settings tab value — shifts to 3 when the calls tab is present, else 2.
-    private var settingsTab: Int { CallsFeature.isEnabled ? 3 : 2 }
 
     // MARK: - Call state helpers
 
@@ -286,7 +286,8 @@ private struct ObservedInCallView: View {
             onMinimize: onMinimize,
             video: manager.video,
             onCameraChanged: { manager.setCameraOn($0) },
-            onSwitchCamera: { manager.switchCamera() }
+            onSwitchCamera: { manager.switchCamera() },
+            answeredAt: manager.answeredAt
         )
     }
 }

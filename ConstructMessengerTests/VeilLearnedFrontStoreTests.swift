@@ -224,9 +224,8 @@ final class VeilLearnedFrontStoreTests: XCTestCase {
     }
 
     func testLearnedAddressLeadsTheCandidateList() throws {
-        // `RelayPool.best()` is `min(by:)` on the failure score and `updateRelays` rebuilds
-        // the pool with an empty failure map, so after an import everything ties at zero and
-        // position decides. Leading is what makes a freshly vouched front the one tried.
+        // Among fronts that did not fail, position decides (`RelayPool.order`). Leading is what
+        // makes a freshly vouched front the one tried first.
         let address = "learned-order-test.invalid:443"
         try withLearnedFront(address: address, sni: "learned-order-test.invalid",
                              pin: String(repeating: "1", count: 64)) {
@@ -246,7 +245,7 @@ final class VeilLearnedFrontStoreTests: XCTestCase {
         let address = "learned-build-test.invalid:443"
         let pin = String(repeating: "2", count: 64)
         try withLearnedFront(address: address, sni: "learned-build-test.invalid", pin: pin) {
-            let relays = ConnectionLoopRelayBridge.snapshotRelays()
+            let relays = RelaySnapshot.snapshotRelays()
             let built = relays.first { $0.address == address }
             XCTAssertNotNil(built, "a learned address must reach the relay pool")
             XCTAssertEqual(built?.pinnedSpki, pin)

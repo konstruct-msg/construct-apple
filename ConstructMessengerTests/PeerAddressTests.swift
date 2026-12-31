@@ -96,8 +96,8 @@ final class PeerAddressTests: XCTestCase {
         let pinned = device(0x11)
         let diverged = device(0x22)
         makeContact(id: accountA, key: pinned.identityKey)
-        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [pinned] id in
-            id == self.accountA ? pinned.identityKey : nil
+        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [pinned, accountA] id in
+            id == accountA ? pinned.identityKey : nil
         }
 
         XCTAssertEqual(
@@ -113,8 +113,8 @@ final class PeerAddressTests: XCTestCase {
 
     func testAnUnnamedDeviceFallsBackToThePinnedOne() {
         let pinned = device(0x11)
-        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [pinned] id in
-            id == self.accountA ? pinned.identityKey : nil
+        SessionAddressing.pinnedIdentityKeyOverrideForTesting = { [pinned, accountA] id in
+            id == accountA ? pinned.identityKey : nil
         }
         XCTAssertEqual(PeerAddress.account(accountA).deviceOrPinned(), pinned.deviceId)
     }

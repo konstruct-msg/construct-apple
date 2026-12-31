@@ -30,11 +30,11 @@ final class ProactiveInitDeferralTests: XCTestCase {
     private let peer = "14f28d31-0000-0000-0000-00000000beef"
     private var service: SessionInitializationService { SessionInitializationService.shared }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         service.proactiveInitOverrideForTests = nil
         service.peerInitInFlight = nil
         SessionAddressing.pinnedIdentityKeyOverrideForTesting = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Runs one call and reports whether the init run was reached and what came back.
@@ -98,55 +98,36 @@ final class ProactiveInitDeferralTests: XCTestCase {
         }
     }
 
-    // MARK: - Which devices a run touches
+    // MARK: - A stale signed pre-key
 
-    private let pinned = "6f5e37acb2914d0e8a7c1f30d4b6e592"
-    private let sibling = "b814c8ab1d2e4f60913a7c5d8e2f0a43"
+    /// The boundary is the core's (todo/253): just past its 30 days the peer may have rotated, so
+    /// a run waits and refetches; past 30 days and six hours it opens degraded at once. Until
+    /// 2026-11-08 this app kept the boundary as its own 30.25.
+    ///
+    /// Mutation: ask the core with the age in days instead of seconds — this reddens.
+    func testTheCoreDecidesWhetherAStaleSpkIsWorthWaitingFor() {
+        XCTAssertEqual(SessionInitializationService.staleSpkPlan(ageDays: 30.1), .waitForRotation)
+        XCTAssertEqual(SessionInitializationService.staleSpkPlan(ageDays: 30.3), .openDegraded)
+        XCTAssertEqual(SessionInitializationService.staleSpkPlan(ageDays: 45), .openDegraded)
+    }
+
+    // MARK: - Which devices a run touches
 
     /// A device we hold no session with is opened, whoever it is. That is the whole point of a
     /// run reaching every device: before 2026-09-22 the init fetched one bundle, so an account's
     /// second device had no session until it wrote to us first.
     func testADeviceWithNoSessionIsOpened() {
-        XCTAssertEqual(
-            SessionInitializationService.initAction(device: sibling, resolvedDevice: pinned, hasSession: false),
-            .open
-        )
-        XCTAssertEqual(
-            SessionInitializationService.initAction(device: pinned, resolvedDevice: pinned, hasSession: false),
-            .open
-        )
+        XCTAssertEqual(SessionInitializationService.initAction(hasSession: false), .open)
     }
 
-    /// A sibling's live session is left alone. A heal is triggered by something that went wrong
-    /// with *a* session, and tearing down the ratchet of a device nobody complained about is the
-    /// defect the reset cut removed from the receive side.
+    /// A held session is left alone, whichever device it is with: the device the account resolves
+    /// to as much as a sibling. Until 2026-11-08 the resolved one was replaced (todo/253), on the
+    /// strength of no caller naming a device; a caller that means a replace now names it by its
+    /// bundle and calls `initializeSession`.
     ///
-    /// Mutation: replace on every device — this reddens.
-    func testASiblingSessionIsNotTornDownByARunAboutSomeoneElse() {
-        XCTAssertEqual(
-            SessionInitializationService.initAction(device: sibling, resolvedDevice: pinned, hasSession: true),
-            .leave
-        )
-    }
-
-    /// The device the account resolves to keeps the replace-and-reopen behaviour, because no
-    /// caller names a device and that one is what "re-establish with this person" has always
-    /// meant. The asymmetry is deliberate and is the machine's to remove.
-    func testTheResolvedDeviceIsTheOneAHealReplaces() {
-        XCTAssertEqual(
-            SessionInitializationService.initAction(device: pinned, resolvedDevice: pinned, hasSession: true),
-            .replace
-        )
-    }
-
-    /// Nothing resolved — a peer we have pinned no key for — and a session already held: leave
-    /// it. Replacing on an unnameable peer would make "we cannot say which device this is" mean
-    /// "tear down whatever we find", which is the opposite of what it says.
-    func testAnUnnameablePeerReplacesNothing() {
-        XCTAssertEqual(
-            SessionInitializationService.initAction(device: pinned, resolvedDevice: nil, hasSession: true),
-            .leave
-        )
+    /// Mutation: open over a held session — this reddens.
+    func testAHeldSessionIsNeverReplacedByARun() {
+        XCTAssertEqual(SessionInitializationService.initAction(hasSession: true), .leave)
     }
 
     /// The deferral is not a failure, and it must not read as one. A caller that logs

@@ -9,7 +9,7 @@
 //  showed the ordinary letter keyboard above an empty box — reported 2026-08-22 as "при переходе на
 //  все остальные эмодзи там ничего нет". Worse, the field forwarded whatever was typed, so the
 //  letters keyboard was live: device log 2026-08-21 14:39:42 has a peer's reaction arrive as
-//  `set(emoji: "H")`. `ReactionReducer.isValidEmoji` now refuses that, and this removes the surface
+//  `set(emoji: "H")`. The core's `reactionIsValidEmoji` now refuses that, and this removes the surface
 //  that produced it.
 //
 //  Ranges rather than a table: a table of 3,000 emoji is a file nobody reviews and that is stale the
@@ -54,11 +54,11 @@ enum EmojiCatalogue {
                 // the quick set. Offer the presentation form, which is also the form the peer's
                 // validator accepts.
                 let bare = String(scalar)
-                let candidate = scalar.properties.isEmojiPresentation ? bare : bare + "\u{FE0F}"
+                let candidate = reactionIsValidEmoji(emoji: bare) ? bare : bare + "\u{FE0F}"
                 // The same predicate the wire uses. A catalogue that offered something the
                 // validator then refused would be a picker with dead keys in it — and the two
                 // agreeing is exactly what stopped being true when the keyboard was the picker.
-                guard ReactionReducer.isValidEmoji(candidate) else { return nil }
+                guard reactionIsValidEmoji(emoji: candidate) else { return nil }
                 return candidate
             }
         return emoji.isEmpty ? nil : Group(id: group.id, emoji: emoji)

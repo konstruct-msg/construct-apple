@@ -20,6 +20,8 @@ enum ImageMetadataStripper {
     /// format (PNG kept all of it, HEIC the capture time). `nil` when no result passes: the
     /// caller must not send the original then.
     static func strip(_ data: Data) -> Data? {
+        // ImageIO keeps a GIF's comments on a copy and one frame on a re-encode, and writes no WebP.
+        if let file = pictureFile(data: data) { return file.bytes }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source),
               CGImageSourceGetCount(source) > 0 else { return nil }
@@ -34,6 +36,10 @@ enum ImageMetadataStripper {
            carriesNothingButThePicture(written) {
             return written
         }
+        // Names only. A system update that adds one stops this format from being sent, and the
+        // person sees a failed photo with nothing to say why.
+        let unknown = reencode(source, type: type, orientation: orientation).map(foreignKeys) ?? []
+        Log.error("Photo not sent: \(type) keeps \(unknown.isEmpty ? "nothing: it did not encode" : unknown.joined(separator: ", "))", category: "ImageMetadataStripper")
         return nil
     }
 
@@ -44,18 +50,28 @@ enum ImageMetadataStripper {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { return false }
-        for (key, value) in properties {
-            if let allowed = pictureKeysInside[key] {
-                guard let inner = value as? [CFString: Any],
-                      inner.keys.allSatisfy(allowed.contains) else { return false }
-            } else if !pictureKeys.contains(key) {
-                return false
-            }
-        }
-        return true
+        return foreignKeys(properties).isEmpty
     }
 
-    private static let pictureKeys: Set<CFString> = [
+    private static func foreignKeys(_ data: Data) -> [String] {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return [] }
+        return foreignKeys(properties)
+    }
+
+    /// The keys that describe something other than the pixels, an inner one as `outer.inner`.
+    static func foreignKeys(_ properties: [CFString: Any]) -> [String] {
+        properties.flatMap { key, value -> [String] in
+            guard let allowed = pictureKeysInside[key] else {
+                return pictureKeys.contains(key) ? [] : [key as String]
+            }
+            guard let inner = value as? [CFString: Any] else { return [key as String] }
+            return inner.keys.filter { !allowed.contains($0) }.map { "\(key).\($0)" }
+        }.sorted()
+    }
+
+    nonisolated(unsafe) private static let pictureKeys: Set<CFString> = [
         kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyDepth,
         kCGImagePropertyColorModel, kCGImagePropertyProfileName, kCGImagePropertyHasAlpha,
         kCGImagePropertyOrientation, kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight,
@@ -65,13 +81,13 @@ enum ImageMetadataStripper {
         "Headroom" as CFString,
     ]
 
-    private static let resolution: Set<CFString> = [
+    nonisolated(unsafe) private static let resolution: Set<CFString> = [
         kCGImagePropertyTIFFOrientation, kCGImagePropertyTIFFXResolution,
         kCGImagePropertyTIFFYResolution, kCGImagePropertyTIFFResolutionUnit,
         kCGImagePropertyTIFFTileWidth, kCGImagePropertyTIFFTileLength,
     ]
 
-    private static let pictureKeysInside: [CFString: Set<CFString>] = [
+    nonisolated(unsafe) private static let pictureKeysInside: [CFString: Set<CFString>] = [
         kCGImagePropertyTIFFDictionary: resolution,
         kCGImagePropertyExifDictionary: [
             kCGImagePropertyExifPixelXDimension, kCGImagePropertyExifPixelYDimension,
@@ -90,6 +106,11 @@ enum ImageMetadataStripper {
             "Filter" as CFString,
         ],
         kCGImagePropertyHEICSDictionary: [],
+        // How bright the pixels are, written into every HEIC since iOS and macOS 27.2. Until
+        // 2026-12-10 it was unknown here, and an original HEIC could not be sent at all.
+        "ContentLightLevelInfo" as CFString: [
+            "MaxContentLightLevel" as CFString, "MaxPicAverageLightLevel" as CFString,
+        ],
     ]
 
     private static func copyWithoutMetadata(_ source: CGImageSource, type: CFString, orientation: Any?) -> Data? {

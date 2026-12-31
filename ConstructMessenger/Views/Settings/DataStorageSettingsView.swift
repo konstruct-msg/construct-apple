@@ -35,6 +35,8 @@ struct DataStorageSettingsView: View {
     // MARK: - View state
 
     @State private var cacheSize: Int64 = 0
+    /// The files notes hold: beside the cache, not in it.
+    @State private var notesSize: Int64 = 0
     @State private var isClearing = false
     @State private var showClearConfirm = false
     @State private var quotaSliderIndex: Double = 0
@@ -71,6 +73,52 @@ struct DataStorageSettingsView: View {
     private var selectedQuotaIndex: Int {
         Int(quotaSliderIndex.rounded())
     }
+
+    #if os(macOS)
+    // MARK: - Choices, the Mac's way
+
+    /// The limit, the download rule and how long media stays: one card of menus, each with its
+    /// note under its name. The phone spells every option out, which here made the pane twice as
+    /// tall as the window.
+    private var choices: some View {
+        CTSectionGroup {
+            choice("storage_limit",
+                   note: maxDiskCacheBytesRaw == 0 ? "storage_no_limit_footer" : "storage_limit_footer",
+                   selection: $maxDiskCacheBytesRaw, options: quotaOptions.map { ($0.label, $0.bytes) })
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            choice("media_autodownload", note: "media_autodownload_footer",
+                   selection: $autoDownloadRaw, options: autoDownloadOptions.map { ($0.label, $0.setting.rawValue) })
+            ConstructRowDivider(indent: CTLayout.edgePad)
+            choice("storage_auto_clear", note: "storage_auto_clear_footer",
+                   selection: $evictAfterDays, options: evictOptions.map { ($0.label, $0.days) })
+        }
+        .padding(.top, CTLayout.sectionTitleTop)
+    }
+
+    private func choice(_ title: String, note: String,
+                        selection: Binding<Int>, options: [(label: String, value: Int)]) -> some View {
+        HStack(spacing: CTSpace.l) {
+            VStack(alignment: .leading, spacing: CTSpace.xs) {
+                Text(LocalizedStringKey(title))
+                    .font(CTFont.body)
+                    .foregroundStyle(Color.CT.text)
+                Text(LocalizedStringKey(note))
+                    .font(CTFont.caption)
+                    .foregroundStyle(Color.CT.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Picker(LocalizedStringKey(title), selection: selection) {
+                ForEach(options, id: \.value) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
+        }
+        .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
+        .padding(.vertical, SettingsLayout.compactRowVerticalPadding)
+    }
+    #endif
 
     // MARK: - Body
 
@@ -164,6 +212,9 @@ struct DataStorageSettingsView: View {
                     }
                     CTSectionFooter("storage_media_cache_footer")
 
+                    #if os(macOS)
+                    choices
+                    #else
                     // MARK: Storage Limit
                     CTSettingsSectionHeader(title: NSLocalizedString("storage_limit", comment: ""))
                     CTSectionGroup {
@@ -234,6 +285,7 @@ struct DataStorageSettingsView: View {
                                 }
                                 .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
                                 .padding(.vertical, DataStorageSettingsLayout.usageRowTopPadding)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -267,13 +319,26 @@ struct DataStorageSettingsView: View {
                                 }
                                 .padding(.horizontal, DataStorageSettingsLayout.rowHorizontalPadding)
                                 .padding(.vertical, DataStorageSettingsLayout.usageRowTopPadding)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     CTSectionFooter("storage_auto_clear_footer")
+                    #endif
 
-                   
+                    // MARK: Notes
+                    if notesSize > 0 {
+                        CTSettingsSectionHeader(title: NSLocalizedString("notes_title", comment: ""))
+                        CTSectionGroup {
+                            CTSettingsRow(
+                                label: NSLocalizedString("storage_notes", comment: ""),
+                                value: formatBytes(notesSize),
+                                icon: "note.text"
+                            )
+                        }
+                        CTSectionFooter("storage_notes_footer")
+                    }
                 }
                 .padding(.bottom, DataStorageSettingsLayout.screenBottomPadding)
             }
@@ -285,15 +350,13 @@ struct DataStorageSettingsView: View {
         .task {
             guard !hasLoadedInitialCacheState else { return }
             hasLoadedInitialCacheState = true
-            cacheSize = MediaManager.shared.diskCacheSize()
+            measure()
             quotaSliderIndex = Double(
                 quotaOptions.firstIndex(where: { $0.bytes == maxDiskCacheBytesRaw })
                     ?? (quotaOptions.count - 1)
             )
         }
-        .confirmationDialog("storage_clear_confirm_title",
-                            isPresented: $showClearConfirm,
-                            titleVisibility: .visible) {
+        .alert("storage_clear_confirm_title", isPresented: $showClearConfirm) {
             Button("storage_clear_media_cache", role: .destructive) {
                 Task { await clearCache() }
             }
@@ -309,8 +372,12 @@ struct DataStorageSettingsView: View {
     private func clearCache() async {
         isClearing = true
         MediaManager.shared.clearCache(includingDisk: true)
-        cacheSize = MediaManager.shared.diskCacheSize()
+        measure()
         isClearing = false
+    }
+
+    private func measure() {
+        (cacheSize, notesSize) = MediaManager.shared.diskUsage()
     }
 
     private func formatBytes(_ bytes: Int64) -> String {

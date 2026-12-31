@@ -40,6 +40,14 @@ final class DraftStore {
         }
     }
 
+    /// What the composer holds as an edit starts, moves to another message, or ends. Starting one
+    /// puts aside what was being typed; ending one, sent or cancelled, brings it back. Until
+    /// 2026-12-24 an edit simply overwrote it (todo 424).
+    func composerText(editing: String?, wasEditing: Bool, typed: String, in chatId: String) -> String {
+        if !wasEditing { save(typed, for: chatId) }
+        return editing ?? draft(for: chatId)
+    }
+
     /// Drop the draft for a chat (e.g. after a successful send).
     func clear(for chatId: String) {
         drafts.removeValue(forKey: chatId)

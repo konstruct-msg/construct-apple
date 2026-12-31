@@ -53,6 +53,11 @@ struct VeilRelay: Codable, Identifiable {
     /// Hex-encoded 32-byte Ed25519 `veil_sk` seed, paired with `veilCapabilityV2`.
     let veilSkHex: String?
 
+    /// Whether the front can be authenticated to: with no ticket a tunnel ends at its cover site.
+    var hasTicket: Bool {
+        !(veilFrontTicket ?? "").isEmpty || !(veilCapabilityV2 ?? "").isEmpty
+    }
+
     /// Full bridge line passed to Rust: "cert=<cert> iat-mode=<n>".
     var bridgeLine: String {
         "cert=\(bridgeCert) iat-mode=\(iatMode.rawValue)"

@@ -11,24 +11,25 @@ import XCTest
 /// These cover the queue itself, which is where the decisions live: what an empty owed set means,
 /// what a repeated failure does to an existing entry, and when the queue stops trying. The
 /// send path around it needs a network and belongs to the two-simulator stand.
+@MainActor
 final class FanoutRetryQueueTests: XCTestCase {
 
     private var defaults: UserDefaults!
     private var queue: FanoutRetryQueue!
     private let suiteName = "construct.tests.fanoutRetryQueue"
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         UserDefaults().removePersistentDomain(forName: suiteName)
         defaults = UserDefaults(suiteName: suiteName)
         queue = FanoutRetryQueue(defaults: defaults)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         UserDefaults().removePersistentDomain(forName: suiteName)
         queue = nil
         defaults = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func enqueue(_ id: String = "msg-1", peer: String = "peer-1", owed: [String] = []) {
@@ -203,5 +204,110 @@ final class FanoutRetryQueueTests: XCTestCase {
         enqueue(owed: ["dev-a"])
         let reopened = FanoutRetryQueue(defaults: UserDefaults(suiteName: suiteName)!)
         XCTAssertEqual(reopened.all().first?.owedDeviceIds, ["dev-a"])
+    }
+
+    // MARK: - The core's state, and v1
+
+    /// What is kept is the core's CFE, not JSON (rule 6). Mutation that reddens it: save the
+    /// entries with `JSONEncoder` again.
+    func testTheQueueIsKeptAsTheCoresState() throws {
+        enqueue(owed: ["dev-a"])
+        let kept = try XCTUnwrap(defaults.data(forKey: FanoutRetryQueue.storageKey))
+        XCTAssertNil(try? JSONSerialization.jsonObject(with: kept), "not JSON")
+        XCTAssertEqual(FanoutRetryState.fromBytes(kept: kept).all().map(\.owedDeviceIds), [["dev-a"]])
+    }
+
+    /// v1 JSON is read once into the core's state, attempts and times included, and removed.
+    /// Mutation that reddens it: skip the v1 read, or keep v1 after it.
+    func testV1IsMovedOnce() throws {
+        let created = Date().timeIntervalSince1970 - 60
+        let v1 = [FanoutRetryEntry(
+            baseMessageId: "m-old", recipientUserId: "p", senderUserId: "me",
+            owedDeviceIds: ["d1", "d2"], attempts: 2, nextAttemptAt: created + 600, createdAt: created
+        )]
+        defaults.set(try JSONEncoder().encode(v1), forKey: FanoutRetryQueue.legacyKey)
+        let moved = FanoutRetryQueue(defaults: defaults).all()
+        XCTAssertEqual(moved.map(\.key), ["m-old|p"])
+        XCTAssertEqual(moved.first?.attempts, 2)
+        XCTAssertEqual(moved.first?.owedDeviceIds, ["d1", "d2"])
+        XCTAssertEqual(moved.first?.createdAt ?? 0, created, accuracy: 0.001)
+        XCTAssertNil(defaults.data(forKey: FanoutRetryQueue.legacyKey), "v1 is gone")
+        XCTAssertNotNil(defaults.data(forKey: FanoutRetryQueue.storageKey))
+    }
+
+    /// Rule 11: reading v1 JSON is temporary, and this fails on the day it should be gone.
+    func testTheJSONReadingHasAnEnd() {
+        XCTAssertLessThan(
+            Date(), FanoutRetryQueue.legacyJSONUntil,
+            "2027-01-31 has passed: remove the v1 reading in FanoutRetryQueue.load and this test"
+        )
+    }
+}
+
+/// The drain runs when an owed copy comes due, not only when the network comes back (2026-10-15).
+/// A copy to the owner's phone failed on a transport rebuilt under a live network; the drain was
+/// wired to reachability alone, so it waited for a network change while the sender's row said
+/// delivered.
+@MainActor
+final class FanoutRetryDrainScheduleTests: XCTestCase {
+
+    private let suiteName = "construct.tests.fanoutRetryDrain"
+    private let coordinator = MultiDeviceSendCoordinator.shared
+
+    override func setUp() async throws {
+        try await super.setUp()
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        LocalRepositories.useKeyValueForTesting(DefaultsKeyValueStore(defaults: UserDefaults(suiteName: suiteName)!))
+    }
+
+    override func tearDown() async throws {
+        FanoutRetryQueue.shared.removeAll()
+        coordinator.scheduleDrain()   // nothing owed: cancels whatever a test scheduled
+        LocalRepositories.useKeyValueForTesting(nil)
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        try await super.tearDown()
+    }
+
+    func testTheQueueKnowsWhenItsNextEntryIsDue() throws {
+        XCTAssertNil(FanoutRetryQueue.shared.nextDue())
+        let before = Date()
+        FanoutRetryQueue.shared.enqueue(baseMessageId: "m", recipientUserId: "p", senderUserId: "me", owed: ["d"])
+        let due = try XCTUnwrap(FanoutRetryQueue.shared.nextDue())
+        XCTAssertEqual(due.timeIntervalSince(before), 30, accuracy: 2, "the first backoff")
+    }
+
+    /// Mutation: drop `scheduleDrain()` from `noteOwed` — this reddens.
+    func testAnOwedCopySchedulesItsOwnRetry() throws {
+        let before = Date()
+        coordinator.noteOwed("m", "p", "me", owed: ["d"])
+        let at = try XCTUnwrap(coordinator.scheduledDrainAt, "a retry is scheduled without any network change")
+        XCTAssertEqual(at.timeIntervalSince(before), 31, accuracy: 2)
+    }
+
+    /// A pass with nothing due yet still leaves the next one scheduled. Mutation: drop the
+    /// `defer { scheduleDrain() }` in the drain — this reddens.
+    func testAPassWithNothingDueSchedulesTheNext() async throws {
+        coordinator.scheduleDrain()   // empty queue: nothing scheduled
+        // Straight into the queue, as an entry left from an earlier launch: nothing scheduled it.
+        FanoutRetryQueue.shared.enqueue(baseMessageId: "m", recipientUserId: "p", senderUserId: "me", owed: ["d"])
+        XCTAssertNil(coordinator.scheduledDrainAt)
+        await coordinator.drainRetryQueue(currentUserId: "me")
+        let at = try XCTUnwrap(coordinator.scheduledDrainAt)
+        XCTAssertEqual(at.timeIntervalSinceNow, 31, accuracy: 2)
+    }
+
+    /// An entry already overdue is not retried in a tight loop. Mutation: drop the floor — this
+    /// reddens.
+    func testAnOverdueEntryWaitsTheFirstBackoff() throws {
+        FanoutRetryQueue.shared.enqueue(baseMessageId: "m", recipientUserId: "p", senderUserId: "me", owed: ["d"])
+        let later = Date().addingTimeInterval(120)
+        coordinator.scheduleDrain(now: later)
+        let at = try XCTUnwrap(coordinator.scheduledDrainAt)
+        XCTAssertEqual(at.timeIntervalSince(later), MultiDeviceSendCoordinator.retryFloor, accuracy: 0.5)
+    }
+
+    func testNothingOwedNothingScheduled() {
+        coordinator.scheduleDrain()
+        XCTAssertNil(coordinator.scheduledDrainAt)
     }
 }

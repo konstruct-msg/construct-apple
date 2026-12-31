@@ -13,7 +13,11 @@
 
 import CryptoKit
 import Foundation
+#if os(macOS)
+@testable import Construct_Desktop
+#else
 @testable import Construct_Messenger
+#endif
 
 extension OrchestratorCore {
 
@@ -83,12 +87,12 @@ extension OrchestratorCore {
 /// session opened from a sender certificate is filed under that id, so a test peer called
 /// `"alice-…"` could never be found again by that name.
 func makeTestDevice() throws -> (core: OrchestratorCore, deviceId: String) {
-    let bootstrap = try createCryptoCore()
+    let record = try generatePrivateKeys()
     let deviceId = deriveDeviceId(
-        identityPublicKey: try bootstrap.getRegistrationBundleFields().identityPublic
+        identityPublicKey: try registrationBundleFieldsFromKeys(keys: record).identityPublic
     )
     let core = try createOrchestratorCoreFromKeys(
-        keysData: try bootstrap.exportPrivateKeys(),
+        keysData: record,
         myUserId: deviceId
     )
     // Every device that publishes a bundle holds one; its KEM identity key derives from it, and an
@@ -113,7 +117,7 @@ func legacyCertPayload(userID: String, domain: String, ik: Data, deviceID: Strin
 
 /// Signs sender certificates the way `identity-service` does (Ed25519 over `legacyCertPayload`),
 /// for tests that open sessions from them.
-final class TestCertificateServer {
+final class TestCertificateServer: Sendable {
     static let shared = TestCertificateServer()
 
     let key = Curve25519.Signing.PrivateKey()
@@ -178,6 +182,25 @@ func handBuiltWirePayload(
     // PQ-ratchet section (suite 4): epoch, key index 0 (one LEB128 byte), no field.
     if suiteId == 4 { out += le(pqMessageEpoch) + [0, 0] }
     return Data(out + sealedBox)
+}
+
+/// What the first flight and its answer carry in the open, read at the places
+/// `construct-core/src/wire_payload.rs` gives them. The app reads only `wireSummary`.
+struct WireHeaderForTests {
+    let kyberPrekeyId: UInt32
+    let kemCiphertextCount: Int
+    let namesKemIdentity: Bool
+    let answersKemIdentity: Bool
+
+    init(_ payload: Data) {
+        let bytes = [UInt8](payload)
+        func le(_ range: Range<Int>) -> UInt32 { bytes[range].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
+        kyberPrekeyId = le(40..<44)
+        kemCiphertextCount = Int(le(44..<46))
+        let suiteAndFlags = le(50..<52)
+        namesKemIdentity = suiteAndFlags & 0x0200 != 0
+        answersKemIdentity = suiteAndFlags & 0x0400 != 0
+    }
 }
 
 private struct MissingKyberSPK: Error {}

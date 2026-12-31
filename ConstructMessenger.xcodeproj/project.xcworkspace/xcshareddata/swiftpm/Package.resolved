@@ -1,5 +1,5 @@
 {
-  "originHash" : "f9c1cd60025aa424c2f24afbb0d17c88768efeba3effe82b07d4565e65f6bcd5",
+  "originHash" : "f8746e880ce4b6c9acdbe3e6e8276db7e7f04c48447e707f43ba678a6845436d",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -22,10 +22,10 @@
     {
       "identity" : "grpc-swift-nio-transport",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/grpc/grpc-swift-nio-transport",
+      "location" : "https://github.com/maxeliseyev/grpc-swift-nio-transport",
       "state" : {
-        "revision" : "2ca31f06658ed288a2560e23ad649acbb3d6b3a3",
-        "version" : "2.9.0"
+        "revision" : "2dcdedc83bbd16282a0f796df50fbefc86835116",
+        "version" : "2.11.0-construct.2"
       }
     },
     {
@@ -35,6 +35,15 @@
       "state" : {
         "revision" : "176c5a434fd76f6f479848d1a8f7d44967534168",
         "version" : "2.4.1"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "eef1a539a373c1f1a320624b1130fc5de7b2e100",
+        "version" : "2.10.0"
       }
     },
     {
@@ -141,8 +150,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio.git",
       "state" : {
-        "revision" : "0b18836bd8b0162e7e17a995a3fbee20ed8f3b2b",
-        "version" : "2.101.3"
+        "revision" : "6db9d9abd92ad7399b8a564cafbb87d3507245fa",
+        "version" : "2.104.0"
       }
     },
     {

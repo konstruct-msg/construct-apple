@@ -8,24 +8,11 @@
 //  Parameters:
 //    showMessageButton: false when opened from an active chat (prevents loop)
 //    onOpenChat:        closure to open/create chat (nil = no message action)
-//    onPrune:           closure to remove contact (nil = action hidden)
+//    onPrune:           closure to remove contact, called once confirmed (nil = action hidden)
 //
 
 import SwiftUI
 import CoreData
-
-/// Human-readable name of the session's NEGOTIATED crypto suite. Must stay in
-/// lockstep with `SuiteID` in construct-core `crypto/suite_id.rs` — the previous
-/// hardcode here claimed Kyber for suite 1 (plain classic) and didn't know
-/// suite 3 at all.
-private func cryptoSuiteName(suiteId: Int) -> String {
-    switch suiteId {
-    case 1: return "X25519 · ChaCha20-Poly1305"
-    case 2: return "PQ Hybrid · X25519+ML-KEM-768 · ML-DSA-65"
-    case 3: return "X25519 · ChaCha20-Poly1305 · PQ Ratchet (ML-KEM-768)"
-    default: return "Suite \(suiteId)"
-    }
-}
 
 struct UserProfileView: View {
     private static let profileDateFormatter: DateFormatter = {
@@ -39,7 +26,7 @@ struct UserProfileView: View {
 
     /// The contact as last saved (`ContactsLive`). A row that is gone — pruned while the card was
     /// open — reads as an empty one rather than taking the card down mid-gesture.
-    private var user: ContactRecord {
+    var user: ContactRecord {
         ContactsLive.shared.contact(userId) ?? .new(id: userId, isContact: false, addedAt: nil)
     }
 
@@ -49,37 +36,28 @@ struct UserProfileView: View {
     var onPrune: (() -> Void)? = nil
 
     @Environment(\.managedObjectContext) private var viewContext
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) var dismiss
 
     @State private var viewModel = ProfileShareViewModel()
     @State private var callManager: (any CallUIManaging)? = CallRuntimeProvider.makeUIManager()
-    @State private var showingBlockConfirmation = false
-    @State private var showingReportConfirmation = false
+    @State var showingBlockConfirmation = false
+    @State var showingReportConfirmation = false
+    @State var showingPruneConfirmation = false
     @State private var showingShareAlert = false
     @State private var shareAlertMessage = ""
-    @State private var isSharingInProgress = false
-    @State private var showAvatarViewer = false
-    @State private var showingSafetyNumbers = false
-    @State private var hasSession = false
-    @State private var sessionSuiteLabel = NSLocalizedString("session_crypto_no_session", comment: "")
+    @State var showAvatarViewer = false
+    @State var showingSafetyNumbers = false
+    @State var hasSession = false
+    @State var sessionSuiteLabel = NSLocalizedString("session_crypto_no_session", comment: "")
     @State private var showingLocalNameEditor = false
-    @State private var draftLocalName = ""
+    @State var draftLocalName = ""
+    #if os(macOS)
+    /// The form's content height, so the popover is as tall as the card and does not scroll.
+    @State var macContentHeight: CGFloat = 0
+    #endif
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: SettingsLayout.sectionSpacing) {
-                    avatarHeader
-                    identitySection
-                    sharingSection
-                    securitySection
-                    dangerSection
-                }
-                .padding(.bottom, 32)
-            }
-        }
-        .background(Color.CT.bg.ignoresSafeArea())
-        .screenTitle(NSLocalizedString("profile", comment: ""))
+        platformBody
         .onAppear {
             viewModel.setContext(viewContext)
             refreshSessionSecurityState()
@@ -99,17 +77,19 @@ struct UserProfileView: View {
         } message: {
             Text(LocalizedStringKey("report_spam_confirmation_message"))
         }
+        .alert(LocalizedStringKey("synapses_prune_title"), isPresented: $showingPruneConfirmation) {
+            Button(LocalizedStringKey("cancel"), role: .cancel) {}
+            Button(LocalizedStringKey("synapses_prune_action"), role: .destructive) { onPrune?(); dismiss() }
+        } message: {
+            Text(String(format: NSLocalizedString("synapses_prune_message", comment: ""), user.resolvedDisplayName))
+        }
         .alert(LocalizedStringKey("share_my_data_alert"), isPresented: $showingShareAlert) {
             Button(LocalizedStringKey("ok")) {}
         } message: {
             Text(shareAlertMessage)
         }
         .sheet(isPresented: $showingSafetyNumbers) {
-            // Empty when no device is pinned yet: the view says the number is unavailable.
-            SafetyNumberView(
-                theirDeviceIds: KeyChangeUX.safetyDeviceIds(ofContact: userId),
-                theirDisplayName: user.resolvedDisplayName
-            )
+            SafetyNumberView(contactId: userId, theirDisplayName: user.resolvedDisplayName)
             .sheetNavigation()
         }
         .alert(LocalizedStringKey("local_name"), isPresented: $showingLocalNameEditor) {
@@ -124,6 +104,31 @@ struct UserProfileView: View {
         }
     }
 
+    @ViewBuilder
+    private var platformBody: some View {
+        #if os(macOS)
+        macCard
+        #else
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: SettingsLayout.sectionSpacing) {
+                    avatarHeader
+                    identitySection
+                    sharingSection
+                    mediaSection
+                    securitySection
+                    continuationSection
+                    dangerSection
+                }
+                .padding(.bottom, 32)
+            }
+        }
+        .background(Color.CT.bg.ignoresSafeArea())
+        .screenTitle(NSLocalizedString("profile", comment: ""))
+        #endif
+    }
+
+
     // MARK: - Avatar header
 
     private var avatarHeader: some View {
@@ -131,7 +136,6 @@ struct UserProfileView: View {
         return VStack(spacing: 14) {
             MainAvatarView(
                 userId: user.id,
-                displayName: user.resolvedDisplayName,
                 image: avatarImage,
                 size: CTAvatarSize.hero,
                 isActive: false
@@ -139,6 +143,11 @@ struct UserProfileView: View {
             // Tap to view the avatar full-screen (only when there is an image).
             .contentShape(Rectangle())
             .onTapGesture { if avatarImage != nil { showAvatarViewer = true } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(LocalizedStringKey("photo")))
+            .accessibilityAddTraits(.isButton)
+            // Drawn from the account's id there is nothing to open, and the name follows below.
+            .accessibilityHidden(avatarImage == nil)
 
             VStack(spacing: 4) {
                 Text(user.resolvedDisplayName)
@@ -256,9 +265,9 @@ struct UserProfileView: View {
     /// What the card can start right away, as the system's contact cards show it: a row of round
     /// buttons under the name (owner, 2026-10-08, TODO 130). Message only when the card is not
     /// opened from the chat itself; calls only when a call can start — no greyed-out rows.
-    private enum ContactAction: Hashable { case message, call, video }
+    enum ContactAction: Hashable { case message, call, video }
 
-    private var actionButtons: [ContactAction] {
+    var actionButtons: [ContactAction] {
         var actions: [ContactAction] = []
         if showMessageButton, onOpenChat != nil { actions.append(.message) }
         if CallsFeature.isEnabled, let callManager, case .idle = callManager.state {
@@ -289,7 +298,7 @@ struct UserProfileView: View {
         }
     }
 
-    private func startCall(hasVideo: Bool) {
+    func startCall(hasVideo: Bool) {
         guard let callManager else { return }
         Task {
             await callManager.startOutgoingCall(
@@ -312,7 +321,7 @@ struct UserProfileView: View {
             CTSectionGroup {
 
             Toggle(isOn: Binding(
-                get: { user.amISharingWith },
+                get: { user.amISharingWith || isSharingInProgress },
                 set: { handleShareToggle($0) }
             )) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -337,6 +346,40 @@ struct UserProfileView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
             }
+            }
+        }
+    }
+
+    // MARK: - Media section
+
+    /// The chat with this person, when there is one: its media lives there (todo 327). For an
+    /// account whose chat went on with another one, that chat.
+    private var chatId: String? {
+        (try? LocalRepositories.chats.chat(ofAccount: userId))?.id
+    }
+
+    /// What was sent in the chat with this person — the gallery. Not shown before a chat exists.
+    @ViewBuilder
+    private var mediaSection: some View {
+        if let chatId {
+            VStack(alignment: .leading, spacing: .zero) {
+                CTSettingsSectionHeader(title: NSLocalizedString("profile_media_section", comment: ""))
+                CTSectionGroup {
+                    ConstructNavRow(
+                        icon: "photo.on.rectangle",
+                        title: "chat_media_title",
+                        destination: ChatMediaGalleryView(chatId: chatId)
+                    )
+                    .accessibilityIdentifier(A11y.Profile.chatMedia)
+                    if CallsFeature.isEnabled {
+                        ConstructNavRow(
+                            icon: "phone",
+                            title: "profile_calls",
+                            destination: CallHistoryView(peerUserId: userId)
+                        )
+                        .accessibilityIdentifier(A11y.Profile.calls)
+                    }
+                }
             }
         }
     }
@@ -391,7 +434,7 @@ struct UserProfileView: View {
     }
 
     /// Persistent trust warning until the user verifies or acknowledges it.
-    private func keyChangeWarningBlock(_ alert: ContactTrustAlert) -> some View {
+    func keyChangeWarningBlock(_ alert: ContactTrustAlert) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.shield.fill")
@@ -409,8 +452,10 @@ struct UserProfileView: View {
                 CTButton(label: NSLocalizedString("key_change_verify", comment: ""), role: .destructive) {
                     showingSafetyNumbers = true
                 }
-                CTButton(label: NSLocalizedString("security_notice_acknowledge", comment: ""), role: .secondary) {
-                    _ = KeyChangeUX.acknowledgeKeyChange(userId: user.id)
+                if alert.canBeAcknowledged {
+                    CTButton(label: NSLocalizedString("security_notice_acknowledge", comment: ""), role: .secondary) {
+                        _ = KeyChangeUX.acknowledgeKeyChange(userId: user.id)
+                    }
                 }
             }
         }
@@ -418,6 +463,31 @@ struct UserProfileView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.CT.danger.opacity(0.08))
+    }
+
+    // MARK: - A new account of theirs
+
+    /// `ChatContinuation`. Without a chat there is still one to receive (`SharedChat`).
+    @ViewBuilder
+    private var continuationSection: some View {
+        if chatId != nil || LocalRepositories.isOnStore {
+            VStack(alignment: .leading, spacing: .zero) {
+                CTSettingsSectionHeader(title: NSLocalizedString("chat_continue_section", comment: ""))
+                CTSectionGroup {
+                    ChatContinuationRows(userId: userId, onContinued: chatContinued) { row in
+                        if row.hasDivider { ConstructRowDivider(indent: 20) }
+                        actionRow(label: row.title, detail: row.detail, color: Color.CT.text, action: row.action)
+                            .accessibilityIdentifier(row.identifier)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The card was the old account's: the chat it leads to is with the new one now.
+    func chatContinued() {
+        onOpenChat?()
+        dismiss()
     }
 
     // MARK: - Danger section
@@ -439,10 +509,10 @@ struct UserProfileView: View {
                 color: Color.CT.danger
             ) { showingReportConfirmation = true }
 
-            if let prune = onPrune {
+            if onPrune != nil {
                 ConstructRowDivider(indent: 20)
                 actionRow(label: NSLocalizedString("synapses_prune_action", comment: ""), color: Color.CT.danger) {
-                    prune(); dismiss()
+                    showingPruneConfirmation = true
                 }
             }
             }
@@ -463,14 +533,25 @@ struct UserProfileView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+        .contentShape(Rectangle())
     }
 
-    private func actionRow(label: String, color: Color, isLoading: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionRow(
+        label: String, detail: String? = nil, color: Color, isLoading: Bool = false, action: @escaping () -> Void
+    ) -> some View {
         Button(action: { guard !isLoading else { return }; action() }) {
             HStack {
-                Text(label)
-                    .font(CTFont.ui(14))
-                    .foregroundStyle(color)
+                VStack(alignment: .leading, spacing: CTSpace.xs) {
+                    Text(label)
+                        .font(CTFont.ui(14))
+                        .foregroundStyle(color)
+                    if let detail {
+                        Text(detail)
+                            .font(CTFont.caption)
+                            .foregroundStyle(Color.CT.textDim)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
                 Spacer()
                 if isLoading {
                     ProgressView().scaleEffect(0.75).tint(Color.CT.textDim)
@@ -490,40 +571,23 @@ struct UserProfileView: View {
 
     // MARK: - Helpers
 
-    private func formatDate(_ date: Date) -> String {
+    func formatDate(_ date: Date) -> String {
         Self.profileDateFormatter.string(from: date)
     }
 
-    private func refreshSessionSecurityState() {
-        let sessionExists = SessionLifecycleController.shared.hasActiveSession(for: user.id)
-        // Real negotiated suite from the Rust core (Keychain only as fallback) —
-        // suite 3 is negotiated per-session and never appears in the peer's bundle.
-        let suiteId = Int(CryptoManager.shared.sessionSuiteIdAcrossDevices(ofPeer: user.id))
-        hasSession = sessionExists
-        if sessionExists && suiteId > 0 {
-            var label = cryptoSuiteName(suiteId: suiteId)
-            // A session opened before PQXDH v2 has no ML-KEM in its first key (or only the old
-            // deferred contribution) until the upgrade sweep replaces it. The core's health report
-            // says which, per device; the Keychain flag this read before is gone with the path
-            // that set it.
-            let preV2 = SessionAddressing.deviceIds(ofPeer: user.id).contains { device in
-                CryptoManager.shared.getSessionHealth(for: device).map { $0.pqHandshake != .initialV2 } ?? false
-            }
-            if preV2 {
-                label += " · PQXDH degraded"
-            }
-            sessionSuiteLabel = label
-        } else {
-            sessionSuiteLabel = NSLocalizedString("session_crypto_no_session", comment: "")
-        }
+    func refreshSessionSecurityState() {
+        let summary = viewModel.sessionSecurity(ofPeer: user.id)
+        hasSession = summary.hasSession
+        sessionSuiteLabel = summary.suiteLabel
     }
 
-    private func handleShareToggle(_ share: Bool) {
+    /// Our profile is on its way to this contact, begun from this card or an earlier one.
+    var isSharingInProgress: Bool { ProfileSharesUnderWay.shared.contains(userId) }
+
+    func handleShareToggle(_ share: Bool) {
         guard !isSharingInProgress else { return }
         if share {
-            isSharingInProgress = true
-            viewModel.shareProfile(with: user.id) { success, error in
-                isSharingInProgress = false
+            viewModel.shareProfile(with: userId) { success, error in
                 if success {
                     write { try $0.setSharingWith(userId, true) }
                     shareAlertMessage = NSLocalizedString("profile_shared_successfully", comment: "")
@@ -545,25 +609,11 @@ struct UserProfileView: View {
     /// is derived locally from the peer's identity key (`SHA256(identity_public)[0..16]`, the same
     /// value the server keys sentinel on), so it works even under sealed sender.
     private func handleReportSpam() {
-        let reportedDeviceId: String? = user.knownIdentityKey.map { deriveDeviceId(identityPublicKey: $0) }
-
-        // Block immediately (local drop + durable server-side); report best-effort alongside.
-        write { try $0.setBlocked(userId, true) }
+        let knownIdentityKey = user.knownIdentityKey
+        let userId = userId
 
         Task {
-            var reported = false
-            if let reportedDeviceId, !reportedDeviceId.isEmpty {
-                do {
-                    reported = try await SentinelServiceClient.shared.reportSpam(reportedDeviceId: reportedDeviceId)
-                } catch {
-                    Log.error("reportSpam failed for \(userId.prefix(8))…: \(error)", category: "UserProfileView")
-                }
-            } else {
-                Log.error("reportSpam skipped for \(userId.prefix(8))… — no known identity key to derive device id", category: "UserProfileView")
-            }
-            do { _ = try await UserServiceClient.shared.blockUser(userId: userId, reason: "spam") }
-            catch { Log.error("Block sync failed after report for \(userId.prefix(8))…: \(error)", category: "UserProfileView") }
-
+            let reported = await viewModel.blockAndReport(userId: userId, knownIdentityKey: knownIdentityKey)
             await MainActor.run {
                 shareAlertMessage = NSLocalizedString(reported ? "report_spam_success" : "report_spam_failed", comment: "")
                 showingShareAlert = true
@@ -574,24 +624,13 @@ struct UserProfileView: View {
     private func handleBlockToggle() {
         let nowBlocked = !user.isBlocked
         write { try $0.setBlocked(userId, nowBlocked) }
-        // Persist the block server-side (durable across reinstall; the authoritative
-        // `user_blocks` row used on the identified path). The local `isBlocked` already drives
-        // the client-side drop, so a failed RPC must NOT revert the local state — best-effort sync.
-        Task {
-            do {
-                if nowBlocked {
-                    _ = try await UserServiceClient.shared.blockUser(userId: userId)
-                } else {
-                    _ = try await UserServiceClient.shared.unblockUser(userId: userId)
-                }
-            } catch {
-                Log.error("Block sync failed for \(userId.prefix(8))… (local state kept): \(error)", category: "UserProfileView")
-            }
-        }
+        // The server's `user_blocks` row is what refuses a call; it is queued and resent until
+        // the server answers, so a lost unblock cannot leave it behind (TODO 170).
+        BlockSyncService.shared.request(userId, blocked: nowBlocked)
     }
 
     /// Persist the local alias. Empty/whitespace clears it (falls back to the resolved name).
-    private func saveLocalName() {
+    func saveLocalName() {
         let trimmed = draftLocalName.trimmingCharacters(in: .whitespacesAndNewlines)
         write { try $0.setAlias(userId, trimmed.isEmpty ? nil : trimmed) }
     }

@@ -17,7 +17,7 @@ import XCTest
 final class PQXDHBundleConversionTests: XCTestCase {
 
     private func freshCore(_ userId: String) throws -> OrchestratorCore {
-        let keys = try createCryptoCore().exportPrivateKeys()
+        let keys = try generatePrivateKeys()
         return try createOrchestratorCoreFromKeys(keysData: keys, myUserId: userId)
     }
 
@@ -82,12 +82,12 @@ final class PQXDHBundleConversionTests: XCTestCase {
         let vk = Data(try bob.getRegistrationBundleFields().verifyingKey)
         let bundle = KeyServiceClient.bundleData(try served(by: bob), userId: bobId, verifyingKey: vk)
 
-        _ = try alice.initSession(contactId: bobId, recipientBundle: bundle.binaryKeyBundle())
+        _ = try alice.reopenSession(contactId: bobId, recipientBundle: bundle.binaryKeyBundle())
         let first = try alice.encryptToWire(contactId: bobId, plaintext: Data("hello".utf8))
-        let header = try wirePayloadUnpack(data: first)
-        XCTAssertEqual(header.kemCiphertext?.count, 1568, "the first message carries the ML-KEM-1024 ciphertext")
-        XCTAssertEqual(header.kyberOtpkId, bundle.kyberOneTimePreKeyId, "the one-time key is preferred")
-        XCTAssertEqual(header.kemIdentity?.count, 1568, "and names the initiator's KEM identity key")
+        let header = WireHeaderForTests(first)
+        XCTAssertEqual(header.kemCiphertextCount, 1568, "the first message carries the ML-KEM-1024 ciphertext")
+        XCTAssertEqual(header.kyberPrekeyId, bundle.kyberOneTimePreKeyId, "the one-time key is preferred")
+        XCTAssertTrue(header.namesKemIdentity, "and names the initiator's KEM identity key")
 
         let result = try bob.pqxdhTestReceive(from: alice, first: first)
         XCTAssertEqual(result.decryptedMessage, Data("hello".utf8))
@@ -96,19 +96,19 @@ final class PQXDHBundleConversionTests: XCTestCase {
         XCTAssertEqual(bob.getSessionHealth(contactId: aliceId)?.pqHandshake, .initialV2)
     }
 
-    /// A 3-DH re-init drops the classic one-time key only; the Kyber one is a separate store.
-    func testThreeDHReinitKeepsTheKyberOneTimeKey() throws {
+    /// Both one-time keys are carried to the core: which of them an open uses is the core's
+    /// (todo/253). Until core 0.64 a 3-DH re-init dropped the classical one here.
+    func testTheConversionCarriesBothOneTimeKeys() throws {
         let bob = try freshCore("bob-\(UUID().uuidString)")
         var proto = try served(by: bob)
         proto.oneTimePreKey = Data(repeating: 0x11, count: 32)
         proto.oneTimePreKeyID = 1_000_001
         let data = KeyServiceClient.bundleData(proto, userId: "bob", verifyingKey: Data(repeating: 1, count: 32))
 
-        let threeDH = data.binaryKeyBundle(withoutOneTimePrekey: true)
-        XCTAssertNil(threeDH.oneTimePrekeyPublic)
-        XCTAssertNil(threeDH.oneTimePrekeyId)
-        XCTAssertNotNil(threeDH.kyberOneTimePrekeyPublic)
-        XCTAssertEqual(data.binaryKeyBundle().oneTimePrekeyId, 1_000_001)
+        let binary = data.binaryKeyBundle()
+        XCTAssertEqual(binary.oneTimePrekeyId, 1_000_001)
+        XCTAssertNotNil(binary.oneTimePrekeyPublic)
+        XCTAssertNotNil(binary.kyberOneTimePrekeyPublic)
     }
 
     /// A bundle without the hybrid identity is refused before anything is created, and the app
@@ -127,7 +127,6 @@ final class PQXDHBundleConversionTests: XCTestCase {
             for: "bob",
             bundle: data,
             core: alice,
-            archiveSession: { _, _ in XCTFail("nothing to archive") },
             saveSession: { _ in XCTFail("nothing was opened") }
         )) { error in
             guard case SessionError.peerNotPostQuantum? = error as? SessionError else {

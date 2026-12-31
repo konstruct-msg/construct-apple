@@ -37,7 +37,7 @@ import CoreData
 ///
 /// Three further mismatches sat on the same parameter and were found by drawing this type:
 /// `pendingQueue` and `SessionHealingService` filed entries under a device id that only ever gets
-/// drained by account; `KeychainManager.loadSessionSuiteId` is written by device and was read by
+/// drained by account; `KeychainManager.loadSessionSuiteId` (gone since 2026-11-07) was written by device and read by
 /// account, which is why every `tie_break_win` / `heal_triggered` line in every log says
 /// `suiteId=0` while the session negotiated suite 3.
 ///
@@ -88,9 +88,9 @@ struct PeerAddress: Equatable, Sendable, CustomStringConvertible {
 
     /// The device this address names, or the peer's pinned device when it names none.
     ///
-    /// For the device-keyed stores — the END_SESSION cooldown, the session suite id, the
-    /// tie-break — which have no account-keyed meaning at all. `nil` when the peer has no pinned
-    /// key, which is the state in which no session with them exists.
+    /// For the device-keyed stores — the session suite id, `SessionScope` — which have no
+    /// account-keyed meaning at all. `nil` when the peer has no pinned key, which is the state in
+    /// which no session with them exists.
     func deviceOrPinned() -> String? {
         device ?? SessionAddressing.pinnedDevice(ofPeer: account)
     }

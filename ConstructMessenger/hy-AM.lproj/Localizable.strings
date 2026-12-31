@@ -6,15 +6,18 @@
 "edit" = "Խմբագրել";
 "editor_rotate" = "Պտտել";
 "editor_mirror" = "Շրջել";
+"editor_reset" = "Վերակայել";
+"editor_aspect_free" = "Ազատ";
+"media_picker_open" = "Բացել ամբողջ էկրանով";
 "unknown" = "Անհայտ";
-"construct_title" = "ԿՈՆՍՏՐՈՒԿՏ";
+"construct_title" = "KONSTRUCT";
 "search_prompt" = "Որոնել";
 
 // MARK: - Loading Screen
 "app_loading_state" = "Անվտանգ վիճակի սկզբնավորում";
-"app_loading_stage_transport" = "տրանսպորտային ծրարի տաքացում";
-"app_loading_stage_identity" = "ինքնության ծրարի վերականգնում";
-"app_loading_stage_streams" = "անվտանգ զրույցների պատրաստում";
+"app_loading_stage_transport" = "Տրանսպորտային ծրարի տաքացում";
+"app_loading_stage_identity" = "Ինքնության ծրարի վերականգնում";
+"app_loading_stage_streams" = "Անվտանգ զրույցների պատրաստում";
 
 // MARK: - Main Tabs
 "chats" = "Զրույցներ";
@@ -78,10 +81,11 @@
 
 // MARK: - QR Code Scanner
 "position_qr_code_within_frame" = "Տեղադրեք QR կոդը շրջանակի մեջ";
+"scanner_camera_resting" = "Տեսախցիկն անջատված է, որպեսզի հեռախոսը չտաքանա։";
 "camera_access_required" = "Անհրաժեշտ է տեսախցիկի հասանելիություն";
 "open_settings" = "Բացել կարգավորումները";
 "allow_camera_access_for_qr" = "Թույլատրեք տեսախցիկի հասանելիությունը Կարգավորումներում՝ QR կոդեր սկանավորելու համար";
-"invalid_qr_code_construct" = "Անվավեր QR կոդ։ Սկանավորեք Կոնստրուկտ կոնտակտի կոդ։";
+"invalid_qr_code_construct" = "Անվավեր QR կոդ։ Սկանավորեք Konstruct կոնտակտի կոդ։";
 
 // MARK: - Settings Main
 "user" = "Օգտատեր";
@@ -147,7 +151,7 @@
 
 // MARK: - Settings -> Appearance
 "theme" = "Թեմա";
-"theme_footer" = "Ընտրեք, թե ինչպես է երևում Կոնստրուկտը։ Ավտոմատը հարմարվում է համակարգի կարգավորումներին։";
+"theme_footer" = "Ընտրեք, թե ինչպես է երևում Konstruct-ը։ Ավտոմատը հարմարվում է համակարգի կարգավորումներին։";
 "automatic" = "Ավտոմատ";
 "light" = "Բաց";
 "dark" = "Մուգ";
@@ -170,25 +174,18 @@
 "custom_server" = "Սեփական սերվեր";
 
 // MARK: - Notifications Settings
-"enable_notifications" = "Միացնել ծանուցումները";
-"notifications_footer" = "Կառավարեք, թե ինչպես և երբ եք ստանում ծանուցումներ";
 "message_notifications" = "Հաղորդագրությունների ծանուցումներ";
 "show_message_notifications" = "Ցույց տալ հաղորդագրությունների ծանուցումները";
-"preview_name_and_message" = "Անուն և հաղորդագրություն";
-"preview_name_only" = "Միայն անուն";
-"preview_none" = "Առանց նախադիտման";
+"message_notifications_footer" = "Եթե ծանուցումներն անջատեք, հաղորդագրությունները կշարունակեն գալ՝ առանց ծանուցման և ձայնի։ Զանգերի և կոնտակտի հարցումների մասին կտեղեկացվեք ինչպես նախկինում։";
 "sound_and_haptics" = "Ձայն և թրթռում";
 "notification_sound" = "Ծանուցման ձայն";
-"vibration" = "Թրթռում";
 "sound_haptics_footer" = "Կարգավորեք ծանուցման ձայնն ու թրթռումը";
 "push_notifications" = "Push ծանուցումներ";
-"enable_push_notifications" = "Միացնել push ծանուցումները";
-"push_notifications_footer" = "Ստացեք ծանուցումներ, երբ հավելվածը ֆոնում է։ Ձեր հաղորդագրությունները մնում են ծայրից ծայր գաղտնագրված։";
 "push_privacy_notice" = "Գաղտնիության ծանուցում";
 "push_privacy_notice_text" = "Push ծանուցումները առաքվում են գաղտնագրված, անանուն նշաններով։ Սերվերը չի կարող կարդալ ձեր հաղորդագրությունները կամ իմանալ, թե ում հետ եք խոսում։";
 "system_notification_settings" = "Համակարգի ծանուցումների կարգավորումներ";
 "open_system_settings" = "Բացել համակարգի կարգավորումները";
-"system_settings_footer" = "Կառավարեք ծանուցումների թույլտվությունները iOS-ի Կարգավորումներում";
+"system_settings_footer" = "Կառավարեք ծանուցումների թույլտվությունները համակարգի կարգավորումներում";
 "notification_permissions_required" = "Ծանուցումներ ստանալու համար անհրաժեշտ են թույլտվություններ";
 "grant_permission" = "Տալ թույլտվություն";
 "not_determined" = "Սահմանված չէ";
@@ -196,7 +193,7 @@
 "denied" = "Մերժված";
 
 // MARK: - Background Fetch & Local Notifications
-"construct_app_name" = "Կոնստրուկտ";
+"construct_app_name" = "Konstruct";
 "construct_new_message" = "Նոր հաղորդագրություն";
 "construct_new_messages" = "Նոր հաղորդագրություններ";
 "construct_new_messages_count" = "Դուք ունեք %d նոր հաղորդագրություն";
@@ -317,7 +314,8 @@
 "username_unavailable" = "Օգտանունն արդեն զբաղված է։";
 "username_check_failed" = "Այժմ չհաջողվեց ստուգել օգտանունը։ Փորձեք նորից։";
 "username_hint" = "Ձեր եզակի հանրային նույնացուցիչը։";
-"username_length_error" = "օգտանունը պետք է լինի 3–20 նիշ";
+"username_hint_restored" = "Եթե վերականգնել եք այս հաշիվը, օգտանունը մնացել է ձերը։ Մուտքագրեք այն նորից։";
+"username_length_error" = "Օգտանունը պետք է լինի 3–20 նիշ";
 "display_name_hint" = "Երևում է կոնտակտներին։";
 "new_messages" = "Նոր հաղորդագրություններ";
 "scroll_to_bottom" = "Վերադառնալ վերջիններին";
@@ -339,25 +337,25 @@
 "onboarding_existing_title" = "Օգտագործել առկա ինքնությունը";
 "onboarding_existing_intro" = "Ընտրեք, թե ինչպես բերել այն այս սարք։";
 "onboarding_restore_title" = "Վերականգնել վերականգնման արտահայտությունից";
-"onboarding_restore_subtitle" = "Չունեք այլ սարք Կոնստրուկտով։ Օգտագործեք ձեր 12 բառանոց արտահայտությունը։";
+"onboarding_restore_subtitle" = "Չունեք այլ սարք Konstruct-ով։ Օգտագործեք ձեր 12 բառանոց արտահայտությունը։";
 "onboarding_link_title" = "Կապել այս սարքը";
-"onboarding_link_subtitle" = "Դեռ ունեք Կոնստրուկտ մեկ այլ հեռախոսում կամ համակարգչում։";
+"onboarding_link_subtitle" = "Դեռ ունեք Konstruct մեկ այլ հեռախոսում կամ համակարգչում։";
 "onboarding_restore" = "Վերականգնել վերականգնման բանալուց";
 "onboarding_recovery_coming_soon" = "Վերականգնումը շուտով";
 "onboarding_network_settings" = "Ցանցի կարգավորումներ";
 
 // First-run orientation (product education after identity init)
-"orientation_section_label" = "> կողմնորոշում";
+"orientation_section_label" = "> Կողմնորոշում";
 "orientation_skip" = "Բաց թողնել";
 "orientation_next" = "Շարունակել";
-"orientation_enter" = "Մտնել Կոնստրուկտ";
-"orientation_or" = "կամ";
+"orientation_enter" = "Մտնել Konstruct";
+"orientation_or" = "Կամ";
 "orientation_page_a11y" = "Էջ %d՝ %d-ից";
-"orientation_settings_replay" = "Ինչպես է աշխատում Կոնստրուկտը";
+"orientation_settings_replay" = "Ինչպես է աշխատում Konstruct-ը";
 "orientation_page1_title" = "Ինքնություն";
 "orientation_page1_body" = "Ոչ հեռախոսահամար, ոչ էլ․ փոստ, ոչ իրական անուն։ Ձեր ինքնությունը ստեղծվում է զրոյից այս հեռախոսում և ոչնչի չի հղվում դրսում։ Այստեղ դուք այն եք, ինչ ինքներդ եք դարձնում։";
 "orientation_page1_caption" = "Հանրային @կեղծանունը ոչ պարտադիր է։ Ձեր բանալիները երբեք չեն լքում այս հեռախոսը։";
-"orientation_page1_visual_label" = "այս սարքում";
+"orientation_page1_visual_label" = "Այս սարքում";
 "orientation_page2_title" = "Մարդիկ";
 "orientation_page2_body" = "Որևէ մեկին ավելացնելու համար ցույց տվեք QR կոդ կամ կիսվեք հղումով։ @կեղծանունով որոնումը աշխատում է միայն եթե նա միացրել է այն Անվտանգությունում — լռելյայն անջատված է։";
 "orientation_page2_caption" = "Ոչ ոք չի կարող ձեզ գրել առանց ձեր համաձայնության։";
@@ -387,9 +385,9 @@
 "reg_continue" = "Շարունակել";
 "reg_try_again" = "Փորձել նորից";
 "reg_cancel" = "Չեղարկել";
-"reg_phase_entropy" = "պատահականություն հավաքված է";
-"reg_phase_nonce" = "հակասպամ ապացույցը ընթացքի մեջ է";
-"reg_phase_solution" = "պատրաստ է";
+"reg_phase_entropy" = "Պատահականություն հավաքված է";
+"reg_phase_nonce" = "Հակասպամ ապացույցը ընթացքի մեջ է";
+"reg_phase_solution" = "Պատրաստ է";
 
 // Delete Account
 "delete_account_footer" = "Մշտապես ջնջում է ձեր ինքնությունն ու բոլոր կապված տվյալները։";
@@ -409,13 +407,17 @@
 
 // QR Scanner
 "paste_invite_link" = "Տեղադրել հրավերի հղումը";
+"qr_from_photo" = "Լուսանկարից";
+"qr_from_image" = "Բացել պատկերը";
+"qr_no_code_in_image" = "Այս պատկերում QR կոդ չկա։";
 "clipboard_no_valid_invite" = "Սեղմատախտակում վավեր հրավերի հղում չի գտնվել։";
 
 // Invite / contact links
 "invite_error_invalid_url" = "Նշված URL-ն անվավեր է։";
-"invite_error_unsupported_link" = "Սա աջակցվող Կոնստրուկտ հրավերի հղում չէ։";
+"invite_error_unsupported_link" = "Սա աջակցվող Konstruct հրավերի հղում չէ։";
 "invite_error_expired" = "Այս հրավերը ժամկետանց է։ Խնդրեք նորը։";
 "invite_error_already_used" = "Այս հրավերն արդեն օգտագործվել է։ Խնդրեք նորը։";
+"invite_error_own" = "Սա ձեր սեփական հրավերն է։";
 "invite_error_legacy_unsupported" = "Այս հղման ձևաչափն այլևս չի աջակցվում։ Խնդրեք նոր QR կամ հղում։";
 "invite_error_malformed" = "Անսարք հրավերի տվյալներ";
 "invite_redeem_safety_message" = "Կոնտակտն ավելացվել է հրավերից։ Նրանց անունը կերևա, երբ նրանք կիսվեն դրանով։";
@@ -443,16 +445,33 @@
 "recovery_gate_setup_note" = "Մոտ մեկ րոպե է տևում. գրում եք 12 բառ և հաստատում դրանցից երեքը։";
 "recovery_gate_setup_action" = "Կարգավորել վերականգնման արտահայտությունը";
 "recovery_gate_confirm_note" = "Ձեր հաշիվն արդեն ունի վերականգնման արտահայտություն, բայց այս սարքը չի տեսել այն։ Մուտքագրեք մեկ անգամ։ Արտահայտությունը մնում է այս սարքում և երբեք չի ուղարկվում։";
+"recovery_upgrade_title" = "Ստուգեք ձեր վերականգնման արտահայտությունը";
+"recovery_upgrade_why" = "Ձեր վերականգնման բանալին ստանում է ավելի ուժեղ պաշտպանություն, այդ թվում՝ ապագա քվանտային համակարգիչներից։ Մուտքագրեք ձեր 12 բառերը մեկ անգամ։ Դրանք մնում են այս սարքում և երբեք չեն ուղարկվում, և դուք կիմանաք, որ ձեր պատճենը ճիշտ է։";
+"recovery_upgrade_needed" = "Մուտքագրեք մեկ անգամ՝ պաշտպանությունն ուժեղացնելու համար";
 "recovery_gate_later" = "Ավելի ուշ";
 "recovery_confirm_placeholder" = "12 բառ՝ բացատներով առանձնացված";
 "recovery_confirm_action" = "Հաստատել";
 "recovery_confirm_invalid_phrase" = "Դա վավեր 12 բառանոց արտահայտություն չէ։ Ստուգեք յուրաքանչյուր բառի ուղղագրությունը։";
-"recovery_confirm_other_account" = "Այս արտահայտությունը պատկանում է այլ հաշվի։";
+"recovery_confirm_other_account" = "Սա այս հաշվի վերականգնման արտահայտությունը չէ։ Ստուգեք բառերը։";
 "invite_error_recovery_key_required" = "Նախ կարգավորեք վերականգնման արտահայտությունը՝ կոնտակտներ ավելացնելուց առաջ։";
 "recovery_generate" = "Ստեղծել վերականգնման արտահայտություն";
-"recovery_write_down" = "Գրեք այս 12 բառերը հերթականությամբ։ Պահեք ապահով տեղում — երբեք մի կիսվեք դրանցով։";
-"recovery_never_share" = "Երբեք մի կիսվեք ձեր վերականգնման արտահայտությամբ որևէ մեկի հետ։";
+"recovery_write_down" = "Գրի առեք այս 12 բառերը հերթականությամբ՝ թղթի վրա կամ գաղտնաբառերի կառավարիչում։";
+"recovery_never_share" = "Ով ունի այս բառերը, կարող է վերցնել ձեր հաշիվը։ Եվ մի պահեք դրանք միայն այս սարքում․ եթե այն փչանա, բառերը կկորչեն նրա հետ։";
 "recovery_wrote_it_down" = "Ես գրել եմ այն";
+"recovery_account_opened" = "Այս բառերը բացում են այս հաշիվը․";
+"recovery_account_id" = "Հաշվի ID";
+"recovery_file_save" = "Պահել ֆայլում";
+"recovery_file_ask_title" = "Պահե՞լ բառերը ֆայլում";
+"recovery_file_ask_body" = "Ով բացի ֆայլը, կարող է վերցնել ձեր հաշիվը։ Ընտրեք տեղ, որտեղ միայն դուք եք մտնում, և ոչ այս սարքում՝ ձեր ամպը կամ USB կրիչ։";
+"recovery_file_ask_action" = "Ընտրել տեղը";
+"recovery_file_unreadable" = "Ֆայլը չհաջողվեց հետ կարդալ։ Պահեք այն կրկին կամ գրի առեք բառերը։";
+"recovery_file_saved_title" = "Ֆայլը պահպանված է";
+"recovery_file_saved_body" = "Մենք այն հետ կարդացինք, բոլոր բառերը տեղում են։ Եթե այն այս սարքում է, պատճենեք այլ տեղ․ եթե սարքը փչանա, ֆայլը կկորչի նրա հետ։";
+"recovery_file_elsewhere" = "Ֆայլը միայն այստեղ չէ";
+"recovery_file_again" = "Վերադառնալ բառերին";
+"recovery_file_heading" = "Konstruct․ վերականգնման արտահայտություն";
+"recovery_file_how" = "Հաշիվը վերադարձնելու համար տեղադրեք Konstruct-ը, ընտրեք «Վերականգնել վերականգնման բանալուց» և մուտքագրեք 12 բառերը։";
+"recovery_file_warning" = "Ով ունի այս բառերը, կարող է վերցնել հաշիվը։ Ոչ ոքի մի ուղարկեք այս ֆայլը։";
 "recovery_quiz_title" = "Ստուգեք ձեր վերականգնման արտահայտությունը";
 "recovery_quiz_word_n" = "Բառ #%d";
 "recovery_quiz_placeholder" = "Մուտքագրեք բառը";
@@ -460,17 +479,15 @@
 "recovery_quiz_failed" = "Որոշ բառեր սխալ են։ Ստուգեք ձեր վերականգնման արտահայտությունը։";
 "recovery_uploading" = "Վերականգնման բանալու ակտիվացում…";
 "recovery_done_title" = "Վերականգնման արտահայտությունն ակտիվացված է";
-"recovery_done_body" = "Ձեր հաշիվն այժմ պաշտպանված է։ Պահեք վերականգնման արտահայտությունը ապահով։";
+"recovery_done_body" = "Ձեր հաշիվն այժմ պաշտպանված է։ Պահեք արտահայտությունը ոչ թե այս սարքում, այլ մեկ այլ տեղում։";
 "recovery_fingerprint" = "Բանալու մատնահետք";
 "recovery_error_title" = "Ինչ-որ բան սխալ գնաց";
-"recovery_error_not_found" = "Հաշիվը չի գտնվել կամ վերականգնումը միացված չէ։";
+"recovery_error_not_found" = "Այս արտահայտությամբ հաշիվ չկա։ Ստուգեք բառերը և դրանց հերթականությունը։";
 "recovery_error_not_configured" = "Այս ինքնության համար վերականգնման արտահայտություն երբեք չի կարգավորվել։";
 "recovery_error_wrong_phrase" = "Սխալ վերականգնման արտահայտություն։";
 "recovery_error_cooldown" = "Վերականգնումը վերջերս է օգտագործվել։ Փորձեք ավելի ուշ։";
 "recovery_error_already_set" = "Վերականգնման բանալին արդեն սահմանված է (անփոփոխ)։";
 "recovery_entry_instructions" = "Մուտքագրեք ձեր 12 բառանոց վերականգնման արտահայտությունը՝ այս սարքում ինքնությունը վերականգնելու համար։";
-"recovery_identifier_label" = "Հաշվի ID կամ օգտանուն";
-"recovery_identifier_placeholder" = "օգտանուն կամ UUID";
 "recovery_enter_phrase" = "Վերականգնման արտահայտություն (12 բառ)";
 "recovery_invalid_phrase" = "Անվավեր վերականգնման արտահայտություն։ Ստուգեք բառերը և փորձեք նորից։";
 "recovery_restore_account" = "Վերականգնել հաշիվը";
@@ -482,8 +499,6 @@
 "recovery_setup_action" = "Կարգավորել";
 
 // macOS Catalyst — push notifications
-"push_not_available_mac" = "Push ծանուցումները հասանելի չեն աշխատասեղանին";
-"push_not_available_mac_hint" = "Աշխատասեղանի հավելվածն օգտագործում է մշտական կապ իրական ժամանակի առաքման համար։ Push ծանուցումները հասանելի են iOS հավելվածում։";
 
 // Profile sharing
 "failed_to_establish_session" = "Չհաջողվեց հաստատել անվտանգ կապ։ Փորձեք նորից։";
@@ -516,7 +531,7 @@
 /* Bootstrap voucher — redemption side (onboarding "can't connect?" door) */
 "onboarding_cant_connect" = "Չե՞ք կարող միանալ։";
 "veil_bootstrap_title" = "Չի հաջողվում միանալ";
-"veil_bootstrap_intro" = "Եթե Կոնստրուկտը այստեղ չի հասնում ցանցին, արդեն միացած մեկը կարող է ձեզ տալ մեկանգամյա հասանելիության կոդ։ Խնդրեք այն, ապա սկանավորեք կամ տեղադրեք ստորև։";
+"veil_bootstrap_intro" = "Եթե Konstruct-ը այստեղ չի հասնում ցանցին, արդեն միացած մեկը կարող է ձեզ տալ մեկանգամյա հասանելիության կոդ։ Խնդրեք այն, ապա սկանավորեք կամ տեղադրեք ստորև։";
 "veil_bootstrap_scan_subtitle" = "Ուղղեք տեսախցիկը նրանց կոդին";
 "veil_bootstrap_paste_subtitle" = "Եթե նրանք ուղարկել են կոդը որպես տեքստ";
 "veil_bootstrap_ok" = "Կապը կարգավորված է";
@@ -526,9 +541,16 @@
 
 // Censorship protection (production soft control — no VEIL / relay disclosure)
 "censorship_protection" = "Ցենզուրայի պաշտպանություն";
-"censorship_protection_footer_off" = "Անջատված։ Կապը գնում է ուղիղ Կոնստրուկտ։";
+"censorship_protection_footer_off" = "Անջատված։ Կապը գնում է ուղիղ Konstruct։";
 "censorship_protection_footer_auto" = "Ավտոմատ միանում է, երբ հայտնաբերվում է արգելափակում։ Կարգավորումը տեղի է ունենում ֆոնում։";
 "censorship_protection_footer_on" = "Միշտ շրջանցում է ցանցային արգելափակումները։ Կարգավորումը տեղի է ունենում ֆոնում։";
+"access_get" = "Ստանալ հասանելիություն";
+"access_getting" = "Հասանելիությունը ստացվում է…";
+"access_get_failed" = "Չհաջողվեց ստանալ հասանելիություն։ Ստուգեք կապը և կրկին փորձեք։";
+"access_quota" = "Այսօր հասանելիություն արդեն մի քանի անգամ խնդրվել է։ Փորձեք ավելի ուշ։";
+"access_paste_link" = "Տեղադրել հասանելիության հղումը";
+"censorship_protection_footer_auto_no_access" = "Առանց հասանելիության արգելափակումը շրջանցել հնարավոր չէ։ Ստացեք այն, քանի դեռ կապն աշխատում է, կամ բացեք հասանելիության հղումը։";
+"censorship_protection_footer_on_no_access" = "Հասանելիություն դեռ չկա, ուստի այս ռեժիմում Konstruct-ը մնում է առանց կապի։ Տեղադրեք հասանելիության հղումը կամ ընտրեք «Ավտո»՝ այն ստանալու համար։";
 
 // VEIL mode (tri-state)
 "veil_mode_off" = "Անջատված";
@@ -540,6 +562,7 @@
 "veil_footer_auto" = "VEIL-ը ավտոմատ ակտիվանում է, երբ հայտնաբերվում է ցանցային արգելափակում։";
 "veil_footer_on" = "Ամբողջ երթևեկությունը անցնում է VEIL ռելեով։";
 "veil_footer_on_no_front" = "Ռելեն չի պատասխանում։ Քանի դեռ չի պատասխանել, ոչինչ չի ուղարկվում կամ ստացվում. «Միացված» ռեժիմում VEIL-ը երբեք ուղղակիորեն չի միանում։ Ընտրեք «Ավտո»՝ ուղղակիորեն միանալու համար, քանի դեռ ռելեն անհասանելի է։";
+"veil_tunnel_not_up" = "VEIL-ի ոչ մի ռելե չի պատասխանում — ուղղակիորեն չենք միանում։";
 "veil_auto_active" = "Ավտոմատ ակտիվացված · ուղիղն արգելափակված է";
 "veil_direct_probe_ok" = "Ուղիղ՝ լավ (%@)";
 "veil_direct_probe_blocked" = "Ուղիղ՝ արգելափակված";
@@ -547,7 +570,7 @@
 // Data & Storage
 "data_and_storage" = "Տվյալներ և պահեստ";
 "storage_media_cache" = "Մեդիա քեշ";
-"storage_media_cache_footer" = "Քեշավորված մեդիա ֆայլերը թույլ են տալիս անմիջապես դիտել լուսանկարներն ու ֆայլերը՝ առանց կրկին ներբեռնելու։ Պահվում են համակարգի Caches պանակում — iOS-ը կարող է դրանք մաքրել ավտոմատ, երբ պահեստը քիչ է։";
+"storage_media_cache_footer" = "Քեշավորված մեդիա ֆայլերը թույլ են տալիս անմիջապես դիտել լուսանկարներն ու ֆայլերը՝ առանց կրկին ներբեռնելու։ Պահվում են համակարգի Caches պանակում — համակարգը կարող է դրանք մաքրել ավտոմատ, երբ պահեստը քիչ է։";
 "media_cache" = "Մեդիա քեշ";
 "storage_of_quota" = "%@՝ %@-ից";
 "storage_clearing" = "Մաքրվում է…";
@@ -557,12 +580,12 @@
 "storage_limit" = "Պահեստի սահման";
 "storage_limit_footer" = "Ամենահին ֆայլերը ավտոմատ հեռացվում են, երբ քեշը գերազանցում է այս սահմանը։";
 "storage_no_limit" = "Առանց սահմանի";
-"storage_no_limit_footer" = "Մեդիա ֆայլերը կպահվեն, մինչև դրանք ձեռքով մաքրեք կամ iOS-ը վերադարձնի տարածքը։";
+"storage_no_limit_footer" = "Մեդիա ֆայլերը կպահվեն, մինչև դրանք ձեռքով մաքրեք կամ համակարգը վերադարձնի տարածքը։";
 "media_autodownload" = "Մեդիայի ավտոներբեռնում";
 "media_autodownload_never" = "Երբեք";
 "media_autodownload_unmetered" = "Միայն Wi‑Fi";
 "media_autodownload_always" = "Միշտ";
-"media_autodownload_footer" = "Կցորդները բեռնվում են հաղորդագրությունների ժամանումին։ Սերվերը ֆայլերը պահում է 7 օր, ուստի մեդիան այն զրույցում, որը մեկ շաբաթում չեք բացել, հետագայում հնարավոր չէ ներբեռնել։";
+"media_autodownload_footer" = "Անջատված լինելու դեպքում ֆայլը ներբեռնվում է, երբ բացում եք զրույցը, և սերվերն ավելի քիչ է իմանում, թե երբ եք այն ստացել։ Սերվերը ֆայլերը պահում է 7 օր, ուստի մեկ շաբաթ չբացված զրույցի մեդիան կկորչի։ Միացված լինելու դեպքում ֆայլերը բեռնվում են հաղորդագրության գալուց հետո կես րոպեի ընթացքում։";
 "storage_auto_clear" = "Պահել մեդիան";
 "storage_auto_clear_footer" = "Ընտրված ժամանակահատվածից հին մեդիան հեռացվում է հավելվածի յուրաքանչյուր գործարկման ժամանակ։";
 "storage_keep_forever" = "Հավերժ";
@@ -572,7 +595,7 @@
 
 // Message editing
 "edit_message" = "Խմբագրել";
-"edited" = "խմբագրված";
+"edited" = "Խմբագրված";
 "editing_message" = "Հաղորդագրության խմբագրում";
 "edit_message_failed" = "Չհաջողվեց խմբագրել հաղորդագրությունը";
 "edit_message_limit_reached" = "Խմբագրման սահմանը սպառված է (առավելագույնը 20 խմբագրում)";
@@ -590,6 +613,8 @@
 "emoji_group_travel" = "Ճանապարհորդություն";
 "emoji_group_objects" = "Առարկաներ";
 "emoji_group_symbols" = "Նշաններ";
+"reaction_yours" = "Ձեր արձագանքները";
+"reaction_recent" = "Վերջինները";
 "reaction_remove" = "Հեռացնել արձագանքը";
 
 // MARK: - Network Settings — Connection Route
@@ -628,6 +653,13 @@
 "sticker_catalog_failed" = "Չհաջողվեց բեռնել փաթեթները։";
 "sticker_catalog_retry" = "Կրկնել";
 "sticker_pack_remove" = "Հեռացնել փաթեթը";
+"sticker_pack_add" = "Ավելացնել փաթեթը";
+"sticker_pack_unavailable" = "Այս փաթեթը հիմա հասանելի չէ։";
+"sticker_packs_add" = "Ավելացնել կպչուններ";
+"sticker_packs_title" = "Կպչունների փաթեթներ";
+"sticker_packs_mine" = "Իմ փաթեթները";
+"sticker_packs_all_added" = "Բոլոր փաթեթներն արդեն ավելացված են։";
+"sticker_packs_remove_short" = "Հեռացնել";
 
 // MARK: - Attachments
 "attach" = "Կցել";
@@ -667,13 +699,27 @@
 "media_picker_confirm" = "Հաստատել ընտրությունը";
 "failed_to_load" = "Չհաջողվեց բեռնել";
 "media_unavailable" = "Մեդիան հասանելի չէ";
+"media_download" = "Ներբեռնել";
 "shared_profile" = "Կիսված պրոֆիլ";
 
 // MARK: - Drafts
-"save_draft" = "Պահպանել սևագիրը";
-"drafts" = "Սևագրեր";
-"drafts_empty_title" = "Սևագրեր չկան";
-"drafts_stored_locally" = "Սևագրերը պահվում են տեղում՝ այս սարքում։";
+"notes_title" = "Նշումներ";
+"notes_note" = "Նշում";
+"notes_new" = "Նոր նշում";
+"notes_pin" = "Ամրացնել";
+"notes_unpin" = "Ապամրացնել";
+"notes_pinned" = "Ամրացված է";
+"notes_send" = "Ուղարկել զրույց";
+"notes_from" = "%1$@, %2$@";
+"notes_empty_title" = "Նշումներ չկան";
+"notes_stay_here" = "Նշումները պահվում են այս սարքում՝ գաղտնագրված, և երբեք չեն ուղարկվում։";
+"notes_delete_title" = "Ջնջե՞լ այս նշումը";
+"notes_save_message" = "Պահել նշումներում";
+"notes_saved" = "Պահվեց նշումներում";
+"notes_saved_without_files" = "Պահվեց նշումներում, բայց ոչ բոլոր ֆայլերը հաջողվեց ներբեռնել";
+"notes_not_saved" = "Նշումը չպահվեց";
+"storage_notes" = "Նշումների ֆայլեր";
+"storage_notes_footer" = "Վերևի սահմանն ու ժամկետը դրանց վրա չեն տարածվում։ Տեղ ազատելու համար ջնջեք նշումը։";
 
 // MARK: - QR Code
 "code_expired" = "Կոդը ժամկետանց է";
@@ -685,20 +731,28 @@
 "tls" = "TLS";
 "interval" = "Միջակայք";
 "preview" = "Նախադիտում";
-"settings_coming_soon" = "շուտով";
+"settings_coming_soon" = "Շուտով";
 "diagnostics_permission" = "Թույլտվություն";
 "diagnostics_apns_token" = "APNs նշան";
-"diagnostics_apns_token_missing" = "բացակայում է";
-"diagnostics_apns_token_received_format" = "ստացված (%@…)";
-"diagnostics_registered_with_server" = "Գրանցված է Կոնստրուկտում";
-"diagnostics_yes" = "այո";
-"diagnostics_not_registered_with_server" = "ոչ — ծանուցումները չեն գա";
-"diagnostics_server_token_warning" = "Նշանը գրանցված չէ Կոնստրուկտում։ Վերադարձեք զրույցներ — գրանցումը ավտոմատ կկրկնվի, երբ հավելվածը ակտիվանա։";
+"diagnostics_apns_token_missing" = "Բացակայում է";
+"diagnostics_apns_token_received_format" = "Ստացված (%@…)";
+"diagnostics_registered_with_server" = "Գրանցված է Konstruct-ում";
+"diagnostics_yes" = "Այո";
+"diagnostics_not_registered_with_server" = "Ոչ — ծանուցումները չեն գա";
+"diagnostics_server_token_warning" = "Նշանը գրանցված չէ Konstruct-ում։ Վերադարձեք զրույցներ — գրանցումը ավտոմատ կկրկնվի, երբ հավելվածը ակտիվանա։";
 "diagnostics_log_collection" = "Մատյանների հավաքում";
-"diagnostics_status_active" = "Ակտիվ";
 "diagnostics_status_off" = "Անջատված";
+"diagnostics_record_days" = "3 օր";
+"diagnostics_record_open" = "Մինչև անջատեմ";
+"diagnostics_record_hint" = "Քանի դեռ հավաքումն անջատված է, սարքում ոչինչ չի գրվում. վերջին տողերը պահվում են հիշողության մեջ և անհետանում են, երբ հավելվածը փակվում է։ Միացրեք հավաքումը, կրկնեք այն, ինչ սխալ գնաց, և կիսվեք մատյաններով։";
+"diagnostics_record_until" = "Հավաքումը շարունակվում է մինչև %@։ Այդ ժամանակ կամ հավաքումն անջատելիս մատյանները կջնջվեն։";
+"diagnostics_record_open_hint" = "Մատյանները պահվում են առավելագույնը երեք օր և ջնջվում են, երբ անջատում եք հավաքումը։";
+"diagnostics_record_off_title" = "Անջատե՞լ հավաքումը և ջնջել մատյանները";
+"diagnostics_record_off_confirm" = "Անջատել և ջնջել";
 "diagnostics_size" = "Չափ";
 "diagnostics_share_logs" = "Կիսվել մատյաններով";
+"diagnostics_send_logs_to_chat" = "Ուղարկել մատյանները զրույցում";
+"diagnostics_log_contents" = "Մատյաններում հաղորդագրությունների տեքստ և անուններ չկան։ Բայց դրանցից երևում է, թե որ սարքերի հետ և երբ եք նամակագրել (նույնացուցիչների առաջին ութ նիշերը), և ձեր սարքի մոդելը։ Ուղարկեք դրանք միայն նրան, ում վստահում եք։";
 "diagnostics_clear_logs" = "Մաքրել մատյանները";
 "diagnostics_stealth_override_title" = "Թաքնված ուղարկող (վրիպազերծման շրջանցում)";
 "diagnostics_stealth_override_hint" = "Թողարկման մեջ միշտ միացված է։ Այստեղ անջատեք՝ մշակման ժամանակ հին նույնականացված ուղու վրա աշխատելու համար։";
@@ -709,16 +763,12 @@
 "diagnostics_reset_local_data_keychain" = "Վերակայել տեղական տվյալներն ու Keychain-ը";
 "diagnostics_dev_tools_footer" = "Մաքրում է բոլոր Keychain բանալիները, նիստերը և UserDefaults-ը։ Օգտագործեք թարմ սկզբնավորումը փորձարկելու համար՝ առանց վերատեղադրելու։";
 "diagnostics_recent_logs" = "Վերջին մատյաններ";
-"diagnostics_empty" = "դատարկ";
-"preview_desc_name_and_message" = "Ցույց տալ ուղարկողի անունը և հաղորդագրության բովանդակությունը";
-"preview_desc_name_only" = "Ցույց տալ միայն ուղարկողի անունը";
-"preview_desc_none" = "Ցույց տալ միայն «Նոր հաղորդագրություն»";
+"diagnostics_empty" = "Դատարկ";
 
 // MARK: - Device Linking
 "onboarding_link_device" = "Կապել առկա ինքնությունը";
-"device_link_scan_title" = "Սկանավորել կապելու համար";
 "link_method_title" = "Կապել սարք";
-"link_method_intro" = "Ավելացրեք այս սարքը ձեր առկա Կոնստրուկտ ինքնությանը։ Օգտագործեք այն սարքը, որով ավելի հեշտ է տեսախցիկ ուղղել։";
+"link_method_intro" = "Ավելացրեք այս սարքը ձեր առկա Konstruct ինքնությանը։ Օգտագործեք այն սարքը, որով ավելի հեշտ է տեսախցիկ ուղղել։";
 "link_method_scan_title" = "Սկանավորել կոդ";
 "link_method_scan_subtitle" = "Ձեր մյուս սարքը ցույց է տալիս QR կոդ";
 "link_method_show_title" = "Ցույց տալ կոդ";
@@ -743,16 +793,16 @@
 // MARK: - Device Join Request (Desktop onboarding)
 "device_link_request_title" = "Կապել առկա ինքնությանը";
 "device_link_request_instruction" = "Սկանավորեք iPhone-ով";
-"device_link_request_steps" = "Բացեք Կոնստրուկտը iPhone-ում → Կարգավորումներ → Կապված սարքեր → հպեք «Կապել նոր սարք» — կամ պարզապես սկանավորեք այս կոդը, եթե Կոնստրուկտը բաց է։";
+"device_link_request_steps" = "Բացեք Konstruct-ը iPhone-ում → Կարգավորումներ → Կապված սարքեր → հպեք «Կապել նոր սարք» — կամ պարզապես սկանավորեք այս կոդը, եթե Konstruct-ը բաց է։";
 "device_link_waiting_approval" = "Սպասում ենք հաստատմանը iPhone-ում…";
-"device_link_scan_on_phone" = "Սկանավորեք այս կոդը Կոնստրուկտով iPhone-ում";
+"device_link_scan_on_phone" = "Սկանավորեք այս կոդը Konstruct-ով iPhone-ում";
 "device_link_request_timeout" = "Կապի հարցումը ժամանակից դուրս եկավ — փորձեք նորից";
 "device_link_feature_unavailable" = "Այս հնարավորությունը պահանջում է սերվերի թարմացում։ Փորձեք ավելի ուշ։";
-"device_link_invalid_qr" = "Անվավեր QR կոդ — համոզվեք, որ սկանավորում եք Կոնստրուկտ կապի կոդ։";
+"device_link_invalid_qr" = "Անվավեր QR կոդ — համոզվեք, որ սկանավորում եք Konstruct կապի կոդ։";
 "device_link_approve_title" = "Կապե՞լ «%@»-ը ձեր ինքնությանը։";
 "device_link_approve_title_fallback" = "Կապե՞լ նոր սարքը ձեր ինքնությանը։";
 "device_link_approve" = "Կապել սարքը";
-"device_link_approve_message" = "Այս սարքը լիարժեք հասանելիություն կունենա ձեր Կոնստրուկտ ինքնությանը։";
+"device_link_approve_message" = "Այս սարքը լիարժեք հասանելիություն կունենա ձեր Konstruct ինքնությանը։";
 "device_link_approved_title" = "Սարքը կապված է";
 "device_link_approved_message" = "Սարքը կապվել է ձեր ինքնությանը։";
 
@@ -760,11 +810,10 @@
 "session_management" = "Նիստերի կառավարում";
 "sign_out_this_device" = "Դուրս գալ այս սարքից";
 "sign_out_this_device_message" = "Այս սարքի վրա եղած ամեն ինչ՝ զրույցներ, մեդիա, կոնտակտներ, կջնջվի։ Մյուս կապակցված սարքերը կմնան ակտիվ։";
-"sign_out_other_devices" = "Դուրս գալ մյուս սարքերից";
+"sign_out_other_devices" = "Դուրս գալ բոլոր սարքերից, բացի այս մեկից";
+"sign_out_others_primary_only" = "Մյուս սարքերից կարելի է դուրս գալ միայն հիմնական սարքից՝ այն, որի վրա ստեղծվել է ինքնությունը։";
+"sign_out_others_failed" = "Այս սարքերից դուրս գալ չհաջողվեց՝ %@։ Փորձեք կրկին։";
 "sign_out_other_devices_message" = "Բոլոր մյուս կապված սարքերը դուրս կգան։ Այս սարքը կմնա ակտիվ։";
-"sign_out_all_devices" = "Դուրս գալ բոլոր սարքերից";
-"sign_out_all_devices_message" = "Դուրս կգաք ԲՈԼՈՐ սարքերից միաժամանակ։ Օգտագործեք սա, եթե սարքը կորել կամ վտանգվել է։";
-"sign_out_all_hint" = "Բոլոր սարքերից դուրս գալը անմիջապես անվավեր է դարձնում բոլոր նիստերը։ Յուրաքանչյուր սարքում պետք է կրկին նույնականանաք։";
 "sign_out" = "Դուրս գալ";
 "device_scan_to_approve" = "Սկանավորել նոր սարքը հաստատելու համար";
 "device_revoke_confirm_message" = "Հեռացնե՞լ «%@»-ը։ Հաջորդ միացման ժամանակ այն դուրս կգա և կջնջի իր վրա եղած ամեն ինչ։";
@@ -777,6 +826,7 @@
 "flood_alert_body" = "Ուղարկվել է %d հաղորդագրություն կարճ ժամանակում։ Ծանուցումները ճնշված են։";
 "flood_banner_title" = "Չափից շատ հաղորդագրություն";
 "flood_banner_subtitle" = "Այս կոնտակտի ծանուցումները դադարեցված են։ Դիտեք և որոշեք։";
+"flood_banner_block" = "Արգելափակել";
 "session_at_risk_title" = "Կոնտակտի բանալիները թարմ չեն";
 "session_at_risk_subtitle" = "Նրանք որոշ ժամանակ անցանց են եղել։ Հաղորդագրությունները դեռ անվտանգ են ուղարկվում. բանալիները կթարմացվեն, երբ վերադառնան։";
 "lockdown_mode" = "Արգելափակման ռեժիմ";
@@ -799,7 +849,11 @@
 "chats_empty_scan_qr" = "Սկանավորել QR";
 "chats_empty_show_qr" = "Ցույց տալ իմ QR-ը";
 "chats_empty_open_synaps" = "Բացել Synaps";
-"chat_search_results" = "%d արդյունք";
+"chat_search_position" = "%1$@ / %2$@";
+"chat_search_none" = "Ոչինչ չի գտնվել";
+"chat_search_older" = "Ավելի հին համընկնում";
+"chat_search_newer" = "Ավելի նոր համընկնում";
+"chat_new_below" = "ներքևում նորերը՝ %d";
 "synapses_open_chat" = "Բացել զրույցը";
 "synapses_prune_title" = "Կտրե՞լ այս սինապսը։";
 "synapses_prune_action" = "Կտրել";
@@ -847,6 +901,15 @@
 "call_incoming" = "Մուտքային";
 "call_missed" = "Բաց թողնված";
 "call_declined" = "Մերժված";
+/* A call in the conversation (CallTranscript) */
+"unsupported_message_row" = "Հաղորդագրություն Konstruct-ի ավելի նոր տարբերակից։ Թարմացրեք հավելվածը՝ այն տեսնելու համար։";
+"call_row_missed" = "Բաց թողնված զանգ";
+"call_row_unanswered" = "Պատասխան չկա";
+"call_row_declined" = "Մերժված զանգ";
+"call_row_failed" = "Զանգը ձախողվեց";
+"call_row_incoming" = "Մուտքային զանգ";
+"call_row_outgoing" = "Ելքային զանգ";
+"profile_calls" = "Զանգեր";
 "call_failed" = "Ձախողված";
 "call_ended" = "Զանգն ավարտված է";
 "call_busy" = "Զբաղված";
@@ -854,74 +917,72 @@
 "call_dismiss" = "Փակել";
 "call_call_back" = "Հետ զանգել";
 "call_minimize" = "Նվազագույնի հասցնել";
-"call_minibar_in_call" = "զանգի մեջ";
-"call_minibar_connecting" = "միացում";
-"call_reconnecting" = "վերամիացում…";
-"call_e2ee_badge" = "ծայրից ծայր գաղտնագրված";
+"call_minibar_in_call" = "Զանգի մեջ";
+"call_minibar_connecting" = "Միացում";
+"call_reconnecting" = "Վերամիացում…";
+"call_e2ee_badge" = "Ծայրից ծայր գաղտնագրված";
 "edit_identity" = "Խմբագրել ինքնությունը";
-"delete_account_abort_hint" = "հպեք չեղարկելու համար · %d վրկ";
+"undo_abort_hint" = "Հպեք չեղարկելու համար · %d վրկ";
 "share" = "Կիսվել";
 "recovery_not_configured_title" = "Վերականգնումը կարգավորված չէ";
 "developer" = "Մշակող";
 "change_photo" = "Փոխել լուսանկարը";
-"choose_photo" = "ընտրել լուսանկար";
-"identity_section" = "ինքնություն";
-"account_section" = "հաշիվ";
-"bio" = "կենսագրություն";
+"choose_photo" = "Ընտրել լուսանկար";
+"identity_section" = "Ինքնություն";
+"account_section" = "Հաշիվ";
+"bio" = "Կենսագրություն";
 "user_id" = "Օգտատիրոջ ID";
-"joined" = "միացել է";
+"joined" = "Միացել է";
 "changes_encrypted_footer" = "Փոփոխությունները ծայրից ծայր գաղտնագրված են։";
 "delete_account_row" = "Ջնջել հաշիվը";
-"add_action" = "ավելացնել";
-"call_voice" = "ձայնային զանգ";
-"call_video" = "տեսազանգ";
-"call_audio_route" = "աուդիո";
+"add_action" = "Ավելացնել";
+"call_voice" = "Ձայնային զանգ";
+"call_video" = "Տեսազանգ";
+"call_audio_route" = "Աուդիո";
 "invite" = "Հրավիրել";
-"qr_caption_trust" = "այս կոդը հրավեր է կապվելու։";
-"qr_scan_hint" = "ցույց տվեք մոտակա մարդուն կամ նկարեք էկրանը";
+"qr_caption_trust" = "Այս կոդը հրավեր է կապվելու։";
+"qr_scan_hint" = "Ցույց տվեք մոտակա մարդուն կամ նկարեք էկրանը";
 
 // MARK: - Device Link QR
-"device_link_section" = "կապել սարք";
-"generating" = "ստեղծվում է...";
-"device_link_scan_hint" = "սկանավորեք մեկ այլ սարքով՝ կապելու համար";
+"device_link_section" = "Կապել սարք";
+"generating" = "Ստեղծվում է...";
+"device_link_scan_hint" = "Սկանավորեք մեկ այլ սարքով՝ կապելու համար";
 
 // MARK: - Keys Recovery
 "keys_recovery_title" = "Սարքի բանալիները հասանելի չեն";
 "keys_recovery_warning_title" = "⚠ ԳԱՂՏՆԱԳՐՄԱՆ ԲԱՆԱԼԻՆԵՐԸ ՉԵՆ ԳՏՆՎԵԼ";
 "keys_recovery_warning_body" = "Ձեր սարքի գաղտնագրման բանալիները չհաջողվեց բեռնել Keychain-ից։ Սա կարող է լինել ժամանակավոր համակարգային խնդիր, կամ բանալիները կարող են մշտապես կորած լինել։\n\nՁեր հաղորդագրություններն ու նիստերը հասանելի չեն լինի, մինչև սա լուծվի։";
-"keys_recovery_section_retry" = "կրկնել";
+"keys_recovery_section_retry" = "Կրկնել";
 "keys_recovery_retry_hint" = "Բանալիները կարող են ժամանակավորապես անհասանելի լինել համակարգային խնդրի պատճառով։ Փորձեք վերաբեռնել։";
-"keys_recovery_retry_action" = "կրկնել keychain ընթերցումը";
-"keys_recovery_retry_failed" = "դեռ անհասանելի է";
-"keys_recovery_section_seed" = "վերականգնել սերմնաբառից";
+"keys_recovery_retry_action" = "Կրկնել keychain ընթերցումը";
+"keys_recovery_retry_failed" = "Դեռ անհասանելի է";
+"keys_recovery_section_seed" = "Վերականգնել սերմնաբառից";
 "keys_recovery_seed_hint" = "Եթե պահել եք ձեր 12 բառանոց վերականգնման արտահայտությունը, օգտագործեք այն՝ առկա ինքնության հասանելիությունը վերականգնելու համար։";
-"keys_recovery_seed_action" = "մուտքագրել վերականգնման արտահայտությունը";
-"keys_recovery_section_new" = "ստեղծել նոր հաշիվ";
+"keys_recovery_seed_action" = "Մուտքագրել վերականգնման արտահայտությունը";
+"keys_recovery_section_new" = "Ստեղծել նոր հաշիվ";
 "keys_recovery_new_hint" = "Ստեղծեք լիովին նոր ինքնություն։ Ձեր առկա հաշիվն ու հաղորդագրությունները մշտապես կկորչեն։";
-"keys_recovery_new_action" = "ստեղծել նոր հաշիվ";
-"keys_recovery_wipe_confirm_title" = "ստեղծե՞լ նոր հաշիվ։";
+"keys_recovery_new_action" = "Ստեղծել նոր հաշիվ";
+"keys_recovery_wipe_confirm_title" = "Ստեղծե՞լ նոր հաշիվ։";
 "keys_recovery_wipe_confirm_body" = "Սա մշտապես կջնջի ձեր ընթացիկ ինքնությունն ու բոլոր տեղական տվյալները։ Սա հնարավոր չէ հետարկել։";
-"keys_recovery_wipe_confirm_action" = "ջնջել և շարունակել";
+"keys_recovery_wipe_confirm_action" = "Ջնջել և շարունակել";
 
 // MARK: - Device Deregistered (server no longer recognizes this device)
 "device_deregistered_warning_title" = "⚠ ՍԱՐՔԸ ԳՐԱՆՑՎԱԾ ՉԷ";
-"device_deregistered_warning_body" = "Կոնստրուկտն այլևս չի ճանաչում այս սարքը։ Սա կարող է պատահել ժամանակավոր խափանումից հետո կամ եթե սարքը հեռացվել է այլ տեղում։\n\nՁեր բանալիները դեռ այս հեռախոսում են — ոչինչ չի ջնջվել։ Կրկնեք ստորև կամ վերականգնեք ինքնությունը վերականգնման արտահայտությունից։";
+"device_deregistered_warning_body" = "Konstruct-ն այլևս չի ճանաչում այս սարքը։ Սա կարող է պատահել ժամանակավոր խափանումից հետո կամ եթե սարքը հեռացվել է այլ տեղում։\n\nՁեր բանալիները դեռ այս հեռախոսում են — ոչինչ չի ջնջվել։ Կրկնեք ստորև կամ վերականգնեք ինքնությունը վերականգնման արտահայտությունից։";
 "device_deregistered_retry_hint" = "Մերժումը կարող է լինել ժամանակավոր սերվերային խնդիր։ Փորձեք նորից նույնականանալ։";
+"mailbox_gap_title" = "Որոշ հաղորդագրություններ կարող է չհասած լինեն";
+"mailbox_gap_body" = "%1$@-ից %2$@ ձեզ ուղարկված հաղորդագրությունները ջնջվել են սերվերից, մինչ այս սարքը կստանար դրանք։ Սերվերը չառաքված հաղորդագրությունները պահում է սահմանափակ ժամանակ։";
+"mailbox_gap_body_open" = "%@-ից ձեզ ուղարկված հաղորդագրությունները ջնջվել են սերվերից, մինչ այս սարքը կստանար դրանք։ Սերվերը չառաքված հաղորդագրությունները պահում է սահմանափակ ժամանակ։";
 "store_import_title" = "Զրույցները տեղափոխվում են";
-"store_import_body" = "Մեկ անգամ, թարմացումից հետո։ Մի՛ փակեք Կոնստրուկտը. դա կտևի մի քանի վայրկյան։";
+"store_import_body" = "Մեկ անգամ, թարմացումից հետո։ Մի՛ փակեք Konstruct-ը. դա կտևի մի քանի վայրկյան։";
 "local_store_unreadable_title" = "ԱՅՍ ՍԱՐՔԻ ԶՐՈՒՅՑՆԵՐԸ ՉԵՆ ԲԱՑՎՈՒՄ";
 "local_store_unreadable_body" = "Այս սարքում պահված զրույցները, հաղորդագրություններն ու մարդիկ չհաջողվեց բացել։ Ոչինչ չի ջնջվել, և նոր ոչինչ չի պահվի, մինչև դրանք նորից բացվեն։\n\nՍովորաբար դա նշանակում է, որ Keychain-ը դեռ չի պատասխանում, օրինակ՝ մինչև սարքի ապակողպումը։";
 "local_store_unreadable_retry_hint" = "Փորձեք նորից բացել, օրինակ՝ ապակողպելուց հետո։";
+"store_too_new_title" = "Թարմացրեք Konstruct-ը";
+"store_too_new_body" = "Այս սարքի զրույցները պահպանել է հավելվածի ավելի նոր տարբերակը, իսկ այս մեկը չի կարող կարդալ դրանք։\n\nՈչինչ չի ջնջվել։ Նոր հաղորդագրությունները չեք տեսնի, մինչև չթարմացնեք հավելվածը։ Մի՛ ջնջեք այն․ զրույցները կջնջվեն դրա հետ։";
 
 // MARK: - Logout
 "logout_row" = "Դուրս գալ";
-"logout_all_row" = "Դուրս գալ բոլոր սարքերից";
-"logout_confirm_title" = "Դուրս գա՞լ։";
-"logout_confirm_message" = "Դուք դուրս կգաք այս սարքից, և դրա վրա եղած ամեն ինչ՝ զրույցներ, մեդիա, կոնտակտներ, կջնջվի։ Կրկին մուտք կարող եք գործել վերականգնման արտահայտությամբ, իսկ պատմությունը կարող են ուղարկել ձեր մյուս սարքերը։";
-"logout_confirm_action" = "Դուրս գալ";
-"logout_all_confirm_title" = "Դուրս գա՞լ բոլոր սարքերից։";
-"logout_all_confirm_message" = "Բոլոր սարքերի բոլոր նիստերը անմիջապես կանվավերվեն։ Յուրաքանչյուր սարքում պետք է կրկին նույնականանաք սերմնաբառով։";
-"logout_all_confirm_action" = "Դուրս գալ բոլորից";
 "logout_no_backup_title" = "Վերականգնման արտահայտություն չի պահվել";
 "logout_no_backup_message" = "Դեռ չեք պահել վերականգնման արտահայտությունը։ Եթե դուրս գաք առանց դրա, կարող եք մշտապես կորցնել այս ինքնությունն ու հաղորդագրությունները։";
 "logout_no_backup_setup_action" = "Նախ կարգավորել վերականգնումը";
@@ -930,20 +991,24 @@
 // MARK: - Discoverable / User Search
 "searchable_toggle_title" = "Որոնելի օգտանունով";
 "searchable_toggle_footer" = "Միացված լինելու դեպքում ձեզ կարող է գտնել յուրաքանչյուրը, ով գիտի ձեր ճշգրիտ օգտանունը։ Սա չի կարող օգտագործվել օգտանուններ գուշակելու կամ թվարկելու համար — աշխատում են միայն 100% ճշգրիտ համընկնումները։ Լռելյայն անջատված է։";
-"searchable_confirm_title" = "միացնե՞լ որոնումը։";
+"delivery_receipts_toggle_title" = "Առաքման ծանուցումներ";
+"delivery_receipts_toggle_footer" = "Ուղարկողին տեղեկացնում է, որ հաղորդագրությունը հասել է այս սարքին։ Անջատված լինելու դեպքում նա չի տեսնի, որ այն առաքված է, և նրա հեռախոսը դրա համար չի արթնանա։ Ձեր հաղորդագրությունները շարունակում են նշվել որպես առաքված նրանց մոտ, ում մոտ սա միացված է։";
+"searchable_confirm_title" = "Միացնե՞լ որոնումը։";
 "searchable_confirm_message" = "Ձեր օգտանունը կգտնվի յուրաքանչյուրի կողմից, ով այն մուտքագրի ճշգրիտ։ Կարող եք անջատել ցանկացած պահի Անվտանգության կարգավորումներում։";
-"searchable_confirm_action" = "միացնել";
+"searchable_confirm_action" = "Միացնել";
 "searchable_no_username_hint" = "Նախ սահմանեք օգտանուն՝ որոնումը միացնելու համար։";
 "username_not_set" = "Օգտանուն չկա";
 "searchable_indicator" = "Որոնելի";
 "searchable_indicator_off" = "Ոչ որոնելի";
-"synapses_remote_result_header" = "գտնվել է Կոնստրուկտում";
-"synapses_searching" = "որոնում...";
-"synapses_not_found" = "չի գտնվել";
+"synapses_remote_result_header" = "Գտնվել է Konstruct-ում";
+"synapses_searching" = "Որոնում...";
+"synapses_not_found" = "Չի գտնվել";
+"synapses_find_username" = "Գտնել @%@";
+"synapses_search_limit" = "Չափազանց շատ որոնումներ։ Փորձեք մեկ ժամից։";
 
 // Contact Requests
-"contact_requests_section" = "հարցումներ";
-"contact_request_from" = "ումից";
+"contact_requests_section" = "Հարցումներ";
+"contact_request_from" = "Ումից";
 "contact_request_confirm" = "Ընդունել";
 "contact_request_decline_block" = "Մերժել և արգելափակել";
 "contact_request_spam_block" = "Հաղորդել սպամ և արգելափակել";
@@ -954,24 +1019,24 @@
 "contact_request_received_body" = "Նոր կոնտակտի հարցում է սպասում Synapses-ում";
 "contact_request_received_body_plural" = "%d կոնտակտի հարցում է սպասում Synapses-ում";
 "contact_request_sheet_title" = "Կոնտակտի հարցում";
-"contact_request_from_title" = "ցանկանում է կապվել";
-"contact_request_empty_inbox" = "սպասող հարցումներ չկան";
+"contact_request_from_title" = "Ցանկանում է կապվել";
+"contact_request_empty_inbox" = "Սպասող հարցումներ չկան";
 
 // Safety Numbers
 "safety_numbers" = "Անվտանգության թվեր";
-"safety_numbers_verify_title" = "ստուգել ինքնությունը";
+"safety_numbers_verify_title" = "Ստուգել ինքնությունը";
 "safety_numbers_instruction" = "Համեմատեք այս թվերը %@-ի հետ բանավոր կամ անձամբ։ Եթե թվերը համընկնում են, ձեր կապն անվտանգ է և չի գաղտնալսվել։";
-"safety_numbers_copy" = "պատճենել սեղմատախտակ";
-"safety_numbers_copied" = "պատճենված է";
-"safety_numbers_mismatch_header" = "եթե թվերը չեն համընկնում";
+"safety_numbers_copy" = "Պատճենել սեղմատախտակ";
+"safety_numbers_copied" = "Պատճենված է";
+"safety_numbers_mismatch_header" = "Եթե թվերը չեն համընկնում";
 "safety_numbers_mismatch_body" = "Դադարեցրեք շփումը և ստուգեք կապը։ Անհամընկնումը կարող է նշանակել, որ ինչ-որ մեկը գաղտնալսում է ձեր հաղորդագրությունները։";
-"safety_numbers_unavailable" = "անհասանելի է — ինքնությունը սկզբնավորված չէ";
+"safety_numbers_unavailable" = "Անհասանելի է — ինքնությունը սկզբնավորված չէ";
 
 // Stealth mode
-"stealth_section" = "թաքնվածություն";
+"stealth_section" = "Թաքնվածություն";
 "stealth_title" = "Ուղարկողի անանունություն";
-"stealth_always_on_hint" = "Կոնստրուկտը երբեք չի իմանում, թե ով է ուղարկել հաղորդագրությունը։ Միշտ միացված է — անջատիչ չկա և լիցքավորելու բան չկա։";
-"stealth_off_hint" = "Անջատված — ձեր ուղարկումները բացահայտում են, թե ով եք դուք Կոնստրուկտին։ Միայն վրիպազերծման շրջանցում։";
+"stealth_always_on_hint" = "Konstruct-ը երբեք չի իմանում, թե ով է ուղարկել հաղորդագրությունը։ Միշտ միացված է — անջատիչ չկա և լիցքավորելու բան չկա։";
+"stealth_off_hint" = "Անջատված — ձեր ուղարկումները բացահայտում են, թե ով եք դուք Konstruct-ին։ Միայն վրիպազերծման շրջանցում։";
 
 
 // Key Transparency
@@ -987,8 +1052,25 @@
 "address_change_toast_fmt" = "%@-ն այժմ պնդում է այլ հասցե։ Բացեք զրույցը՝ ստուգելու համար։";
 "security_notice_address_title" = "Այլ հասցե";
 "security_notice_address_body_fmt" = "%@-ն պնդում է այլ հասցե, քան նախկինում։ Համեմատեք անվտանգության թվերը, նախքան այս զրույցին վստահելը։";
+"security_notice_device_title" = "Չհաստատված սարք";
+"security_notice_device_body_fmt" = "%@-ն ունի սարք, որը նրա մյուս սարքերից ոչ մեկը չի հաստատել։ Եթե նա հենց նոր սարք չի ավելացրել, համեմատեք անվտանգության թվերը, նախքան այս զրույցին վստահելը։";
+"unvouched_device_toast_fmt" = "%@-ն ունի սարք, որը նրա մյուս սարքերից ոչ մեկը չի հաստատել։ Բացեք զրույցը՝ ստուգելու համար։";
 "security_notice_acknowledge" = "Ստուգված է";
 "safety_numbers_device_fmt" = "Սարք %@";
+"security_notice_key_title" = "Անվտանգության բանալին փոխվել է";
+"security_notice_key_body_fmt" = "%@-ի հաշիվն ունի անվտանգության նոր բանալի, և ոչինչ չի հաստատում, որ այն փոխել է հենց ինքը։ Համեմատեք անվտանգության թվերը հանդիպելիս կամ զանգով։";
+"security_notice_hide" = "Թաքցնել";
+"account_key_toast_fmt" = "%@-ի անվտանգության բանալին փոխվել է։ Բացեք զրույցը՝ անվտանգության թվերը համեմատելու համար։";
+"account_restored_row_fmt" = "%@-ը վերականգնել է հաշիվը";
+"safety_numbers_yours" = "Ձեր թվերը";
+"safety_numbers_theirs_fmt" = "%@-ի թվերը";
+"safety_numbers_instruction_key_fmt" = "Հանդիպեք կամ զանգահարեք %@-ին, և թող նա էլ բացի անվտանգության թվերը ձեր զրույցում։ Մի էկրանի «Ձեր թվերը» պետք է համընկնեն մյուս էկրանի զրուցակցի թվերի հետ։ Մի ուղարկեք թվերն այս զրույցում։";
+"safety_numbers_own_missing" = "Այս սարքը դեռ չի ստացել ձեր հաշվի անվտանգության բանալին։ Բացեք Konstruct-ը ձեր մյուս սարքում և վերադարձեք մեկ րոպեից։";
+"safety_numbers_match" = "Թվերը համընկան";
+"safety_numbers_checked_fmt" = "Ստուգված է։ Konstruct-ը կզգուշացնի, եթե %@-ի անվտանգության բանալին փոխվի։";
+"safety_numbers_checked_device_fmt" = "Թվերը համընկան, բայց %@-ն ունի սարք, որն այս բանալին չի հաստատում։ Հարցրեք՝ արդյոք այն իրենն է։";
+"safety_numbers_check_failed" = "Չհաջողվեց պահպանել ստուգումը։ Փորձեք կրկին։";
+"safety_numbers_load_failed_fmt" = "Չհաջողվեց պարզել՝ արդյոք %@-ի հաշիվն ունի անվտանգության բանալի։ Ստորև սարքերի թվերն են։";
 "key_change_toast_open" = "Բացել";
 
 // Identity fingerprint (thread 5.3 — external identity form)
@@ -998,8 +1080,8 @@
 "identity_fingerprint_copied" = "Պատճենված է";
 "kt_no_data" = "Տվյալներ չկան";
 "kt_hint" = "Հանրային ինքնության բանալիները գրանցվում են միայն ավելացվող մատյանում, որպեսզի միջամտությունը հայտնաբերվի։";
-"kt_failure_hint" = "բանալիների թափանցիկության ստուգումը ձախողվեց — հնարավոր միջամտություն։";
-"kt_last_failure_at" = "վերջին ձախողում՝ %@";
+"kt_failure_hint" = "Բանալիների թափանցիկության ստուգումը ձախողվեց — հնարավոր միջամտություն։";
+"kt_last_failure_at" = "Վերջին ձախողում՝ %@";
 
 // Social Recovery (SLIP-39)
 "social_recovery_title" = "Սոցիալական վերականգնում";
@@ -1010,8 +1092,8 @@
 "social_recovery_scheme_title" = "Վերականգնման սխեմա";
 "social_recovery_2of3" = "2-ը 3-ից";
 "social_recovery_3of5" = "3-ը 5-ից";
-"social_recovery_2of3_hint" = "վերականգնելու համար պետք է 2 կոնտակտ";
-"social_recovery_3of5_hint" = "վերականգնելու համար պետք է 3 կոնտակտ";
+"social_recovery_2of3_hint" = "Վերականգնելու համար պետք է 2 կոնտակտ";
+"social_recovery_3of5_hint" = "Վերականգնելու համար պետք է 3 կոնտակտ";
 "social_recovery_generate" = "Ստեղծել բաժիններ";
 "social_recovery_share_title" = "Բաժին %d՝ %d-ից";
 "social_recovery_share_warning" = "Ուղարկեք այս բառերը մեկ վստահելի կոնտակտի։ Միևնույն մարդուն մեկից ավելի բաժին մի տվեք։";
@@ -1026,7 +1108,7 @@
 
 
 // MARK: - Local Backup
-"backup_section" = "պահուստ";
+"backup_section" = "Պահուստ";
 "export_backup" = "Արտահանել պահուստը";
 "import_backup" = "Ներմուծել պահուստը";
 
@@ -1044,7 +1126,7 @@
 "backup_export_step_subtitle" = "Պահպանեք .ctbackup ֆայլը ապահով վայրում՝ այս սարքից դուրս (օր. գաղտնագրված USB)։ Մի պահեք այն չգաղտնագրված ամպային ծառայությունում։";
 "backup_create_file" = "Ստեղծել .ctbackup ֆայլ";
 "backup_share_file" = "Կիսվել .ctbackup ֆայլով";
-"backup_export_generating" = "պահուստի ստեղծում…";
+"backup_export_generating" = "Պահուստի ստեղծում…";
 
 "backup_import_title" = "Ներմուծել պահուստը";
 "backup_import_words_header" = "ՎԵՐԱԿԱՆԳՆՄԱՆ ԱՐՏԱՀԱՅՏՈՒԹՅՈՒՆ";
@@ -1057,7 +1139,8 @@
 "backup_restore_success_message" = "Ձեր պահուստը ստուգված է և պատրաստված։ Փակեք և նորից բացեք հավելվածը՝ վերականգնումը ավարտելու համար։";
 
 "backup_error_invalid_mnemonic" = "Անվավեր վերականգնման արտահայտություն։ Ստուգեք բոլոր 12 բառերը և փորձեք նորից։";
-"backup_error_invalid_file" = "Սա վավեր Կոնստրուկտ պահուստ չէ, կամ վերականգնման արտահայտությունը սխալ է։";
+"backup_error_invalid_file" = "Սա վավեր Konstruct պահուստ չէ, կամ վերականգնման արտահայտությունը սխալ է։";
+"backup_error_unsupported_version" = "Այս պահուստը ստեղծվել է Konstruct-ի այնպիսի տարբերակով, որը այս տարբերակը չի կարող կարդալ։ Այս սարքում ոչինչ չի փոխվել։";
 
 // Transfer (P2P nearby)
 "transfer_send_nearby" = "Ուղարկել մոտակա սարքին";
@@ -1093,14 +1176,10 @@
 "history_sync_send_offer_yes" = "Համաժամեցնել պատմությունը";
 "history_sync_send_offer_skip" = "Բաց թողնել";
 "history_sync_auto_connecting" = "Պատմության ստացում…";
-"history_sync_waiting_for_other_device" = "Սպասում ենք ձեր մյուս սարքին։ Փոխանցումը սկսվում է այնտեղից։";
 "history_sync_auto_sending" = "Պատմության ուղարկում ձեր մյուս սարքին…";
 "history_sync_skip_title" = "Բաց թողնել պատմությունը";
 "history_sync_skip_sending" = "Ավարտ առանց պատմության…";
 "history_sync_user_mismatch" = "Պատմության փոխանցումը ձախողվեց. այս պատմությունը պատկանում է այլ ինքնության։";
-"history_sync_chats_transferred" = "Զրույցները փոխանցված են։ Լուսանկարների և ֆայլերի ուղարկում…";
-"history_sync_media_incomplete" = "Զրույցները փոխանցված են։ Որոշ լուսանկարներ և ֆայլեր չեն հասել։";
-"history_sync_save_file_instead" = "Փոխանցումն ընդհատվեց։ Պատմությունը կարող եք տեղափոխել ֆայլով։";
 "history_sync_empty_explanation" = "Եթե բաց թողնեք, այս սարքում կլինեն միայն նոր հաղորդագրությունները։";
 "history_sync_receive_wifi" = "Ստանալ Wi‑Fi-ով";
 "history_sync_import_file" = "Ներմուծել ֆայլ";
@@ -1109,18 +1188,82 @@
 "history_sync_settings_chats" = "Զրույցներ";
 "history_sync_settings_media" = "Միայն մեդիա";
 "history_sync_settings_hint" = "Ուղարկեք զրույցներ կամ մնացած լուսանկարներ ու ֆայլեր արդեն կապված սարքին։";
+"history_sync_choose_device" = "Ո՞ր սարքին ուղարկել";
+"history_sync_no_other_device" = "Նախ կապեք մեկ այլ սարք։";
 "history_sync_composer_connecting" = "Այս սարքը դեռ միանում է այս մարդուն։";
 "history_sync_importing" = "Պատմության ներմուծում…";
-"history_sync_qr_pin_absent" = "Կապի կոդը մատնահետք չէր կրում։ Թարմացրեք մյուս սարքը և կապեք նորից։";
+"history_sync_title_not_verified" = "Սարքը ստուգված չէ";
+"history_sync_body_not_verified" = "Այս սարքը չի ճանաչում ուղարկողին։ Մյուս սարքում բացեք «Այս սարքի կոդը» և սկանավորեք այն այստեղ։";
+"history_sync_check_export_device" = "Ֆայլը ստացող սարքում բացեք «Այս սարքի կոդը» և սկանավորեք այն այստեղ։";
+"device_check_scan" = "Սկանավորել կոդը";
+"device_check_show" = "Այս սարքի կոդը";
+"device_check_show_body" = "Սկանավորեք այս կոդը ձեր մյուս սարքով, և այն կճանաչի այս սարքը։";
+"device_check_not_a_code" = "Սա սարքի կոդ չէ։ Մյուս սարքում բացեք «Այս սարքի կոդը»։";
+"device_check_this_device" = "Սա հենց այս սարքի կոդն է։ Սկանավորեք մյուս սարքի ցույց տվածը։";
+"device_check_not_listed" = "Ձեր հաշվում այս կոդով սարք չկա։";
+"device_check_other_keys" = "Սերվերն այս սարքի համար նշում է ոչ այն բանալիները, որոնք կոդում են։ Դրանք կարող էին փոխարինված լինել. մի՛ ընդունեք պատմությունն այդ սարքից։";
+"device_check_scan_again" = "Սկանավորել նորից";
+"device_check_mac_hint" = "Մյուս սարքում բացեք «Այս սարքի կոդը», արեք էկրանի պատկեր և բացեք այն այստեղ։";
+"device_unverified" = "Այս սարքը ստուգված չէ";
+"device_verify" = "Ստուգել կոդը";
+"device_outdated" = "Հավելվածի հին տարբերակ";
+"device_unverified_hint" = "Եթե սարքը ձերն է, դրա վրա բացեք «Այս սարքի կոդը» և սկանավորեք այստեղ։ Անծանոթ սարքը հեռացրեք։";
+"device_outdated_hint" = "Թարմացրեք Konstruct-ը հին տարբերակով սարքում. մինչ այդ ձեր կոնտակտները չեն կարող համոզվել, որ այն ձերն է։";
+"account_key_disputed" = "Սերվերը հաշվի համար նշում է այլ բանալի, քան պահում է այս սարքը, և ձեր արտահայտությունը այն չի հաստատում։ Ստուգեք ցանկը և հեռացրեք անծանոթ սարքերը։";
+"device_lost" = "Սարքը կորել է կամ գողացվել";
+"device_lost_hint" = "Եթե սարքը կորել է կամ գողացվել, դրանից կարելի է դուրս գալ ձեր ցանկացած սարքից, նույնիսկ եթե այն հիմնականն է։ Անհրաժեշտ կլինի վերականգնման արտահայտությունը։";
+"device_lost_note" = "Նշեք այն սարքերը, որոնք այլևս ձեզ մոտ չեն։ Դրանցից դուրս կգրվեք, իսկ հաշիվը կստանա նոր բանալի. հինը, որը մնացել է դրանց վրա, այլևս չի գործի։";
+"device_lost_which" = "Կորած սարքեր";
+"device_lost_unverified" = "Ստուգված չէ, ուստի դրանից դուրս կգրվեք։ Այն թողնելու համար նախ ստուգեք կոդը։";
+"device_lost_outdated" = "Հավելվածի հին տարբերակ է, ուստի դրանից դուրս կգրվեք։ Այն թողնելու համար նախ թարմացրեք Konstruct-ը դրա վրա։";
+"device_lost_held_note" = "Վերականգնման արտահայտությունը դեռ այս սարքում է, մուտքագրել պետք չէ։";
+"device_lost_auth_reason" = "Օգտագործել վերականգնման արտահայտությունը";
+"device_lost_action" = "Դուրս գալ և փոխել բանալին";
+"device_lost_refused" = "Konstruct-ը չի կարող հաստատել ձեր թողած սարքերից մեկը։ Ստուգեք դրա կոդը սարքերի ցանկում կամ նշեք այն որպես կորած։";
+"device_lost_no_phrase" = "Սրա համար անհրաժեշտ է վերականգնման արտահայտություն, իսկ հաշիվը այն դեռ չունի։";
+"account_key_new" = "Հաշվի նոր բանալի";
+"account_key_new_note" = "Հաշվի բանալին այն սարքերում էր, որոնք այլևս ձեզ մոտ չեն։ Մուտքագրեք վերականգնման արտահայտությունը, և այս սարքը կստեղծի նորը։";
+"account_key_change" = "Փոխել բանալին";
+"account_key_needs_words" = "Այս սարքում հաշվի բանալին չկա, և այն փոխանցող չկա։ Քանի դեռ չեք մուտքագրել վերականգնման արտահայտությունը, ձեր կոնտակտները չեն կարող համոզվել, որ սարքը ձերն է։";
+"account_key_enter_words" = "Մուտքագրել վերականգնման արտահայտությունը";
 "history_sync_local_keys_unavailable" = "Այս սարքը դեռ պատրաստ չէ։ Փորձեք մի պահից։";
 "history_sync_peer_not_found" = "Ձեր մյուս սարքն այլևս այս հաշվում չէ։";
 "history_sync_file_ready" = "Ֆայլը պատրաստ է։ Կիսվեք այն մյուս սարքի հետ և ներմուծեք այնտեղ հիմա — ժամկետը սպառվում է մեկ շաբաթում։";
 "history_sync_share_file" = "Կիսվել ֆայլով";
 "history_sync_preparing_file" = "Ֆայլի պատրաստում…";
 "history_sync_looking" = "Ձեր մյուս սարքի որոնում…";
-"history_sync_not_seen_hint" = "Ձեր մյուս սարքը դեռ չի երևում։ Պահեք Կոնստրուկտը բաց դրանում, իսկ երկու սարքերը՝ նույն Wi‑Fi-ում։ Կամ պահպանեք ֆայլ։";
 "history_sync_stage_chats" = "Զրույցներ";
 "history_sync_stage_media" = "Լուսանկարներ և ֆայլեր";
+"history_sync_body_looking" = "Բացեք Konstruct-ը ձեր մյուս սարքում։ Երկու սարքերը պետք է լինեն նույն Wi‑Fi-ում։";
+"history_sync_title_not_seen" = "Ձեր մյուս սարքը չի երևում";
+"history_sync_body_not_seen" = "Պահեք Konstruct-ը բաց դրանում, իսկ երկու սարքերը՝ նույն Wi‑Fi-ում։ Որոնումը շարունակվում է։";
+"history_sync_title_waiting" = "Սպասում ենք ձեր մյուս սարքին";
+"history_sync_body_waiting" = "Փոխանցումը սկսվում է այն սարքից, որտեղ պատմությունն է։";
+"history_sync_title_sending_chats" = "Զրույցների ուղարկում…";
+"history_sync_title_sending_media" = "Լուսանկարների և ֆայլերի ուղարկում…";
+"history_sync_title_receiving_chats" = "Զրույցների ստացում…";
+"history_sync_title_receiving_media" = "Լուսանկարների և ֆայլերի ստացում…";
+"history_sync_chats_done" = "Զրույցները փոխանցված են";
+"history_sync_step_of" = "Քայլ %1$d / %2$d";
+"history_sync_amount" = "%1$@ / %2$@";
+"history_sync_eta_seconds" = "մնաց մոտ %d վ";
+"history_sync_eta_minutes" = "մնաց մոտ %d ր";
+"history_sync_next_media" = "Հաջորդը՝ լուսանկարներ և ֆայլեր";
+"history_sync_title_media_incomplete" = "Որոշ լուսանկարներ և ֆայլեր չեն հասել";
+"history_sync_body_media_retry_here" = "Դրանք կարող եք ուղարկել ավելի ուշ՝ Կապված սարքեր → Փոխանցել զրույցների պատմությունը → Միայն մեդիա։";
+"history_sync_body_media_retry_other" = "Դրանք կարելի է ուղարկել ավելի ուշ ձեր մյուս սարքից։";
+"history_sync_body_chats_only" = "Լուսանկարներն ու ֆայլերը դրանց հետ չեն եկել։ Դրանք կարելի է ուղարկել ավելի ուշ ձեր մյուս սարքից։";
+"history_sync_title_stopped" = "Փոխանցումն ընդհատվեց";
+"history_sync_body_file" = "Պատմությունը կարող եք տեղափոխել ֆայլով։";
+"history_sync_footer_order" = "Նախ զրույցները, հետո լուսանկարներն ու ֆայլերը։";
+"history_sync_footer_keep_open" = "Պահեք Konstruct-ը բաց երկու սարքերում մինչև փոխանցման ավարտը։";
+"history_sync_footer_file" = "Ընդհանուր ցանց չկա՞։ Պատմությունը կարող եք տեղափոխել ֆայլով։";
+"history_sync_device_this" = "Այս մեկը";
+"history_sync_device_other" = "Մյուսը";
+"history_sync_title_local_network" = "Տեղային ցանցի հասանելիություն չկա";
+"history_sync_body_local_network" = "Պատմությունը փոխանցվում է Wi‑Fi-ով, իսկ Konstruct-ին թույլատրված չէ օգտվել տեղային ցանցից։ Միացրեք «Տեղային ցանց»-ը Konstruct-ի համար Կարգավորումներում։";
+"history_sync_body_local_network_mac" = "Պատմությունը փոխանցվում է Wi‑Fi-ով, իսկ Konstruct-ին թույլատրված չէ օգտվել տեղային ցանցից։ Միացրեք Konstruct-ը՝ Համակարգի կարգավորումներ → Գաղտնիություն և անվտանգություն → Տեղային ցանց։";
+"history_sync_open_settings" = "Բացել կարգավորումները";
 "history_sync_done" = "Պատմությունը փոխանցված է։";
 "history_sync_imported_done" = "Զրույցներն այժմ այս սարքում են։";
 "call_error_not_contacts" = "Կարող եք զանգել միայն նրանց, ում հետ կապված եք։";
@@ -1134,16 +1277,16 @@
 "notification.new_message.body" = "Դուք ունեք նոր գաղտնագրված հաղորդագրություն։";
 
 /* Desktop settings — new keys */
-"remove_avatar" = "հեռացնել ավատարը";
+"remove_avatar" = "Հեռացնել ավատարը";
 "general" = "Ընդհանուր";
 "composing" = "Գրում";
 "send_on_enter" = "Ուղարկել ⏎-ով (Shift+⏎՝ նոր տող)";
 "send_on_enter_help" = "Ուղարկել (Return) · Նոր տող (Shift-Return)";
 "send_action" = "Ուղարկել";
+"media_previous" = "Նախորդը";
+"media_next" = "Հաջորդը";
+"recovery_word_a11y" = "Բառ %d";
 "show_timestamps" = "Ցույց տալ ժամանակը յուրաքանչյուր հաղորդագրության վրա";
-"sign_out_confirm_title" = "Դուրս գա՞լ։";
-"sign_out_confirm_message" = "Դուրս կգաք միայն այս Mac-ից։";
-"sign_out_confirm_action" = "Դուրս գալ";
 "session_section" = "Նիստ";
 "encryption_section" = "Գաղտնագրում";
 "e2e_protocol" = "Արձանագրություն";
@@ -1167,7 +1310,7 @@
 "stt_language_auto" = "Ավտոմատ հայտնաբերում";
 "stt_models_on_disk" = "Մոդելներ սկավառակի վրա";
 "stt_no_models" = "Չկան";
-"stt_footer" = "Սարքում տառադարձում WhisperKit-ով։ Աուդիոն չի լքում ձեր սարքը։";
+"stt_footer" = "Վերծանումը կատարվում է այս սարքում։ Ձայնը չի լքում այն։";
 "stt_download" = "Ներբեռնել";
 "stt_delete_model" = "Ջնջել մոդելը";
 "stt_delete_confirm_title" = "Ջնջե՞լ այս մոդելը։";
@@ -1175,7 +1318,7 @@
 "stt_transcribing" = "Տառադարձում…";
 "stt_show_transcript" = "Ցույց տալ տառադարձումը";
 "stt_hide_transcript" = "Թաքցնել տառադարձումը";
-"stt_section_header" = "տառադարձում";
+"stt_section_header" = "Տառադարձում";
 "stt_section_footer" = "Ձայնային հաղորդագրությունները կարող են տառադարձվել սարքում։ Մոդելները ներբեռնվում են մեկ անգամ և երբեք չեն լքում հեռախոսը։";
 "stt_retry_download" = "Կրկնել";
 "stt_engine_label" = "Շարժիչ";
@@ -1195,6 +1338,9 @@
 "file" = "Ֆայլ";
 "audio_file" = "Աուդիո";
 "audio_play" = "Նվագարկել";
+"audio_position" = "Դիրք";
+"audio_stop" = "Կանգնեցնել";
+"now_playing_open_hint" = "Բացում է զրույցը այս հաղորդագրության վրա";
 "audio_pause" = "Դադար";
 "forward" = "Փոխանցել";
 "forward_to" = "Փոխանցել";
@@ -1222,14 +1368,14 @@
 "issued_invites_empty_fmt" = "Այս սարքից վերջին %@-ում ոչինչ չի տրվել։";
 "issued_invite_link" = "Հղում";
 "issued_invite_qr_fmt" = "QR կոդ · %d";
-"issued_invite_expires_fmt" = "մնացել է %@";
+"issued_invite_expires_fmt" = "Մնացել է %@";
 "revoke" = "Չեղարկել";
 "invite_revoked" = "Չեղարկված է։ Այդ հղումն այլևս չի աշխատում։";
 "invite_already_used" = "Արդեն օգտագործված է — ինչ-որ մեկը մարել է այս հղումը։";
 "invite_revoke_unconfirmed" = "Չհաջողվեց հաստատել։ Հղումը կարող է դեռ աշխատել. փորձեք նորից։";
 "invite_revoke_confirm_title" = "Չեղարկե՞լ այս հղումը։";
-"invite_revoke_confirm_message" = "Ով ունի այն, կտեսնի, որ այլևս չի աշխատում՝ առանց ծանուցման։ Նորը կարող եք պատճենել ցանկացած պահի։";
-"issued_invites_revoke_scope" = "Հղումը կարելի է չեղարկել։ QR կոդը ինքն իրեն դադարում է աշխատել ժամկետի սպառումից հետո։";
+"invite_revoke_confirm_message" = "Ով ունի այն, կտեսնի, որ այլևս չի աշխատում՝ առանց ծանուցման։ Նորը կարող եք ստեղծել ցանկացած պահի։";
+"issued_invites_revoke_scope" = "Հղումը կամ ձեր QR կոդի ցուցադրումը կարելի է չեղարկել մինչև ժամկետի ավարտը․ այդ ցուցադրման բոլոր կոդերը միանգամից դադարում են աշխատել։";
 
 "scroll_to_newest" = "Անցնել նորագույնին";
 
@@ -1250,7 +1396,7 @@
 
 /* Appearance — message font */
 "chat_font" = "Հաղորդագրության տառատեսակ";
-"chat_font_mono" = "JetBrains Mono";
+"chat_font_mono" = "OpenMono";
 "chat_font_system" = "Համակարգային";
 "chat_font_footer" = "Կիրառվում է հաղորդագրության տեքստին և մուտքագրման դաշտին։ Մնացած միջերեսը մնում է միալար։";
 
@@ -1263,7 +1409,7 @@
 /* VEIL bootstrap voucher — give someone with no way in a short-lived signed entry point. */
 "veil_voucher_row" = "Տալ ինչ-որ մեկին հասանելիություն";
 "veil_voucher_title" = "Տալ հասանելիություն";
-"veil_voucher_instructions" = "Թող սկանավորեն այս կոդը Կոնստրուկտում։ Այն կարգավորում է նրանց կապը — սա կոնտակտի հրավեր չէ։";
+"veil_voucher_instructions" = "Թող սկանավորեն այս կոդը Konstruct-ում։ Այն կարգավորում է նրանց կապը — սա կոնտակտի հրավեր չէ։";
 "veil_voucher_expires_in" = "Վավեր է %@";
 "veil_voucher_expired" = "Այս կոդը ժամկետանց է";
 "veil_voucher_new" = "Ստեղծել նոր կոդ";
@@ -1272,7 +1418,7 @@
 "veil_voucher_unavailable" = "Հասանելիություն տալը այժմ հնարավոր չէ։";
 "veil_voucher_err_generic" = "Չհաջողվեց ստեղծել կոդը";
 "veil_voucher_privacy_hint" = "Ցույց տվեք այս կոդը միայն այն մարդուն, ում համար է։ Մի հրապարակեք և մի ուղարկեք հանրային ալիքով։";
-"veil_voucher_intro" = "Ստեղծում է մեկանգամյա կոդ, որը կարգավորում է կապը նրա համար, ով դեռ չի հասնում Կոնստրուկտ։ Այն կարճ ժամանակով է վավեր, և օրական կարող եք ստեղծել երեքը։";
+"veil_voucher_intro" = "Ստեղծում է մեկանգամյա կոդ, որը կարգավորում է կապը նրա համար, ով դեռ չի հասնում Konstruct։ Այն կարճ ժամանակով է վավեր, և օրական կարող եք ստեղծել երեքը։";
 "veil_voucher_create" = "Ստեղծել կոդ";
 
 /* Desktop chrome — D2–D7 */
@@ -1282,6 +1428,11 @@
 "desktop_close_chat" = "Փակել զրույցը";
 "desktop_new_conversation" = "Նոր զրույց";
 "desktop_sync_messages" = "Համաժամեցնել հաղորդագրությունները";
+"desktop_check_for_updates" = "Ստուգել թարմացումները…";
+"desktop_background_section" = "Հետին պլանում";
+"desktop_open_at_login" = "Բացել մուտք գործելիս";
+"desktop_open_at_login_footer" = "Պատուհանը փակ լինելիս Konstruct-ը շարունակում է աշխատել և ստանալ հաղորդագրություններ։ Բացեք այն մուտք գործելիս, որպեսզի այդպես լինի նաև վերագործարկումից հետո։";
+"desktop_login_item_needs_approval" = "Թույլատրեք Konstruct-ը Համակարգի կարգավորումներ → Մուտքի տարրեր բաժնում։";
 "desktop_menu_navigate" = "Նավարկում";
 "desktop_next_chat" = "Հաջորդ զրույց";
 "desktop_previous_chat" = "Նախորդ զրույց";
@@ -1298,12 +1449,12 @@
 "desktop_add_show_qr" = "Ցույց տվեք սա ինչ-որ մեկին, որ սկանավորի";
 "desktop_add_device_unregistered" = "Սարքը գրանցված չէ";
 "desktop_add_qr_failed" = "Չհաջողվեց ստեղծել QR կոդը";
-"desktop_add_point_camera" = "Ուղղեք տեսախցիկը Կոնստրուկտ QR կոդին";
+"desktop_add_point_camera" = "Ուղղեք տեսախցիկը Konstruct QR կոդին";
 "desktop_add_camera_privacy" = "Թույլատրեք տեսախցիկի հասանելիությունը Համակարգի կարգավորումներ → Գաղտնիություն և անվտանգություն → Տեսախցիկ";
 "desktop_add_drop_image" = "Գցեք պատկերը այստեղ";
 "desktop_add_drop_types" = "PNG, JPG, էկրանի նկար";
 "desktop_add_choose_file" = "Ընտրել ֆայլ…";
-"desktop_add_choose_file_panel" = "Ընտրեք էկրանի նկար կամ պատկեր Կոնստրուկտ QR կոդով";
+"desktop_add_choose_file_panel" = "Ընտրեք էկրանի նկար կամ պատկեր Konstruct QR կոդով";
 "desktop_add_cannot_read_file" = "Չի հաջողվում կարդալ ֆայլը";
 "desktop_add_cannot_decode_image" = "Չի հաջողվում վերծանել պատկերը";
 "desktop_add_cannot_load_image" = "Չի հաջողվում բեռնել պատկերը";
@@ -1314,16 +1465,11 @@
 "desktop_add_supported" = "konstruct://add?invite=… կամ https://konstruct.cc/add?invite=…";
 
 "backup_restore_required_title" = "Անհրաժեշտ է վերագործարկում";
-"backup_restore_required_message" = "Փակեք և նորից բացեք Կոնստրուկտը՝ այս պահուստի վերականգնումը ավարտելու համար։";
-"spam_warning_title" = "Ուղարկվում է…";
-"spam_warning_wait" = "Խնդրում ենք սպասել %d վայրկյան";
-"spam_strong_warning_title" = "Անսովոր ակտիվություն";
-"spam_strong_warning_body" = "Դուք հաղորդագրություններ եք ուղարկում սովորականից արագ։ Սպասեք մի պահ։";
-"spam_seconds" = "վրկ";
-"spam_force_send" = "Հասկանում եմ ռիսկը, ուղարկել միևնույն է";
-"spam_force_banned" = "Չեք կարող բաց թողնել սպասումը %d րոպե";
+"backup_restore_required_message" = "Փակեք և նորից բացեք Konstruct-ը՝ այս պահուստի վերականգնումը ավարտելու համար։";
 "stt_error_no_model" = "Տառադարձման մոդել դեռ ներբեռնված չէ։";
 "stt_error_unavailable" = "Տառադարձումը հասանելի չէ այս սարքում։";
+"stt_error_nothing_heard" = "Այս հաղորդագրության մեջ խոսք չի լսվում։";
+"stt_model_downloading" = "Համակարգը ներբեռնում է այս լեզվի խոսքի մոդելը։ Վերծանումը կհայտնվի, երբ ներբեռնումն ավարտվի։";
 "call_status_calling" = "Զանգ…";
 "call_status_connected" = "Միացված է";
 "mic_denied_title" = "Խոսափողի հասանելիությունը մերժված է";
@@ -1334,22 +1480,28 @@
 // Recovery key made silently, copied later (decisions/recovery-key-backup-is-deferred-not-skipped.md)
 "recovery_backup_auth_reason" = "Ցույց տալ վերականգնման բանալին";
 "recovery_backup_intro_title" = "Պահպանեք վերականգնման բանալին";
-"recovery_backup_intro_body" = "Կոնստրուկտը չունի ձեր հեռախոսահամարը կամ էլ. փոստը։ Այս բանալին հաշիվը վերադարձնելու միակ միջոցն է, եթե կորցնեք բոլոր սարքերը։ Գրի առեք 12 բառերը և պահեք ապահով տեղում։";
+"recovery_backup_intro_body" = "Konstruct-ը չունի ձեր հեռախոսահամարը կամ էլ. փոստը։ Այս բանալին հաշիվը վերադարձնելու միակ միջոցն է, եթե կորցնեք բոլոր սարքերը։ Գրի առեք 12 բառերը և պահեք ոչ թե այս սարքում, այլ մեկ այլ տեղում։";
 "recovery_backup_show" = "Ցույց տալ բանալին";
 "recovery_backup_pending_title" = "Վերականգնման բանալին պահպանված չէ";
 "recovery_backup_pending_subtitle" = "Գրի առեք վերականգնման բանալին․ դա միակ միջոցն է, եթե կորցնեք բոլոր սարքերը։";
 "recovery_backup_pending" = "Դեռ պահպանված չէ";
 "recovery_reminder_lost_title" = "Վերականգնման բանալին այլևս հնարավոր չէ ցույց տալ";
 "recovery_reminder_lost_body" = "Սարքի գաղտնաբառն անջատվել է նախքան բանալին պահպանելը, և iOS-ը ջնջել է այն։ Այս սարքում հաշիվն աշխատում է, բայց եթե կորցնեք սարքը կամ դուրս գաք հաշվից, հաշիվը հնարավոր չի լինի վերականգնել։";
+"recovery_set_title" = "Վերականգնման արտահայտությունը կարգավորված է";
+"recovery_set_body" = "Ձեր հաշիվն ունի վերականգնման արտահայտություն։ Konstruct-ը այն չի պահում․ այն այնտեղ է, որտեղ գրառել եք 12 բառերը, և այն կրկին ցույց տալ հնարավոր չէ։ Հաշվի բանալին հնարավոր չէ փոխարինել, ուստի նոր արտահայտություն ստեղծել չի ստացվի։";
+"recovery_status_unavailable_title" = "Չհաջողվեց ստուգել վերականգնումը";
+"recovery_status_unavailable_body" = "Konstruct-ը չկարողացավ կապվել սերվերի հետ՝ պարզելու, թե արդյոք ձեր հաշիվն արդեն ունի վերականգնման արտահայտություն։ Ստուգեք կապը և նորից փորձեք։";
 "logout_backup_pending_message" = "Վերականգնման բանալին այս սարքում է և դեռ պահպանված չէ։ Դուրս գալը կջնջի այն, և առանց դրա հաշիվը հնարավոր չի լինի վերականգնել։";
 "qr_scanning_unavailable_mac" = "QR սկանավորումը Mac-ում հասանելի չէ";
-"qr_scanning_unavailable_mac_hint" = "Խնդրեք զրուցակցին ուղարկել հրավերի հղումը։";
+"qr_scanning_unavailable_mac_hint" = "Բացեք կոդի պատկերը կամ խնդրեք զրուցակցին ուղարկել հրավերի հղումը։";
 
-"delete_action" = "ջնջել";
 
 /* Errors a person reads (TODO 128) */
 "error_no_connection" = "Սերվերի հետ կապ չկա։ Ստուգեք ինտերնետը և փորձեք նորից։";
 "error_server" = "Սերվերը հիմա չկարողացավ դա անել։ Փորձեք ավելի ուշ։";
+"account_suspended" = "Ձեր հաշիվը կասեցված է։ Գրել և զանգել հնարավոր չէ։";
+"account_suspended_title" = "Ձեր հաշիվը կասեցված է";
+"account_suspended_body" = "Հաղորդագրությունները շարունակում են գալ, և դուք կարող եք կարդալ դրանք։ Գրել և զանգել հնարավոր չէ։ Եթե կարծում եք, որ սա սխալ է, գրեք մեզ՝";
 "error_rate_limited" = "Չափազանց շատ փորձեր։ Մի փոքր սպասեք և փորձեք նորից։";
 "error_sign_in_again" = "Շարունակելու համար նորից մուտք գործեք։";
 "error_generic" = "Ինչ-որ բան սխալ գնաց։ Փորձեք նորից։";
@@ -1368,14 +1520,190 @@
 "validation_unsupported_type" = ".%@ տեսակի ֆայլերը հնարավոր չէ ուղարկել։";
 "validation_total_too_large" = "Հաղորդագրությունը չափազանց մեծ է՝ %1$@, առավելագույնը՝ %2$@։";
 "validation_empty" = "Հաղորդագրությունը դատարկ է։";
-"validation_self_send" = "Ինքներդ ձեզ համար նշումները՝ Սևագրերում։";
+"validation_self_send" = "Ինքներդ ձեզ համար գրեք Կարգավորումների «Նշումներ» բաժնում։";
 "invite_error_invalid" = "Այս հրավերը վավեր չէ։ Խնդրեք նորը։";
 "invite_error_verification_failed" = "Չհաջողվեց ստուգել այս հրավերը։ Ստուգեք կապը և փորձեք նորից։";
-"backup_error_wrong_password" = "Սխալ գաղտնաբառ, կամ պահուստը վնասված է։";
 "device_link_error_keys" = "Չհաջողվեց ստեղծել այս սարքի բանալիները։ Փորձեք նորից։";
-"device_link_error_invalid_qr" = "Սա Կոնստրուկտի սարքի կոդ չէ։";
+"device_link_error_invalid_qr" = "Սա Konstruct-ի սարքի կոդ չէ։";
 "device_link_error_rejected" = "Ձեր մյուս սարքը մերժեց հարցումը։";
 "device_link_error_expired" = "Հարցման ժամկետը լրացել է։ Ցույց տվեք նոր կոդ։";
+"device_link_error_sign_in_refused" = "Ձեր մյուս սարքը թույլատրեց այս սարքը, բայց մուտքը մերժվեց։ Ստուգեք այս սարքի ամսաթիվն ու ժամը և ցույց տվեք նոր կոդ։";
+"device_link_error_let_in_unreachable" = "Ձեր մյուս սարքը թույլատրեց այս սարքը, բայց սերվերը հասանելի չէ։ Ստուգեք կապը և ցույց տվեք նոր կոդ։";
 "device_link_error_token" = "Այս կոդի ժամկետը լրացել է։ Սկանավորեք նորը։";
 "device_link_error_already_linked" = "Այս սարքն արդեն կապված է։";
 "voice_playback_speed" = "Նվագարկման արագություն";
+
+/* Desktop call surfaces */
+"call_status_ringing" = "Զանգում է…";
+"call_reconnecting_title" = "Վերամիացում…";
+"call_ended_after" = "Զանգն ավարտվեց · %@";
+"call_no_answer" = "Պատասխան չկա";
+"call_not_connected" = "Չհաջողվեց միանալ";
+"call_detail_reconnecting" = "Կապը ընդհատվեց։ Զանգը կշարունակվի, երբ ցանցը վերադառնա։";
+"call_detail_declined" = "Զանգը մերժվեց։";
+"call_detail_busy" = "Զրուցակիցը այլ զանգի մեջ է։";
+"call_detail_no_answer" = "Ոչ ոք չպատասխանեց։";
+"call_detail_failed" = "Զանգը չմիացավ։ Ստուգեք ցանցը և նորից զանգեք։";
+"call_audio_devices" = "Խոսափող և ձայնի ելք";
+"call_incoming_from" = "Մուտքային զանգ՝ %@";
+"call_with" = "Զանգ · %@";
+"call_open_window" = "Բացել զանգի պատուհանը";
+"call_mic_off" = "Խոսափողն անջատված է";
+"call_window_title" = "Զանգ";
+"call_microphone" = "Խոսափող";
+"call_sound" = "Ձայն";
+"call_mic_denied" = "Խոսափողի հասանելիություն չկա — զրուցակիցը ձեզ չի լսում։ Թույլատրեք այն Համակարգի կարգավորումներ → Գաղտնիություն և անվտանգություն → Խոսափող բաժնում։";
+"call_open_settings" = "Բացել կարգավորումները";
+"call_encrypted_via_relay" = "Ծայրից ծայր գաղտնագրված · Konstruct սերվերի միջոցով";
+"call_mic_level" = "Խոսափողի մակարդակ";
+"call_mic_level_hint" = "Ինչ-որ բան ասեք — գիծը պետք է շարժվի։";
+"call_audio_output" = "Ելք";
+"call_device_system" = "Ինչպես համակարգում";
+"call_studio" = "Studio";
+"call_studio_start" = "Սկսել Studio";
+"studio_source" = "Ձայնը և էկրանը՝";
+"studio_source_none" = "DAW-ը գործարկված չէ";
+"studio_source_hint" = "Բացեք DAW-ը. Studio-ն փոխանցում է դրա ձայնը և պատուհանը։";
+"studio_screen" = "Էկրան";
+"studio_screen_off" = "Չցուցադրել";
+"studio_screen_app_windows" = "%@-ի պատուհանները";
+"studio_screen_displays" = "Ամբողջ էկրանը";
+"studio_screen_windows" = "Մեկ պատուհան";
+"studio_screen_display_hint" = "Այս էկրանին ամեն ինչ ցուցադրվում է, ծանուցումները նույնպես։ Konstruct-ի պատուհանները՝ ոչ։";
+"studio_problem_program" = "Studio-ն կանգնեց. %@-ից ձայն վերցնել չհաջողվեց։ Մեկ անգամ որևէ բան նվագարկեք և նորից սկսեք։";
+"studio_problem_screen" = "%@-ի պատուհանը չի ցուցադրվում. թույլ տվեք Konstruct-ին ձայնագրել էկրանը և պատուհանը բաց պահեք։ Ձայնը շարունակվում է։";
+"studio_open_screen_settings" = "Բացել էկրանի ձայնագրման կարգավորումները";
+"studio_source_generic" = "DAW";
+"studio_check_window_title" = "Studio-ի ստուգում";
+"studio_check_menu" = "Ստուգել Studio-ն…";
+"studio_check_subtitle" = "Ձայնը, էկրանը և խոսափողը ստուգվում են այս Mac-ում։ Ոչինչ չի ուղարկվում։";
+"studio_check_in_call" = "Զանգի ընթացքում ստուգումը հասանելի չէ. խոսափողը զբաղված է զանգով։";
+"studio_check_again" = "Նորից ստուգել";
+"studio_check_program" = "Ծրագրի ձայնը";
+"studio_check_left" = "L";
+"studio_check_right" = "R";
+"studio_check_clip" = "Գերբեռնում";
+"studio_check_clip_reset" = "Զրոյացնել";
+"studio_check_screen" = "Էկրան";
+"studio_check_screen_waiting" = "Սպասում ենք պատուհանին…";
+"studio_check_screen_none" = "Ցուցադրելու պատուհան չկա";
+"studio_check_key_held" = "%@-ը սեղմված է";
+"studio_check_key_up" = "Պահեք %@-ը՝ խոսելու ստեղնը փորձելու համար";
+"studio_check_all_good" = "Studio-ն պատրաստ է։";
+"studio_allow_microphone" = "Թույլատրել խոսափողը";
+"studio_finding_no_source" = "Ոչ մի DAW գործարկված չէ։ Բացեք DAW-ը և ընտրեք այն վերևում։";
+"studio_finding_never_played" = "%@-ը գործարկվելուց հետո դեռ ոչինչ չի նվագարկել։ Միացրեք նվագարկումը և նորից ստուգեք։";
+"studio_finding_sample_rate" = "Ելքի սարքն աշխատում է %ld Հց-ով, իսկ Studio-ն փոխանցում է միայն 48 000 Հց։ Դրեք 48 կՀց DAW-ում կամ «Audio MIDI Setup»-ում։";
+"studio_finding_capture_failed" = "%@-ի ձայնը վերցնել չհաջողվեց։ Մանրամասները՝ մատյանում։";
+"studio_finding_silent" = "%@-ից գալիս է միայն լռություն։ Եթե ինչ-որ բան նվագում է, թույլատրեք Konstruct-ը «Privacy & Security → Screen & System Audio Recording»-ում։";
+"studio_finding_clipping" = "Ծրագիրը հասնում է 0 dBFS-ի. զրուցակցի մոտ նույնպես գերբեռնում կլինի։ Իջեցրեք մաստերը։";
+"studio_finding_screen_permission" = "Էկրանի ձայնագրման թույլտվություն չկա. զրուցակիցը չի տեսնի DAW-ի պատուհանը։";
+"studio_finding_screen_no_window" = "%@-ը էկրանին պատուհան չունի։";
+"studio_finding_mic_permission" = "Խոսափողին հասանելիություն չկա. talkback-ը չի լսվի։";
+"studio_talkback" = "Խոսափողը Studio-ում";
+"studio_talkback_hold" = "Սեղմած պահելով";
+"studio_talkback_always" = "Միշտ միացված";
+"studio_talkback_always_menu" = "Խոսափողը Studio-ում միշտ միացված";
+"studio_talk" = "Խոսել";
+"studio_talk_hint" = "Պահեք կոճակը կամ %@ ցանկացած հավելվածում։ Եթե երկուսդ էլ ականջակալներով եք, ընտրեք «Միշտ միացված»։";
+"studio_talking" = "Ձեզ լսում են";
+"studio_talk_waiting" = "Խոսելու համար սեղմեք";
+"call_studio_stop" = "Դուրս գալ Studio-ից";
+"studio_screen_window_title" = "Հյուրընկալողի էկրանը";
+"studio_screen_waiting" = "Սպասում ենք հյուրընկալողի էկրանին…";
+
+/* Chat media gallery (todo 327) */
+"profile_media_section" = "Մեդիա";
+"chat_media_title" = "Զրույցի մեդիա";
+"chat_media_tab_visual" = "Լուսանկարներ և տեսանյութեր";
+"chat_media_tab_files" = "Ֆայլեր";
+"chat_media_empty_visual" = "Այս զրույցում դեռ լուսանկարներ կամ տեսանյութեր չկան";
+"chat_media_empty_files" = "Այս զրույցում դեռ ֆայլեր չկան";
+
+/* Privacy and rules (LegalView) */
+"legal_title" = "Գաղտնիություն և կանոններ";
+"legal_privacy_section" = "Գաղտնիություն";
+"legal_privacy_content" = "Ձեր հաղորդագրություններն ու զանգերը հասանելի են միայն ձեզ և ձեր զրուցակցին։ Մենք չենք կարող դրանք կարդալ կամ լսել։";
+"legal_privacy_identity" = "Հեռախոսահամար, էլ. հասցե կամ անուն պետք չէ։ Չկա գովազդ և հետևում։";
+"legal_privacy_server" = "Մեր սերվերում հաղորդագրությունները պահվում են միայն ծածկագրված և մոտ մեկ շաբաթ անց ջնջվում են։";
+"legal_privacy_device" = "Զրույցների պատմությունն ու բանալիները մնում են ձեր սարքում։";
+"legal_privacy_full" = "Քաղաքականության ամբողջ տեքստը";
+"legal_rules_section" = "Կանոններ";
+"legal_rules_age" = "Konstruct-ը նախատեսված է 16 տարեկան և ավելի մեծ մարդկանց համար։";
+"legal_rules_people" = "Մի՛ սպառնացեք, մի՛ հալածեք և մի՛ խաբեք մարդկանց։";
+"legal_rules_content" = "Մի՛ տարածեք երեխաների մասնակցությամբ սեռական նյութեր կամ մարդու ինտիմ լուսանկարներ՝ առանց նրա համաձայնության։";
+"legal_rules_law" = "Մի՛ ուղարկեք սպամ կամ վնասակար ծրագրեր և մի՛ խախտեք օրենքը։";
+"legal_rules_consequence" = "Մենք չենք հանդուրժում չարաշահումներ. կանոնները խախտող հաշիվը կարող ենք սահմանափակել կամ փակել։";
+"legal_rules_full" = "Կանոնների ամբողջ տեքստը";
+"legal_report_section" = "Եթե ինչ-որ մեկը խախտում է կանոնները";
+"legal_report_how" = "Բացեք մարդու էջը և ընտրեք «%@»։ Մենք կիմանանք, թե որ հաշվի մասին է խոսքը, իսկ դուք այլևս չեք ստանա նրա հաղորդագրություններն ու զանգերը։ Ձեր նամակագրությունը մեզ չի ուղարկվում։";
+"legal_report_write" = "Եթե հարցը լուրջ է, գրեք մեզ՝";
+"licenses_section" = "Բաց կոդ";
+"licenses_title" = "Բաց կոդի լիցենզիաներ";
+"licenses_intro" = "Konstruct-ի կոդը բաց է։ Հավելվածն օգտագործում է ստորև նշված նախագծերը։ Հպեք նախագծին՝ լիցենզիան կարդալու համար։";
+"licenses_source" = "Konstruct-ի ելակետային կոդը";
+"onboarding_legal" = "Շարունակելով՝ դուք համաձայնում եք կանոններին և գաղտնիության քաղաքականությանը";
+
+"chat_continue_section" = "Զրույց";
+"chat_continue_action" = "Շարունակել նոր հաշվով";
+"chat_continue_hint" = "Եթե մարդը կորցրել է հաշիվը և նորն է ստեղծել";
+"chat_continue_picker_title" = "Նոր հաշիվ";
+"chat_continue_picker_note" = "Ցանկում չկա՞։ Նախ ավելացրեք նոր հաշիվը նրա QR կոդով։";
+"chat_continue_added" = "Ավելացվել է %@";
+"chat_continue_title" = "Շարունակե՞լ զրույցը %@-ի հետ";
+"chat_continue_message" = "Արեք դա միայն եթե վստահ եք, որ նույն մարդն է՝ հանդիպել եք կամ խոսել։ Հաղորդագրությունները կմնան այստեղ, իսկ նորերը կգնան նոր հաշվին։ Նախկին հաղորդագրություններին պատասխանել կամ դրանք խմբագրել չի լինի։ Սա կարելի է չեղարկել։";
+"chat_continue_confirm" = "Շարունակել";
+"chat_continue_failed" = "Զրույցը չի փոխվել։ Փորձեք կրկին։";
+"chat_continues_line" = "Այստեղից՝ նոր հաշիվ";
+"chat_continues_with" = "Այժմ շարունակվում է %@-ի հետ";
+"chat_past_account_until" = "%1$@, մինչև %2$@";
+"chat_past_account_deleted" = "Ջնջված կոնտակտ";
+"chat_separate_action" = "Առանձնացնել նախկին հաշիվը";
+"chat_separate_title" = "Բաժանե՞լ զրույցները";
+"chat_separate_message" = "Նախկին հաշիվն իր հաղորդագրություններով կվերադառնա առանձին զրույց։ Նոր հաշվի հաղորդագրությունները կմնան այստեղ։";
+"chat_separate_confirm" = "Բաժանել";
+
+"shared_chat_give_action" = "Փոխանցել նամակագրությունը";
+"shared_chat_give_hint" = "Տալ նոր հաշվին նախկին հաղորդագրությունները";
+"shared_chat_take_action" = "Ստանալ մեր զրույցը";
+"shared_chat_take_hint" = "Եթե կորցրել եք հաշիվը, իսկ զրուցակցի մոտ հաղորդագրությունները մնացել են";
+"shared_chat_remove_action" = "Հեռացնել պատճենը";
+"shared_chat_copy_detail" = "%1$@-ից, հաղորդագրություններ՝ %2$d, %3$@ – %4$@";
+"shared_chat_remove_title" = "Հեռացնե՞լ պատճենը";
+"shared_chat_remove_message" = "Այսպես ստացված բոլոր հաղորդագրությունները, լուսանկարներն ու ֆայլերը կվերանան այս սարքից։ Այն, ինչ ինքներդ եք գրել և ստացել, կմնա։";
+"shared_chat_remove_confirm" = "Հեռացնել";
+"shared_chat_copy_line" = "Պատճեն՝ %@";
+"shared_chat_copy_end" = "Պատճենի վերջը";
+"shared_chat_copy_mark" = "Պատճեն";
+"shared_chat_give_intro" = "%@-ը կստանա նոր հաշվից առաջ փոխանակված հաղորդագրությունները։ Մյուս զրույցներն ու զանգերը չեն փոխանցվում։";
+"shared_chat_give_how" = "Եղեք իրար կողքի, նույն Wi‑Fi-ում։ Մյուս սարքում պետք է բացել ձեր քարտը → Ստանալ մեր զրույցը։ Սկանավորեք այնտեղ երևացող կոդը։";
+"shared_chat_size" = "Հաղորդագրություններ՝ %1$d, %2$@ – %3$@";
+"shared_chat_nothing" = "Փոխանցելու հաղորդագրություններ չկան։";
+"shared_chat_looking" = "Փնտրում ենք մյուս սարքը…";
+"shared_chat_not_seen" = "Սարքերը դեռ չեն տեսնում իրար։ Ստուգեք, որ երկուսն էլ նույն Wi‑Fi-ում են։ Հյուրերի և հանրային ցանցերը հաճախ բաժանում են սարքերը. այդ դեպքում կօգնի հեռախոսներից մեկի թեժ կետը։";
+"shared_chat_awaiting_title" = "Սպասում ենք պատասխանի";
+"shared_chat_awaiting" = "%@-ը տեսնում է, թե որքան եք տալիս, և որոշում է։ Դեռ ոչ մի հաղորդագրություն չի ուղարկվել։";
+"shared_chat_declined_title" = "Չի ընդունվել";
+"shared_chat_declined" = "Մյուս սարքում հաղորդագրությունները չեն ընդունվել։ Ոչինչ չի ուղարկվել։";
+"shared_chat_given_title" = "Փոխանցված է";
+"shared_chat_take_intro" = "Ցույց տվեք այս կոդը %@-ին անձամբ։ Նա բացում է ձեր քարտը → Փոխանցել նամակագրությունը և սկանավորում այն։ Երկու սարքերը պետք է լինեն նույն Wi‑Fi-ում։";
+"shared_chat_take_note" = "Կոդը ոչ ոքի մի ուղարկեք. այն թույլ է տալիս ձեզ հաղորդագրություններ փոխանցել։";
+"shared_chat_asked_title" = "Ընդունե՞լ այս հաղորդագրությունները";
+"shared_chat_asked_from" = "%@-ից";
+"shared_chat_asked_media" = "Լուսանկարներ և ֆայլեր՝ %@";
+"shared_chat_asked_note" = "Հնարավոր չէ ստուգել, որ դրանցում ոչինչ չի փոխվել։ Դրանք կնշվեն որպես պատճեն, և ամբողջ պատճենը կարող եք հետո հեռացնել այս մարդու քարտից։";
+"shared_chat_take" = "Ընդունել";
+"shared_chat_refuse" = "Չընդունել";
+"shared_chat_taken_title" = "Զրույցն այստեղ է";
+"shared_chat_count_messages" = "Հաղորդագրություններ՝ %d";
+"shared_chat_count_media" = "Լուսանկարներ և ֆայլեր՝ %d";
+"shared_chat_media_missing" = "Չներառված լուսանկարներ և ֆայլեր՝ %d։ Դրանք այլևս այս սարքում չեն կամ չափազանց մեծ են։";
+"shared_chat_added" = "Ավելացված հաղորդագրություններ՝ %d";
+"shared_chat_kept" = "Արդեն այստեղ էին՝ %d";
+"shared_chat_media_refused" = "Չհաջողվեց ավելացնել լուսանկարներ և ֆայլեր՝ %d";
+"shared_chat_partly" = "Արդեն ստացվածը կմնա։ Կրկնակի փոխանցումը կավելացնի մնացածը։";
+"shared_chat_failed_not_theirs" = "Այս կոդը %@-ի սարքից չէ։ Ոչինչ չի ուղարկվել։";
+"shared_chat_failed_not_a_code" = "Սա այն կոդը չէ։ Մյուս սարքում պետք է բացել ձեր քարտը → Ստանալ մեր զրույցը։";
+"shared_chat_failed_other_keys" = "Սերվերն այս սարքի համար այլ բանալիներ է նշում, քան նրա կոդը։ Բանալիները կարող են փոխարինված լինել. մի փոխանցեք հաղորդագրությունները։";
+"shared_chat_failed_not_from_them" = "Հաղորդագրություններն առաջարկողը %@-ի սարքը չէ։ Ոչինչ չի ավելացվել։";
+"shared_chat_failed_storage" = "Սարքում տեղը չի բավարարում, կամ պահոցը չի պատասխանում։";

@@ -24,6 +24,73 @@ final class OutboundFoldTests: XCTestCase {
 
     private struct Boom: Error {}
 
+    // MARK: - The device set the answer names
+
+    private func naming(_ devices: [String]) -> SendMessageResponse {
+        var answer = response("sent")
+        answer.recipientActiveDevices = devices
+        return answer
+    }
+
+    /// A multi-chunk copy is folded before anyone reads it, so a set the fold drops is a new device
+    /// nobody hears of, on exactly the messages big enough to have chunks.
+    func testTheFoldOverChunksKeepsTheNewestSetTheServerNamed() {
+        let folded = OutboundMessagePipeline.aggregate(
+            responses: [naming(["a"]), naming(["a", "b"]), response("sent")],
+            baseMessageId: base
+        )
+        XCTAssertEqual(folded.recipientActiveDevices, ["a", "b"])
+    }
+
+    /// The later copy's answer is the newer statement, and a copy that threw or a server that said
+    /// nothing must not erase what another copy's answer named.
+    func testTheAnswerIsTheLastCopyThatNamedASet() {
+        let named = DeviceSetAnswer.named(in: [
+            .init(deviceId: "a", response: naming(["a"]), error: nil),
+            .init(deviceId: "b", response: naming(["a", "b"]), error: nil),
+            .init(deviceId: "c", response: response("sent"), error: nil),
+            .init(deviceId: "d", response: nil, error: Boom())
+        ])
+        XCTAssertEqual(named, ["a", "b"])
+    }
+
+    func testAnAnswerThatNamesNothingSaysNothing() {
+        XCTAssertEqual(DeviceSetAnswer.named(in: [.init(deviceId: "a", response: response("sent"), error: nil)]), [])
+        XCTAssertFalse(DeviceSetAnswer.shouldAsk(named: [], alreadyAsked: nil))
+    }
+
+    /// One request per named set: a device the key server will not give us keeps the sets apart, and
+    /// asking on every message would spend the bundle budget. A set that changes is a new question.
+    func testTheSameNamedSetIsAskedAboutOnceAndAChangedOneAgain() {
+        XCTAssertTrue(DeviceSetAnswer.shouldAsk(named: ["a", "b"], alreadyAsked: nil))
+        XCTAssertFalse(DeviceSetAnswer.shouldAsk(named: ["a", "b"], alreadyAsked: ["a", "b"]))
+        XCTAssertTrue(DeviceSetAnswer.shouldAsk(named: ["a", "b", "c"], alreadyAsked: ["a", "b"]))
+    }
+
+    /// A device seen without a verdict gets one from the next message, even when the sets agree, as
+    /// they do once a first message has pinned it. Otherwise the alarm waits for a chat to open.
+    func testAMessageAsksToJudgeADeviceSeenWithoutAVerdict() {
+        XCTAssertEqual(
+            DeviceSetAnswer.setToJudge(kind: .message, named: ["a", "b"], planned: ["a"], unjudged: ["b"]),
+            ["a", "b"]
+        )
+        XCTAssertEqual(
+            DeviceSetAnswer.setToJudge(kind: .message, named: [], planned: ["a", "b"], unjudged: ["b"]),
+            ["a", "b"],
+            "A server that named nothing leaves the plan to ask about"
+        )
+    }
+
+    func testNothingIsAskedWithEveryDeviceJudged() {
+        XCTAssertNil(DeviceSetAnswer.setToJudge(kind: .message, named: ["a"], planned: ["a"], unjudged: []))
+    }
+
+    /// The receipt for a first message goes out right after it opens, to the very device that has
+    /// no verdict yet. Asking there would make receiving fetch.
+    func testAControlDoesNotAskToJudge() {
+        XCTAssertNil(DeviceSetAnswer.setToJudge(kind: .control, named: ["a", "b"], planned: ["a", "b"], unjudged: ["b"]))
+    }
+
     // MARK: - At least one device accepted
 
     /// The message is in the mailbox, so the row says sent; the device that was not reached is
@@ -119,47 +186,5 @@ final class OutboundFoldTests: XCTestCase {
         )
         XCTAssertFalse(copy.accepted)
         XCTAssertEqual(copy.response?.errorCode, "x")
-    }
-}
-
-/// The stored ciphertexts a retry re-sends, and the device each is bound to.
-final class OutgoingWirePayloadStoreDeviceTests: XCTestCase {
-
-    private let base = "d4c1e7f2-6f31-4d6c-9c58-6c1c0f7d2a11"
-
-    override func tearDown() {
-        OutgoingWirePayloadStore.shared.remove(baseMessageId: base)
-        super.tearDown()
-    }
-
-    /// Each chunk comes back with the device it was encrypted for, chunk index first and wire id
-    /// second — so a retry re-seals every copy to the right key and sends them in one order.
-    ///
-    /// Mutation: drop `devices` from `Entry` — every `recipientDeviceId` reads nil and this reddens.
-    func testChunksRememberTheirDeviceAndComeBackInAFixedOrder() {
-        let store = OutgoingWirePayloadStore.shared
-        store.saveChunk(baseMessageId: base, chunkMessageId: "\(base)-fd-aaaa-c1", wirePayload: Data([1]), recipientDeviceId: "devA")
-        store.saveChunk(baseMessageId: base, chunkMessageId: "\(base)-fd-bbbb", wirePayload: Data([2]), recipientDeviceId: "devB")
-        store.saveChunk(baseMessageId: base, chunkMessageId: "\(base)-fd-aaaa", wirePayload: Data([3]), recipientDeviceId: "devA")
-        store.saveChunk(baseMessageId: base, chunkMessageId: "\(base)-fd-bbbb-c1", wirePayload: Data([4]), recipientDeviceId: "devB")
-
-        let chunks = store.loadChunks(baseMessageId: base) ?? []
-        XCTAssertEqual(chunks.map(\.chunkMessageId), [
-            "\(base)-fd-aaaa", "\(base)-fd-bbbb", "\(base)-fd-aaaa-c1", "\(base)-fd-bbbb-c1"
-        ])
-        XCTAssertEqual(chunks.map(\.recipientDeviceId), ["devA", "devB", "devA", "devB"])
-        XCTAssertEqual(chunks.map { $0.wirePayload.first }, [3, 2, 1, 4])
-    }
-
-    /// A chunk stored without a device — the pre-2026-09-22 entry shape — still loads, with the
-    /// device unknown rather than the entry refused. The retry then takes the pinned device,
-    /// which is the only one that shape ever encrypted for.
-    func testAChunkWithoutADeviceStillLoads() {
-        let store = OutgoingWirePayloadStore.shared
-        store.saveChunk(baseMessageId: base, chunkMessageId: base, wirePayload: Data([9]), recipientDeviceId: nil)
-        let chunks = store.loadChunks(baseMessageId: base) ?? []
-        XCTAssertEqual(chunks.count, 1)
-        XCTAssertNil(chunks.first?.recipientDeviceId)
-        XCTAssertEqual(chunks.first?.wirePayload, Data([9]))
     }
 }

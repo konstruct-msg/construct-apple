@@ -47,6 +47,7 @@ final class NativeVeilRuntime: VeilProxyRuntime {
         // bearer ticket above when both are present. Empty until bootstrap completes.
         let capabilityV2 = (VeilProxyStore.veilFrontEnabled ? relay.veilCapabilityV2 : nil) ?? ""
         let veilSkHex = (VeilProxyStore.veilFrontEnabled ? relay.veilSkHex : nil) ?? ""
+        let scoringKey = VeilScoringKeyStore.shared.scoringKey
 
         // Diagnose veil_start=-1 failures by logging what we hand to Rust.
         // Empty bundle/SPKI/SNI are the most common causes of fail-before-network
@@ -86,24 +87,29 @@ final class NativeVeilRuntime: VeilProxyRuntime {
                                     capabilityV2.withCString { capV2Ptr in
                                         veilSkHex.withCString { skPtr in
                                             withScoresPath(scoresPath) { scoresPtr in
-                                                fingerprint.withUnsafeBytes { fpBuf -> Int32 in
-                                                    let fpBase = fpBuf.bindMemory(to: UInt8.self).baseAddress
-                                                    let req = VeilStartRequest(
-                                                        relay_addr: addrPtr,
-                                                        bundle: bundlePtr,
-                                                        tls_sni: sniPtr,
-                                                        spki_hex: spkiPtr,
-                                                        host_header: hostPtr,
-                                                        wt_base_path: wtPathPtr,
-                                                        network_fingerprint: fpBase,
-                                                        network_fingerprint_len: fingerprint.count,
-                                                        allowed_methods: Self.allowedMethodsBitmask,
-                                                        scores_path: scoresPtr,
-                                                        veil_front_ticket_b64: ticketPtr,
-                                                        veil_capability_v2_b64: capV2Ptr,
-                                                        veil_sk_hex: skPtr
-                                                    )
-                                                    return veil_start(req, &out)
+                                                scoringKey.withUnsafeBytes { scoreKeyBuf -> Int32 in
+                                                    fingerprint.withUnsafeBytes { fpBuf -> Int32 in
+                                                        let fpBase = fpBuf.bindMemory(to: UInt8.self).baseAddress
+                                                        let scoreKeyBase = scoreKeyBuf.bindMemory(to: UInt8.self).baseAddress
+                                                        let req = VeilStartRequest(
+                                                            relay_addr: addrPtr,
+                                                            bundle: bundlePtr,
+                                                            tls_sni: sniPtr,
+                                                            spki_hex: spkiPtr,
+                                                            host_header: hostPtr,
+                                                            wt_base_path: wtPathPtr,
+                                                            network_fingerprint: fpBase,
+                                                            network_fingerprint_len: fingerprint.count,
+                                                            allowed_methods: Self.allowedMethodsBitmask,
+                                                            scores_path: scoresPtr,
+                                                            veil_front_ticket_b64: ticketPtr,
+                                                            veil_capability_v2_b64: capV2Ptr,
+                                                            veil_sk_hex: skPtr,
+                                                            scoring_key: scoreKeyBase,
+                                                            scoring_key_len: scoringKey.count
+                                                        )
+                                                        return veil_start(req, &out)
+                                                    }
                                                 }
                                             }
                                         }
@@ -120,7 +126,7 @@ final class NativeVeilRuntime: VeilProxyRuntime {
             // Surface the real failing stage (Rust collapses everything to rc=-1).
             var errBuf = [CChar](repeating: 0, count: 256)
             let errLen = veil_last_error(&errBuf, errBuf.count)
-            let reason = errLen > 0 ? String(cString: errBuf) : nil
+            let reason = errLen > 0 ? String(decoding: errBuf.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self) : nil
             Log.error("VEIL FFI start failed rc=\(rc) port=\(out.port) → \(reason ?? "(no detail)")", category: "VEIL")
             return .failure(rc == 2 ? .networkUnreachable : .startFailed(code: rc, reason: reason))
         }
@@ -133,81 +139,6 @@ final class NativeVeilRuntime: VeilProxyRuntime {
     func stop() {
         // Coordinator FFI: stops both the unified path and any legacy proxy.
         _ = veil_stop()
-    }
-
-    func isAlive() -> Bool {
-        veil_is_alive() != 0
-    }
-
-    // MARK: - Legacy per-method API (mock surface only)
-
-    func start(_ request: VeilTransportRequest) -> Result<UInt16, VeilProxyRuntimeError> {
-        var port: UInt16 = 0
-        let result: Int32
-
-        switch request {
-        case .webTunnel(let address, let sni, let spki, let hostHeader, let bridgeCert, let wtBasePath):
-            result = address.withCString { addrPtr in
-                sni.withCString { sniPtr in
-                    spki.withCString { spkiPtr in
-                        hostHeader.withCString { hostPtr in
-                            bridgeCert.withCString { bridgeCertPtr in
-                                wtBasePath.withCString { basePathPtr in
-                                    veil_proxy_start_webtunnel(addrPtr, sniPtr, spkiPtr, hostPtr, bridgeCertPtr, basePathPtr, &port)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-        case .tlsPinned(let bridgeLine, let address, let sni, let spki, let profile):
-            result = bridgeLine.withCString { blPtr in
-                address.withCString { addrPtr in
-                    sni.withCString { sniPtr in
-                        spki.withCString { spkiPtr in
-                            profile.withCString { profPtr in
-                                veil_proxy_start_tls_profiled(blPtr, addrPtr, sniPtr, spkiPtr, profPtr, &port)
-                            }
-                        }
-                    }
-                }
-            }
-
-        case .tlsUnpinned(let bridgeLine, let address, let sni):
-            result = bridgeLine.withCString { blPtr in
-                address.withCString { addrPtr in
-                    sni.withCString { sniPtr in
-                        veil_proxy_start_tls(blPtr, addrPtr, sniPtr, &port)
-                    }
-                }
-            }
-
-        case .plainObfs4(let bridgeLine, let address):
-            result = bridgeLine.withCString { blPtr in
-                address.withCString { addrPtr in
-                    veil_proxy_start(blPtr, addrPtr, &port)
-                }
-            }
-        }
-
-        guard result == 0, port > 0 else {
-            return .failure(result == 2 ? .networkUnreachable : .startFailed(code: result, reason: nil))
-        }
-        return .success(port)
-    }
-
-    func startSecondary(bridgeLine: String, address: String) -> Result<UInt16, VeilProxyRuntimeError> {
-        var port: UInt16 = 0
-        let result = bridgeLine.withCString { blPtr in
-            address.withCString { addrPtr in
-                veil_proxy_start(blPtr, addrPtr, &port)
-            }
-        }
-        guard result == 0, port > 0 else {
-            return .failure(result == 2 ? .networkUnreachable : .startFailed(code: result, reason: nil))
-        }
-        return .success(port)
     }
 
     // MARK: - Helpers

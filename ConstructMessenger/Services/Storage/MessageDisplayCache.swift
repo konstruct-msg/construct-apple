@@ -13,7 +13,9 @@ import CoreData
 /// or from legacy `decryptedContent` for unmigrated rows.
 ///
 /// UI text edge: `plaintext(for:)` decodes via `LocalMessagePayload` (E1/E2).
-final class MessageDisplayCache {
+/// `@unchecked`: the state is `cache`, thread-safe but not annotated in this SDK, and `reported`,
+/// read and written only under `reportedLock`.
+final class MessageDisplayCache: @unchecked Sendable {
 
     static let shared = MessageDisplayCache()
 
@@ -69,16 +71,31 @@ final class MessageDisplayCache {
         }
 
         let encrypted = message.encryptedContent
-        guard let keyRef = message.contentKeyRef,
-              let key = MessageKeyStore.shared.fetch(messageId: keyRef),
-              !encrypted.isEmpty,
-              let plainData = try? MessageStorageCrypto.decrypt(ciphertext: encrypted, key: key)
-        else {
-            return Data()
+        guard let keyRef = message.contentKeyRef else { return unreadable(id, "no key ref") }
+        guard !encrypted.isEmpty else { return unreadable(id, "no ciphertext") }
+        guard let key = MessageKeyStore.shared.fetch(messageId: keyRef) else {
+            return unreadable(id, LocalStoreKey.current() == nil ? "store key unreadable" : "no key in MessageKeyStore")
+        }
+        guard let plainData = try? MessageStorageCrypto.decrypt(ciphertext: encrypted, key: key) else {
+            return unreadable(id, "ciphertext does not open")
         }
 
         cache.setObject(WipedOnRelease(plainData), forKey: id as NSString)
         return plainData
+    }
+
+    private let reportedLock = NSLock()
+    private var reported = Set<String>()
+
+    /// An empty body, said once per message. This branch was silent, and a retry that found a
+    /// 74-character text "unrecoverable" could not tell which link failed (TODO 165). A row with
+    /// no body renders on every redraw, hence once.
+    private func unreadable(_ messageId: String, _ reason: String) -> Data {
+        let first = reportedLock.withLock { reported.insert(messageId).inserted }
+        if first {
+            Log.error("MessageDisplayCache: body of \(messageId.prefix(8))… unreadable — \(reason)", category: "Storage")
+        }
+        return Data()
     }
 
     /// Decoded local payload (media album / text / legacy JSON).
@@ -119,7 +136,7 @@ final class MessageDisplayCache {
         if let cached = cache.object(forKey: messageId as NSString) {
             return cached.data
         }
-        guard let record = try? store.message(messageId) else { return Data() }
+        guard let record = Self.record(messageId, store: store) else { return Data() }
         hold(record)
         return record.body
     }
@@ -129,9 +146,15 @@ final class MessageDisplayCache {
         if let cached = cache.object(forKey: field.key(messageId) as NSString) {
             return Self.unmark(cached.data)
         }
-        guard let record = try? store.message(messageId) else { return nil }
+        guard let record = Self.record(messageId, store: store) else { return nil }
         hold(record)
         return field == .transcript ? record.transcript : record.replyQuote
+    }
+
+    /// The row a screen shows: a message, or a note drawn as one (`NoteRow`).
+    private static func record(_ rowId: String, store: any MessageStore) -> MessageRecord? {
+        guard let noteId = NoteRow.noteId(rowId) else { return try? store.message(rowId) }
+        return (try? LocalRepositories.notes.note(noteId)).flatMap { $0 }.map { MessageRecord(note: $0) }
     }
 
     /// What a transcript read already decrypted, so the rows it lists open without a second read.
@@ -158,7 +181,8 @@ final class MessageDisplayCache {
 /// `evictAll` (which `UnsealedMemory` calls when the app leaves the screen) and under memory
 /// pressure. `NSCache` frees an `NSData` without zeroing it, which left message text readable in
 /// released memory. Only this copy is wiped: a reader that took the bytes keeps its own.
-final class WipedOnRelease {
+/// `@unchecked`: `data` is written only by `init` and `deinit`, when nothing else holds the object.
+final class WipedOnRelease: @unchecked Sendable {
     private(set) var data: Data
 
     init(_ data: Data) {

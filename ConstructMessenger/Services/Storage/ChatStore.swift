@@ -49,8 +49,20 @@ protocol ChatStore: Sendable {
     /// The chat with `peerId`, if there is one.
     func chat(withPeer peerId: String) throws -> ChatRecord?
 
+    /// The chat to show for an account: its own, or the one that went on from it with another
+    /// account. Then `peerId` is another: a message from `accountId` does not go there, nor
+    /// anything to it.
+    func chat(ofAccount accountId: String) throws -> ChatRecord?
+
+    /// The accounts the chat was with before, the earliest first.
+    func continuations(_ id: String) throws -> [LocalChatContinuation]
+
     /// Pinned first, then most recent, chats with no message last; id breaks ties.
     func chats() throws -> [ChatRecord]
+
+    /// The oldest message the chat's unread count covers: where the "new messages" line stands
+    /// (`first_unread`). `nil` when nothing is unread — asked before the count is set to zero.
+    func firstUnread(_ id: String) throws -> LocalMessagePlace?
 
     /// The ids of chats written or deleted, once per save. Subscribe before the first read, or a
     /// write between the two is missed.
@@ -62,19 +74,44 @@ protocol ChatStore: Sendable {
     /// must exist — it is `ContactStore`'s to write.
     @discardableResult func insert(_ chat: ChatRecord) throws -> Bool
 
-    /// Moves the preview unless the one shown is newer; an equal time moves it — outgoing times
-    /// are whole seconds, and a message sent in the preview's second must still show.
-    @discardableResult func advancePreview(_ id: String, text: String, time: Date) throws -> Bool
-    /// Sets the preview whatever it was — after a deletion; both `nil` when no message is left.
+    /// Sets the preview. What it shows is the transcript's to say, in the server's order
+    /// (`MessagePersistenceService.refreshPreview`) — never decided here by a message's own time,
+    /// which is the sender's clock. Both `nil` when no message is left.
     @discardableResult func setPreview(_ id: String, text: String?, time: Date?) throws -> Bool
     @discardableResult func incrementUnread(_ id: String) throws -> Bool
     @discardableResult func setUnread(_ id: String, _ count: Int) throws -> Bool
     @discardableResult func setPinned(_ id: String, _ pinned: Bool) throws -> Bool
     /// The chat and its messages. The contact stays.
     func delete(_ id: String) throws
+
+    /// The person says their contact has a new account: the chat goes on with `accountId`
+    /// (`continue_chat`). False when there is no such chat or contact, or it is with them already.
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool
+
+    /// Takes a past account out again with its messages; nil when the chat was never with it. Both
+    /// previews are left without a text (`ChatContinuation.separate` sets them).
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats?
+
+    /// What contacts handed over into this chat (`SharedChat`).
+    func copies(_ id: String) throws -> [LocalChatCopy]
+
+    /// Takes everything `contact` handed over out again. The preview and the files it names are the
+    /// caller's (`ChatContinuation.removeCopy`).
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy?
 }
 
 extension ChatStore {
+    /// Core Data's chats have no line: it comes with the move to `construct.db`.
+    func firstUnread(_ id: String) throws -> LocalMessagePlace? { nil }
+
+    // Nor does a Core Data chat go on with another account.
+    func chat(ofAccount accountId: String) throws -> ChatRecord? { try chat(withPeer: accountId) }
+    func continuations(_ id: String) throws -> [LocalChatContinuation] { [] }
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool { false }
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? { nil }
+    func copies(_ id: String) throws -> [LocalChatCopy] { [] }
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy? { nil }
+
     /// The chat with `peerId`, added if there is none. A new one shows `now` as its time, so a
     /// chat just opened sits at the top of the list before anything is said in it; an existing
     /// one with no time gets `now` too, for the same reason.
@@ -179,15 +216,6 @@ final class CoreDataChatStore: ChatStore, @unchecked Sendable {
         }
     }
 
-    func advancePreview(_ id: String, text: String, time: Date) throws -> Bool {
-        try update(id) { chat in
-            if let current = chat.lastMessageTime, time < current { return false }
-            chat.lastMessageText = text
-            chat.lastMessageTime = time
-            return true
-        }
-    }
-
     func setPreview(_ id: String, text: String?, time: Date?) throws -> Bool {
         try update(id) { $0.lastMessageText = text; $0.lastMessageTime = time; return true }
     }
@@ -208,8 +236,7 @@ final class CoreDataChatStore: ChatStore, @unchecked Sendable {
         try run { context in
             guard let chat = try Self.row(id, in: context) else { return }
             // `messages` cascades and `otherUser` nullifies: the transcript goes, the contact stays.
-            context.delete(chat)
-            try context.saveOrThrow(category: "Chats")
+            try CoreDataMessageDeletion.delete([chat], in: context, category: "Chats")
         }
     }
 
@@ -244,6 +271,8 @@ final class CoreDataChatStore: ChatStore, @unchecked Sendable {
 
     private func run<T>(_ body: (NSManagedObjectContext) throws -> T) throws -> T {
         let context = container.newBackgroundContext()
+        // `performAndWait` runs the body synchronously while this call waits, so it cannot outlive it.
+        nonisolated(unsafe) let body = body
         return try context.performAndWait { try body(context) }
     }
 }
@@ -295,8 +324,20 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
         try store.chatForPeer(peerId: peerId).map(ChatRecord.init)
     }
 
+    func chat(ofAccount accountId: String) throws -> ChatRecord? {
+        try store.chatOfAccount(accountId: accountId).map(ChatRecord.init)
+    }
+
+    func continuations(_ id: String) throws -> [LocalChatContinuation] {
+        try store.chatContinuations(chatId: id)
+    }
+
     func chats() throws -> [ChatRecord] {
         try store.chats().map(ChatRecord.init)
+    }
+
+    func firstUnread(_ id: String) throws -> LocalMessagePlace? {
+        try store.firstUnread(id: id)
     }
 
     // MARK: Writes
@@ -304,10 +345,6 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
     /// A peer with no contact row is the crate's foreign key refusing, thrown as it comes.
     func insert(_ chat: ChatRecord) throws -> Bool {
         try store.insertChat(chat: chat.local) == .inserted
-    }
-
-    func advancePreview(_ id: String, text: String, time: Date) throws -> Bool {
-        try store.advanceChatPreview(id: id, text: text, time: time.unixMs)
     }
 
     func setPreview(_ id: String, text: String?, time: Date?) throws -> Bool {
@@ -328,5 +365,24 @@ final class LocalStoreChatStore: ChatStore, @unchecked Sendable {
 
     func delete(_ id: String) throws {
         try store.deleteChat(id: id)
+        session.collectPhotoFiles()
+    }
+
+    func continueChat(_ id: String, with accountId: String, at date: Date) throws -> Bool {
+        try store.continueChat(chatId: id, accountId: accountId, atMs: date.unixMs) == .continued
+    }
+
+    func separate(_ pastAccount: String, from id: String) throws -> LocalSeparatedChats? {
+        try store.undoChatContinuation(chatId: id, pastAccount: pastAccount)
+    }
+
+    func copies(_ id: String) throws -> [LocalChatCopy] {
+        try store.chatCopies(chatId: id)
+    }
+
+    func removeCopy(from contact: String, in id: String) throws -> LocalRemovedCopy? {
+        let removed = try store.removeChatCopy(chatId: id, fromAccount: contact)
+        session.collectPhotoFiles()
+        return removed
     }
 }

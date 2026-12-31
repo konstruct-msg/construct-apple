@@ -25,8 +25,14 @@ protocol ProxyEffector: Sendable {
     /// Tear down the proxy unconditionally. No-op if already stopped.
     func stop() async
 
+    /// Count a failure against a front, so the next `start()` prefers another one.
+    func demote(relay address: String) async
+
     /// Replace the relay candidate set (e.g. after a manifest refresh from the server).
     func updateRelays(_ relays: [VeilRelay]) async
+
+    /// Another network: what failed on the one before says nothing about this one.
+    func networkChanged() async
 }
 
 // MARK: - Channel effector
@@ -38,6 +44,9 @@ protocol ChannelEffector: Sendable {
 
     /// Configure the local VEIL proxy port (nil to clear / use direct).
     func setVeilPort(_ port: UInt16?) async
+
+    /// A front is being brought up (true), or that is over: it came, or none did.
+    func setVeilComingUp(_ comingUp: Bool) async
 }
 
 // MARK: - UI effector

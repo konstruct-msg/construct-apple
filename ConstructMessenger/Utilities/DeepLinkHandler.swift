@@ -12,13 +12,14 @@ enum DeepLinkType: Equatable {
     case openChat(chatId: String)
 }
 
+@MainActor
 @Observable
 class DeepLinkHandler {
     var deepLink: DeepLinkType?
 
     // Function to handle URL manually, e.g., from AppDelegate or onOpenURL
     func handleURL(_ url: URL) -> Bool {
-        Log.debug("DeepLinkHandler: Attempting to handle URL: \(url.absoluteString)", category: "DeepLink")
+        Log.debug("DeepLinkHandler: Attempting to handle URL: \(Log.link(url))", category: "DeepLink")
 
         // veil-front access config: konstruct://veil-config?d=<signed base64url blob>.
         // Verified + stored by VeilConfigImporter; never reaches the contact parser.
@@ -40,13 +41,13 @@ class DeepLinkHandler {
         Task {
             do {
                 let contactInfo = try await LinkParser.parseContactLink(url)
-                Log.info("DeepLinkHandler: Successfully parsed contact deep link - userId: \(contactInfo.userId), username: \(contactInfo.username)", category: "DeepLink")
+                Log.info("DeepLinkHandler: Successfully parsed contact deep link - userId: \(contactInfo.userId), username: \(Log.presence(contactInfo.username))", category: "DeepLink")
                 await MainActor.run {
                     self.deepLink = .contact(contactInfo)
                     Log.debug("DeepLinkHandler: deepLink property set to: \(String(describing: self.deepLink))", category: "DeepLink")
                 }
             } catch {
-                Log.error("DeepLinkHandler: Failed to parse deep link \(url.absoluteString): \(error.localizedDescription)", category: "DeepLink")
+                Log.error("DeepLinkHandler: Failed to parse deep link \(Log.link(url)): \(error.localizedDescription)", category: "DeepLink")
                 await MainActor.run {
                     self.deepLink = nil
                     // `LinkParser` produces a fully localized ContactLinkError for every
@@ -79,7 +80,7 @@ class DeepLinkHandler {
 
     /// Extract the signed config blob from a `konstruct://veil-config?d=<blob>` URL,
     /// or nil if the URL is not a veil-config link.
-    static func veilConfigBlob(from url: URL) -> String? {
+    nonisolated static func veilConfigBlob(from url: URL) -> String? {
         guard url.scheme?.lowercased() == "konstruct" else { return nil }
         // Accept the marker as host (konstruct://veil-config?d=…) or first path
         // component (konstruct:///veil-config?d=…), to tolerate URL formatting.

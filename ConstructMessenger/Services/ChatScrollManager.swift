@@ -117,6 +117,9 @@ class ChatScrollManager {
         }
     }
 
+    /// See `TranscriptViewportOwning`.
+    var endsBeforeNewest = false
+
     // MARK: - Observed UI State
     // Only properties that should invalidate ChatView belong here.
 
@@ -239,6 +242,10 @@ class ChatScrollManager {
     /// `visibleContentFraction`.
     @ObservationIgnored
     private(set) var visibleMinY: CGFloat = 0
+
+    /// An older page was asked for and the viewport has not been away from the top since
+    /// (``takeOlderPage(isLoadingMore:hasMoreMessages:)``).
+    @ObservationIgnored private var olderPageTakenAtThisTop = false
 
     /// Whether ``visibleMinY`` above holds a measurement rather than its initial value.
     ///
@@ -449,12 +456,11 @@ class ChatScrollManager {
     }
 
     /// Apply the pure ``countChangeAction`` decision — one entry for transcript length changes.
-    func handleTranscriptCountChange(oldCount: Int, newCount: Int, searchActive: Bool) {
+    func handleTranscriptCountChange(oldCount: Int, newCount: Int) {
         switch Self.countChangeAction(
             oldCount: oldCount,
             newCount: newCount,
             autoScrollOn: shouldScrollToBottom,
-            searchActive: searchActive,
             isOpening: isOpening
         ) {
         case .none:
@@ -484,6 +490,13 @@ class ChatScrollManager {
         guard let proxy = proxy else {
             return
         }
+        cancelFollow()
+        shouldScrollToBottom = false
+        openingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(PinPolicy.openingSettleMs))
+            guard !Task.isCancelled else { return }
+            self?.readPosition()
+        }
 
         if animated {
             withAnimation(.easeOut(duration: 0.3)) {
@@ -494,6 +507,41 @@ class ChatScrollManager {
         }
 
         Log.debug("Scrolled to message: \(messageId)", category: "ChatScrollManager")
+    }
+
+    /// Rows that have just been read are put on screen at `target`, and stay there while the layout
+    /// settles: the opening series with another address than the tail, stopped by a finger the same
+    /// way (`endOpening`).
+    func open(at target: String, holding messageId: String, anchor: UnitPoint) {
+        cancelFollow()
+        shouldScrollToBottom = false
+        isOpening = true
+        pinTask = Task { @MainActor [weak self] in
+            for ms in PinPolicy.delays(for: .opening) {
+                try? await Task.sleep(for: .milliseconds(ms))
+                guard !Task.isCancelled, let self, self.isOpening else { return }
+                self.proxy?.scrollTo(target, anchor: anchor)
+            }
+        }
+        openingTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(PinPolicy.openingSettleMs))
+            guard !Task.isCancelled else { return }
+            self?.isOpening = false
+            self?.readPosition()
+        }
+    }
+
+    /// Whatever was on its way to the tail stops: the reader is taken elsewhere.
+    private func cancelFollow() {
+        openingTask?.cancel()
+        pinTask?.cancel()
+        followTask?.cancel()
+        animatedScrollTask?.cancel()
+    }
+
+    /// The flags from where the viewport is, when nothing will move and report it.
+    private func readPosition() {
+        updateScrollOffset(distanceFromBottom: distanceFromBottom, contentFits: contentFits)
     }
 
     /// Update scroll metrics (from `onScrollGeometryChange`).
@@ -545,7 +593,7 @@ class ChatScrollManager {
 
     /// Report the newest message appearing or leaving, and recover if auto-scroll is anchored to a
     /// place the transcript has vacated. See `shouldRecoverStrandedViewport`.
-    func noteLastMessageVisible(_ visible: Bool, searchActive: Bool, now: Date = Date()) {
+    func noteLastMessageVisible(_ visible: Bool, now: Date = Date()) {
         isLastMessageVisible = visible
         if visible {
             newestHiddenSince = nil
@@ -560,13 +608,13 @@ class ChatScrollManager {
             absenceRecheckTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(UInt64(Self.newestMessageAbsenceGrace * 1000) + 50))
                 guard !Task.isCancelled, let self, !self.isLastMessageVisible else { return }
-                self.evaluateStrandedViewport(searchActive: searchActive)
+                self.evaluateStrandedViewport()
             }
         }
-        evaluateStrandedViewport(searchActive: searchActive, now: now)
+        evaluateStrandedViewport(now: now)
     }
 
-    private func evaluateStrandedViewport(searchActive: Bool, now: Date = Date()) {
+    private func evaluateStrandedViewport(now: Date = Date()) {
         let fraction = Self.visibleContentFraction(
             contentHeight: contentHeight,
             visibleMinY: visibleMinY,
@@ -580,8 +628,7 @@ class ChatScrollManager {
             distanceFromBottom: distanceFromBottom,
             contentFits: contentFits,
             autoScrollOn: shouldScrollToBottom,
-            isOpening: isOpening,
-            searchActive: searchActive
+            isOpening: isOpening
         ) else { return }
         Log.debug(
             "SCROLL_RECOVER: mode=\(viewportMode), newest off screen for \(String(format: "%.1f", hiddenFor))s, \(Int(fraction * 100))% of the viewport shows transcript (contentHeight=\(Int(contentHeight))pt fromBottom=\(Int(distanceFromBottom)) fits=\(contentFits)) — re-pinning",
@@ -625,6 +672,7 @@ class ChatScrollManager {
         if let newVisibleMinY, newVisibleMinY.isFinite {
             visibleMinY = newVisibleMinY
             hasMeasuredViewportTop = true
+            if newVisibleMinY > Threshold.nearTop { olderPageTakenAtThisTop = false }
         }
 
         let next = Self.flags(
@@ -633,7 +681,8 @@ class ChatScrollManager {
             contentFits: contentFits,
             keyboardVisible: isKeyboardVisible,
             userIsDragging: isUserDragging,
-            isOpening: isOpening
+            isOpening: isOpening,
+            endsBeforeNewest: endsBeforeNewest
         )
         if next.autoScroll != shouldScrollToBottom {
             shouldScrollToBottom = next.autoScroll
@@ -674,11 +723,10 @@ class ChatScrollManager {
         isOpening: Bool,
         contentFits: Bool,
         visibleMinY: CGFloat,
-        isSearchActive: Bool,
         isLoadingMore: Bool,
         hasMoreMessages: Bool
     ) -> Bool {
-        guard hasMoreMessages, !isLoadingMore, !isSearchActive else { return false }
+        guard hasMoreMessages, !isLoadingMore else { return false }
         // Before the first tick `contentFits` is also just its initial `false`, so this guard
         // sits above both branches on purpose: neither input means anything yet.
         guard hasMeasuredViewportTop else { return false }
@@ -687,10 +735,9 @@ class ChatScrollManager {
         return visibleMinY <= Threshold.nearTop
     }
 
-    /// Instance view of ``shouldLoadOlderHistory(isOpening:contentFits:visibleMinY:isSearchActive:isLoadingMore:hasMoreMessages:)``
+    /// Instance view of ``shouldLoadOlderHistory(isOpening:contentFits:visibleMinY:isLoadingMore:hasMoreMessages:)``
     /// over the last geometry tick.
     func shouldLoadOlderHistory(
-        isSearchActive: Bool,
         isLoadingMore: Bool,
         hasMoreMessages: Bool
     ) -> Bool {
@@ -699,10 +746,24 @@ class ChatScrollManager {
             isOpening: isOpening,
             contentFits: contentFits,
             visibleMinY: visibleMinY,
-            isSearchActive: isSearchActive,
             isLoadingMore: isLoadingMore,
             hasMoreMessages: hasMoreMessages
         )
+    }
+
+    /// Whether to load one older page now — and if so, that page is this visit's to the top.
+    ///
+    /// The geometry that asked is still the last one known when the page lands: the first tick
+    /// after it carries the new height and the old offset, so it reads "at the top" again and asked
+    /// for another page, and that one for the next — 25 pages in one visit on Desktop
+    /// (2026-12-22). A visit ends when the viewport is measured away from the top; until then the
+    /// answer is no. A transcript that fits on screen has no top to leave and keeps filling.
+    func takeOlderPage(isLoadingMore: Bool, hasMoreMessages: Bool) -> Bool {
+        guard shouldLoadOlderHistory(isLoadingMore: isLoadingMore, hasMoreMessages: hasMoreMessages) else { return false }
+        if contentFits { return true }
+        guard !olderPageTakenAtThisTop else { return false }
+        olderPageTakenAtThisTop = true
+        return true
     }
 
     /// What the two observed flags become for a given scroll geometry.
@@ -719,8 +780,11 @@ class ChatScrollManager {
         contentFits: Bool,
         keyboardVisible: Bool,
         userIsDragging: Bool,
-        isOpening: Bool
+        isOpening: Bool,
+        endsBeforeNewest: Bool = false
     ) -> ScrollFlags {
+        // The end on screen is not the newest message, however near.
+        if endsBeforeNewest { return ScrollFlags(autoScroll: false, showJumpButton: !isOpening) }
         if contentFits {
             return ScrollFlags(autoScroll: true, showJumpButton: false)
         }
@@ -771,8 +835,8 @@ class ChatScrollManager {
     /// visibility rather than distance: an inset chat has a legitimately negative
     /// `distanceFromBottom`, so any numeric cutoff would move with the composer.
     ///
-    /// Not applied while opening — the corrective pin series owns that window — nor while search
-    /// is active, where the transcript is deliberately elsewhere.
+    /// Not applied while opening — the corrective pin series owns that window.
+    ///
     /// Below this share of the viewport showing transcript, the screen reads as empty and the
     /// position is wrong whatever the row callbacks say. A **ratio**, not a point count, so it is
     /// immune to the composer and keyboard insets — those are a fraction of a screen, never half of
@@ -812,10 +876,9 @@ class ChatScrollManager {
         distanceFromBottom: CGFloat,
         contentFits: Bool,
         autoScrollOn: Bool,
-        isOpening: Bool,
-        searchActive: Bool
+        isOpening: Bool
     ) -> Bool {
-        guard autoScrollOn, !isOpening, !searchActive else { return false }
+        guard autoScrollOn, !isOpening else { return false }
         // `autoScrollOn` is not proof that the viewport is at the bottom. While the keyboard is up
         // the flags deliberately latch (`flags(current:…)` returns `current` unchanged rather than
         // read a transient distance), so a person who scrolls up to read history keeps auto-scroll
@@ -887,10 +950,9 @@ class ChatScrollManager {
         oldCount: Int,
         newCount: Int,
         autoScrollOn: Bool,
-        searchActive: Bool,
         isOpening: Bool
     ) -> CountChangeAction {
-        guard newCount > 0, !searchActive else { return .none }
+        guard newCount > 0 else { return .none }
         if oldCount == 0 { return .openTranscript }
         guard autoScrollOn else { return .none }
         if isOpening { return .correctivePin }

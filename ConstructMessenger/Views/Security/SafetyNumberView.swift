@@ -1,18 +1,27 @@
 import SwiftUI
-import CryptoKit
 
 /// Full-screen Safety Number verification view.
 ///
-/// Both parties compute the same 60-digit fingerprint from their device IDs.
-/// An adversary performing a MITM attack would have a different device ID,
-/// causing the Safety Numbers to mismatch.
+/// With an account key on the contact's side, two numbers: our account's and theirs, each read from
+/// the key (`SafetyNumberModel`). Comparing them is what takes a new key of the contact's.
 ///
-/// One number per device of the contact: a session is a ratchet between two devices, and a
+/// Without one, both parties compute the same 60-digit fingerprint from their device IDs: one number
+/// per device of the contact: a session is a ratchet between two devices, and a
 /// substituted key is a device of its own — comparing one device says nothing about the others
 /// (`decisions/a-new-device-is-the-security-event.md`).
 struct SafetyNumberView: View {
-    let theirDeviceIds: [String]
     let theirDisplayName: String
+    @State private var model: SafetyNumberModel
+    private var theirDeviceIds: [String] { model.deviceIds }
+
+    init(contactId: String, theirDisplayName: String) {
+        self.init(model: SafetyNumberModel(contactId: contactId), theirDisplayName: theirDisplayName)
+    }
+
+    init(model: SafetyNumberModel, theirDisplayName: String) {
+        _model = State(initialValue: model)
+        self.theirDisplayName = theirDisplayName
+    }
 
     /// Device id → the number, or nil where the core could not name one.
     @State private var numbers: [String: String] = [:]
@@ -21,40 +30,139 @@ struct SafetyNumberView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    instructionBlock
-
-                    Rectangle().fill(Color.CT.noise).frame(height: 1)
-                    if theirDeviceIds.isEmpty {
-                        unavailableRow
-                        Rectangle().fill(Color.CT.noise).frame(height: 1)
+                switch model.state {
+                case .loading:
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, CTLayout.sectionGap)
+                case .account(let numbers):
+                    accountNumbers(numbers)
+                case .devices(let loaded):
+                    VStack(alignment: .leading, spacing: CTSpace.xs) {
+                        if !loaded { loadFailedBlock }
+                        deviceNumbers
                     }
-                    ForEach(theirDeviceIds, id: \.self) { deviceId in
-                        if theirDeviceIds.count > 1 {
-                            deviceHeader(deviceId)
-                        }
-                        if let number = numbers[deviceId] {
-                            numberGrid(number)
-                            Rectangle().fill(Color.CT.noise).frame(height: 1)
-                            copyRow(number, deviceId: deviceId)
-                        } else {
-                            unavailableRow
-                        }
-                        Rectangle().fill(Color.CT.noise.opacity(0.4)).frame(height: 1)
-                    }
-
-                    warningBlock
                 }
             }
         }
         .ctBackground()
         .screenTitle(NSLocalizedString("safety_numbers", comment: ""))
-        .onAppear { refreshSafetyNumbers() }
+        .task { await model.load() }
+        .onChange(of: model.state) { refreshSafetyNumbers() }
+    }
+
+    // MARK: - The accounts' numbers
+
+    private func accountNumbers(_ numbers: SafetyNumberModel.AccountNumbers) -> some View {
+        VStack(alignment: .leading, spacing: CTSpace.xs) {
+            instructionBlock("safety_numbers_instruction_key_fmt")
+            sectionTitle(NSLocalizedString("safety_numbers_yours", comment: ""))
+            if let own = numbers.own {
+                numberGrid(own, columns: 3)
+            } else {
+                note(NSLocalizedString("safety_numbers_own_missing", comment: ""))
+            }
+            sectionTitle(String(format: NSLocalizedString("safety_numbers_theirs_fmt", comment: ""), theirDisplayName))
+            numberGrid(numbers.theirs, columns: 3)
+            outcome
+            if !model.isMatched { warningBlock }
+        }
+    }
+
+    @ViewBuilder private var outcome: some View {
+        switch model.check {
+        case .matched(let deviceLeft):
+            Label(
+                String(
+                    format: NSLocalizedString(deviceLeft ? "safety_numbers_checked_device_fmt" : "safety_numbers_checked_fmt", comment: ""),
+                    theirDisplayName
+                ),
+                systemImage: deviceLeft ? "exclamationmark.shield.fill" : "checkmark.shield.fill"
+            )
+            .font(CTFont.body)
+            .foregroundStyle(deviceLeft ? Color.CT.danger : Color.CT.accent)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CTSpace.l)
+        case .not, .working, .failed:
+            VStack(alignment: .leading, spacing: CTLayout.chromeGap) {
+                if model.check == .failed {
+                    Text(NSLocalizedString("safety_numbers_check_failed", comment: ""))
+                        .font(CTFont.secondary)
+                        .foregroundStyle(Color.CT.danger)
+                }
+                CTButton(
+                    label: NSLocalizedString("safety_numbers_match", comment: ""),
+                    isEnabled: model.check != .working,
+                    isLoading: model.check == .working
+                ) {
+                    Task { await model.numbersMatch() }
+                }
+            }
+            .padding(.horizontal, CTSpace.l)
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(CTFont.bodyEmphasis)
+            .foregroundStyle(Color.CT.text)
+            .padding(.horizontal, CTSpace.l)
+            .padding(.top, CTSpace.m)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(CTFont.body)
+            .foregroundStyle(Color.CT.textDim)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, CTSpace.l)
+            .padding(.vertical, CTSpace.m)
+    }
+
+    private var loadFailedBlock: some View {
+        VStack(alignment: .leading, spacing: CTLayout.chromeGap) {
+            Text(String(format: NSLocalizedString("safety_numbers_load_failed_fmt", comment: ""), theirDisplayName))
+                .font(CTFont.body)
+                .foregroundStyle(Color.CT.textDim)
+                .fixedSize(horizontal: false, vertical: true)
+            CTButton(label: NSLocalizedString("retry", comment: ""), role: .secondary) {
+                Task { await model.load() }
+            }
+        }
+        .padding(.horizontal, CTSpace.l)
+        .padding(.top, CTSpace.l)
+    }
+
+    // MARK: - The devices' numbers
+
+    private var deviceNumbers: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            instructionBlock("safety_numbers_instruction")
+
+            Rectangle().fill(Color.CT.noise).frame(height: 1)
+            if theirDeviceIds.isEmpty {
+                unavailableRow
+                Rectangle().fill(Color.CT.noise).frame(height: 1)
+            }
+            ForEach(theirDeviceIds, id: \.self) { deviceId in
+                if theirDeviceIds.count > 1 {
+                    deviceHeader(deviceId)
+                }
+                if let number = numbers[deviceId] {
+                    numberGrid(number)
+                    Rectangle().fill(Color.CT.noise).frame(height: 1)
+                    copyRow(number, deviceId: deviceId)
+                } else {
+                    unavailableRow
+                }
+                Rectangle().fill(Color.CT.noise.opacity(0.4)).frame(height: 1)
+            }
+
+            warningBlock
+        }
     }
 
     // MARK: - Sections
 
-    private var instructionBlock: some View {
+    private func instructionBlock(_ key: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(">")
@@ -66,13 +174,13 @@ struct SafetyNumberView: View {
                     .tracking(2)
             }
 
-            Text(String(format: NSLocalizedString("safety_numbers_instruction", comment: ""),
+            Text(String(format: NSLocalizedString(key, comment: ""),
                         theirDisplayName))
                 .font(CTFont.body)
                 .foregroundStyle(Color.CT.textDim)
                 .lineSpacing(4)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, CTSpace.l)
         .padding(.vertical, 16)
     }
 
@@ -81,7 +189,7 @@ struct SafetyNumberView: View {
             .font(CTFont.badge)
             .foregroundStyle(Color.CT.textDim)
             .tracking(2)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, CTSpace.l)
             .padding(.top, 14)
     }
 
@@ -89,14 +197,14 @@ struct SafetyNumberView: View {
         Text(NSLocalizedString("safety_numbers_unavailable", comment: ""))
             .font(CTFont.body)
             .foregroundStyle(Color.CT.textDim)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, CTSpace.l)
             .padding(.vertical, 14)
     }
 
-    private func numberGrid(_ number: String) -> some View {
+    private func numberGrid(_ number: String, columns: Int = 4) -> some View {
         // Indexed: two chunks of one number can be equal, and an id of the chunk would drop one.
         let chunks = number.split(separator: " ").map(String.init)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
             ForEach(Array(chunks.enumerated()), id: \.offset) { _, chunk in
                 Text(chunk)
                     .font(CTFont.mono(16, weight: .bold))
@@ -106,7 +214,7 @@ struct SafetyNumberView: View {
                     .background(Color.CT.noise.opacity(0.25))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, CTSpace.l)
         .padding(.vertical, 16)
     }
 
@@ -132,8 +240,9 @@ struct SafetyNumberView: View {
                     .foregroundStyle(copied ? Color.CT.accent : Color.CT.textDim)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, CTSpace.l)
             .padding(.vertical, 14)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -155,7 +264,7 @@ struct SafetyNumberView: View {
                 .foregroundStyle(Color.CT.textDim)
                 .lineSpacing(4)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, CTSpace.l)
         .padding(.vertical, 16)
     }
 

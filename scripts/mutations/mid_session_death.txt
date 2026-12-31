@@ -1,0 +1,19 @@
+# A stream the server's edge reset is not a death of the path (todo 437).
+
+name: a reset by the edge is a death of the path
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: message.contains("received RST_STREAM frame (0x2:")
+replace: message.contains("received RST_STREAM frame (0xFF:")
+
+name: a WebTunnel reset is believed
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/MidSessionDeathEscalationTests
+find: if method != .webTunnel, let rpc = error as? RPCError, isEdgeReset(rpc.message)
+replace: if let rpc = error as? RPCError, isEdgeReset(rpc.message)
+
+name: any reset is the edge's
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/VeilFailurePolicyTests
+find: message.contains("received RST_STREAM frame (0x2:")
+replace: message.contains("received RST_STREAM frame (")

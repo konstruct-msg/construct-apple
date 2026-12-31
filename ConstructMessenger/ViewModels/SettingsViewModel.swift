@@ -31,8 +31,25 @@ class SettingsViewModel {
         return nil
     }
 
+    /// Short identity-key fingerprint (user-facing external identity, thread 5.3); nil until the core is up.
+    private(set) var ownFingerprint: String?
+
+    func refreshOwnFingerprint() {
+        guard CryptoManager.shared.isInitialized else {
+            ownFingerprint = nil
+            return
+        }
+        do {
+            let (ik, _) = try CryptoManager.shared.localBundlePublicKeys()
+            ownFingerprint = IdentityFingerprint.short(from: ik)
+        } catch {
+            ownFingerprint = nil
+        }
+    }
+
     // Username save state
     var isSavingUsername = false
+    /// As it is shown: a sentence, never a key or the server's word.
     var usernameSaveError: String?
     var usernameSaved = false
 
@@ -40,6 +57,16 @@ class SettingsViewModel {
     var isDiscoverable: Bool = UserDefaults.standard.bool(forKey: "is_discoverable")
     var isLoadingDiscoverable: Bool = false
     var discoverableError: String?
+
+    private let sendUsername: @Sendable (_ userId: String, _ username: String) async throws -> Void
+
+    init(
+        sendUsername: @escaping @Sendable (String, String) async throws -> Void = {
+            try await UserServiceClient.shared.updateUsername(userId: $0, username: $1)
+        }
+    ) {
+        self.sendUsername = sendUsername
+    }
 
     private var viewContext: NSManagedObjectContext?
     private var avatarLoadAttemptUserId: String?
@@ -74,8 +101,7 @@ class SettingsViewModel {
 
         Log.info("SettingsViewModel: Loaded user info")
         Log.info("   userId: \(userId)")
-        Log.info("   username: \(username)")
-        Log.info("   displayName: \(displayName)")
+        Log.info("   username: \(Log.presence(username)), displayName: \(Log.presence(displayName))")
 
         // Load avatar from Core Data
         loadAvatarFromCoreData()
@@ -92,13 +118,12 @@ class SettingsViewModel {
             return
         }
 
-        if let avatarData = (try? LocalRepositories.ownProfile.profile(accountId: userId))?.avatar {
-            profileImage = ImageHelper.imageFromData(avatarData)
-        }
+        let avatarData = (try? LocalRepositories.ownProfile.profile(accountId: userId))?.avatar
+        profileImage = avatarData.flatMap { ImageHelper.imageFromData($0) }
     }
 
     /// Removes our avatar and tells every contact we share with, so theirs clears too: the profile
-    /// goes out with the avatar "removed" (`ProfileShare.Avatar.removed`). Until 2026-10-02 there
+    /// goes out with the avatar "removed" (`ProfileAvatar.removed`). Until 2026-10-02 there
     /// was no way to remove a photo once set — and had there been, no contact would have noticed.
     func removeAvatar() {
         guard let context = viewContext, !userId.isEmpty,
@@ -111,10 +136,11 @@ class SettingsViewModel {
             Log.error("Failed to remove avatar: \(error)")
             return
         }
+        ProfileShareViewModel.setAvatarRemoved(true, accountId: userId)
         profileImage = nil
         Log.info("Avatar removed")
         Task {
-            let shareVM = ProfileShareViewModel(context: context)
+            let shareVM = ProfileShareViewModel(context: context, syncsToSiblings: ProfileShareViewModel.siblingSyncEnabled)
             await shareVM.rebroadcastProfileToSharedContacts()
         }
     }
@@ -143,6 +169,7 @@ class SettingsViewModel {
                 me.avatar = processedData
                 me.markEdited()
                 try LocalRepositories.ownProfile.save(me)
+                ProfileShareViewModel.setAvatarRemoved(false, accountId: userId)
 
                 // Update UI
                 profileImage = ImageHelper.imageFromData(processedData)
@@ -151,7 +178,9 @@ class SettingsViewModel {
 
                 // Re-send profile to all contacts we share with so they see the new avatar
                 Task {
-                    let shareVM = ProfileShareViewModel(context: context)
+                    let shareVM = ProfileShareViewModel(
+                        context: context, syncsToSiblings: ProfileShareViewModel.siblingSyncEnabled
+                    )
                     await shareVM.rebroadcastProfileToSharedContacts()
                 }
             } else {
@@ -162,14 +191,17 @@ class SettingsViewModel {
         }
     }
 
-    /// Saves username to the server and updates local state
+    /// Saves username to the server and updates local state.
+    ///
+    /// The server is not asked first whether the name is free: that answer does not know who asks,
+    /// and after a recovery it refused people their own name (todo/476). Saving knows the owner.
     func saveUsername(_ newUsername: String, authViewModel: AuthViewModel) async {
-        let trimmed = newUsername.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let draft = UsernameDraft(newUsername)
+        let trimmed = draft.name
         guard !trimmed.isEmpty, trimmed != authViewModel.currentUsername else { return }
 
-        guard trimmed.count >= MessageSizeLimits.minUsernameCharacters,
-              trimmed.count <= MessageSizeLimits.maxUsernameCharacters else {
-            usernameSaveError = "username_length_error"
+        if let problem = draft.problem {
+            usernameSaveError = UserText(problem).resolved
             return
         }
 
@@ -178,16 +210,7 @@ class SettingsViewModel {
         usernameSaved = false
 
         do {
-            // Check availability first
-            let availability = try await UserServiceClient.shared.checkUsernameAvailability(username: trimmed)
-            guard availability.available else {
-                usernameSaveError = availability.reason ?? "username_already_taken"
-                isSavingUsername = false
-                return
-            }
-
-            // Update on server
-            try await UserServiceClient.shared.updateUsername(userId: userId, username: trimmed)
+            try await sendUsername(userId, trimmed)
 
             // Persist locally
             if var me = try? LocalRepositories.ownProfile.profile(accountId: userId) {
@@ -222,6 +245,10 @@ class SettingsViewModel {
 
         do {
             if var me = try LocalRepositories.ownProfile.profile(accountId: userId) {
+                // The Desktop field writes on every change, including the reload that follows a
+                // sibling's profile. The same name is not an edit: stamping it would make this
+                // device newer than the one that set the photo, and the photo would stop arriving.
+                guard me.displayName != trimmed else { return }
                 me.displayName = trimmed
                 me.markEdited()
                 try LocalRepositories.ownProfile.save(me)
@@ -234,7 +261,9 @@ class SettingsViewModel {
 
                 // Re-send profile to all contacts we share with so they see the updated name
                 Task {
-                    let shareVM = ProfileShareViewModel(context: context)
+                    let shareVM = ProfileShareViewModel(
+                        context: context, syncsToSiblings: ProfileShareViewModel.siblingSyncEnabled
+                    )
                     await shareVM.rebroadcastProfileToSharedContacts()
                 }
             }

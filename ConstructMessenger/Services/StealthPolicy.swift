@@ -5,7 +5,9 @@
 //  Central policy for Stealth / Sealed Sender (Ghost Mode).
 //  Decides:
 //  - whether to use sealed sender at all (hides sender identity from the server)
-//  - whether to consume a Privacy Pass token for a send
+//
+//  What a sealed envelope pays with is the core's rule (`privacyPassPayment`,
+//  `StealthSenderService.buildSealedInner`).
 //
 //  Token model: **per-message** — a token accompanies every sealed send. The former
 //  per-stream scope (1 token per recipient per 24h) was removed 2026-07-15: under
@@ -71,21 +73,6 @@ final class StealthPolicy {
     /// narrower question — whether to build a seal at all — and the answer is the global switch.
     func shouldUseSealedSender() -> Bool {
         isEnabled
-    }
-
-    /// A Privacy Pass token accompanies every sealed send (per-message — the only
-    /// model compatible with server-side enforce).
-    func shouldConsumeToken() -> Bool {
-        isEnabled
-    }
-
-    /// Consume one token from the wallet for a sealed send.
-    /// Returns nil when stealth is disabled or the wallet is empty (the caller then
-    /// sends token-less: anti-abuse degrades, anonymity and delivery stay intact).
-    @discardableResult
-    func consumeTokenIfNeeded() -> BlindToken? {
-        guard shouldConsumeToken() else { return nil }
-        return TokenWalletService.shared.consumeToken()
     }
 
     // MARK: - Legacy per-stream cleanup

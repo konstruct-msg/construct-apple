@@ -1,0 +1,26 @@
+# Notes existed on macOS without an entry point. Source-wiring checks run in the iOS suite;
+# actual macOS window layout and editing still require a signed Desktop run.
+
+name: the Notes menu item has no action
+file: Construct Desktop/DesktopCommands.swift
+tests: ConstructMessengerTests/DesktopNotesEntryTests
+find:                 openWindow(id: DesktopWindowID.notes)
+replace:                 // No action.
+
+name: the Notes window is empty
+file: Construct Desktop/Construct_DesktopApp.swift
+tests: ConstructMessengerTests/DesktopNotesEntryTests
+find:             DesktopNotesView()
+replace:             EmptyView()
+
+name: the retained Notes window keeps the old account model
+file: Construct Desktop/Views/DesktopNotesView.swift
+tests: ConstructMessengerTests/DesktopNotesEntryTests
+find:             storeIdentity = UUID()
+replace:             // Keep the old stack.
+
+name: the Notes window stays open after replacing the store
+file: Construct Desktop/Views/DesktopNotesView.swift
+tests: ConstructMessengerTests/DesktopNotesEntryTests
+find:             dismissWindow(id: DesktopWindowID.notes)
+replace:             // Leave the window open.

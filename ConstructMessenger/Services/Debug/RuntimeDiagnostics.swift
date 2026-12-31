@@ -26,7 +26,7 @@ final class RuntimeDiagnostics {
     private init() {}
 
     func start() {
-        guard !isStarted else { return }
+        guard LogCollector.isAvailable, !isStarted else { return }
         isStarted = true
         installObservers()
 
@@ -230,6 +230,8 @@ private struct Snapshot {
     let residentMB: UInt64?
     let footprintMB: UInt64?
 
+    /// Main actor: the application state is UIKit's.
+    @MainActor
     static func capture() -> Snapshot {
         let processInfo = ProcessInfo.processInfo
         return Snapshot(

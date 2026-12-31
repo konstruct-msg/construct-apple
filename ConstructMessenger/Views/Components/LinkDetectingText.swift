@@ -24,6 +24,10 @@ struct LinkDetectingText: View {
     let deepLinkHandler: DeepLinkHandler?
     
     @Environment(\.openURL) private var openURL
+    /// A disabled text still opens its links. It is disabled while its message is held
+    /// (`messageMenu`), and the link would open as the finger lifts.
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.transcriptHighlight) private var highlight
     @State private var tappedURL: URL?
     
     init(_ text: String, color: Color = .primary, linkColor: Color? = nil, deepLinkHandler: DeepLinkHandler? = nil) {
@@ -36,23 +40,23 @@ struct LinkDetectingText: View {
     }
     
     var body: some View {
-        let attributedString = makeAttributedString()
-        
-        Text(attributedString)
+        Text(styled(highlight: highlight))
+            .typesetting(asScriptOf: text)
             .environment(\.openURL, OpenURLAction { url in
+                guard isEnabled else { return .discarded }
                 handleLink(url)
                 return .handled
             })
     }
     
-    private func handleLink(_ url: URL) {
+    func handleLink(_ url: URL) {
         let urlString = url.absoluteString
         
         // Check if it's a konstruct link (deep link or invite)
         if urlString.hasPrefix("konstruct://") ||
            urlString.contains("konstruct.cc/add") {
             
-            Log.info("Opening konstruct link in-app: \(urlString)", category: "LinkDetectingText")
+            Log.info("Opening konstruct link in-app: \(Log.link(urlString))", category: "LinkDetectingText")
             
             // Try to handle as deep link
             if let handler = deepLinkHandler {
@@ -67,7 +71,7 @@ struct LinkDetectingText: View {
             }
         } else {
             // External link - open in Safari
-            Log.info("Opening external link: \(urlString)", category: "LinkDetectingText")
+            Log.info("Opening external link: \(Log.link(urlString))", category: "LinkDetectingText")
             #if canImport(UIKit)
             UIApplication.shared.open(url)
             #else
@@ -76,6 +80,13 @@ struct LinkDetectingText: View {
         }
     }
     
+    /// The text as it is drawn: links, inline Markdown, a search's words marked.
+    func styled(highlight: TranscriptHighlight?) -> AttributedString {
+        var text = makeAttributedString()
+        highlight?.mark(&text)
+        return text
+    }
+
     // MARK: - AttributedString Generation
 
     private func makeAttributedString() -> AttributedString {

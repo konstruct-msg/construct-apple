@@ -59,7 +59,7 @@ struct VideoNoteBubbleView: View {
             card
             if showsTranscript, let transcript, !transcript.isEmpty {
                 Text(transcript)
-                    .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                    .messageFont()
                     .foregroundColor(Color.CT.text)
                     .frame(width: size.width, alignment: .leading)
                     .textSelection(.enabled)
@@ -127,15 +127,15 @@ struct VideoNoteBubbleView: View {
             } label: {
                 Group {
                     if isTranscribing {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(Color.CT.onMedia)
                     } else {
                         Image(systemName: has && showsTranscript ? "captions.bubble.fill" : "captions.bubble")
                             .font(CTIcon.font(CTIcon.row, weight: .regular))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color.CT.onMedia)
                     }
                 }
                 .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
-                .background(.black.opacity(0.45), in: Circle().inset(by: CTLayout.inlinePad))
+                .background(Color.CT.mediaScrim, in: Circle().inset(by: CTLayout.inlinePad))
             }
             .buttonStyle(.plain)
             .disabled(isTranscribing)
@@ -162,6 +162,7 @@ struct VideoNoteBubbleView: View {
                 showsTranscript = true
             } catch {
                 Log.error("Video note transcription failed: \(error)", category: "VideoNoteBubbleView")
+                ErrorRouter.shared.report(error, context: "transcription")
             }
         }
     }
@@ -177,10 +178,10 @@ struct VideoNoteBubbleView: View {
                     Text(Self.rateLabel(playback.rate))
                         .font(CTFont.badge)
                         .monospacedDigit()
-                        .foregroundColor(.white)
+                        .foregroundColor(Color.CT.onMedia)
                         .padding(.horizontal, ChatUIConstants.VideoNote.chipHorizontalPadding)
                         .padding(.vertical, ChatUIConstants.VideoNote.chipVerticalPadding)
-                        .background(.black.opacity(0.55),
+                        .background(Color.CT.mediaBadge,
                                     in: RoundedRectangle(cornerRadius: ChatUIConstants.Media.badgeCornerRadius, style: .continuous))
                         .frame(minWidth: CTLayout.hitTarget, minHeight: CTLayout.hitTarget)
                         .contentShape(Rectangle())
@@ -191,7 +192,7 @@ struct VideoNoteBubbleView: View {
             }
             ProgressView(value: playback.progress)
                 .progressViewStyle(.linear)
-                .tint(.white)
+                .tint(Color.CT.onMedia)
                 .padding(.horizontal, CTLayout.inlinePad)
                 .padding(.bottom, CTLayout.inlinePad)
         }
@@ -201,9 +202,9 @@ struct VideoNoteBubbleView: View {
         Button { openFullScreen() } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
                 .font(CTIcon.font(CTIcon.row, weight: .regular))
-                .foregroundColor(.white)
+                .foregroundColor(Color.CT.onMedia)
                 .frame(width: CTLayout.hitTarget, height: CTLayout.hitTarget)
-                .background(.black.opacity(0.45), in: Circle().inset(by: CTLayout.inlinePad))
+                .background(Color.CT.mediaScrim, in: Circle().inset(by: CTLayout.inlinePad))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(LocalizedStringKey("video_note_full_screen")))
@@ -223,10 +224,10 @@ struct VideoNoteBubbleView: View {
             }
         }
         .font(CTFont.badge)
-        .foregroundColor(.white)
+        .foregroundColor(Color.CT.onMedia)
         .padding(.horizontal, ChatUIConstants.VideoNote.chipHorizontalPadding)
         .padding(.vertical, ChatUIConstants.VideoNote.chipVerticalPadding)
-        .background(.black.opacity(0.55),
+        .background(Color.CT.mediaBadge,
                     in: RoundedRectangle(cornerRadius: ChatUIConstants.Media.badgeCornerRadius, style: .continuous))
         .padding(CTLayout.inlinePad)
     }
@@ -234,27 +235,27 @@ struct VideoNoteBubbleView: View {
     @ViewBuilder
     private var centerGlyph: some View {
         if isUploading {
-            ProgressView().tint(.white)
+            // `UploadRing` is over the card.
+            EmptyView()
         } else if isMissingMedia {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(CTIcon.font(CTIcon.nav, weight: .semibold))
                 .foregroundColor(Color.CT.danger)
                 .accessibilityLabel(NSLocalizedString("media_unavailable", comment: ""))
         } else if isDownloading {
-            if downloadProgress > 0 {
-                ProgressView(value: downloadProgress).progressViewStyle(.circular).tint(.white)
-            } else {
-                ProgressView().tint(.white)
+            TransferRing(fraction: downloadProgress) {
+                guard let mediaId = item["mediaId"] as? String else { return }
+                MediaManager.shared.downloads.stop(mediaId)
             }
         } else if isExpanded, playback.isPaused {
             Image(systemName: "play.fill")
                 .font(CTIcon.font(CTIcon.overlay, weight: .regular))
-                .foregroundColor(.white)
+                .foregroundColor(Color.CT.onMedia)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
         } else if videoURL == nil {
             Image(systemName: "arrow.down.circle.fill")
                 .font(CTIcon.font(CTIcon.overlay, weight: .regular))
-                .foregroundColor(.white)
+                .foregroundColor(Color.CT.onMedia)
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
         }
     }
@@ -264,6 +265,7 @@ struct VideoNoteBubbleView: View {
     /// A note is small (seconds of 720p HEVC), but the user's auto-download setting still decides.
     private var shouldFetchWithoutAsking: Bool {
         guard !isPlaceholder, !isMissingMedia else { return false }
+        if let mediaId = item["mediaId"] as? String, MediaManager.shared.downloads.wasStopped(mediaId) { return false }
         let reachability = NetworkReachabilityManager.shared
         return MediaAutoDownloadPolicy.shouldFetchOnArrival(
             setting: MediaAutoDownloadPolicy.current(),
@@ -333,18 +335,55 @@ struct VideoNoteBubbleView: View {
 /// come from `downloadAndDecryptMedia`, which checks memory and disk before the network, and the
 /// file is remembered in `MediaVideoCache` for the message and item.
 enum MediaVideoFile {
+    /// Whether the video plays without the network: a file already made for this message, or its
+    /// bytes in the media cache — where a sent video lands at upload (`cacheSentMedia`) and a
+    /// received one after its first download. A bubble shows play for it, not download: the
+    /// sender's own video showed a download arrow until 2026-10-14, as did any video after a
+    /// relaunch emptied the in-memory `MediaVideoCache`.
+    @MainActor
+    static func isLocal(item: [String: Any], messageId: String, itemIndex: Int) -> Bool {
+        if MediaVideoCache.shared.url(for: messageId, at: itemIndex) != nil { return true }
+        guard let mediaId = item["mediaId"] as? String, !mediaId.isEmpty else { return false }
+        return MediaManager.hasOnDiskFile(mediaId: mediaId)
+    }
+
+    /// The fields of a media item that `fetch` reads, as plain values that can leave the main actor.
+    private struct Source: Sendable {
+        let mediaId: String?
+        let mediaUrl: String?
+        let mediaKey: Data?
+        let mediaType: String?
+
+        init(item: [String: Any]) {
+            mediaId = item["mediaId"] as? String
+            mediaUrl = item["mediaUrl"] as? String
+            mediaKey = (item["mediaKey"] as? String).flatMap { Data(base64Encoded: $0) }
+            mediaType = item["mediaType"] as? String
+        }
+    }
+
+    @MainActor
     static func fetch(
         item: [String: Any],
         messageId: String,
         itemIndex: Int,
         onProgress: (@Sendable (Int64) -> Void)? = nil
     ) async throws -> URL {
+        try await fetch(source: Source(item: item), messageId: messageId, itemIndex: itemIndex, onProgress: onProgress)
+    }
+
+    private static func fetch(
+        source: Source,
+        messageId: String,
+        itemIndex: Int,
+        onProgress: (@Sendable (Int64) -> Void)?
+    ) async throws -> URL {
         if let cached = await MainActor.run(body: { MediaVideoCache.shared.url(for: messageId, at: itemIndex) }) {
             return cached
         }
-        guard let mediaId = item["mediaId"] as? String,
-              let mediaUrl = item["mediaUrl"] as? String,
-              let mediaKey = (item["mediaKey"] as? String).flatMap({ Data(base64Encoded: $0) })
+        guard let mediaId = source.mediaId,
+              let mediaUrl = source.mediaUrl,
+              let mediaKey = source.mediaKey
         else { throw MediaUploadError.uploadFailed("Video descriptor incomplete") }
 
         let data = try await MediaManager.shared.downloadAndDecryptMedia(
@@ -352,7 +391,7 @@ enum MediaVideoFile {
         )
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension(mediaFileExtension(for: item["mediaType"] as? String))
+            .appendingPathExtension(mediaFileExtension(for: source.mediaType))
         try data.write(to: url)
         await MainActor.run { MediaVideoCache.shared.store(url, for: messageId, at: itemIndex) }
         await GalleryVideoPage.cacheFirstFramePoster(from: url, messageId: messageId, itemIndex: itemIndex)
@@ -386,15 +425,18 @@ struct LoopingVideoView: View {
         PlayerLayerView(player: player)
             .task(id: url) {
                 guard let item = await Self.silentItem(for: url) else { return }
+                // Scrolled away while the tracks loaded: onDisappear has already cleared up,
+                // and a looper made now would outlive it.
+                guard !Task.isCancelled else { return }
                 player.isMuted = true
                 player.preventsDisplaySleepDuringVideoPlayback = false
-                looper = AVPlayerLooper(player: player, templateItem: item)
+                looper = player.loop(item, replacing: looper)
                 player.play()
             }
             .onDisappear {
                 player.pause()
+                player.stopLooping(looper)
                 looper = nil
-                player.removeAllItems()
             }
     }
 
@@ -408,6 +450,26 @@ struct LoopingVideoView: View {
         else { return nil }
         copy.preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
         return AVPlayerItem(asset: composition)
+    }
+}
+
+extension AVQueuePlayer {
+    /// Starts looping `item`, ending whatever loop this player had first. A second
+    /// `AVPlayerLooper` over a queue still holding the first one's replicas throws
+    /// `NSInvalidArgumentException` ("An AVPlayerItem can occupy only one position in a player's
+    /// queue at a time") — the crash a video-note bubble hit from 0.22.5 to 0.26.16, when a
+    /// cancelled load and its successor both made a looper for one player.
+    func loop(_ item: AVPlayerItem, timeRange: CMTimeRange? = nil, replacing old: AVPlayerLooper?) -> AVPlayerLooper {
+        stopLooping(old)
+        if let timeRange {
+            return AVPlayerLooper(player: self, templateItem: item, timeRange: timeRange)
+        }
+        return AVPlayerLooper(player: self, templateItem: item)
+    }
+
+    func stopLooping(_ looper: AVPlayerLooper?) {
+        looper?.disableLooping()
+        removeAllItems()
     }
 }
 

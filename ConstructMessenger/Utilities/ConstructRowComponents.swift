@@ -8,6 +8,22 @@
 
 import SwiftUI
 
+// MARK: - Row metrics
+
+/// A row that acts or opens something. On the Mac it is set as the rows around it are: the body
+/// face at the pointer's size, not the phone's bold 16.
+enum ConstructRowMetrics {
+    #if os(macOS)
+    static var title: Font { CTFont.body }
+    static let verticalPadding: CGFloat = CTSpace.m
+    static let actionVerticalPadding: CGFloat = CTSpace.m
+    #else
+    static var title: Font { CTFont.ui(16, weight: .bold) }
+    static let verticalPadding: CGFloat = 14
+    static let actionVerticalPadding: CGFloat = 13
+    #endif
+}
+
 // MARK: - Role
 
 /// Visual role that controls the fill, border, and foreground color of a row.
@@ -49,7 +65,7 @@ struct ConstructActionRow: View {
                     .frame(minWidth: 20, alignment: .center)
 
                 Text(title)
-                    .font(CTFont.ui(16, weight: .bold))
+                    .font(ConstructRowMetrics.title)
 
                 Spacer()
 
@@ -62,10 +78,16 @@ struct ConstructActionRow: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 13)
+            .padding(.vertical, ConstructRowMetrics.actionVerticalPadding)
+            // On the Mac it stands in a card with other rows: a second card inside that one, in
+            // red, was the loudest thing in the settings. Its colour is enough.
+            #if os(macOS)
+            .contentShape(Rectangle())
+            #else
             .background(rowFill)
             .clipShape(CTShape.card())
             .overlay(CTShape.card().strokeBorder(rowBorder, lineWidth: 1))
+            #endif
             .foregroundStyle(rowForeground)
         }
         .buttonStyle(.plain)
@@ -133,7 +155,7 @@ struct ConstructNavRow<Destination: View>: View {
                 .frame(minWidth: 22, alignment: .center)
 
             Text(title)
-                .font(CTFont.ui(16, weight: .bold))
+                .font(ConstructRowMetrics.title)
                 .foregroundStyle(Color.CT.text)
 
             Spacer()
@@ -143,7 +165,7 @@ struct ConstructNavRow<Destination: View>: View {
                 .foregroundStyle(Color.CT.textDim)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.vertical, ConstructRowMetrics.verticalPadding)
         .contentShape(Rectangle())
     }
 
@@ -183,7 +205,7 @@ struct ConstructButtonRow: View {
                     .frame(minWidth: 22, alignment: .center)
 
                 Text(title)
-                    .font(CTFont.ui(16, weight: .bold))
+                    .font(ConstructRowMetrics.title)
                     .foregroundStyle(Color.CT.text)
 
                 Spacer()
@@ -195,7 +217,7 @@ struct ConstructButtonRow: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.vertical, ConstructRowMetrics.verticalPadding)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

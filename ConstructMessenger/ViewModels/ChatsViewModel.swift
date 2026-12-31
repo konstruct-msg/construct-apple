@@ -14,48 +14,27 @@ import UIKit
 @Observable
 @MainActor
 class ChatsViewModel {
-    private static let sharedStreamManager = MessageStreamManager.shared
     private static let sharedStreamLifecycle: StreamLifecycleCoordinator = {
         let controller = SessionLifecycleController.shared
         let lifecycle = StreamLifecycleCoordinator(
             streamManager: MessageStreamManager.shared,
             sessionCoordinator: controller.coordinator
         )
-        controller.configure(streamManager: MessageStreamManager.shared)
+        controller.configure()
         if !PreviewDetector.isRunningInPreview {
             lifecycle.start()
         }
         return lifecycle
     }()
-    private static let sharedContactAcceptedObserver: NSObjectProtocol? = {
-        guard !PreviewDetector.isRunningInPreview else { return nil }
-        return NotificationCenter.default.addObserver(
-            forName: .contactRequestAccepted, object: nil, queue: nil
-        ) { _ in
-            Task { @MainActor in
-                ChatsViewModel.sharedStreamLifecycle.reconnectIfSubscriptionsChanged()
-            }
-        }
-    }()
 
-    /// An imported history brings chats this device was not subscribed to. The stream is opened at
-    /// launch with whatever chats existed then — on a freshly linked device, none — and nothing else
-    /// asks it to look again: a stand run logged `subscriptions=[]` for the rest of the session.
-    ///
-    /// The subscription set is the chats with a `lastMessageTime`, and the importer writes
-    /// messages without touching the chat's preview, so an imported chat would stay out of it
-    /// even after a reconnect. The preview is rebuilt from the transcript first.
+    /// The importer writes messages without touching the chat's preview; it is rebuilt from the
+    /// transcript.
     private static let sharedHistoryImportedObserver: NSObjectProtocol? = {
         guard !PreviewDetector.isRunningInPreview else { return nil }
         return NotificationCenter.default.addObserver(
             forName: .historyImported, object: nil, queue: nil
         ) { _ in
-            Task {
-                await ChatsViewModel.stampImportedChatPreviews()
-                await MainActor.run {
-                    ChatsViewModel.sharedStreamLifecycle.reconnectIfSubscriptionsChanged()
-                }
-            }
+            Task { await ChatsViewModel.stampImportedChatPreviews() }
         }
     }()
 
@@ -63,7 +42,7 @@ class ChatsViewModel {
         let unstamped = ((try? LocalRepositories.chats.chats()) ?? []).filter { $0.lastMessageTime == nil }
         let stamped = unstamped.filter { MessagePersistenceService.reconcilePreview(ofChat: $0) }.count
         guard stamped > 0 else { return }
-        Log.info("history_import: stamped \(stamped) chat preview(s) so the stream subscribes to them", category: "HistorySync")
+        Log.info("history_import: stamped \(stamped) chat preview(s)", category: "HistorySync")
     }
 
     // MARK: - UI state
@@ -75,19 +54,17 @@ class ChatsViewModel {
     /// Desktop: ⌘F in an open chat presents the transcript search field.
     var chatSearchPresented: Bool = false
     var totalUnreadCount: Int = 0
-    var pendingDroppedImage: PlatformImage? = nil
+    var pendingDroppedImage: DroppedPicture? = nil
     var pendingDroppedFileURL: URL? = nil
 
     // MARK: - Core dependencies
 
-    private let streamManager: MessageStreamManager
     private let chatManagementService = ChatManagementService()
     private let streamLifecycle: StreamLifecycleCoordinator
 
     // MARK: - Setup state
 
     private var viewContext: NSManagedObjectContext?
-    private var didPerformFirstContextSetup = false
 
     // Persistent lastMessageId (survives app restart)
     private var lastMessageId: String? {
@@ -104,9 +81,7 @@ class ChatsViewModel {
     // MARK: - Init
 
     init() {
-        self.streamManager = Self.sharedStreamManager
         self.streamLifecycle = Self.sharedStreamLifecycle
-        _ = Self.sharedContactAcceptedObserver
         _ = Self.sharedHistoryImportedObserver
 
         self.lastMessageId = UserDefaults.standard.string(forKey: "construct.lastMessageId")
@@ -122,26 +97,11 @@ class ChatsViewModel {
         self.viewContext = context
         SessionLifecycleController.shared.setContext(context)
         streamLifecycle.setContext(context)
-        if !didPerformFirstContextSetup && streamManager.subscriptionUserIds.isEmpty {
-            didPerformFirstContextSetup = true
-            streamLifecycle.forceReconnect()
-        }
-        PersistentACKStore.shared.pruneExpired()
         // `SessionHealingService.restoreQueueState` / `pruneExpired` stood here until 2026-09-23.
         // Both served a second healing queue this app kept beside the core's; the core restores
         // and prunes its own with the orchestrator state. What is left is the rows a previous
         // build wrote — see `HealingMessage`.
         HealingMessagePurge.runOnce(in: context)
-    }
-
-    // MARK: - Stream (pass-throughs for external callers)
-
-    func startMessageStream() {
-        streamLifecycle.startMessageStream()
-    }
-
-    func stopMessageStream() {
-        streamLifecycle.stopMessageStream()
     }
 
     // MARK: - Chat operations
@@ -183,30 +143,21 @@ class ChatsViewModel {
             identityPublicKey: identityPublicKey,
             accountAddress: accountAddress
         )
-        streamLifecycle.reconnectIfSubscriptionsChanged()
 
         if SessionReducer.chatStartRetiresExistingSession(origin: origin) {
-            // Redeeming an invite means the two sides are establishing a session now, so anything
-            // left from before is retired first — including a Keychain entry the core has not
-            // loaded, which `hasSession` cannot see and `archiveSession` now can.
-            //
-            // This replaces a `clearArchivedSessions` that did the opposite of what was needed:
-            // it removed the archives, which are the fallback for decrypting anything still in
-            // flight, and kept the live session, which is the one thing guaranteed to be wrong
-            // after the peer has re-paired. See `chatStartRetiresExistingSession`.
+            // Redeeming an invite means the two sides are establishing a session now, so what is
+            // left from before stops being current — including a Keychain entry the core has not
+            // loaded, which `hasSession` cannot see and `hasStoredSessionState` can. It stays a
+            // previous state: a message the peer sent before the redeem still reads. See
+            // `chatStartRetiresExistingSession`.
             if CryptoManager.shared.hasStoredSessionStateForAnyDevice(ofPeer: user.id) {
                 // Every device of theirs, not the pinned one. A re-pairing that retired one
                 // ratchet and left the rest would re-establish beside sessions the peer has
                 // already thrown away.
-                let retired = CryptoManager.shared.archiveAllSessions(ofPeer: user.id, reason: .manualReset)
-                Log.info(
-                    "Invite redeem: retired \(retired) session(s) with \(user.id.prefix(8))… before re-establishing",
-                    category: "SessionInit"
-                )
+                SessionLifecycleController.shared.resetSession(with: user.id, reason: "invite redeem")
             }
             SessionLifecycleController.shared.prewarmSessions(for: [user.id])
         } else if !CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: user.id) {
-            CryptoManager.shared.clearArchivedSessionsForAllDevices(ofPeer: user.id)
             SessionLifecycleController.shared.prewarmSessions(for: [user.id])
         }
         return chat
@@ -232,16 +183,17 @@ class ChatsViewModel {
         // relationship to `User` — but falls back to `pinnedDevice(ofPeer:)`, and that reads
         // `User.knownIdentityKey`, which does not. So for a contact we hold no `PeerDevice` row
         // for, which is every peer we have only ever received from, resolving after the prune
-        // returns nothing. `archiveSessions(ofPeer:)` ran in exactly that position and archived
+        // returns nothing. `discardSessions(ofPeer:)` ran in exactly that position and dropped
         // nothing for those contacts.
         let peerDevices = SessionAddressing.deviceIds(ofPeer: userId)
 
         chatManagementService.pruneContactLocally(userId: userId)
+        // They hold our intake key; a removal retires it like a block does.
+        Task { await IntakeCredentialService.shared.rotate(dropping: userId) }
 
-        // Forget rather than archive. An archive keeps the ratchet for a late message, which is
-        // the right answer for a session that ended; this contact is gone, and the leftovers are
-        // what steer the next add if they ever come back. `forgetContactState` (core 0.16.0) drops
-        // the archive, the prekey counter, the heal record, the PQ contribution, the init lock,
+        // Forget, not only drop the ratchet. This contact is gone, and the leftovers are what
+        // steer the next add if they ever come back. `forgetContactState` (core 0.16.0) drops
+        // the previous states, the prekey counter, the heal record, the PQ contribution, the init lock,
         // the cooldown, the pending END_SESSION and the queued carriers — none of which
         // `remove_session` touched, and none of which was reachable from here before.
         for device in peerDevices {
@@ -254,15 +206,19 @@ class ChatsViewModel {
             "Synapse pruned: \(userId.prefix(8))… — forgot \(peerDevices.count) device session(s)",
             category: "ChatsViewModel"
         )
-        streamLifecycle.reconnectIfSubscriptionsChanged()
     }
 
-    /// Open the chat with the contact `contactId`, adding it if there is none. The contact's row
-    /// must exist.
+    /// Open the chat of the contact `contactId`, adding it if there is none: for an account whose
+    /// chat went on with another one, that chat. The contact's row must exist.
     func openOrCreateChat(withContact contactId: String) {
         selectedTab = 0
         do {
-            chatToOpen = try LocalRepositories.chats.openChat(withPeer: contactId).chat.id
+            let chats = LocalRepositories.chats
+            if let held = try chats.chat(ofAccount: contactId), held.peerId != contactId {
+                chatToOpen = held.id
+            } else {
+                chatToOpen = try chats.openChat(withPeer: contactId).chat.id
+            }
         } catch {
             Log.error("openOrCreateChat: \(contactId.prefix(8))…: \(error)", category: "ChatsViewModel")
         }
@@ -290,8 +246,7 @@ class ChatsViewModel {
         chatManagementService.deleteChatLocally(chatId)
 
         if let userId = requestedFor {
-            chatManagementService.archiveSessions(ofPeer: userId)
+            chatManagementService.discardSessions(ofPeer: userId)
         }
-        streamLifecycle.reconnectIfSubscriptionsChanged()
     }
 }

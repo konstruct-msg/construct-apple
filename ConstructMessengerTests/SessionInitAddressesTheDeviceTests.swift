@@ -17,6 +17,7 @@
 //  split invisible: the two halves of one fact sat next to each other and disagreed.
 //
 
+import Synchronization
 import XCTest
 @testable import Construct_Messenger
 
@@ -29,18 +30,17 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
     /// RecordingCore.deinit`, before any assertion runs). `deinit` cannot be overridden away in
     /// Swift — a subclass's runs first and the superclass's follows — so the only way not to free
     /// handle 0 is never to deallocate. Bounded by the process; these are three small objects.
-    private static var kept: [RecordingCore] = []
+    private static let kept = Mutex<[RecordingCore]>([])
 
     var sessionExistsFor: Set<String> = []
     /// Set to make `reopenSession` refuse, the way the core does for a bundle it cannot trust.
     var reopenRefusal: Error?
-    private(set) var initReceivingContactIds: [String] = []
-    private(set) var initSendingContactIds: [String] = []
     private(set) var reopenContactIds: [String] = []
+    private(set) var reopenStaleContactIds: [String] = []
 
     init() {
         super.init(noHandle: NoHandle())
-        Self.kept.append(self)
+        Self.kept.withLock { $0.append(self) }
     }
 
     /// Required by the generated superclass; a handle is never used here.
@@ -50,36 +50,23 @@ private final class RecordingCore: OrchestratorCore, @unchecked Sendable {
 
     override func getSessionSuiteId(contactId: String) -> UInt16 { 3 }
 
-    override func initReceivingSessionFromWirePayload(
-        senderCertificate: SenderCertificate,
-        wirePayload: Data
-    ) throws -> SessionInitResult {
-        // The core files the session under the device the certificate names and answers with it.
-        initReceivingContactIds.append(senderCertificate.deviceId)
-        return SessionInitResult(
-            sessionId: senderCertificate.deviceId,
-            decryptedMessage: Data("hello".utf8),
-            storageKey: Data(),
-            kyberPrekeys: nil
-        )
-    }
-
     override func reopenSession(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
         reopenContactIds.append(contactId)
         if let reopenRefusal { throw reopenRefusal }
         return "session-\(contactId)"
     }
 
+    override func reopenSessionAllowingStale(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
+        reopenStaleContactIds.append(contactId)
+        return "session-\(contactId)"
+    }
+
     override func exportSession(contactId: String) throws -> Data {
         Data("held-\(contactId)".utf8)
     }
-
-    override func initSession(contactId: String, recipientBundle: BinaryKeyBundle) throws -> String {
-        initSendingContactIds.append(contactId)
-        return "session-\(contactId)"
-    }
 }
 
+@MainActor
 final class SessionInitAddressesTheDeviceTests: XCTestCase {
 
     /// A peer account, and a bundle key that is deliberately **not** the one this account has
@@ -124,30 +111,8 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         )
     }
 
-    private func firstMessage() -> ChatMessage {
-        ChatMessage(
-            id: UUID().uuidString,
-            from: account,
-            to: "0a1c609f-b37d-4d67-b7b2-b0f8ec16d167",
-            timestamp: 1_788_698_000,
-            contentType: 0,
-            // Names the bundle's device; the fake core does not check the signature.
-            senderCertificate: SenderCertificate(
-                userId: account, domain: "test.example", identityKey: bundleIdentityKey,
-                deviceId: bundleDevice, issuedAt: 1, expiresAt: 2, signature: Data(repeating: 0x09, count: 64),
-                serverKid: Data(), serverSignatureHybrid: Data()
-            ),
-            // A handshake header, so the message classifies as one; the fake core never decrypts it.
-            rawPayload: handBuiltWirePayload(
-                messageNumber: 0,
-                suiteId: 1,
-                kemCiphertext: [UInt8](repeating: 0x77, count: 1568)
-            )
-        )
-    }
-
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         // The pin would otherwise be read from Core Data. Overriding it is what lets the test
         // state the premise out loud: the contact list names a *different* device.
         SessionAddressing.pinnedIdentityKeyOverrideForTesting = { _ in
@@ -155,27 +120,19 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
         }
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         SessionAddressing.pinnedIdentityKeyOverrideForTesting = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
-    func testRespondingInitPersistsUnderTheDeviceItOpened() throws {
-        let core = RecordingCore()
-        var saved: [String] = []
-
-        _ = try CryptoSessionInitializationService().openReceiving(
-            firstMessage(),
-            core: core,
-            archiveSession: { _, _ in },
-            saveSession: { saved.append($0) }
-        )
-
-        XCTAssertEqual(core.initReceivingContactIds, [bundleDevice],
-                       "premise: the session opens under the certificate's device")
-        XCTAssertEqual(saved, [bundleDevice],
-                       "the persist must name the device the session was opened under — given the "
-                       + "account it resolves to the pinned device and exports a session that is not there")
+    /// The app under the tests opens sessions in the background and reads the pin off the main
+    /// thread. The override is written in a `@MainActor` class, and while its type did not say
+    /// `@Sendable` the closure was tied to that actor: the read trapped and took the whole run
+    /// down as "TEST FAILED" with no failed test (four crash reports, 2026-12-21 and 12-22).
+    func testTheOverrideAnswersOffTheMainThread() async {
+        let account = self.account
+        let pinned = await Task.detached { SessionAddressing.pinnedIdentityKey(ofUser: account) }.value
+        XCTAssertEqual(pinned?.count, 32)
     }
 
     func testSendingInitPersistsUnderTheDeviceItOpened() throws {
@@ -186,31 +143,66 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
             for: account,
             bundle: served(),
             core: core,
-            archiveSession: { _, _ in },
             saveSession: { saved.append($0) }
         )
 
-        XCTAssertEqual(core.initSendingContactIds, [bundleDevice])
+        XCTAssertEqual(core.reopenContactIds, [bundleDevice])
         XCTAssertEqual(saved, [bundleDevice],
                        "the INITIATOR path is the mirror image and had the same defect")
     }
 
-    /// A sibling's new state opened over one held is not archived here: the core keeps the held
-    /// state as a previous one, and archiving it — as this did until 2026-09-27 — threw away what
-    /// the sibling still had in flight on it (`decisions/sessions-renew-by-sending.md`).
-    func testAReceivingOpenOverAHeldSessionArchivesNothing() throws {
+    /// A degraded open over a held session goes through the same reopen, so what the peer already
+    /// sent on it still reads. Until core 0.63 this path dropped the session first.
+    func testADegradedInitOverAHeldSessionReopensToo() throws {
         let core = RecordingCore()
         core.sessionExistsFor = [bundleDevice]
-        var archived: [String] = []
+        var saved: [String] = []
 
-        _ = try CryptoSessionInitializationService().openReceiving(
-            firstMessage(),
+        try CryptoSessionInitializationService().initializeSession(
+            for: account,
+            bundle: served(),
+            allowStale: true,
             core: core,
-            archiveSession: { peer, _ in archived.append(peer) },
-            saveSession: { _ in }
+            saveSession: { saved.append($0) }
         )
 
-        XCTAssertEqual(archived, [], "the held state is the core's to keep")
+        XCTAssertEqual(core.reopenStaleContactIds, [bundleDevice])
+        XCTAssertEqual(core.reopenContactIds, [], "the strict reopen refuses a stale bundle")
+        XCTAssertEqual(saved, [bundleDevice])
+    }
+
+    /// With nothing held there is nothing to keep, and the core's reopen opens.
+    func testADegradedInitWithNothingHeldOpens() throws {
+        let core = RecordingCore()
+        var saved: [String] = []
+
+        try CryptoSessionInitializationService().initializeSession(
+            for: account,
+            bundle: served(),
+            allowStale: true,
+            core: core,
+            saveSession: { saved.append($0) }
+        )
+
+        XCTAssertEqual(core.reopenStaleContactIds, [bundleDevice])
+        XCTAssertEqual(saved, [bundleDevice])
+    }
+
+    /// Whether a session is held is not asked here: the core's reopen reads it (todo/253), so one
+    /// call is made either way. Mutation: open only when nothing is held — this reddens.
+    func testTheOpenIsTheSameWhetherOrNotASessionIsHeld() throws {
+        for held in [false, true] {
+            for stale in [false, true] {
+                let core = RecordingCore()
+                core.sessionExistsFor = held ? [bundleDevice] : []
+
+                try CryptoSessionInitializationService().initializeSession(
+                    for: account, bundle: served(), allowStale: stale, core: core, saveSession: { _ in }
+                )
+
+                XCTAssertEqual(core.reopenContactIds + core.reopenStaleContactIds, [bundleDevice], "held=\(held) stale=\(stale)")
+            }
+        }
     }
 
     /// A session held with the device is replaced by the core's reopen — built first — and kept
@@ -219,48 +211,75 @@ final class SessionInitAddressesTheDeviceTests: XCTestCase {
     func testSendingInitOverAHeldSessionReopensAndArchivesNothing() throws {
         let core = RecordingCore()
         core.sessionExistsFor = [bundleDevice]
-        var archivedFirst: [String] = []
         var saved: [String] = []
 
         try CryptoSessionInitializationService().initializeSession(
             for: account,
             bundle: served(),
             core: core,
-            archiveSession: { peer, _ in archivedFirst.append(peer) },
             saveSession: { saved.append($0) }
         )
 
         XCTAssertEqual(core.reopenContactIds, [bundleDevice])
-        XCTAssertEqual(core.initSendingContactIds, [], "a held session goes through reopen, not init")
-        XCTAssertEqual(archivedFirst, [], "nothing is torn down, before or after")
         XCTAssertEqual(saved, [bundleDevice])
     }
 
-    /// The reopen refused (PQ_REQUIRED — a peer still on a build from before PQXDH v2): the held
+    /// The reopen refused (`PqRequired` — a peer still on a build from before PQXDH v2): the held
     /// session stays, nothing is archived or saved, and the caller hears why.
     func testRefusedReopenKeepsTheHeldSessionAndSaysWhy() {
         let core = RecordingCore()
         core.sessionExistsFor = [bundleDevice]
-        // Shaped as the core really sends it: a flat UniFFI error carries the whole Display text.
-        core.reopenRefusal = CryptoError.SessionInitializationFailed(
-            message: "Session initialization failed: PQ_REQUIRED: bundle has no hybrid identity key"
-        )
-        var archived: [String] = []
+        core.reopenRefusal = CryptoError.PqRequired(reason: .hybridIdentityMissing)
         var saved: [String] = []
 
         XCTAssertThrowsError(try CryptoSessionInitializationService().initializeSession(
             for: account,
             bundle: served(),
             core: core,
-            archiveSession: { peer, _ in archived.append(peer) },
             saveSession: { saved.append($0) }
         )) { error in
             guard case SessionError.peerNotPostQuantum(let reason)? = error as? SessionError else {
                 return XCTFail("expected peerNotPostQuantum, got \(error)")
             }
-            XCTAssertTrue(reason.hasPrefix("PQ_REQUIRED"))
+            XCTAssertEqual(reason, .hybridIdentityMissing)
         }
-        XCTAssertEqual(archived, [])
         XCTAssertEqual(saved, [])
+    }
+
+    /// The core's refusals reach the caller with their numbers: nothing is read out of a text.
+    func testStaleBundleHearsTheAgeTheCoreMeasured() {
+        let core = RecordingCore()
+        core.sessionExistsFor = [bundleDevice]
+        core.reopenRefusal = CryptoError.PeerSpkStale(ageSecs: 2 * 86_400)
+
+        XCTAssertThrowsError(try CryptoSessionInitializationService().initializeSession(
+            for: account,
+            bundle: served(),
+            core: core,
+            saveSession: { _ in }
+        )) { error in
+            guard case SessionError.peerSPKStale(let days)? = error as? SessionError else {
+                return XCTFail("expected peerSPKStale, got \(error)")
+            }
+            XCTAssertEqual(days, 2)
+        }
+    }
+
+    func testReplayedBundleNamesBothEpochs() {
+        let core = RecordingCore()
+        core.sessionExistsFor = [bundleDevice]
+        core.reopenRefusal = CryptoError.PeerSpkEpochRegressed(received: 4, known: 5)
+
+        XCTAssertThrowsError(try CryptoSessionInitializationService().initializeSession(
+            for: account,
+            bundle: served(),
+            core: core,
+            saveSession: { _ in }
+        )) { error in
+            guard case SessionError.staleSPKBundle(let detail)? = error as? SessionError else {
+                return XCTFail("expected staleSPKBundle, got \(error)")
+            }
+            XCTAssertEqual(detail, "epoch 4 is below the 5 already admitted")
+        }
     }
 }

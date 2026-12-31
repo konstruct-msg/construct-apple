@@ -30,7 +30,7 @@ struct DuressPinSetupView: View {
 
                 if let errorKey {
                     Text(LocalizedStringKey(errorKey))
-                        .foregroundColor(.red)
+                        .foregroundColor(Color.CT.danger)
                         .font(CTFont.ui(15))
                         .multilineTextAlignment(.center)
                         .padding(.top, 12)
@@ -44,7 +44,7 @@ struct DuressPinSetupView: View {
                 } label: {
                     Text("continue")
                         .font(CTFont.ui(17, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(Color.CT.onFill)
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(canProceed ? Color.red.opacity(0.85) : Color.gray.opacity(0.4))

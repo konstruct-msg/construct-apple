@@ -10,12 +10,15 @@ import Foundation
 protocol HistoryByteTransport: AnyObject, Sendable {
     func send(_ data: Data) async throws
     func receiveExact(_ count: Int) async throws -> Data
+    /// The same for bytes that wait for a person: `HistoryByteTransportError.silent` after `limit`.
+    func receiveExact(_ count: Int, within limit: Duration) async throws -> Data
     func close()
 }
 
 enum HistoryByteTransportError: Error {
     case closed
     case dropped
+    case silent
 }
 
 /// In-process duplex. `left` writes what `right` reads, and the reverse.
@@ -49,6 +52,10 @@ final class HistoryMemoryDuplex: @unchecked Sendable {
         }
 
         func receiveExact(_ count: Int) async throws -> Data {
+            try await inbound.readExact(count)
+        }
+
+        func receiveExact(_ count: Int, within limit: Duration) async throws -> Data {
             try await inbound.readExact(count)
         }
 

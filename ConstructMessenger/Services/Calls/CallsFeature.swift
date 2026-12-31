@@ -1,14 +1,10 @@
 import Foundation
 
 enum CallsFeature {
-    /// Audio calls — implemented for iOS; Desktop entry points stay disabled while the
-    /// protocol is being stabilized.
+    /// Audio calls, on iOS and on macOS (Desktop since 2026-10-21: studio mode is a mode of a
+    /// call). Video on both since 2026-10-29 — `isVideoEnabled`.
     static var isEnabled: Bool {
-        #if os(macOS)
-        false
-        #else
         !PreviewDetector.isRunningInPreview
-        #endif
     }
 
     /// Video calls (TODO 105, `client/specs/VIDEO_CALLS_DESIGN.md`). On in every iOS build since
@@ -24,15 +20,14 @@ enum CallsFeature {
     static let videoSwitchKey = "ff.callsVideo"
     static let videoDefault = true
 
+    ///
+    /// Desktop since 2026-10-29 (owner): the Beta DMG is Desktop's only channel, so it follows
+    /// the release rule — on, with no switch to read.
     static var isVideoEnabled: Bool {
-        #if os(iOS)
-        #if DEBUG
+        #if os(iOS) && DEBUG
         isEnabled && (UserDefaults.standard.object(forKey: videoSwitchKey) as? Bool ?? videoDefault)
         #else
         isEnabled
-        #endif
-        #else
-        false
         #endif
     }
 }

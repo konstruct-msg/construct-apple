@@ -22,8 +22,6 @@ struct DeviceLinkShowQRView: View {
 
     @State private var vm = DeviceLinkViewModel()
     @State private var showError = false
-    @State private var showReceiveHistorySync = false
-    @State private var receiveUserId: String = ""
 
     var body: some View {
         content
@@ -35,7 +33,7 @@ struct DeviceLinkShowQRView: View {
                 CloseButton { vm.cancelPolling(); dismiss() }
             }
         }
-        .task { await vm.generateJoinRequestQR() }
+        .task { await vm.generateJoinRequestQR(isAuthenticated: authViewModel.isAuthenticated) }
         // The join request saves keys the server does not know until the phone approves; a
         // restore in that window reads "Device not found" and replaces this screen with recovery.
         .onAppear { authViewModel.isRegistrationInProgress = true }
@@ -47,40 +45,17 @@ struct DeviceLinkShowQRView: View {
             Button(LocalizedStringKey("ok"), role: .cancel) { vm.errorMessage = nil }
             Button(LocalizedStringKey("device_link_refresh")) {
                 vm.errorMessage = nil
-                Task { await vm.generateJoinRequestQR() }
+                Task { await vm.generateJoinRequestQR(isAuthenticated: authViewModel.isAuthenticated) }
             }
         }
         .onChange(of: vm.errorMessage) { _, msg in showError = msg != nil }
-        // Link handshake completed — this (new) device pulls credentials, then
-        // offers to receive message history, mirroring DeviceLinkScanView.
+        // Signed in, the app itself goes on to receive the history (`AppRoot`), and this goes.
         .onChange(of: vm.linkOutcome) { _, outcome in
             guard let outcome else { return }
             Task {
                 await authViewModel.completeDeviceLink(outcome)
-                guard DeviceLinkHistorySyncPolicy.isOffered else {
-                    dismiss()
-                    return
-                }
-
-                receiveUserId = outcome.userId
-                showReceiveHistorySync = true
+                dismiss()
             }
-        }
-        .fullScreenCover(isPresented: $showReceiveHistorySync) {
-            HistoryTransferOfferView(
-                userId: receiveUserId,
-                localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-                onFinish: {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
-            )
-            .sheetNavigation(closes: false)
-            .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
-                .onDisappear {
-                    authViewModel.clearDeviceLinkPhase()
-                    dismiss()
-                }
         }
     }
 
@@ -153,7 +128,7 @@ struct DeviceLinkShowQRView: View {
             .scaledToFit()
             .frame(width: 240, height: 240)
             .padding(16)
-            .background(Color.white)
+            .background(Color.CT.qrPaper)
             .clipShape(CTShape.card())
             .overlay(CTShape.card().stroke(Color.CT.noise, lineWidth: 1))
     }

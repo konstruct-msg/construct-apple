@@ -13,6 +13,7 @@
 import XCTest
 @testable import Construct_Messenger
 
+@MainActor
 final class IntakePublishingTests: XCTestCase {
 
     func testTheWindowStartsTodayNotTomorrow() {
@@ -44,23 +45,23 @@ final class IntakePublishingTests: XCTestCase {
     }
 
     func testAFreshInstallPublishes() {
-        XCTAssertTrue(IntakePublishing.shouldPublish(lastPublishedEpoch: nil, currentEpoch: 20_707))
+        XCTAssertTrue(IntakePublishing.shouldPublish(last: nil, due: mark(20_707)))
     }
 
     func testTheSameEpochDoesNotPublishTwice() {
         // Every launch otherwise spends an authenticated RPC on a hot path for no new tags.
-        XCTAssertFalse(IntakePublishing.shouldPublish(lastPublishedEpoch: 20_707, currentEpoch: 20_707))
+        XCTAssertFalse(IntakePublishing.shouldPublish(last: mark(20_707), due: mark(20_707)))
     }
 
     func testANewEpochPublishesAgain() {
-        XCTAssertTrue(IntakePublishing.shouldPublish(lastPublishedEpoch: 20_707, currentEpoch: 20_708))
+        XCTAssertTrue(IntakePublishing.shouldPublish(last: mark(20_707), due: mark(20_708)))
     }
 
     func testAClockThatWentBackwardsPublishesRatherThanSkipping() {
         // `last > current` means we cannot reason about the window at all. Publishing costs one
         // RPC; skipping costs every contact a token for as long as the confusion lasts, so the
         // comparison is inequality and deliberately not `current > last`.
-        XCTAssertTrue(IntakePublishing.shouldPublish(lastPublishedEpoch: 20_710, currentEpoch: 20_707))
+        XCTAssertTrue(IntakePublishing.shouldPublish(last: mark(20_710), due: mark(20_707)))
     }
 }
 
@@ -69,6 +70,7 @@ final class IntakePublishingTests: XCTestCase {
 /// Until 2026-09-14 all four causes returned the same silent nil, so the device log said
 /// "sealed send WITH token" and nothing more. On 2026-09-13 the server counted 8 envelopes as
 /// `absent` and the device logs could not say which cause it was — the reason these are named.
+@MainActor
 final class IntakeTagAbsenceTests: XCTestCase {
 
     /// The ordinary rollout state, and the answer to "why did this pay". A peer's key arrives the
@@ -132,14 +134,14 @@ final class IntakeCredentialRejectionTests: XCTestCase {
     private let today = Date(timeIntervalSince1970: 1_789_392_535)
     private let tomorrow = Date(timeIntervalSince1970: 1_789_392_535 + 86_400)
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         UserDefaults.standard.removeObject(forKey: "construct.intake.rejected.v1")
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         UserDefaults.standard.removeObject(forKey: "construct.intake.rejected.v1")
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func epoch(_ date: Date) -> UInt64 {
@@ -193,6 +195,34 @@ final class IntakeCredentialRejectionTests: XCTestCase {
         XCTAssertTrue(service.isRejected(peer.lowercased(), inEpoch: epoch(today)))
     }
 
+    /// A peer rotated: the tag from their old key was refused and we suspended it. Their card with
+    /// the next generation arrives — the suspension was about the key we no longer hold.
+    func testAdoptingANewerKeyLiftsTheSuspension() {
+        defer { KeychainManager.shared.deletePeerIntakeKey(forAccount: peer) }
+        service.recordPeerIntakeKey(IntakeKeyState(generation: 1, key: Data(repeating: 1, count: 32)), from: peer)
+        service.noteCredentialRejected(forRecipient: peer)
+        service.noteCredentialRejected(forRecipient: other)
+
+        service.recordPeerIntakeKey(IntakeKeyState(generation: 2, key: Data(repeating: 2, count: 32)), from: peer)
+
+        let now = epoch(Date())
+        XCTAssertFalse(service.isRejected(peer, inEpoch: now))
+        XCTAssertTrue(service.isRejected(other, inEpoch: now), "only the account whose key changed")
+    }
+
+    /// A card we keep the old key over — the same generation again, or an older one — says nothing
+    /// about the key the server refused.
+    func testAKeptKeyDoesNotLiftTheSuspension() {
+        defer { KeychainManager.shared.deletePeerIntakeKey(forAccount: peer) }
+        service.recordPeerIntakeKey(IntakeKeyState(generation: 2, key: Data(repeating: 1, count: 32)), from: peer)
+        service.noteCredentialRejected(forRecipient: peer)
+
+        service.recordPeerIntakeKey(IntakeKeyState(generation: 2, key: Data(repeating: 1, count: 32)), from: peer)
+        service.recordPeerIntakeKey(IntakeKeyState(generation: 1, key: Data(repeating: 3, count: 32)), from: peer)
+
+        XCTAssertTrue(service.isRejected(peer, inEpoch: epoch(Date())))
+    }
+
     /// Entries for epochs already past are pruned on write, so a long-lived install does not
     /// accumulate one row per contact per day forever.
     func testStaleEntriesArePrunedWhenANewOneIsRecorded() {
@@ -218,14 +248,14 @@ final class IntakeKeyDistributionTests: XCTestCase {
     private let a = "c6bfaaefcdd4e6ca0000000000000001"
     private let b = "b814c8ab96bc44960000000000000002"
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         service.forgetWhoHasOurKey()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         service.forgetWhoHasOurKey()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Mutation: mark by account again — `b` would read as served the moment `a` is, and this
@@ -253,3 +283,210 @@ final class IntakeKeyDistributionTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.stringArray(forKey: "construct.intake.sentTo.v1"), "dropped on first read")
     }
 }
+
+/// The Keychain item: 32 bytes is a key from before generations (generation 0), 36 bytes the
+/// generation and the key. A wrong reading would either re-mint over a key contacts hold or keep
+/// presenting a key at the wrong generation.
+final class IntakeKeyRecordTests: XCTestCase {
+    private let key = Data(repeating: 7, count: 32)
+
+    func testRoundTrip() {
+        let state = IntakeKeyState(generation: 300, key: key)
+        XCTAssertEqual(IntakeKeyRecord.decode(IntakeKeyRecord.encode(state)), state)
+    }
+
+    /// Mutation: decode the 32-byte case as nil — this reddens.
+    func testAnItemFromBeforeGenerationsIsGenerationZero() {
+        XCTAssertEqual(IntakeKeyRecord.decode(key), IntakeKeyState(generation: 0, key: key))
+    }
+
+    /// Big-endian, so 300 is not read back as 11265.
+    func testTheGenerationIsBigEndian() {
+        XCTAssertEqual(IntakeKeyRecord.encode(IntakeKeyState(generation: 300, key: key)).prefix(4),
+                       Data([0, 0, 1, 44]))
+    }
+
+    func testAnyOtherLengthIsDamaged() {
+        XCTAssertNil(IntakeKeyRecord.decode(Data(repeating: 7, count: 16)))
+        XCTAssertNil(IntakeKeyRecord.decode(Data(repeating: 7, count: 37)))
+    }
+}
+
+/// What the Keychain said. Minting is never decided here any more — only whether the key is
+/// there, missing, or unreadable.
+final class IntakeOwnKeyTests: XCTestCase {
+    private let key = Data(repeating: 7, count: 32)
+
+    func testAStoredKeyIsUsed() {
+        let state = IntakeKeyState(generation: 2, key: key)
+        XCTAssertEqual(IntakeOwnKey.decide(.found(IntakeKeyRecord.encode(state))), .use(state))
+    }
+
+    func testNoKeyIsAbsent() {
+        XCTAssertEqual(IntakeOwnKey.decide(.absent), .absent)
+    }
+
+    /// Locked device, protected data not available, the Mac's keychain move: the key may exist.
+    /// Mutation: `.unreadable: .absent` — this reddens.
+    func testAnUnreadableKeychainIsSkipped() {
+        XCTAssertEqual(IntakeOwnKey.decide(.unreadable(errSecInteractionNotAllowed)), .skip)
+    }
+
+    func testADamagedItemIsAbsent() {
+        XCTAssertEqual(IntakeOwnKey.decide(.found(Data(repeating: 7, count: 16))), .absent)
+    }
+}
+
+/// When a device uses, promotes, mints or waits (decisions/intake-key-is-the-accounts-not-the-
+/// devices.md, plan, «Когда устройство создаёт поколение»). A device that mints while the
+/// account has a live key splits the account's contacts across two keys again.
+final class IntakeOwnKeyNextTests: XCTestCase {
+    private let key = Data(repeating: 7, count: 32)
+
+    func testAKeyOfAGenerationIsUsedWithoutAsking() {
+        let held = IntakeKeyState(generation: 3, key: key)
+        XCTAssertEqual(IntakeOwnKey.next(held: held, serverGeneration: 9, serverHasLiveTags: true), .use(held))
+    }
+
+    /// The migration: the first updated device keeps its key and calls it generation 1.
+    /// Mutation: `.promote` → `.mint(above: 0)` — this reddens.
+    func testAPerDeviceKeyIsPromotedWhileTheAccountHasNoGeneration() {
+        let held = IntakeKeyState(generation: 0, key: key)
+        XCTAssertEqual(IntakeOwnKey.next(held: held, serverGeneration: 0, serverHasLiveTags: true),
+                       .promote(IntakeKeyState(generation: 1, key: key)))
+    }
+
+    /// Another device already moved the account on: ours is stale, theirs is on its way.
+    func testAPerDeviceKeyWaitsOnceTheAccountHasALiveGeneration() {
+        let held = IntakeKeyState(generation: 0, key: key)
+        XCTAssertEqual(IntakeOwnKey.next(held: held, serverGeneration: 2, serverHasLiveTags: true), .wait)
+    }
+
+    /// A new device linked to a live account must not mint.
+    /// Mutation: no key → always `.mint` — this reddens.
+    func testNoKeyWaitsWhileTheAccountIsLive() {
+        XCTAssertEqual(IntakeOwnKey.next(held: nil, serverGeneration: 4, serverHasLiveTags: true), .wait)
+    }
+
+    /// Restored onto a new device with the old ones gone: nothing is published any more.
+    /// Mutation: `serverGeneration > 0 && serverHasLiveTags` → `serverGeneration > 0` — this reddens.
+    func testNoKeyMintsAboveTheServerWhenNothingIsLive() {
+        XCTAssertEqual(IntakeOwnKey.next(held: nil, serverGeneration: 4, serverHasLiveTags: false), .mint(above: 4))
+    }
+
+    /// The account's first device, or one migrating with siblings still on old builds.
+    func testNoKeyOnAnAccountWithoutAGenerationMintsTheFirst() {
+        XCTAssertEqual(IntakeOwnKey.next(held: nil, serverGeneration: 0, serverHasLiveTags: false), .mint(above: 0))
+        XCTAssertEqual(IntakeOwnKey.next(held: nil, serverGeneration: 0, serverHasLiveTags: true), .mint(above: 0))
+    }
+}
+
+/// The server's verdict on a presented tag. Only "not accepted" may change what the sender does;
+/// "unchecked" is the server failing to look, and acting on it would make every sender drop a
+/// working key during an outage.
+final class IntakeVerdictReactionTests: XCTestCase {
+
+    /// Mutation: `verdict != .accepted` — this reddens on `.unchecked`.
+    func testOnlyNotAcceptedSuspendsTheKey() {
+        XCTAssertTrue(IntakeVerdictReaction.suspendsKey(.notAccepted))
+        XCTAssertFalse(IntakeVerdictReaction.suspendsKey(.unchecked))
+        XCTAssertFalse(IntakeVerdictReaction.suspendsKey(.accepted))
+        XCTAssertFalse(IntakeVerdictReaction.suspendsKey(.none))
+        // An older server leaves the field unset.
+        XCTAssertFalse(IntakeVerdictReaction.suspendsKey(.unspecified))
+    }
+}
+
+/// A card names only a key the server holds. The marker goes whenever our key changes, so it
+/// names the current key; its tags last `windowEpochs`.
+final class IntakeServerHoldsTests: XCTestCase {
+
+    /// Mutation: `guard let last = lastPublishedEpoch` → `?? 0` — a never-published key reads as held.
+    func testNothingPublishedIsNotHeld() {
+        // An epoch inside a window counted from 0, so reading nil as epoch 0 would say "held".
+        XCTAssertFalse(holds(nil, 3))
+        XCTAssertFalse(holds(nil, 100))
+    }
+
+    /// Mutation: `<` → `<=` — the day after the window reads as held.
+    func testHeldForTheWindowAndNotAfter() {
+        XCTAssertTrue(holds(mark(100), 100))
+        XCTAssertTrue(holds(mark(100), 106))
+        XCTAssertFalse(holds(mark(100), 107))
+    }
+
+    /// A clock that went backwards cannot reason about the window.
+    func testAMarkerFromTheFutureIsNotHeld() {
+        XCTAssertFalse(holds(mark(101), 100))
+    }
+}
+
+/// Point 4: a block or a removal retires the key the dropped contact holds.
+final class IntakeRotationTests: XCTestCase {
+
+    /// A sibling rotated and we have not heard: the new key goes above the server's.
+    /// Mutation: `max(held ?? 0, serverGeneration)` → `held ?? 0` — this reddens.
+    func testMintsAboveTheServerWhenItIsAhead() {
+        XCTAssertEqual(IntakeRotation.mintAbove(held: 2, serverGeneration: 5), 5)
+    }
+
+    /// Mutation: → `serverGeneration` — this reddens.
+    func testMintsAboveWhatWeHoldWhenTheServerIsBehindOrUnreachable() {
+        XCTAssertEqual(IntakeRotation.mintAbove(held: 3, serverGeneration: 0), 3)
+        XCTAssertEqual(IntakeRotation.mintAbove(held: 3, serverGeneration: nil), 3)
+        XCTAssertEqual(IntakeRotation.mintAbove(held: nil, serverGeneration: nil), 0)
+    }
+
+    /// Mutation: `>` → `>=` — an equal generation (the server merges it) would re-mint.
+    func testReMintsOnceAboveANewerAccount() {
+        XCTAssertEqual(IntakeRotation.reMintAbove(minted: 4, currentGeneration: 6, alreadyReMinted: false), 6)
+        XCTAssertNil(IntakeRotation.reMintAbove(minted: 4, currentGeneration: 4, alreadyReMinted: false))
+        XCTAssertNil(IntakeRotation.reMintAbove(minted: 4, currentGeneration: 3, alreadyReMinted: false))
+        XCTAssertNil(IntakeRotation.reMintAbove(minted: 4, currentGeneration: 6, alreadyReMinted: true), "once")
+    }
+
+    /// Mutations, each reddens: drop `!$0.isBlocked`; drop the dropped-id check; drop the own-id check;
+    /// compare without `lowercased()`.
+    func testTheSweepSkipsTheDroppedTheBlockedAndOurselves() {
+        let people = [record("a"), record("B-DROPPED"), record("c", blocked: true), record("me"), record("d")]
+        let schedule = IntakeRotation.schedule(people, dropping: "b-dropped", ownAccountId: "ME", seed: Data([1, 2, 3]))
+        XCTAssertEqual(schedule.map(\.contact), ["a", "d"])
+        XCTAssertTrue(schedule.allSatisfy { $0.delay >= 0 && $0.delay < 3600 }, "within the hour")
+    }
+
+    private func record(_ id: String, blocked: Bool = false) -> ContactRecord {
+        ContactRecord(
+            id: id, username: id, displayName: id, localAlias: nil, avatar: nil,
+            knownIdentityKey: nil, accountAddress: nil, isContact: true, isBlocked: blocked,
+            isSharingWithMe: false, amISharingWith: false, sharedWithMeAt: nil,
+            addedAt: nil, ktStatus: .unverified, securityNotice: .none,
+            profileEditedAtMs: 0, pendingAvatarRef: nil, pendingAvatarSince: nil
+        )
+    }
+}
+
+/// A publish marker for the test account and key in `epoch`.
+private func mark(_ epoch: UInt64, account: String = "me", key: Data = Data(repeating: 7, count: 32)) -> IntakePublished {
+    IntakePublishing.marker(accountId: account, epoch: epoch, key: key)
+}
+
+private func holds(_ last: IntakePublished?, _ epoch: UInt64) -> Bool {
+    IntakePublishing.serverHolds(
+        last: last, accountId: "me", keyId: intakeKeyId(key: Data(repeating: 7, count: 32)), currentEpoch: epoch
+    )
+}
+
+/// The marker names the account and the key as well as the epoch (owner, 2026-11-12, Android's).
+final class IntakeMarkerTests: XCTestCase {
+
+    /// Mutation that reddens it: build the marker without the key id, or compare epochs only.
+    func testANewKeyPublishesInTheSameEpochAndIsNotHeldUnderTheOld() {
+        let other = Data(repeating: 9, count: 32)
+        XCTAssertTrue(IntakePublishing.shouldPublish(last: mark(100), due: mark(100, key: other)))
+        XCTAssertTrue(IntakePublishing.shouldPublish(last: mark(100), due: mark(100, account: "other")))
+        XCTAssertFalse(IntakePublishing.serverHolds(
+            last: mark(100), accountId: "me", keyId: intakeKeyId(key: other), currentEpoch: 100
+        ))
+    }
+}
+

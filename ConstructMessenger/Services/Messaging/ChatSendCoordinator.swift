@@ -66,21 +66,28 @@ final class ChatSendCoordinator {
     /// waiting on a different event and are still perfectly live.
     private var queuedTextRowIds: Set<String> = []
 
-    private struct MediaUploadPayload {
-        let attachments: [MediaAttachment]
-        let fileURLs: [URL]
-        let caption: String
-        let replyTo: TranscriptRow?
+    /// Messages whose edit is on its way.
+    private var editsInFlight: Set<String> = []
+
+    /// Where an upload's retry finds its files — shared, so a chat reopened after its upload
+    /// failed can still retry it.
+    private let pendingUploads: PendingUploads
+
+    private struct TextPreflight {
+        let senderId: String
+        let check: @MainActor (String) async -> Bool
     }
-    private var pendingMediaUploads: [String: MediaUploadPayload] = [:]
 
     // MARK: - Init
 
     init(
         conversation: Conversation,
         viewContext: NSManagedObjectContext,
-        sessionManager: ChatSessionManager
+        sessionManager: ChatSessionManager,
+        pendingUploads: PendingUploads? = nil
     ) {
+        // `.shared` is main-actor state; a default argument is evaluated outside the actor.
+        self.pendingUploads = pendingUploads ?? .shared
         self.conversation = conversation
         self.viewContext = viewContext
         self.sessionManager = sessionManager
@@ -101,36 +108,65 @@ final class ChatSendCoordinator {
 
     // MARK: - Public send entry
 
+    /// Says why when the account is suspended. The pipeline refuses such a send too; asked here, it
+    /// leaves no message in the chat that was never going to go.
+    private func mayWrite() -> Bool {
+        guard !SuspendedAccount.allows(.words) else { return true }
+        ErrorRouter.shared.report(AccountSuspended())
+        return false
+    }
+
+    /// True once the send is ours to finish: it is in the chat, or queued for it. False means
+    /// nothing was taken, and the caller keeps what the person wrote.
+    @discardableResult
     func sendMessage(
         text: String,
         attachments: [MediaAttachment] = [],
         fileURLs: [URL] = [],
         replyTo: TranscriptRow? = nil,
         replyToContentOverride: String? = nil
-    ) {
+    ) -> Bool {
         Log.info("sendMessage called with \(attachments.count) images, \(fileURLs.count) files", category: "ChatViewModel")
+        guard mayWrite() else { return false }
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let refusal = MessageValidator.refusal(text: text, attachmentCount: attachments.count, fileURLs: fileURLs) {
+            ErrorRouter.shared.report(refusal)
+            return false
+        }
         if attachments.isEmpty && fileURLs.isEmpty && text.count > MessageSizeLimits.maxTextCharacters {
             let chunks = MessageValidator.splitIntoChunks(text)
             Log.info("Long paste split into \(chunks.count) messages", category: "ChatViewModel")
+            // Taken once the first part is: kept in the composer, it would go a second time.
+            var taken = false
             for (index, chunk) in chunks.enumerated() {
-                sendMessage(
+                let sent = sendMessage(
                     text: chunk,
                     replyTo: index == 0 ? replyTo : nil,
                     replyToContentOverride: index == 0 ? replyToContentOverride : nil
                 )
+                taken = taken || sent
             }
-            return
+            return taken
         }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             Log.error("No current user ID", category: "ChatViewModel")
-            return
+            return false
         }
         guard recipientId != currentUserId else {
             ErrorRouter.shared.report(.validation(.selfSend))
             Log.debug("Blocked attempt to send message to self", category: "ChatViewModel")
-            return
+            return false
+        }
+
+        // A selected photo no longer waits in memory for preflight; only its uploaded
+        // message needs a session. Other media keep their live upload path.
+        if fileURLs.isEmpty, attachments.count == 1, let photo = attachments.first,
+           photo.kind == .image, !photo.isForwarded, let store = LocalRepositories.session {
+            return stagePhoto(
+                photo, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                currentUserId: currentUserId, session: store
+            )
         }
 
         let hasSession = CryptoManager.shared.hasSessionWithAnyDevice(ofPeer: recipientId)
@@ -146,12 +182,16 @@ final class ChatSendCoordinator {
                 currentUserId: currentUserId,
                 reason: "no_session"
             )
-            return
+            return true
         }
 
-        // Plain-text sends were buffered here while our SESSION_RESET_INIT awaited the peer's
-        // `session_ready`, until 2026-09-27. Nothing waits for an answer now: the message carries
-        // the handshake header itself (`decisions/sessions-renew-by-sending.md`).
+        if attachments.isEmpty && fileURLs.isEmpty {
+            return sendTextWithExistingSession(
+                text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                senderId: currentUserId
+            ) != nil
+        }
+
         Log.info("Sending to: \(recipientId), from: \(currentUserId)", category: "ChatViewModel")
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -169,7 +209,7 @@ final class ChatSendCoordinator {
                 )
                 return
             }
-            self.dispatchSend(
+            self.dispatchMediaSend(
                 text: text,
                 attachments: attachments,
                 fileURLs: fileURLs,
@@ -177,6 +217,7 @@ final class ChatSendCoordinator {
                 replyToContentOverride: replyToContentOverride
             )
         }
+        return true
     }
 
     // MARK: - Queue on missing session
@@ -193,14 +234,14 @@ final class ChatSendCoordinator {
     ///
     /// - **Text** becomes a `.queued` Core Data row and is NOT kept in memory. `MessageRetryManager
     ///   .sendQueuedMessages` already fetches exactly that state, re-encrypts anything with
-    ///   recoverable plaintext and no wire payload, and defers while `hasSession` is false — which
+    ///   recoverable plaintext and nothing held, and defers while `hasSession` is false — which
     ///   is precisely this situation. Keeping the message in both places would send it twice: the
     ///   Core Data flush also runs on `connectionStatus == .connected` (`ChatViewModel`), which
     ///   overlaps session init constantly. It also stops being lost on app kill, which the
     ///   in-memory queue could not survive.
     ///
-    /// - **Media/files** stay in memory, because that flush cannot carry them: `reencryptAndSend`
-    ///   refuses `.media`, and at queue time there is no content to re-encrypt — the JSON is
+    /// - **Media/files** stay in memory, because that flush cannot carry them: a retry
+    ///   does not encrypt `.media` again, and at queue time there is no content to re-encrypt — the JSON is
     ///   produced by the upload. They get an upload placeholder purely so the send is visible, and
     ///   the replay deletes it before making its own.
     private func enqueueUntilSessionExists(
@@ -225,10 +266,9 @@ final class ChatSendCoordinator {
             )
             saveMessage(stub, decryptedContent: text, isSentByMe: true, status: .queued,
                         replyTo: replyTo, replyToContentOverride: replyToContentOverride, suiteId: 0)
-            queuedTextRowIds.insert(rowId)
-            Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), row=\(rowId.prefix(8))… persisted as .queued", category: "SessionInit")
+            trackTextWaitingForSession(rowId, recipientId: recipientId, reason: reason)
         } else {
-            let placeholderId = UUID().uuidString
+            let placeholderId = PendingUploads.newPlaceholderId()
             let items = attachments.map { attachment in
                 MessagePersistenceService.UploadPlaceholderItem(
                     thumbnail: attachment.displayImage.flatMap { MediaManager.shared.generateThumbnail(from: $0) },
@@ -254,6 +294,15 @@ final class ChatSendCoordinator {
             Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), media queueSize=\(queuedMessages.count), placeholder=\(placeholderId.prefix(8))…", category: "SessionInit")
         }
 
+        initializeSession(for: recipientId)
+    }
+
+    private func trackTextWaitingForSession(_ id: String, recipientId: String, reason: String) {
+        queuedTextRowIds.insert(id)
+        Log.info("SESSION_STATE[queue_message]: userId=\(recipientId.prefix(8))…, reason=\(reason), row=\(id.prefix(8))… persisted as .queued", category: "SessionInit")
+    }
+
+    private func initializeSession(for recipientId: String) {
         Task { [weak self] in
             await self?.sessionManager.initializeSessionProactively(userId: recipientId)
         }
@@ -287,49 +336,73 @@ final class ChatSendCoordinator {
 
     // MARK: - Dispatch
 
-    private func dispatchSend(
+    private func dispatchMediaSend(
         text: String,
         attachments: [MediaAttachment],
         fileURLs: [URL],
         replyTo: TranscriptRow?,
         replyToContentOverride: String?
     ) {
+        // Checked before the composer let it go (`MessageValidator.refusal`).
+        for part in Self.mediaParts(text: text, attachments: attachments, fileURLs: fileURLs) {
+            if part.fileURLs.isEmpty {
+                sendMediaMessage(
+                    attachments: part.attachments, caption: part.caption,
+                    replyTo: part.isFirst ? replyTo : nil,
+                    replyToContentOverride: part.isFirst ? replyToContentOverride : nil
+                )
+            } else {
+                sendFileMessage(
+                    fileURLs: part.fileURLs, caption: part.caption,
+                    replyTo: part.isFirst ? replyTo : nil,
+                    replyToContentOverride: part.isFirst ? replyToContentOverride : nil
+                )
+            }
+        }
+    }
+
+    /// One message of a media send: an album, or files.
+    struct MediaPart {
+        var attachments: [MediaAttachment] = []
+        var fileURLs: [URL] = []
+        var caption = ""
+        /// The one the quote goes with.
+        var isFirst = true
+    }
+
+    /// Pictures and files in one composer are two messages, the album first; the text goes once,
+    /// with the first. Until 2026-12-24 the files went and the pictures were dropped without a word.
+    static func mediaParts(text: String, attachments: [MediaAttachment], fileURLs: [URL]) -> [MediaPart] {
+        var parts: [MediaPart] = []
+        if !attachments.isEmpty { parts.append(MediaPart(attachments: attachments, caption: text)) }
         if !fileURLs.isEmpty {
-            do {
-                try MessageValidator.validateMessage(text: text, fileURLs: fileURLs)
-            } catch let error as MessageValidationError {
-                ErrorRouter.shared.report(error)
-                return
-            } catch {
-                ErrorRouter.shared.report(error)
-                return
-            }
-            sendFileMessage(fileURLs: fileURLs, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-            return
+            let first = parts.isEmpty
+            parts.append(MediaPart(fileURLs: fileURLs, caption: first ? text : "", isFirst: first))
         }
-        if !attachments.isEmpty {
-            do {
-                try MessageValidator.validateCaption(text)
-            } catch let error as MessageValidationError {
-                ErrorRouter.shared.report(error)
-                return
-            } catch {
-                ErrorRouter.shared.report(error)
-                return
-            }
-            sendMediaMessage(attachments: attachments, caption: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-            return
-        }
+        return parts
+    }
+
+    @discardableResult
+    func sendTextWithExistingSession(
+        text: String,
+        replyTo: TranscriptRow? = nil,
+        replyToContentOverride: String? = nil,
+        senderId: String,
+        preflight: @escaping @MainActor (String) async -> Bool = { await SessionActivityTracker.shared.preflight(for: $0) }
+    ) -> Task<Void, Never>? {
         do {
             try MessageValidator.validateText(text)
         } catch let error as MessageValidationError {
             ErrorRouter.shared.report(error)
-            return
+            return nil
         } catch {
             ErrorRouter.shared.report(error)
-            return
+            return nil
         }
-        sendTextMessage(text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+        return sendTextMessage(
+            text: text, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+            preflight: TextPreflight(senderId: senderId, check: preflight)
+        )
     }
 
     // MARK: - Queue handling
@@ -353,10 +426,15 @@ final class ChatSendCoordinator {
             // before the send (not after) keeps the count on screen honest: two cells for one
             // album would read as a double send.
             if let placeholderId = queued.placeholderId {
+                // Deleted while it waited: the person took the send back.
+                guard pendingUploads.isWanted(placeholderId) else {
+                    Log.info("Queued send deleted while it waited (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
+                    continue
+                }
                 MediaUploadProgressTracker.shared.clear(placeholderId)
                 persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: true)
             }
-            Log.info("Sending queued message: \"\(queued.text.prefix(30))\"", category: "ChatViewModel")
+            Log.info("Sending queued message (\(queued.text.count) chars)", category: "ChatViewModel")
             sendMessage(
                 text: queued.text,
                 attachments: queued.attachments,
@@ -388,7 +466,7 @@ final class ChatSendCoordinator {
         }
         queuedTextRowIds.removeAll()
         for queued in queuedMessages {
-            guard let placeholderId = queued.placeholderId else { continue }
+            guard let placeholderId = queued.placeholderId, pendingUploads.isWanted(placeholderId) else { continue }
             MediaUploadProgressTracker.shared.clear(placeholderId)
             persistenceService.updateMessageStatus(messageId: placeholderId, status: .failed, in: viewContext)
         }
@@ -405,8 +483,9 @@ final class ChatSendCoordinator {
                 try LocalRepositories.messages.insert(MessageRecord(
                     id: id, chatId: conversation.chatId, fromUserId: currentUserId, toUserId: recipientId,
                     isSentByMe: true, timestamp: queued.timestamp,
-                    orderKey: ServerMessageOrder.pending(localMessageId: id),
-                    body: Data(queued.text.utf8), contentType: .regular, deliveryStatus: .failed,
+                    orderKey: ServerMessageOrder.pending(localMessageId: id, composedAt: queued.timestamp),
+                    body: queued.text.isEmpty ? Data() : LocalMessagePayload.encodeText(queued.text),
+                    contentType: .regular, deliveryStatus: .failed,
                     retryCount: 0, suiteId: 0, isEdited: false, editedAt: nil, replyToMessageId: nil,
                     replyQuote: nil, transcript: nil, transcriptLanguage: nil, transcriptGeneratedAt: nil
                 ), searchText: queued.text)
@@ -414,11 +493,10 @@ final class ChatSendCoordinator {
                 Log.error("Failed queued message \(id.prefix(8))… not saved: \(error)", category: "ChatViewModel")
             }
         }
-        // These rows bypass MessagePersistenceService.saveMessage, so the preview needs advancing
+        // These rows bypass MessagePersistenceService.saveMessage, so the preview needs refreshing
         // here too — otherwise the list keeps showing an older message than the transcript does.
-        // After the insert, through the repository; only the newest can be the preview.
-        if let newest = queuedMessages.filter({ $0.placeholderId == nil }).max(by: { $0.timestamp < $1.timestamp }) {
-            MessagePersistenceService.advancePreview(ofChat: conversation.chatId, text: newest.text, at: newest.timestamp)
+        if queuedMessages.contains(where: { $0.placeholderId == nil }) {
+            MessagePersistenceService.refreshPreview(ofChat: conversation.chatId)
         }
         queuedMessages.removeAll()
     }
@@ -445,17 +523,19 @@ final class ChatSendCoordinator {
     ///   media to send the binary `.mediaAlbum` proto). When nil, a `.text` MessageContent
     ///   is built from `text`. Local row may use CTM1 `storagePayload`; multi-device
     ///   SenderSync uses the same wire `plaintextData` (not display JSON) — C1c.
-    func sendTextMessage(
+    @discardableResult
+    private func sendTextMessage(
         text: String,
         replyTo: TranscriptRow?,
         replyToContentOverride: String? = nil,
         localThumbnails: [Data] = [],
         wirePlaintext: Data? = nil,
-        storagePayload: Data? = nil
-    ) {
+        storagePayload: Data? = nil,
+        preflight: TextPreflight? = nil
+    ) -> Task<Void, Never>? {
         let recipientId = conversation.peerId
-        guard let currentUserId = AuthSessionManager.shared.currentUserId else {
-            return
+        guard let currentUserId = preflight?.senderId ?? AuthSessionManager.shared.currentUserId else {
+            return nil
         }
         do {
             let messageId = UUID().uuidString.lowercased()
@@ -472,13 +552,13 @@ final class ChatSendCoordinator {
                 content.text = textMsg
                 guard let d = try? content.serializedData(), !d.isEmpty else {
                     Log.error("Failed to serialize MessageContent proto", category: "ChatViewModel")
-                    return
+                    return nil
                 }
                 plaintextData = d
             }
             guard !plaintextData.isEmpty else {
                 Log.error("Empty wire plaintext", category: "ChatViewModel")
-                return
+                return nil
             }
             let plan = ChunkedMessageSender.shared.buildPlan(
                 plaintext: plaintextData,
@@ -487,7 +567,7 @@ final class ChatSendCoordinator {
             guard !plan.payloads.isEmpty else {
                 Log.error("Message too large to send", category: "ChatViewModel")
                 ErrorRouter.shared.report(.validation(.textTooLarge(currentSize: text.count, maxSize: MessageSizeLimits.maxTextCharacters)))
-                return
+                return nil
             }
             let message = ChatMessage(
                 id: messageId,
@@ -496,18 +576,29 @@ final class ChatSendCoordinator {
                 timestamp: UInt64(Date().timeIntervalSince1970)
             )
             Log.debug("Sending message with ID: \(messageId)", category: "ChatViewModel")
-            saveMessage(message, decryptedContent: text, isSentByMe: true, status: .sending,
-                        replyTo: replyTo, replyToContentOverride: replyToContentOverride,
-                        localThumbnails: localThumbnails, suiteId: 0,
-                        storagePayload: storagePayload)
+            // Commit the accepted text before starting the task. While preflight owns this row,
+            // .sending keeps it out of the retry fetch; after a kill the outbox recovers it.
+            let saved = saveMessage(message, decryptedContent: text, isSentByMe: true, status: .sending,
+                                    replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                                    localThumbnails: localThumbnails, suiteId: 0,
+                                    storagePayload: storagePayload)
+            if preflight != nil, !saved { return nil }
 
-            Log.info("Sending message via gRPC (direct core path): \(messageId)", category: "ChatViewModel")
-            Task { [weak self] in
+            return SendLanes.shared.run(.message, to: recipientId) { [weak self] in
                 guard let self else { return }
-                let jitterMs = TrafficProtectionService.shared.recommendedSendDelay(isHighPriority: true)
-                if jitterMs > 0 {
-                    try? await Task.sleep(for: .milliseconds(Int(jitterMs)))
+                if let preflight {
+                    let canSend = await preflight.check(recipientId)
+                    guard (try? LocalRepositories.messages.message(messageId))?.deliveryStatus == .sending else { return }
+                    guard canSend else {
+                        self.viewModel?.isInitializingSession = true
+                        self.updateMessageStatus(messageId: messageId, status: .queued)
+                        self.trackTextWaitingForSession(messageId, recipientId: recipientId, reason: "preflight_failed")
+                        self.initializeSession(for: recipientId)
+                        return
+                    }
+                    guard AuthSessionManager.shared.currentUserId == currentUserId else { return }
                 }
+                Log.info("Sending message via gRPC (direct core path): \(messageId)", category: "ChatViewModel")
                 do {
                     // One spend unit for this message to this person: it covers every copy the
                     // pipeline sends — one per device of theirs — because all of them reach one
@@ -527,6 +618,7 @@ final class ChatSendCoordinator {
                     // second token for the same body.
                     let peerSpendUnit = TokenSpendUnit.forMessage()
                     let report = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
                         plan: plan,
                         baseMessageId: messageId,
                         senderId: currentUserId,
@@ -535,13 +627,11 @@ final class ChatSendCoordinator {
                         spendUnit: peerSpendUnit
                     )
                     let aggregated = report.status
-                    TrafficProtectionService.shared.recordRealMessageSent()
                     if let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty {
                         // C1c: sync the same wire bytes as the send (MessageContent / pre-KNST),
                         // not display JSON. Coordinator re-applies KNST framing per own device.
                         let wireForSync = plaintextData
-                        Task { [weak self] in
-                            _ = self
+                        SendLanes.shared.run(.ownCopy, to: recipientId) {
                             // Our own other devices. The recipient's were all reached by the send
                             // above, or are owed in its report and queued from there.
                             //
@@ -574,45 +664,30 @@ final class ChatSendCoordinator {
                             await OutboundSessionService.shared.sendContactCard(to: recipientId)
                         }
                     }
-                    let deliveryStatus: DeliveryStatus
+                    let deliveryStatus = aggregated.deliveryStatus
                     let ecStr = aggregated.errorCode.isEmpty ? "" : " errorCode=\(aggregated.errorCode)"
                     let raStr = aggregated.retryAfterMs > 0 ? " retryAfterMs=\(aggregated.retryAfterMs)" : ""
                     let traceTag = aggregated.attemptId.isEmpty ? "" : " attemptId=\(aggregated.attemptId.prefix(8))"
+                    // The status is `SendMessageResponse.deliveryStatus`, shared with every retry;
+                    // what follows is what only the first send does with it.
                     switch aggregated.status.lowercased() {
-                    case "delivered": deliveryStatus = .delivered
-                    case "queued":    deliveryStatus = .queued
-                    case "sent", "success": deliveryStatus = .sent
                     case "blocked":
-                        deliveryStatus = .failed
                         Log.error("Message blocked by recipient — suppressing retry for \(messageId)\(traceTag)", category: "ChatViewModel")
                     case "failed":
-                        if aggregated.errorCode == "encryptionFailed" {
-                            deliveryStatus = .failed
-                            OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
-                            // The refusal was of a ciphertext, so it names the ratchet that
-                            // produced it — one device's. That ratchet is ours to retire, and the
-                            // next send opens a new one; the peer is told nothing, because nothing
-                            // it holds is wrong. Until 2026-09-27 it was sent an END_SESSION.
-                            let refused = report.copies
-                                .filter { $0.response?.errorCode == "encryptionFailed" }
-                                .map(\.deviceId)
-                            Log.error("encryptionFailed from server — retiring our state with \(recipientId.prefix(8))… devices=\(refused.map { $0.prefix(8) })\(traceTag)", category: "ChatViewModel")
-                            SessionLifecycleController.shared.resetSession(
-                                with: recipientId,
-                                devices: refused.isEmpty ? nil : refused,
-                                reason: "server_encryption_rejected"
-                            )
-                        } else if aggregated.retryable {
-                            deliveryStatus = .queued
+                        // A refused ciphertext names the ratchet that wrote it — ours to retire.
+                        // Until 2026-09-27 the peer was sent an END_SESSION.
+                        if CiphertextRefusal.retireIfRefused(report, messageId: messageId, recipientId: recipientId, trace: traceTag) {
+                            break
+                        }
+                        if aggregated.retryable {
                             Log.error("Server rejected message \(messageId): retryable=true\(ecStr)\(raStr)\(traceTag) — queued for retry", category: "ChatViewModel")
                         } else {
-                            deliveryStatus = .failed
-                            OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
                             Log.error("Server rejected message \(messageId): retryable=false\(ecStr)\(traceTag)", category: "ChatViewModel")
                         }
                     default:
-                        deliveryStatus = .sent
-                        Log.info("Unknown server status: \(aggregated.status), using .sent\(traceTag)", category: "ChatViewModel")
+                        if aggregated.isUnknownStatus {
+                            Log.info("Unknown server status: \(aggregated.status), using .sent\(traceTag)", category: "ChatViewModel")
+                        }
                     }
                     if let serverOrderKey = aggregated.serverOrderKey {
                         self.persistenceService.updateServerOrder(
@@ -623,9 +698,6 @@ final class ChatSendCoordinator {
                     }
                     Log.info("Updating message status from sending → \(deliveryStatus) for \(messageId)\(traceTag)", category: "ChatViewModel")
                     self.updateMessageStatus(messageId: messageId, status: deliveryStatus)
-                    if deliveryStatus == .sent || deliveryStatus == .delivered {
-                        OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
-                    }
                     Log.info("Message sent via gRPC: \(messageId) status=\(aggregated.status)\(ecStr)\(traceTag)", category: "ChatViewModel")
                     SessionActivityTracker.shared.recordActivity(for: recipientId)
                 } catch let blocked as StealthDowngradeBlocked {
@@ -635,19 +707,7 @@ final class ChatSendCoordinator {
                     self.updateMessageStatus(messageId: messageId, status: .queued)
                     SessionLifecycleController.shared.reestablishSessionForQueuedOutbound(to: recipientId)
                 } catch {
-                    let isRetryableTransportFailure: Bool = {
-                        if let rpcError = error as? RPCError {
-                            let code = String(describing: rpcError.code).lowercased()
-                            return code == "deadlineexceeded" || code == "unavailable" || code == "cancelled"
-                        }
-                        if let networkError = error as? NetworkError {
-                            switch networkError {
-                            case .connectionFailed, .disconnected, .notConnected: return true
-                            default: return false
-                            }
-                        }
-                        return false
-                    }()
+                    let isRetryableTransportFailure = SendFailure.isRetryableTransport(error)
                     if let networkError = error as? NetworkError,
                        case .serverError(let message, let responseBody) = networkError {
                         Log.error("Failed to send message via gRPC: \(message)\nResponse: \(responseBody ?? "empty")", category: "ChatViewModel")
@@ -661,30 +721,58 @@ final class ChatSendCoordinator {
                         self.updateMessageStatus(messageId: messageId, status: .queued)
                     } else {
                         // The message says it failed — its mark and its retry — so no toast says
-                        // it again (TODO 128: one failure, one signal).
+                        // it again (TODO 128: one failure, one signal). Its copies stay held:
+                        // no server refused them, and a retry sends the same bytes.
                         self.updateMessageStatus(messageId: messageId, status: .failed)
-                        OutgoingWirePayloadStore.shared.remove(baseMessageId: messageId)
                     }
                 }
             }
-        } catch {
-            if case CryptoManagerError.coreNotInitialized = error {
-                Log.error("coreNotInitialized in sendTextMessage — OrchestratorCore missing, not retrying", category: "ChatViewModel")
-                ErrorRouter.shared.report(error)
-                return
-            }
-            Log.debug("Encryption failed, session was deleted. Reinitializing...", category: "ChatViewModel")
-            let toUserId = conversation.peerId
-            viewModel?.isSessionReady = false
-            let queued = QueuedMessage(text: text, attachments: [], replyTo: replyTo)
-            queuedMessages.append(queued)
-            viewModel?.isInitializingSession = true
-            Log.info("Message queued for retry after session reinitialization", category: "ChatViewModel")
-            Task { [weak self] in await self?.sessionManager.initializeSessionProactively(userId: toUserId) }
         }
     }
 
     // MARK: - Media messages
+
+    /// True when the photo is in the outbox.
+    private func stagePhoto(
+        _ attachment: MediaAttachment,
+        caption: String,
+        replyTo: TranscriptRow?,
+        replyToContentOverride: String?,
+        currentUserId: String,
+        session: LocalStoreSession
+    ) -> Bool {
+        do {
+            let photo = try MediaManager.preparePhoto(attachment)
+            let template = MediaWireCodec.albumContent(
+                mediaList: [photo.descriptor()],
+                caption: caption,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            ).mediaAlbum
+            let items = [MessagePersistenceService.UploadPlaceholderItem(
+                thumbnail: attachment.displayImage.flatMap { MediaManager.shared.generateThumbnail(from: $0) },
+                mimeType: photo.mimeType
+            )]
+            let row = MessagePersistenceService.uploadPlaceholder(
+                id: PendingUploads.newPlaceholderId(), fromUserId: currentUserId, toUserId: conversation.peerId,
+                caption: caption, items: items, replyTo: replyTo, replyToContentOverride: replyToContentOverride,
+                chatId: conversation.chatId
+            )
+            guard try session.store.stagePhotoUpload(
+                placeholder: row.local, photo: photo.bytes, albumTemplate: template.serializedData()
+            ) else {
+                ErrorRouter.shared.report(.unknown(detail: "photo outbox could not stage for this chat"))
+                return false
+            }
+            MessagePersistenceService.storeUploadThumbnails(items, for: row.id)
+            MessagePersistenceService.refreshPreview(ofChat: row.chatId)
+            Log.info("Staged photo \(row.id.prefix(8))… before upload", category: "PhotoOutbox")
+            DurablePhotoUploads.shared.start(row.id, session: session, currentUserId: currentUserId)
+            return true
+        } catch {
+            ErrorRouter.shared.report(error, context: "staging photo")
+            return false
+        }
+    }
 
     func sendMediaMessage(
         attachments: [MediaAttachment],
@@ -698,7 +786,7 @@ final class ChatSendCoordinator {
             ErrorRouter.shared.report(.unknown(detail: "media send with no recipient or no account"))
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         // One placeholder cell per attachment: the album grid the send will become, visible
         // from the first frame rather than after the upload finishes.
         let placeholderItems = attachments.map { attachment in
@@ -719,92 +807,98 @@ final class ChatSendCoordinator {
             chatId: conversation.chatId,
             in: viewContext
         )
-        pendingMediaUploads[placeholderId] = MediaUploadPayload(
-            attachments: attachments, fileURLs: [], caption: caption, replyTo: replyTo)
+        pendingUploads.store(.init(
+            attachments: attachments, fileURLs: [], caption: caption, replyTo: replyTo), for: placeholderId)
         MediaUploadProgressTracker.shared.set(0, for: placeholderId)
         Log.info("Uploading \(attachments.count) image(s) (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let result = try await mediaUploadManager.uploadMediaAndBuildContent(
-                    attachments: attachments,
-                    caption: caption,
-                    recipientId: recipientId,
-                    onProgress: { fraction in
-                        Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
-                    }
-                )
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                pendingMediaUploads.removeValue(forKey: placeholderId)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                // Binary wire: send the album as a protobuf `.mediaAlbum` MessageContent.
-                // Local display stays the JSON (`result.messageContent`) so the view layer
-                // and multi-device sync are unchanged.
-                let wireContent = MediaWireCodec.albumContent(
-                    mediaList: result.mediaList,
-                    caption: caption,
-                    quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
-                )
-                let wirePlaintext = try? wireContent.serializedData()
-                // Local row: CTM1 media album (proto bytes) — not base64 JSON (E1).
-                let localPayload = LocalMessagePayload.encodeMediaAlbum(wireContent.mediaAlbum)
-                sendTextMessage(
-                    text: result.messageContent,
-                    replyTo: replyTo,
-                    replyToContentOverride: replyToContentOverride,
-                    localThumbnails: result.thumbnails,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: localPayload
-                )
-            } catch {
-                Log.error("Media upload failed: \(error.localizedDescription) | raw: \(error)", category: "ChatViewModel")
-                MediaUploadProgressTracker.shared.clear(placeholderId)
-                // The placeholder shows the failure and its retry; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.run(placeholderId) { [mediaUploadManager] in
+            try await mediaUploadManager.uploadMediaAndBuildContent(
+                attachments: attachments,
+                caption: caption,
+                recipientId: recipientId,
+                onProgress: { fraction in
+                    Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
+                }
+            )
+        } send: { [self] result in
+            // Binary wire: send the album as a protobuf `.mediaAlbum` MessageContent.
+            // Local display stays the JSON (`result.messageContent`) so the view layer
+            // and multi-device sync are unchanged.
+            let wireContent = MediaWireCodec.albumContent(
+                mediaList: result.mediaList,
+                caption: caption,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            )
+            let wirePlaintext = try? wireContent.serializedData()
+            // Local row: CTM1 media album (proto bytes) — not base64 JSON (E1).
+            let localPayload = LocalMessagePayload.encodeMediaAlbum(wireContent.mediaAlbum)
+            sendTextMessage(
+                text: result.messageContent,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                localThumbnails: result.thumbnails,
+                wirePlaintext: wirePlaintext,
+                storagePayload: localPayload
+            )
+        } failed: { [self] error in
+            Log.error("Media upload failed: \(error.localizedDescription) | raw: \(error)", category: "ChatViewModel")
+            // The placeholder shows the failure and its retry; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
         }
     }
 
-    func sendVoiceMessage(url: URL, duration: TimeInterval, waveform: [Float]) {
+    func sendVoiceMessage(
+        url: URL,
+        duration: TimeInterval,
+        waveform: [Float],
+        replyTo: TranscriptRow? = nil,
+        replyToContentOverride: String? = nil
+    ) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             Log.error("No recipient/user ID for voice message", category: "ChatViewModel")
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         persistenceService.saveVoicePlaceholderMessage(
             id: placeholderId,
             fromUserId: currentUserId,
             toUserId: recipientId,
             duration: duration,
             waveform: waveform,
+            replyTo: replyTo,
+            replyToContentOverride: replyToContentOverride,
             chatId: conversation.chatId,
             in: viewContext
         )
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let voiceContent = try await MediaManager.shared.uploadAudio(
-                    url, duration: duration, waveform: waveform, for: recipientId)
-                let wireContent = MediaWireCodec.voiceMessageContent(from: voiceContent)
-                let wirePlaintext = try wireContent.serializedData()
-                let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
-                let displayJSON = MediaWireCodec.voiceJSON(from: wireContent.voice)
-                    ?? (try? JSONEncoder().encode(voiceContent)).flatMap { String(data: $0, encoding: .utf8) }
-                    ?? ""
-                try? FileManager.default.removeItem(at: url)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                sendTextMessage(
-                    text: displayJSON,
-                    replyTo: nil,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: storagePayload
-                )
-            } catch {
-                Log.error("Voice upload failed: \(error.localizedDescription)", category: "ChatViewModel")
-                // The placeholder shows the failure; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.store(.init(
+            voice: .init(url: url, duration: duration, waveform: waveform), replyTo: replyTo), for: placeholderId)
+        pendingUploads.run(placeholderId) {
+            try await MediaManager.shared.uploadAudio(url, duration: duration, waveform: waveform, for: recipientId)
+        } send: { [self] voiceContent in
+            let wireContent = MediaWireCodec.voiceMessageContent(
+                from: voiceContent,
+                quoted: buildQuoted(replyTo: replyTo, replyToContentOverride: replyToContentOverride)
+            )
+            let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
+            let displayJSON = MediaWireCodec.voiceJSON(from: wireContent.voice)
+                ?? (try? JSONEncoder().encode(voiceContent)).flatMap { String(data: $0, encoding: .utf8) }
+                ?? ""
+            try? FileManager.default.removeItem(at: url)
+            sendTextMessage(
+                text: displayJSON,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                wirePlaintext: try? wireContent.serializedData(),
+                storagePayload: storagePayload
+            )
+        } failed: { [self] error in
+            Log.error("Voice upload failed: \(error.localizedDescription)", category: "ChatViewModel")
+            // The placeholder shows the failure and its retry; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
+        } abandoned: {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -818,7 +912,7 @@ final class ChatSendCoordinator {
         guard let currentUserId = AuthSessionManager.shared.currentUserId else {
             return
         }
-        let placeholderId = UUID().uuidString
+        let placeholderId = PendingUploads.newPlaceholderId()
         persistenceService.savePlaceholderMessage(
             id: placeholderId,
             fromUserId: currentUserId,
@@ -827,7 +921,7 @@ final class ChatSendCoordinator {
             items: fileURLs.map {
                 MessagePersistenceService.UploadPlaceholderItem(
                     fileName: $0.lastPathComponent,
-                    fileSize: (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+                    fileSize: (try? MessageValidator.size(of: $0)).flatMap { $0 }.map(Int.init)
                 )
             },
             replyTo: replyTo,
@@ -835,37 +929,40 @@ final class ChatSendCoordinator {
             chatId: conversation.chatId,
             in: viewContext
         )
-        pendingMediaUploads[placeholderId] = MediaUploadPayload(
-            attachments: [], fileURLs: fileURLs, caption: caption, replyTo: replyTo)
+        pendingUploads.store(.init(
+            attachments: [], fileURLs: fileURLs, caption: caption, replyTo: replyTo), for: placeholderId)
+        // A percentage, as images have: a spinner alone said nothing about an 11 MB track, and
+        // on macOS it stopped turning when the row was drawn again after the chat was reopened
+        // (2026-10-14) — the upload looked dead while it ran.
+        MediaUploadProgressTracker.shared.set(0, for: placeholderId)
         Log.info("Uploading \(fileURLs.count) file(s) (placeholder \(placeholderId.prefix(8))…)", category: "ChatViewModel")
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let result = try await mediaUploadManager.uploadFilesAndBuildContent(
-                    urls: fileURLs,
-                    caption: caption,
-                    for: recipientId
-                )
-                pendingMediaUploads.removeValue(forKey: placeholderId)
-                persistenceService.deleteMessage(id: placeholderId, in: viewContext, autoSave: false)
-                let wireContent = MediaWireCodec.fileAlbumContent(
-                    mediaList: result.mediaList,
-                    caption: caption
-                )
-                let wirePlaintext = try? wireContent.serializedData()
-                let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
-                sendTextMessage(
-                    text: result.messageContent,
-                    replyTo: replyTo,
-                    replyToContentOverride: replyToContentOverride,
-                    wirePlaintext: wirePlaintext,
-                    storagePayload: storagePayload
-                )
-            } catch {
-                Log.error("File upload failed: \(error.localizedDescription)", category: "ChatViewModel")
-                // The placeholder shows the failure and its retry; no toast besides.
-                updateMessageStatus(messageId: placeholderId, status: .failed)
-            }
+        pendingUploads.run(placeholderId) { [mediaUploadManager] in
+            try await mediaUploadManager.uploadFilesAndBuildContent(
+                urls: fileURLs,
+                caption: caption,
+                for: recipientId,
+                onProgress: { fraction in
+                    Task { @MainActor in MediaUploadProgressTracker.shared.set(fraction, for: placeholderId) }
+                }
+            )
+        } send: { [self] result in
+            let wireContent = MediaWireCodec.fileAlbumContent(
+                mediaList: result.mediaList,
+                caption: caption
+            )
+            let wirePlaintext = try? wireContent.serializedData()
+            let storagePayload = LocalMessagePayload.storagePayload(forWireContent: wireContent)
+            sendTextMessage(
+                text: result.messageContent,
+                replyTo: replyTo,
+                replyToContentOverride: replyToContentOverride,
+                wirePlaintext: wirePlaintext,
+                storagePayload: storagePayload
+            )
+        } failed: { [self] error in
+            Log.error("File upload failed: \(error.localizedDescription)", category: "ChatViewModel")
+            // The placeholder shows the failure and its retry; no toast besides.
+            updateMessageStatus(messageId: placeholderId, status: .failed)
         }
     }
 
@@ -876,6 +973,7 @@ final class ChatSendCoordinator {
     /// placeholder and no upload task, and the reference is stored typed (CTM1 `messageContent`),
     /// never as a JSON shape in the text.
     func sendSticker(_ ref: StickerReference, replyTo: TranscriptRow? = nil) {
+        guard mayWrite() else { return }
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.sticker = ref.wire
         guard let wirePlaintext = try? content.serializedData(), !wirePlaintext.isEmpty else {
@@ -894,16 +992,16 @@ final class ChatSendCoordinator {
     // MARK: - Reaction
 
     /// Optimistic apply, then the same pipeline as `editMessage`. Never a chat row.
-    /// Double-tap likes pass `ReactionReducer.likeEmoji`.
+    /// Double-tap likes pass the core's `reactionLike()`.
     func sendReaction(_ message: TranscriptRow, emoji: String) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let existing = try? LocalRepositories.reactions.reaction(on: message.id, by: currentUserId)
-        guard let plan = ReactionReducer.sendPlan(
+        guard let (plan, previous) = Reactions.tap(
             targetMessageId: message.id,
-            currentEmoji: existing?.emoji,
-            tapped: emoji,
+            reactorUserId: currentUserId,
+            emoji: emoji,
             nowMs: nowMs
         ) else { return }
         // What the menu row learns from. Taking a reaction off is not a use of it.
@@ -911,20 +1009,15 @@ final class ChatSendCoordinator {
             ReactionQuickSetStore.shared.record(added)
         }
         guard let payload = ReactionWire.encode(plan) else {
+            Reactions.restoreLocal(
+                targetMessageId: plan.targetMessageId,
+                reactorUserId: currentUserId,
+                previous: previous,
+                nowMs: plan.timestampMs
+            )
             ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             return
         }
-
-        let previous = existing.map { ReactionReducer.Row(emoji: $0.emoji, timestampMs: $0.timestampMs) }
-        _ = Reactions.applyIncoming(
-            targetMessageId: plan.targetMessageId,
-            reactorUserId: currentUserId,
-            actionRawValue: ReactionWire.actionRawValue(plan.incoming),
-            emoji: ReactionWire.emoji(plan.incoming),
-            payloadTimestampMs: plan.timestampMs,
-            fallbackTimestampMs: plan.timestampMs,
-            nowMs: plan.timestampMs
-        )
 
         Task { [weak self] in
             guard self != nil else { return }
@@ -934,13 +1027,27 @@ final class ChatSendCoordinator {
                     plaintext: payload,
                     messageId: UUID(uuidString: actionId) ?? UUID()
                 )
-                _ = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
-                    plan: chunkPlan,
-                    baseMessageId: actionId,
-                    senderId: currentUserId,
-                    recipientId: recipientId,
-                    timestamp: UInt64(Date().timeIntervalSince1970)
-                )
+                // Waits for the route and tries once more after a transport failure (todo 320).
+                let report = try await ActionSend.whenRouted(
+                    waitForRoute: { await VeilTunnelWait.untilRouted() },
+                    isRetryable: SendFailure.isRetryableTransport
+                ) {
+                    try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
+                        plan: chunkPlan,
+                        baseMessageId: actionId,
+                        senderId: currentUserId,
+                        recipientId: recipientId,
+                        timestamp: UInt64(Date().timeIntervalSince1970)
+                    )
+                }
+
+                guard Reactions.settle(
+                    plan, previous: previous, reactorUserId: currentUserId, acceptedBy: report.accepted
+                ) else {
+                    ErrorRouter.shared.report(.said(UserText("reaction_failed")))
+                    return
+                }
 
                 if let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty {
                     let now = UInt64(Date().timeIntervalSince1970)
@@ -960,14 +1067,10 @@ final class ChatSendCoordinator {
                     "Stealth: reaction send blocked (cannot seal) — rolling back \(message.id.prefix(8))…",
                     category: "ChatSendCoordinator"
                 )
-                Reactions.restoreLocal(
-                    targetMessageId: plan.targetMessageId,
-                    reactorUserId: currentUserId,
-                    previous: previous,
-                    nowMs: plan.timestampMs
-                )
+                Reactions.settle(plan, previous: previous, reactorUserId: currentUserId, acceptedBy: nil)
                 ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             } catch {
+                Reactions.settle(plan, previous: previous, reactorUserId: currentUserId, acceptedBy: nil)
                 ErrorRouter.shared.report(.said(UserText("reaction_failed")))
             }
         }
@@ -976,8 +1079,12 @@ final class ChatSendCoordinator {
     // MARK: - Edit
 
     func editMessage(_ message: TranscriptRow, newText: String, editingBinding: @escaping () -> Void) {
+        guard mayWrite() else { return }
         let recipientId = conversation.peerId
         guard let currentUserId = AuthSessionManager.shared.currentUserId else { return }
+        // The text stays in the composer until the server has the edit, so the button can be
+        // pressed again meanwhile.
+        guard editsInFlight.insert(message.id).inserted else { return }
         // For a media message, editing the caption must rebuild the album (binary wire +
         // local JSON) — sending plain text would replace the descriptor and destroy the media.
         // Read legacyBody here (current actor) before hopping onto the Task.
@@ -985,6 +1092,7 @@ final class ChatSendCoordinator {
         let mediaEdit = MediaWireCodec.editedCaptionPayload(storedPlaintext: storedPayload, newCaption: newText)
         Task { [weak self] in
             guard let self else { return }
+            defer { editsInFlight.remove(message.id) }
             do {
                 let localContent: String
                 let storagePayload: Data?
@@ -1012,13 +1120,32 @@ final class ChatSendCoordinator {
                 let editActionId = UUID().uuidString.lowercased()
                 let plan = ChunkedMessageSender.shared.buildPlan(plaintext: editPayload, messageId: UUID(uuidString: editActionId) ?? UUID())
 
-                _ = try await OutboundMessagePipeline.shared.sendToRecipientDevices(
-                    plan: plan,
-                    baseMessageId: editActionId,
-                    senderId: currentUserId,
-                    recipientId: recipientId,
-                    timestamp: UInt64(Date().timeIntervalSince1970)
-                )
+                // Waits for the route and tries once more after a transport failure (todo 320).
+                _ = try await ActionSend.whenRouted(
+                    waitForRoute: { await VeilTunnelWait.untilRouted() },
+                    isRetryable: SendFailure.isRetryableTransport
+                ) {
+                    try await OutboundMessagePipeline.shared.sendToRecipientDevices(
+                        purpose: .words,
+                        plan: plan,
+                        baseMessageId: editActionId,
+                        senderId: currentUserId,
+                        recipientId: recipientId,
+                        timestamp: UInt64(Date().timeIntervalSince1970)
+                    )
+                }
+
+                if let myDeviceId = AuthSessionManager.shared.currentDeviceId, !myDeviceId.isEmpty {
+                    // Our other devices show the edited text too (`IncomingEdit`).
+                    await MultiDeviceSendCoordinator.shared.mirrorOutgoing(
+                        wirePlaintext: editPayload,
+                        messageId: editActionId,
+                        recipientUserId: recipientId,
+                        senderUserId: currentUserId,
+                        senderDeviceId: myDeviceId,
+                        timestamp: UInt64(Date().timeIntervalSince1970)
+                    )
+                }
 
                 let editedDate = Date()
                 persistenceService.updateMessageContent(
@@ -1044,10 +1171,14 @@ final class ChatSendCoordinator {
     // MARK: - Retry
 
     func retryMessage(_ message: TranscriptRow) {
-        if let payload = pendingMediaUploads[message.id] {
-            pendingMediaUploads.removeValue(forKey: message.id)
+        guard mayWrite() else { return }
+        if DurablePhotoUploads.shared.retryIfPending(message.id) { return }
+        if let payload = pendingUploads.take(message.id) {
             persistenceService.deleteMessage(id: message.id, in: viewContext)
-            if !payload.attachments.isEmpty {
+            if let voice = payload.voice {
+                sendVoiceMessage(
+                    url: voice.url, duration: voice.duration, waveform: voice.waveform, replyTo: payload.replyTo)
+            } else if !payload.attachments.isEmpty {
                 sendMediaMessage(attachments: payload.attachments, caption: payload.caption, replyTo: payload.replyTo)
             } else {
                 sendFileMessage(fileURLs: payload.fileURLs, caption: payload.caption, replyTo: payload.replyTo)
@@ -1079,6 +1210,7 @@ final class ChatSendCoordinator {
 
     // MARK: - Persistence helpers
 
+    @discardableResult
     private func saveMessage(
         _ message: ChatMessage,
         decryptedContent: String,
@@ -1089,7 +1221,7 @@ final class ChatSendCoordinator {
         localThumbnails: [Data] = [],
         suiteId: UInt16,
         storagePayload: Data? = nil
-    ) {
+    ) -> Bool {
         do {
             _ = try persistenceService.saveMessage(
                 message,
@@ -1104,8 +1236,10 @@ final class ChatSendCoordinator {
                 storagePayload: storagePayload,
                 in: viewContext
             )
+            return true
         } catch {
             Log.error("Failed to save message: \(error.localizedDescription)", category: "ChatViewModel")
+            return false
         }
     }
 
@@ -1113,3 +1247,56 @@ final class ChatSendCoordinator {
         persistenceService.updateMessageStatus(messageId: messageId, status: status, in: viewContext)
     }
 }
+
+/// What a thrown send error says about the message: only whether to queue it. A refusal by the
+/// server arrives as a response, not an error, and is judged where the response is read.
+enum SendFailure {
+    /// What a send that threw leaves the message as: queued when the path failed, failed
+    /// otherwise. Every send and retry path answers through this, so they cannot disagree. The
+    /// decision is the core's (construct-rules `send_failure`), one for every client: Android
+    /// marked every failure failed until 2026-11-10. This only says what kind of failure it was.
+    static func status(after error: Error) -> DeliveryStatus {
+        switch afterSendFailure(failure: kind(of: error)) {
+        case .queued: return .queued
+        case .failed: return .failed
+        }
+    }
+
+    /// The send never got an answer: the path, not the message, failed, and the same ciphertext
+    /// goes out again once there is a path.
+    static func isRetryableTransport(_ error: Error) -> Bool {
+        status(after: error) == .queued
+    }
+
+    /// The failure as the core's rule takes it: no answer at all, or a gRPC status.
+    static func kind(of error: Error) -> SendFailureKind {
+        // VEIL `on` with the tunnel still coming up: nothing went wrong with the message, it waits
+        // for the tunnel (2026-10-14: a send in those seconds was marked failed and its payload
+        // dropped).
+        if error is VeilTunnelNotUp { return .noAnswer }
+        // Our own deadline: no answer in time.
+        if error is GRPCClientError { return .noAnswer }
+        if let rpcError = error as? RPCError { return .status(code: UInt32(rpcError.code.rawValue)) }
+        // The client the call went to was stopped under it — a route change or a relay rotation
+        // replaced the channel mid-send (TODO 165, build 745: `clientIsStopped`, then three
+        // retries with nothing to send).
+        if let runtimeError = error as? RuntimeError {
+            switch runtimeError.code {
+            case .clientIsStopped, .transportError: return .noAnswer
+            default: return .status(code: unknownStatus)
+            }
+        }
+        if let networkError = error as? NetworkError {
+            switch networkError {
+            case .connectionFailed, .disconnected, .notConnected: return .noAnswer
+            default: return .status(code: unknownStatus)
+            }
+        }
+        return .status(code: unknownStatus)
+    }
+
+    /// gRPC `UNKNOWN`: an error that is neither a missing answer nor a status — the message's, so
+    /// it fails, as before the rule moved.
+    private static let unknownStatus: UInt32 = 2
+}
+

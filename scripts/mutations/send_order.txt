@@ -1,0 +1,55 @@
+# Sends to one person leave in the order they were written (todo 423).
+
+name: a send starts outside the lane
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find:             return SendLanes.shared.run(.message, to: recipientId) { [weak self] in
+replace:             return Task { [weak self] in
+
+name: the lane does not wait
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find:             await ahead?.value\n
+replace: 
+
+name: lanes by kind alone
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: let key = Key(peerId: peerId.lowercased(), lane: lane)
+replace: let key = Key(peerId: "", lane: lane)
+
+name: lanes by person alone
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: let key = Key(peerId: peerId.lowercased(), lane: lane)
+replace: let key = Key(peerId: peerId.lowercased(), lane: .message)
+
+name: a person in two cases is two people
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: peerId.lowercased()
+replace: peerId
+
+name: a lane that is done stays
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: if tails[key] == task { tails[key] = nil }
+replace: _ = key
+
+name: a finished send takes the lane of the one behind it
+file: ConstructMessenger/Services/Messaging/SendLanes.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: if tails[key] == task { tails[key] = nil }
+replace: tails[key] = nil
+
+name: a pending row is keyed by the second
+file: ConstructMessenger/Services/Messaging/MessagePersistenceService.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: ? ServerMessageOrder.composing(localMessageId: id)
+replace: ? ServerMessageOrder.pending(localMessageId: id, composedAt: messageTimestamp)
+
+name: two rows of one millisecond tie
+file: ConstructMessenger/Services/Messaging/ServerMessageOrder.swift
+tests: ConstructMessengerTests/SendsLeaveInOrderTests
+find: last = max(now, last &+ 1)
+replace: last = now

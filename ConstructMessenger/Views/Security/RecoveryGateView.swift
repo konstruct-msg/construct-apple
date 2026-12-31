@@ -34,6 +34,7 @@ struct RecoveryGated<Content: View>: View {
                 NavigationStack {
                     RecoveryGateView(reason: .contacts) { ready = true }
                 }
+                .softTopScrollEdge()
             }
         }
         // Once per opening, not per invite: the QR is re-minted every few seconds. A key the
@@ -52,6 +53,9 @@ struct RecoveryGateView: View {
         case afterRegistration
         /// The user reached for an invite. Nothing else on the screen until it is done.
         case contacts
+        /// The account's recovery key is Ed25519 alone and no phrase on this device can complete
+        /// it: the phrase is entered once (`AccountRecoveryViewModel.upgradeNeeded`).
+        case upgrade
     }
 
     let reason: Reason
@@ -71,11 +75,17 @@ struct RecoveryGateView: View {
                         .foregroundStyle(Color.CT.accent)
                         .accessibilityHidden(true)
 
-                    Text(NSLocalizedString("recovery_gate_title", comment: ""))
+                    Text(NSLocalizedString(
+                        reason == .upgrade ? "recovery_upgrade_title" : "recovery_gate_title",
+                        comment: ""
+                    ))
                         .font(CTFont.title)
                         .foregroundColor(Color.CT.text)
 
-                    Text(NSLocalizedString("recovery_gate_why", comment: ""))
+                    Text(NSLocalizedString(
+                        reason == .upgrade ? "recovery_upgrade_why" : "recovery_gate_why",
+                        comment: ""
+                    ))
                         .font(CTFont.body)
                         .foregroundColor(Color.CT.textDim)
                         .fixedSize(horizontal: false, vertical: true)
@@ -84,7 +94,8 @@ struct RecoveryGateView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                     } else if vm.isSetup {
-                        confirmSection
+                        // The account has one, this device has not seen it: enter the phrase.
+                        RecoveryPhraseConfirmForm()
                     } else {
                         setupSection
                     }
@@ -130,20 +141,32 @@ struct RecoveryGateView: View {
         }
     }
 
-    /// The account has one, this device has not seen it: enter the phrase.
-    private var confirmSection: some View {
-        @Bindable var vm = vm
-        return VStack(alignment: .leading, spacing: CTLayout.sectionGap) {
-            Text(NSLocalizedString("recovery_gate_confirm_note", comment: ""))
-                .font(CTFont.secondary)
-                .foregroundColor(Color.CT.textDim)
-                .fixedSize(horizontal: false, vertical: true)
+    // MARK: - Actions
 
-            TextField(
-                NSLocalizedString("recovery_confirm_placeholder", comment: ""),
-                text: $vm.confirmPhrase,
-                axis: .vertical
-            )
+    private func checkReady() {
+        Task { await vm.refreshStatus() }
+        if reason == .upgrade {
+            // A confirm that reached `.done` has completed the key.
+            vm.resetConfirm()
+            onReady()
+            dismiss()
+            return
+        }
+        guard AccountAddress.own() != nil else { return }
+        vm.resetConfirm()
+        onReady()
+        if reason == .afterRegistration { dismiss() }
+    }
+}
+
+// MARK: - The twelve words
+
+/// Where the phrase is typed or pasted whole.
+struct RecoveryPhraseField: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextField(NSLocalizedString("recovery_confirm_placeholder", comment: ""), text: $text, axis: .vertical)
             .lineLimit(3...6)
             .font(CTFont.mono(15))
             .autocorrectionDisabled()
@@ -154,6 +177,26 @@ struct RecoveryGateView: View {
             .background(Color.CT.bgMsg)
             .clipShape(CTShape.card())
             .accessibilityLabel(NSLocalizedString("recovery_confirm_placeholder", comment: ""))
+    }
+}
+
+// MARK: - Confirm form
+
+/// The phrase entered on a device that does not know the account's address
+/// (`AccountRecoveryViewModel.submitConfirm`). Shared by the gate and the setup screen, which
+/// watch `confirmStep` for `.done` themselves.
+struct RecoveryPhraseConfirmForm: View {
+    @Environment(AccountRecoveryViewModel.self) private var vm
+
+    var body: some View {
+        @Bindable var vm = vm
+        return VStack(alignment: .leading, spacing: CTLayout.sectionGap) {
+            Text(NSLocalizedString("recovery_gate_confirm_note", comment: ""))
+                .font(CTFont.secondary)
+                .foregroundColor(Color.CT.textDim)
+                .fixedSize(horizontal: false, vertical: true)
+
+            RecoveryPhraseField(text: $vm.confirmPhrase)
 
             if case .failed(let message) = vm.confirmStep {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -173,15 +216,5 @@ struct RecoveryGateView: View {
                 }
             }
         }
-    }
-
-    // MARK: - Actions
-
-    private func checkReady() {
-        Task { await vm.refreshStatus() }
-        guard AccountAddress.own() != nil else { return }
-        vm.resetConfirm()
-        onReady()
-        if reason == .afterRegistration { dismiss() }
     }
 }

@@ -10,6 +10,7 @@
 import SwiftUI
 import CoreData
 import UniformTypeIdentifiers
+import AppKit
 
 struct DesktopChatView: View {
     @Environment(\.managedObjectContext) private var viewContext
@@ -26,11 +27,13 @@ struct DesktopChatView: View {
     @State private var quotingMessage: TranscriptRow? = nil
     @State private var replyFocusIds: Set<String> = []
     @State private var replyFocusPeekTask: Task<Void, Never>?
-    @State private var showingUserProfile = false
     @State private var callManager = CallManager.shared
 
     @State private var searchText = ""
+    @State private var showingUserProfile = false
     @State private var isSearchActive = false
+    @State private var search = TranscriptSearch()
+    @State private var marks = TranscriptMarks()
     @State private var isEditMode = false
     @State private var selectedMessages: Set<String> = []
     /// What the forward picker on screen will send.
@@ -38,16 +41,22 @@ struct DesktopChatView: View {
     @State private var showingForwardPicker = false
     @State private var forwardFailed = false
     @State private var galleryStartItem: GalleryStartItem?
+    /// Whether this chat was on screen at the last window or app change (`markReadWhenSeenAgain`).
+    @State private var wasOnScreen = true
+    @State private var stickerPackPreview: StickerPackPreviewItem?
 
-    @State private var chatDropImages: [PlatformImage] = []
+    @State private var chatDropImages: [DroppedPicture] = []
     @State private var chatDropFileURLs: [URL] = []
     @State private var isChatDropTargeted = false
 
     @State private var floodGuard = IncomingFloodGuard.shared
     @State private var contactKTStatus: KTStatus = .unverified
     @State private var contactTrustAlert: ContactTrustAlert?
+    @State private var showingSafetyNumbers = false
     @State private var isSessionAtRisk = false
     @State private var containerWidth: CGFloat = 800
+    /// The composer over the transcript's end, with its margin. One line until it is measured.
+    @State private var composerHeight: CGFloat = CTLayout.controlHeight + CTSpace.s
 
     init(conversation: Conversation, context: NSManagedObjectContext) {
         _lazyViewModel = State(wrappedValue: LazyChatViewModel {
@@ -62,73 +71,108 @@ struct DesktopChatView: View {
                 // Native window toolbar owns the top chrome; this is breathing room,
                 // not clearance for a floating iOS capsule (that was 70).
                 topContentPad: CTLayout.edgePad,
-                bottomContentPad: 130,
+                // Measured, as iOS: a fixed 130 left some 70 pt of nothing over a one-line composer
+                // and would have put the last message under a tall one.
+                bottomContentPad: composerHeight + ChatUIConstants.Shell.messageBottomClearance,
                 accessibilityIdentifier: nil,
+                // Eager, as iOS (decisions/chat-viewport-owned-inset.md). The lazy stack hung this
+                // window at 100 % CPU on 2026-11-12: a chat that almost fit, its content height
+                // cycling 605 → 584 → 567 pt inside one layout pass (TRANSCRIPT_LAYOUT_LOOP,
+                // stack=lazy, width and contentFits steady). An eager stack's height is its rows'.
+                usesEagerStack: true,
+                endsBeforeNewest: viewModel.hasNewerMessages,
                 onProxyReady: registerTranscriptProxy,
                 onGeometryChange: handleTranscriptGeometry,
                 onScrollPhaseChange: handleTranscriptScrollPhase,
                 onTapBackground: hideKeyboard,
                 onBottomAnchorVisible: { _ in },
-                sentinel: { loadMoreSentinel },
+                sentinel: {
+                    TranscriptPrependHold(
+                        firstRowId: viewModel.entries.first?.id,
+                        lastRowId: viewModel.entries.last?.id
+                    )
+                    .frame(height: 0)
+                    loadMoreSentinel
+                },
                 rows: { transcriptRows }
             )
             .environment(\.containerWidth, containerWidth)
+            .environment(\.transcriptHighlight, search.answered.map(TranscriptHighlight.init))
                 .onChange(of: viewModel.entries.count) { oldCount, count in
+                    logFollowProbe(oldCount: oldCount, newCount: count)
                     // Shared with iOS ChatView: open / corrective pin / animated follow.
-                    scrollManager.handleTranscriptCountChange(
-                        oldCount: oldCount,
-                        newCount: count,
-                        searchActive: isSearchActive
-                    )
+                    scrollManager.handleTranscriptCountChange(oldCount: oldCount, newCount: count)
+                    // After it, as in iOS ChatView: an opening transcript follows, unless it opens
+                    // at a message or at the first unread one.
+                    if oldCount == 0, let jump = viewModel.jump, jump.isOpening {
+                        jump.perform(in: scrollManager)
+                        if case .message(let id) = jump.target { pointOut([id.lowercased()]) }
+                    }
+                }
+                .onChange(of: viewModel.hasNewerMessages, initial: true) { _, hasNewer in
+                    scrollManager.endsBeforeNewest = hasNewer
+                }
+                .onChange(of: viewModel.jump) { _, jump in
+                    guard let jump, !jump.isOpening else { return }
+                    marks.browse()
+                    jump.perform(in: scrollManager)
+                }
+                // A search match or the now-playing banner, in the chat already open.
+                .onChange(of: ChatOnScreen.shared.jump) { _, _ in
+                    if let id = ChatOnScreen.shared.takeJump(in: viewModel.conversation.chatId) {
+                        viewModel.show(id)
+                        pointOut([id.lowercased()])
+                    }
                 }
                 .onChange(of: scrollManager.isOpening) { _, opening in
-                    if !opening {
-                        attemptLoadOlderHistory()
-                    }
+                    if !opening { attemptLoadOlderHistory() }
                 }
-                .onChange(of: searchText) { _, newValue in
-                    if !newValue.isEmpty, let first = filteredMessages.first {
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(ChatViewConstants.SearchDelay.scrollToResult))
-                            scrollManager.scrollTo(messageId: first.id, anchor: .center)
-                        }
-                    } else if newValue.isEmpty {
-                        scrollManager.shouldScrollToBottom = true
-                        scrollManager.scrollToBottom()
-                    }
+                .task(id: searchText) {
+                    await search.look(for: searchText, inChat: viewModel.conversation.chatId)
+                }
+                .onChange(of: search.current) { _, match in
+                    if let match { viewModel.show(match) }
                 }
                 .onChange(of: isSearchActive) { _, active in
                     if active {
                         if isEditMode { isEditMode = false; selectedMessages.removeAll() }
                     } else {
+                        // The reader stays at the match: they searched to get there.
                         searchText = ""
-                        scrollManager.shouldScrollToBottom = true
-                        scrollManager.scrollToBottom()
                     }
                 }
                 .onChange(of: isEditMode) { _, editMode in
                     if editMode && isSearchActive { isSearchActive = false; searchText = "" }
                 }
-                .onChange(of: viewModel.editingMessage) { _, editMsg in
-                    if let editMsg {
-                        // A media message edits its caption.
-                        messageText = editMsg.readableText
-                    }
+                .onChange(of: viewModel.editingMessage) { before, now in
+                    // A media message edits its caption.
+                    messageText = DraftStore.shared.composerText(
+                        editing: now?.readableText, wasEditing: before != nil,
+                        typed: messageText, in: viewModel.conversation.chatId
+                    )
                 }
         
         
+            DesktopBarFade()
+
             VStack(spacing: 10) {
                 floodBurstBanner
+                keyChangeBanner
                 atRiskBanner
 
                 deleteButtonBar
-                
+
+                FloatingDateView(marks: marks)
+
                 Spacer(minLength: 0)
                 
                 messageInputView
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, CTSpace.s)
+                    .padding(.bottom, CTSpace.s)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
             }
+            // The banners are cards: clear of the toolbar, not flush against it.
+            .padding(.top, CTSpace.s)
             // macOS: deterministic size for NSSplitView constraint stability
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onDrop(of: [.image, .fileURL], isTargeted: $isChatDropTargeted) { providers in
@@ -162,11 +206,10 @@ struct DesktopChatView: View {
             .alert(NSLocalizedString("forward_failed", comment: ""), isPresented: $forwardFailed) {
                 Button(NSLocalizedString("ok", comment: ""), role: .cancel) {}
             }
-            .sheet(isPresented: $showingUserProfile) {
-                UserProfileView(userId: peerId, showMessageButton: false)
-                    .sheetNavigation()
-                    .environment(\.managedObjectContext, viewContext)
-                    .frame(minWidth: 420, minHeight: 480)
+            .sheet(isPresented: $showingSafetyNumbers) {
+                SafetyNumberView(contactId: peerId, theirDisplayName: titleName)
+                .sheetNavigation()
+                .frame(minWidth: 420, minHeight: 520)
             }
             .sheet(item: $quotingMessage) { msg in
                 QuoteSelectionSheet(message: msg) { selectedQuote in
@@ -176,6 +219,16 @@ struct DesktopChatView: View {
                 }
                 .sheetNavigation()
                 .frame(minWidth: 400, minHeight: 320)
+            }
+            .sheet(item: $stickerPackPreview) { item in
+                StickerPackPreviewView(packID: item.pack) { ref in
+                    viewModel.sendSticker(ref, replyTo: replyingTo)
+                    replyingTo = nil
+                    replyQuoteText = nil
+                    clearReplyFocus(animated: true)
+                    goToNewest()
+                }
+                .frame(width: 400, height: 480)
             }
             .sheet(item: $galleryStartItem) { item in
                 DesktopMediaViewer(
@@ -206,19 +259,31 @@ struct DesktopChatView: View {
             }
             .onAppear {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+                // Before the chat is marked read, as iOS.
+                viewModel.onViewAppear(at: ChatOnScreen.shared.takeFocus(in: viewModel.conversation.chatId))
                 markChatAsRead()
-                viewModel.onViewAppear()
                 loadContactKTStatus()
                 refreshSessionAtRiskState()
+                ChatOnScreen.shared.appeared(viewModel.conversation)
             }
             .onReceive(NotificationCenter.default.publisher(for: .contactKeyChanged)) { note in
                 guard let changedId = note.userInfo?["userId"] as? String,
                       changedId == peerId else { return }
                 loadContactKTStatus()
             }
+            // Messages that arrive while this chat's window is minimised, covered or behind another
+            // app count as unread (#411). Bringing the window back shows them in this chat, and
+            // appear does not fire again — so the count stayed on the list after the reading
+            // (0.3.23, 2026-10-29). iOS does the same on scenePhase .active (ChatView).
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in markReadWhenSeenAgain() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in markReadWhenSeenAgain() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in markReadWhenSeenAgain() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in markReadWhenSeenAgain() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { _ in markReadWhenSeenAgain() }
             .onDisappear {
                 replyFocusPeekTask?.cancel()
                 replyFocusPeekTask = nil
+                ChatOnScreen.shared.disappeared(viewModel.conversation)
             }
             .alert(callManager.lastError ?? "", isPresented: Binding(
                 get: { callManager.lastError != nil },
@@ -250,55 +315,40 @@ struct DesktopChatView: View {
         ChatAtRiskBannerView(isVisible: isSessionAtRisk)
     }
 
-    private func refreshSessionAtRiskState() {
-        let contactId = peerId
-        isSessionAtRisk = KeychainManager.shared.loadSessionAtRiskFlag(for: contactId)
+    /// The same trust event as iOS `ChatView`: a new device, a different address or a failed
+    /// proof. Until 2026-10-29 the Mac showed only the small badge in the title.
+    private var keyChangeBanner: some View {
+        ChatKeyChangeBannerView(
+            alert: contactTrustAlert,
+            contactName: titleName,
+            onVerify: { showingSafetyNumbers = true },
+            onAccept: { if KeyChangeUX.acknowledgeKeyChange(userId: peerId) { loadContactKTStatus() } },
+            onHide: { KeyChangeUX.hideInChat(userId: peerId) }
+        )
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: contactTrustAlert)
     }
 
-    @ViewBuilder
+    private func refreshSessionAtRiskState() {
+        let contactId = peerId
+        isSessionAtRisk = SessionInitializationService.isSessionAtRisk(withPeer: contactId)
+    }
+
     private var floodBurstBanner: some View {
-        let senderId = peerId
-        if floodGuard.suppressedSenders.contains(senderId) {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(CTFont.ui(16))
-                    .foregroundStyle(.orange)
+        ChatFloodBannerView(
+            isVisible: floodGuard.suppressedSenders.contains(peerId),
+            onAllow: { IncomingFloodGuard.shared.unsuppress(senderId: peerId) },
+            onBlock: blockFloodSender
+        )
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(LocalizedStringKey("flood_banner_title"))
-                        .font(.footnote.weight(.semibold))
-                    Text(LocalizedStringKey("flood_banner_subtitle"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Button {
-                    IncomingFloodGuard.shared.unsuppress(senderId: senderId)
-                } label: {
-                    Label(NSLocalizedString("allow", comment: ""), systemImage: "checkmark.circle")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(.orange)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    try? LocalRepositories.contacts.setBlocked(peerId, true)
-                    IncomingFloodGuard.shared.unsuppress(senderId: senderId)
-                } label: {
-                    Label(NSLocalizedString("block_user", comment: ""), systemImage: "hand.raised.fill")
-                        .font(CTFont.secondary)
-                        .foregroundStyle(Color.CT.danger)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.orange.opacity(0.08))
-            .overlay(Rectangle().frame(height: 1).foregroundStyle(.orange.opacity(0.3)), alignment: .bottom)
-            .transition(.move(edge: .top).combined(with: .opacity))
+    private func blockFloodSender() {
+        do {
+            try LocalRepositories.contacts.setBlocked(peerId, true)
+        } catch {
+            Log.error("Flood block not saved locally for \(peerId.prefix(8))…: \(error)", category: "DesktopChat")
         }
+        BlockSyncService.shared.request(peerId, blocked: true)
+        IncomingFloodGuard.shared.unsuppress(senderId: peerId)
     }
 
     @ViewBuilder
@@ -319,10 +369,12 @@ struct DesktopChatView: View {
                     .font(CTFont.secondary)
                     .foregroundStyle(Color.CT.textDim)
                 Spacer()
-                Button {
-                    startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
-                } label: {
-                    Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                if !SuspendedAccount.shared.isSuspended {
+                    Button {
+                        startForward(viewModel.entries.map(\.row).filter { selectedMessages.contains($0.id) })
+                    } label: {
+                        Label(NSLocalizedString("forward", comment: ""), systemImage: "arrowshape.turn.up.right")
+                    }
                 }
             }
             .padding()
@@ -331,7 +383,16 @@ struct DesktopChatView: View {
         }
     }
 
-    private var messageInputView: some View {
+    @ViewBuilder
+    private var messageField: some View {
+        if SuspendedAccount.shared.isSuspended {
+            SuspendedAccountBar()
+        } else {
+            openMessageField
+        }
+    }
+
+    private var openMessageField: some View {
         MessageInputView(
             text: $messageText,
             droppedImages: $chatDropImages,
@@ -343,31 +404,39 @@ struct DesktopChatView: View {
                 if let editMsg = viewModel.editingMessage {
                     let safeToEdit = editMsg.deliveryStatus != .sending && editMsg.deliveryStatus != .queued
                     guard safeToEdit else {
-                        viewModel.editingMessage = nil
-                        messageText = ""
-                        return
+                        ErrorRouter.shared.report(.said(UserText("edit_message_failed")))
+                        return false
                     }
+                    // The text leaves when the edit has reached the server; what is attached was
+                    // for a new message and stays.
                     viewModel.editMessage(editMsg, newText: messageText)
-                    messageText = ""
+                    return false
                 } else {
-                    viewModel.sendMessage(
+                    guard viewModel.sendMessage(
                         text: messageText,
                         attachments: attachments,
                         fileURLs: fileURLs,
                         replyTo: replyingTo,
                         replyToContentOverride: replyQuoteText
-                    )
+                    ) else { return false }
                     messageText = ""
                     replyingTo = nil
                     replyQuoteText = nil
                     clearReplyFocus(animated: true)
-                    // Follow newest via messages.count onChange — not a second delayed scroll here.
-                    scrollManager.shouldScrollToBottom = true
+                    goToNewest()
+                    return true
                 }
             },
             onSendVoice: { url, duration, waveform in
                 viewModel.sendVoiceMessage(url: url, duration: duration, waveform: waveform)
-                scrollManager.shouldScrollToBottom = true
+                goToNewest()
+            },
+            onSendSticker: { ref in
+                viewModel.sendSticker(ref, replyTo: replyingTo)
+                replyingTo = nil
+                replyQuoteText = nil
+                clearReplyFocus(animated: true)
+                goToNewest()
             },
             onCancelReply: {
                 replyingTo = nil
@@ -376,33 +445,34 @@ struct DesktopChatView: View {
             },
             onCancelEdit: {
                 viewModel.editingMessage = nil
-                messageText = ""
             }
         )
         .disabled(isEditMode)
+        // Here and not on the body: one more modifier there and the compiler gives the chain up.
+        .task(id: ComposerFileDrafts.shared.pending[viewModel.conversation.chatId]?.count ?? 0) {
+            chatDropFileURLs.append(contentsOf: ComposerFileDrafts.shared.take(for: viewModel.conversation.chatId))
+        }
+    }
+
+    private var messageInputView: some View {
+        messageField
         .overlay(alignment: .bottomTrailing) {
             if scrollManager.shouldShowScrollToBottomButton && !isEditMode {
                 Button {
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        scrollManager.scrollToBottom()
-                        scrollManager.shouldScrollToBottom = true
-                    }
+                    goToNewest()
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "chevron.down.circle.fill")
                             .font(CTFont.ui(32, weight: .semibold))
                             .foregroundStyle(Color.CT.accent, Color.CT.bg.opacity(0.85))
-                        if (ChatsLive.shared.chat(viewModel.conversation.chatId)?.unreadCount ?? 0) > 0 {
-                            Circle()
-                                .fill(Color.CT.danger)
-                                .frame(width: 10, height: 10)
-                                .offset(x: 2, y: -2)
-                        }
+                        NewBelowBadge(count: viewModel.newBelow)
+                            .offset(x: CTSpace.xs, y: -CTSpace.xs)
                     }
                 }
+                .accessibilityLabel(NewBelowBadge.label(viewModel.newBelow))
                 .buttonStyle(.plain)
                 .padding(.trailing, 16)
-                .padding(.bottom, 80)
+                .padding(.bottom, composerHeight + CTSpace.l)
                 .transition(.scale(scale: 0.7).combined(with: .opacity))
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: scrollManager.shouldShowScrollToBottomButton)
             }
@@ -411,46 +481,57 @@ struct DesktopChatView: View {
 
     // MARK: - Window toolbar (D1)
 
-    //
-    // The name, our own connection state under it, and the key status beside it are the title —
-    // status, not controls, so no glass under them (macOS 26 groups neighbouring items into one
-    // capsule, and the badge read as a second button next to the profile). Nothing about the
-    // peer's presence: there is none to show. The right side is only controls.
+    // Three groups: who the chat is with, search, calls. The first is a button, the way to the
+    // person's profile, as the capsule at the top of an iOS chat is; so it has glass like the
+    // others, and there is no separate info button. Under the name stands our own connection
+    // state only. Nothing about the peer's presence: there is none to show.
 
     @ToolbarContentBuilder
     private var chatToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { profileButton }
+
+        // The system title is removed, and the space that held the actions at the far edge went
+        // with it: without this they stand right beside the name.
         if #available(macOS 26.0, *) {
-            ToolbarItem(placement: .navigation) { chatTitle }
-                .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
         } else {
-            ToolbarItem(placement: .navigation) { chatTitle }
+            ToolbarItem { Spacer() }
         }
 
         ToolbarItem(placement: .primaryAction) {
             if isSearchActive {
-                DesktopToolbarSearchField(
-                    text: $searchText,
-                    prompt: NSLocalizedString("search_messages", comment: ""),
-                    onEnd: { isSearchActive = false }
-                )
-                .frame(width: Self.searchFieldWidth)
+                HStack(spacing: CTSpace.xs) {
+                    if let status = search.status {
+                        Text(status)
+                            .font(CTFont.secondary)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.CT.textDim)
+                            .fixedSize()
+                        // Older messages are up the window, so the older match is the upper button.
+                        searchStep("chevron.up", "chat_search_older", enabled: search.canGoOlder, search.older)
+                        searchStep("chevron.down", "chat_search_newer", enabled: search.canGoNewer, search.newer)
+                    }
+                    DesktopToolbarSearchField(
+                        text: $searchText,
+                        prompt: NSLocalizedString("search_messages", comment: ""),
+                        onEnd: { isSearchActive = false },
+                        onStep: { older in older ? search.older() : search.newer() }
+                    )
+                    .frame(width: Self.searchFieldWidth)
+                }
             } else {
                 Button {
                     isSearchActive = true
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("search_messages")))
                 .help(NSLocalizedString("search_messages", comment: ""))
             }
         }
 
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                showingUserProfile = true
-            } label: {
-                Image(systemName: "info.circle")
-            }
-            .help(NSLocalizedString("profile", comment: ""))
+        if #available(macOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
         }
 
         if isEditMode {
@@ -460,47 +541,84 @@ struct DesktopChatView: View {
                 } label: {
                     Image(systemName: "checkmark")
                 }
+                .accessibilityLabel(Text(LocalizedStringKey("done")))
                 .help(NSLocalizedString("done", comment: ""))
             }
         } else if CallsFeature.isEnabled,
                   case .idle = callManager.state {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task {
-                        await callManager.startOutgoingCall(
-                            to: peerId,
-                            displayName: ContactsLive.shared.contact(peerId)?.resolvedDisplayName
-                                ?? DisplayNameGenerator.generate(from: peerId),
-                            hasVideo: false
-                        )
-                    }
-                } label: {
-                    Image(systemName: "phone")
+            ToolbarItemGroup(placement: .primaryAction) {
+                callButton("phone.fill", title: "call_voice", hasVideo: false)
+                if CallsFeature.isVideoEnabled {
+                    callButton("video.fill", title: "call_video", hasVideo: true)
                 }
-                .help(NSLocalizedString("call_voice", comment: ""))
             }
         }
     }
 
     private static let searchFieldWidth: CGFloat = 220
+    /// Wide enough that the sharing explanation and the fingerprint stay on one line.
+    private static let profilePopoverWidth: CGFloat = 440
 
-    private var chatTitle: some View {
-        HStack(spacing: CTSpace.s) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(titleName)
-                    .font(CTFont.headline)
-                    .foregroundStyle(Color.CT.text)
-                    .lineLimit(1)
-                if let subtitle = navigationStatusSubtitle {
-                    Text(subtitle)
-                        .font(CTFont.caption)
-                        .foregroundStyle(Color.CT.textDim)
+    /// A longer name is cut: the search field and the calls keep their place in a narrow window.
+    private static let barNameMaxWidth: CGFloat = 220
+
+    private var profileButton: some View {
+        Button {
+            showingUserProfile.toggle()
+        } label: {
+            HStack(spacing: CTSpace.s) {
+                ContactMainAvatarView(userId: peerId,
+                                      size: CTAvatarSize.bar, strokeWidth: 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(titleName)
+                        .font(CTFont.headline)
+                        .foregroundStyle(Color.CT.text)
                         .lineLimit(1)
+                    if let subtitle = navigationStatusSubtitle {
+                        Text(subtitle)
+                            .font(CTFont.caption)
+                            .foregroundStyle(Color.CT.textDim)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(maxWidth: Self.barNameMaxWidth, alignment: .leading)
+                ktBadge
             }
-            ktBadge
+            .padding(.trailing, CTSpace.xs)
         }
-        .padding(.horizontal, CTSpace.xs)
+        .keyboardShortcut("i", modifiers: .command)
+        .help(NSLocalizedString("profile", comment: ""))
+        // A popover off the button, as Messages shows a conversation's details: over the chat
+        // only while it is wanted, gone on a click outside or Esc. Tried first as an inspector
+        // column — inside the detail it pushed the window's columns past both edges, on the
+        // split view it looped AppKit's constraint pass until it threw (2026-10-18).
+        .popover(isPresented: $showingUserProfile, arrowEdge: .bottom) {
+            UserProfileView(userId: peerId, showMessageButton: false)
+                .environment(\.managedObjectContext, viewContext)
+                .frame(width: Self.profilePopoverWidth)
+        }
+    }
+
+    private func searchStep(
+        _ symbol: String, _ title: String, enabled: Bool, _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .disabled(!enabled)
+            .help(NSLocalizedString(title, comment: ""))
+            .accessibilityLabel(NSLocalizedString(title, comment: ""))
+    }
+
+    private func callButton(_ symbol: String, title: String, hasVideo: Bool) -> some View {
+        Button {
+            Task {
+                await callManager.startOutgoingCall(to: peerId, displayName: titleName, hasVideo: hasVideo)
+            }
+        } label: {
+            Label(NSLocalizedString(title, comment: ""), systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Color.CT.accent)
+        }
+        .help(NSLocalizedString(title, comment: ""))
     }
 
     private var titleName: String {
@@ -533,14 +651,6 @@ struct DesktopChatView: View {
     }
 
     // MARK: - Computed Properties
-
-    private var filteredMessages: [TranscriptEntry] {
-        let valid = viewModel.entries
-        guard !searchText.isEmpty else { return valid }
-        // The words, not the stored body: "mediaId" would match every photo. Reads every row, so
-        // the list follows every row while a search is open — only then.
-        return valid.filter { $0.row.readableText.localizedCaseInsensitiveContains(searchText) }
-    }
 
     private var mediaMessages: [TranscriptRow] {
         viewModel.messages.filter {
@@ -576,17 +686,23 @@ struct DesktopChatView: View {
         let parentId = (message.replyToMessageId ?? "").lowercased()
         guard !parentId.isEmpty else { return }
 
+        // Prefer scrolling to the parent (what the user is looking for).
+        viewModel.show(parentId)
+        pointOut([parentId, childId], heldBy: parentId)
+    }
+
+    /// Dim everything but `ids` for a moment, so the eye finds the message the chat was taken to.
+    private func pointOut(_ ids: Set<String>, heldBy parentId: String? = nil) {
         replyFocusPeekTask?.cancel()
         withAnimation(.easeInOut(duration: ChatUIConstants.ReplyFocus.animationDuration)) {
-            replyFocusIds = [parentId, childId]
+            replyFocusIds = ids
         }
-        scrollManager.scrollTo(messageId: parentId, anchor: .center, animated: true)
-
-        let holdParent = parentId
+        // Hold while composing a reply to this parent; otherwise auto-clear.
         replyFocusPeekTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: ChatUIConstants.ReplyFocus.peekHoldNanoseconds)
             guard !Task.isCancelled else { return }
-            if replyingTo?.id.lowercased() == holdParent { return }
+            // Compose focus owns the set now.
+            if let parentId, replyingTo?.id.lowercased() == parentId { return }
             clearReplyFocus(animated: true)
         }
     }
@@ -606,8 +722,22 @@ struct DesktopChatView: View {
 
     // MARK: - Actions
 
+    /// Read on the change from hidden to shown only: occlusion changes on every window move, and
+    /// each read asks the store for the chat's newest messages.
+    private func markReadWhenSeenAgain() {
+        let onScreen = InAppNotificationService.isChatVisible(viewModel.conversation.chatId)
+        defer { wasOnScreen = onScreen }
+        if MacOnScreen.cameBack(wasOnScreen: wasOnScreen, isOnScreen: onScreen) {
+            viewModel.resume(following: scrollManager.isFollowing)
+            markChatAsRead()
+        }
+    }
+
     private func markChatAsRead() {
         let chatId = viewModel.conversation.chatId
+        // Our other devices learn how far this chat is read — whether or not this one counted
+        // anything unread: a message that arrived on screen was read without ever being counted.
+        ReadSyncOutbox.shared.noteRead(chatId: chatId)
         guard let unread = try? LocalRepositories.chats.chat(chatId)?.unreadCount, unread > 0 else { return }
         try? LocalRepositories.chats.setUnread(chatId, 0)
     }
@@ -650,12 +780,11 @@ struct DesktopChatView: View {
         withAnimation { selectedMessages.removeAll(); isEditMode = false }
     }
 
-    /// Same gate as iOS `ChatView.attemptLoadOlderHistory` — see `ChatScrollManager.shouldLoadOlderHistory`.
     // MARK: - Transcript container wiring (shared type, see ChatTranscriptContainer)
 
     private func registerTranscriptProxy(_ proxy: ScrollViewProxy) {
         scrollManager.registerProxy(proxy)
-        LocalNotificationManager.shared.clearBadge()
+        LocalNotificationManager.shared.syncBadge()
         // Same as iOS: only arm opening when a transcript is already present.
         // Empty → 0→N is handled by handleTranscriptCountChange.
         if !viewModel.entries.isEmpty {
@@ -675,19 +804,46 @@ struct DesktopChatView: View {
         if metrics.width > 1, abs(metrics.width - containerWidth) > 0.5 {
             containerWidth = metrics.width
         }
+        // Under the toolbar, where the date stands.
+        marks.moved(to: metrics.visibleMinY + CTSpace.s, browsing: !scrollManager.isOpening && !scrollManager.isFollowing)
+        if let id = marks.takeSeen(visibleMaxY: metrics.contentHeight - metrics.distanceFromBottom - composerHeight) {
+            viewModel.noteSeen(id)
+        }
         attemptLoadOlderHistory()
+        if scrollManager.shouldLoadNewerHistory(isLoadingMore: viewModel.isLoadingMore) {
+            viewModel.loadNewerMessages()
+        }
+    }
+
+    /// The transcript does not follow a new message on Desktop and has to be scrolled by hand
+    /// (owner, 2026-10-30); not reproduced. One line when the message arrives and one after the
+    /// follow should have landed, so the log says whether follow was off before the message, was
+    /// switched off by the layout it caused, or ran and did not reach the bottom.
+    private func logFollowProbe(oldCount: Int, newCount: Int) {
+        guard oldCount > 0, newCount > oldCount else { return }
+        let m = scrollManager
+        func state() -> String {
+            "follow=\(m.shouldScrollToBottom) fromBottom=\(Int(m.distanceFromBottom)) opening=\(m.isOpening) dragging=\(m.isUserDragging) jump=\(m.shouldShowScrollToBottomButton)"
+        }
+        Log.info("FOLLOW_PROBE +\(newCount - oldCount) before: \(state())", category: "DesktopChat")
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            Log.info("FOLLOW_PROBE after: \(state())", category: "DesktopChat")
+        }
     }
 
     private func handleTranscriptScrollPhase(_ phase: ScrollPhase) {
         // Same contract as iOS — the decision lives in ChatScrollManager.
+        // The reader's own scroll, not one of ours.
+        if phase != .idle, phase != .animating { marks.browse() }
         scrollManager.noteScrollPhase(phase)
     }
 
     /// Infinite-scroll sentinel (same policy as iOS ChatView) — no manual button.
-    /// Load gated by `ChatScrollManager.shouldLoadOlderHistory` (TODO 34).
+    /// Load gated by `ChatScrollManager.takeOlderPage`: one page per visit to the top.
     @ViewBuilder
     private var loadMoreSentinel: some View {
-        if viewModel.hasMoreMessages && !filteredMessages.isEmpty {
+        if viewModel.hasMoreMessages && !viewModel.entries.isEmpty {
             Group {
                 if viewModel.isLoadingMore {
                     ProgressView()
@@ -708,11 +864,21 @@ struct DesktopChatView: View {
 
     @ViewBuilder
     private var transcriptRows: some View {
-                ForEach(Array(filteredMessages.enumerated()), id: \.element.id) { index, message in
+                let sections = viewModel.sections
+                ForEach(Array(sections.entries.enumerated()), id: \.element.id) { index, message in
                     VStack(spacing: 0) {
-                        ObservedTranscriptRow(entry: message) { row in MessageBubble(
+                        if sections.isUnreadLine(at: index) {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                                .id(TranscriptSections.unreadLineId)
+                        } else {
+                            TranscriptMarkView(sections: sections, index: index, marks: marks)
+                        }
+                        ObservedTranscriptRow(
+                            entry: message,
+                            nextInGroup: sections.nextInGroup(at: index)
+                        ) { row, showsStatusLine in MessageBubble(
                             message: row,
-                            isLastInGroup: message.isLastInGroup(at: index, in: filteredMessages),
+                            showsStatusLine: showsStatusLine,
                             isSelected: selectedMessages.contains(message.id),
                             isEditMode: isEditMode,
                             onRetry: { msg in viewModel.retryMessage(msg) },
@@ -727,8 +893,16 @@ struct DesktopChatView: View {
                             onTapMedia: { msg, itemIndex in
                                 galleryStartItem = GalleryStartItem(id: msg.id, itemIndex: itemIndex)
                             },
+                            onTapSticker: { ref in
+                                stickerPackPreview = StickerPackPreviewItem(pack: ref.pack)
+                            },
                             onEdit: { msg in viewModel.editingMessage = msg },
                             onReplyWithQuote: { msg, _ in quotingMessage = msg },
+                            onQuoteSelection: { msg, quote in
+                                replyingTo = msg
+                                replyQuoteText = quote
+                                setComposeReplyFocus(messageId: msg.id)
+                            },
                             onJumpToReply: { msg in peekReplyChain(for: msg) },
                             onReact: { msg, emoji in
                                 viewModel.sendReaction(msg, emoji: emoji)
@@ -736,33 +910,30 @@ struct DesktopChatView: View {
                             onForward: { msg in startForward([msg]) }
                         ) }
                         .id(message.id)
-                        .onAppear {
-                            if index == filteredMessages.count - 1 {
-                                scrollManager.noteLastMessageVisible(true, searchActive: isSearchActive)
-                            }
-                        }
-                        .onDisappear {
-                            if index == filteredMessages.count - 1 {
-                                scrollManager.noteLastMessageVisible(false, searchActive: isSearchActive)
-                            }
-                        }
+                        .reportsUnseen(message, viewModel.isUnseen(message), to: marks)
+                        // No last-row visibility report (`noteLastMessageVisible`): in an eager
+                        // stack a row appears when it is built and disappears when it is removed,
+                        // not when it scrolls, so the report would say nothing about the viewport.
+                        // What it fed — recovering a tail the lazy stack had unmounted — has no
+                        // case left here: an eager stack does not unmount.
                         .opacity(replyFocusOpacity(for: message.id))
                         .animation(
                             .easeInOut(duration: ChatUIConstants.ReplyFocus.animationDuration),
                             value: replyFocusIds
                         )
 
-                        if index < filteredMessages.count - 1 {
+                        if index < sections.entries.count - 1 {
                             Spacer()
-                                .frame(height: message.spacingAfterMessage(at: index, in: filteredMessages))
+                                .frame(height: sections.spacingAfter(index))
+                        } else if sections.endsWithAccountLine {
+                            AccountLineView().padding(.top, ChatUIConstants.Shell.betweenGroupSpacing)
                         }
                     }
                 }
     }
 
     private func attemptLoadOlderHistory() {
-        guard scrollManager.shouldLoadOlderHistory(
-            isSearchActive: isSearchActive,
+        guard scrollManager.takeOlderPage(
             isLoadingMore: viewModel.isLoadingMore,
             hasMoreMessages: viewModel.hasMoreMessages
         ) else { return }
@@ -776,6 +947,14 @@ struct DesktopChatView: View {
         }
     }
 
+    /// The chat's newest message, by explicit request: the jump control and sending.
+    private func goToNewest() {
+        marks.leaveForNewest()
+        viewModel.returnToNewest()
+        scrollManager.endsBeforeNewest = false
+        scrollManager.followExplicitly()
+    }
+
     private func hideKeyboard() {
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
@@ -785,9 +964,9 @@ struct DesktopChatView: View {
     private func handleChatDrop(providers: [NSItemProvider]) -> Bool {
         var handled = false
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                    guard let data, let image = PlatformImage(data: data) else { return }
+            if let type = DroppedPicture.preferredType(of: provider) {
+                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    guard let data, let image = DroppedPicture(data: data) else { return }
                     DispatchQueue.main.async { chatDropImages.append(image) }
                 }
                 handled = true
@@ -796,9 +975,11 @@ struct DesktopChatView: View {
                     guard let data = item as? Data,
                           let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
                     DispatchQueue.global(qos: .userInitiated).async {
-                        let imgData = try? Data(contentsOf: url)
+                        let image = MessageInputAttachmentStore.sendsAsImage(url)
+                            ? (try? Data(contentsOf: url)).flatMap(DroppedPicture.init(data:))
+                            : nil
                         DispatchQueue.main.async {
-                            if let imgData, let image = PlatformImage(data: imgData) {
+                            if let image {
                                 chatDropImages.append(image)
                             } else {
                                 chatDropFileURLs.append(url)

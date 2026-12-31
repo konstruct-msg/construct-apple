@@ -2,14 +2,9 @@
 //  TransportReducer.swift
 //  Construct Messenger
 //
-//  Pure FSM for the transport layer.
-//
-//  The reducer takes a state and an event, and returns the next state plus a list of
-//  side-effects. It performs no I/O, reads no globals, and is fully deterministic given
-//  the four inputs: (state, event, config, now).
-//
-//  All transport routing decisions in the app should be expressed by adding a case here,
-//  not by mutating a singleton from a service.
+//  Which path the next call takes is the core's rule (`routeStep`), the same for Android
+//  (construct-docs decisions/a-front-that-does-not-answer-is-left.md). This hands it what happened
+//  and reads back the state. Until 2026-12-19 the rule was written here as well.
 //
 
 import Foundation
@@ -18,11 +13,6 @@ enum TransportReducer {
 
     typealias Outcome = (state: TransportState, effects: [TransportEffect])
 
-    /// The whole routing decision under `mode`: `reduce`, plus the two rules that lived inline in
-    /// `TransportRouter.send` until 2026-09-29 — escalation is allowed only when VEIL is not off,
-    /// and Auto leaves VEIL when a direct call succeeds. Pure, so the cross-client vectors
-    /// (construct-protos `conformance/transport_route.json`, `TransportRouteConformanceTests`)
-    /// cover all of it. Android implements the same in `TransportRoute.kt` and runs the same file.
     static func route(
         state: TransportState,
         event: TransportEvent,
@@ -30,315 +20,73 @@ enum TransportReducer {
         config: TransportConfig = .default,
         now: Date
     ) -> Outcome {
-        var effective = config
-        effective.allowDirectToVeilEscalation = config.allowDirectToVeilEscalation && mode != .off
-        var outcome = reduce(state: state, event: event, config: effective, now: now)
-
-        // Auto: a direct-path success while VEIL is active means VEIL was a false positive
-        // (typically H3-only failures on an otherwise healthy network).
-        if case .auto = mode,
-           case .veilActive = state,
-           case .rpcSucceeded(let via, _) = event,
-           !via.isVEIL {
-            outcome.state = .direct(consecutiveFails: 0)
-            if !outcome.effects.contains(.requestProxyStop) { outcome.effects.append(.requestProxyStop) }
-            if !outcome.effects.contains(.setVeilPort(nil)) { outcome.effects.append(.setVeilPort(nil)) }
-        }
-
-        // On never goes direct (decisions/veil-on-never-goes-direct.md). Whatever would have put
-        // it on the direct path — a cooldown that elapsed, a manual reset — sends it back to the
-        // front instead. Until 2026-10-13 a cooldown ended in .direct whatever the mode.
-        if case .on = mode, case .direct = outcome.state {
-            outcome.state = .veilProbing
-            if !outcome.effects.contains(.requestProxyStart) { outcome.effects.append(.requestProxyStart) }
-        }
-        return outcome
+        let outcome = routeStep(
+            state: state.core, event: event.core, mode: mode.routeMode, config: config, nowMs: now.unixMs
+        )
+        // Which way of VEIL won the probe is ours to show; the rule does not read it.
+        var method = state.veilMethod
+        if case .proxyStarted(_, _, _, let won) = event { method = won }
+        return (TransportState(outcome.state, method: method), outcome.effects)
     }
+}
 
-    /// The single entry point. Returns the next state and the effects to apply.
-    static func reduce(
-        state: TransportState,
-        event: TransportEvent,
-        config: TransportConfig = .default,
-        now: Date
-    ) -> Outcome {
-        // Cross-state events that override per-state handling.
-        switch event {
-        case .networkPathChanged(let reachable, let censored, let mode):
-            return reduceNetworkPathChanged(reachable: reachable, censored: censored, mode: mode)
+// MARK: - The core's types
 
-        case .manualReset:
-            return reduceManualReset(state: state)
+extension TransportTarget {
+    var core: RouteVia { isVEIL ? .veil : .direct }
+}
 
-        case .veilModeChanged(let mode, let censored):
-            return reduceVEILModeChanged(state: state, mode: mode, censored: censored)
-
-        case .veilConfigChanged:
-            return reduceVEILConfigChanged(state: state)
-
-        case .backgroundWake:
-            return reduceBackgroundWake(state: state)
-
-        default:
-            break
-        }
-
-        // Per-state handling.
-        switch state {
-        case .offline:
-            // Ignore everything else until reachability comes back.
-            return (state, [])
-
-        case .direct(let fails):
-            return reduceDirect(fails: fails, event: event, config: config, now: now)
-
-        case .veilProbing:
-            return reduceProbing(event: event, config: config, now: now)
-
-        case .veilActive(let relay, let port, let since):
-            return reduceActive(relay: relay, port: port, since: since, event: event, config: config, now: now)
-
-        case .veilCooldown(let until):
-            return reduceCooldown(until: until, event: event, config: config, now: now)
+extension TransportState {
+    var core: RouteState {
+        switch self {
+        case .offline: return .offline
+        case .direct(let fails, let streamFails):
+            return .direct(fails: UInt32(clamping: fails), streamFails: UInt32(clamping: streamFails))
+        case .veilProbing: return .veilProbing
+        case .veilActive(let relay, let port, let since, let softFails, let frontFails, let recoveringSilentStream, _):
+            return .veilActive(
+                relay: relay, port: port, sinceMs: since.unixMs, softFails: softFails,
+                frontFails: frontFails, recoveringSilentStream: recoveringSilentStream
+            )
+        case .veilCooldown(let until): return .veilCooldown(untilMs: until.unixMs)
         }
     }
 
-    // MARK: - Cross-state handlers
-
-    private static func reduceNetworkPathChanged(reachable: Bool, censored: Bool, mode: VeilMode) -> Outcome {
-        guard reachable else {
-            return (.offline, [.requestProxyStop, .setVeilPort(nil), .invalidateGRPCClient])
-        }
-        // New path → recompute the starting state from current inputs, then tear down
-        // everything stale and (if needed) kick a fresh VEIL probe.
-        let initial = TransportState.initial(mode: mode, censored: censored, reachable: true)
-        var effects: [TransportEffect] = [.requestProxyStop, .setVeilPort(nil), .invalidateGRPCClient]
-        if case .veilProbing = initial { effects.append(.requestProxyStart) }
-        return (initial, effects)
-    }
-
-    private static func reduceVEILConfigChanged(state: TransportState) -> Outcome {
-        switch state {
-        case .veilActive:
-            // Active VEIL — drop the current proxy and probe again with the new config.
-            return rotateRelay()
-        case .veilProbing:
-            // Already probing; let the in-flight start finish, then natural cycle picks new config.
-            return (state, [])
-        case .offline, .direct, .veilCooldown:
-            return (state, [])
+    init(_ core: RouteState, method: VeilMethod? = nil) {
+        switch core {
+        case .offline: self = .offline
+        case .direct(let fails, let streamFails): self = .direct(consecutiveFails: Int(fails), streamFails: Int(streamFails))
+        case .veilProbing: self = .veilProbing
+        case .veilActive(let relay, let port, let sinceMs, let softFails, let frontFails, let recoveringSilentStream):
+            self = .veilActive(
+                relay: relay, port: port, since: Date(unixMs: sinceMs),
+                softFails: softFails, frontFails: frontFails, recoveringSilentStream: recoveringSilentStream, method: method
+            )
+        case .veilCooldown(let untilMs): self = .veilCooldown(until: Date(unixMs: untilMs))
         }
     }
+}
 
-    /// Same rotation as a config change, and the same refusal to touch direct.
-    /// A background `rpcFailed(.staleLocalProxy)` stays ignored: that one fires
-    /// for every suspended RPC. This event is posted once, by the push wake,
-    /// before the fetch the notification depends on.
-    private static func reduceBackgroundWake(state: TransportState) -> Outcome {
-        switch state {
-        case .veilActive:
-            return rotateRelay()
-        case .veilProbing, .offline, .direct, .veilCooldown:
-            return (state, [])
-        }
-    }
-
-    private static func reduceManualReset(state: TransportState) -> Outcome {
-        // Always end up in direct(0). User asked to start over.
-        guard state != .direct(consecutiveFails: 0) else {
-            return (state, [.invalidateGRPCClient])
-        }
-        return (.direct(consecutiveFails: 0), [.requestProxyStop, .setVeilPort(nil), .invalidateGRPCClient])
-    }
-
-    private static func reduceVEILModeChanged(state: TransportState, mode: VeilMode, censored: Bool) -> Outcome {
-        // While offline (no network route) mode changes have no useful effect: any
-        // transport attempt will fail-fast on DNS, burning the direct + probe budget
-        // and dumping us into a 30s cooldown for nothing. Stay in .offline; the
-        // current mode is reapplied via reduceNetworkPathChanged when reachability
-        // returns and TransportState.initial is recomputed.
-        if case .offline = state {
-            return (state, [])
-        }
-        switch mode {
-        case .off:
-            return (.direct(consecutiveFails: 0), [.requestProxyStop, .setVeilPort(nil), .invalidateGRPCClient])
-        case .on:
-            switch state {
-            case .veilActive, .veilProbing:
-                return (state, [])
-            default:
-                return (.veilProbing, [.requestProxyStart])
-            }
-        case .auto:
-            // Auto never force-starts VEIL from the censored heuristic. It means "stay
-            // on the current path; escalate to VEIL only when direct actually fails"
-            // (see reduceDirect). Geography alone must not abandon a working direct
-            // connection. Toggling to auto just stops forcing — keep the current state
-            // and let RPC outcomes drive the next transition. `censored` is unused here.
-            _ = censored
-            return (state, [])
-        }
-    }
-
-    // MARK: - Per-state handlers
-
-    private static func reduceDirect(fails: Int, event: TransportEvent, config: TransportConfig, now: Date) -> Outcome {
-        switch event {
-        case .rpcSucceeded:
-            return (.direct(consecutiveFails: 0), [])
-
-        case .rpcFailed(let kind, let via, let foreground):
-            // Only count foreground transport failures over the direct path.
-            guard foreground, !via.isVEIL, kind.isTransportFailure else {
-                return (.direct(consecutiveFails: fails), [])
-            }
-            return countDirectTransportFailure(fails: fails, config: config)
-
-        // Data plane (MessageStream). QUIC failures must reach the router — they are
-        // not "experimental noise". See transport-connection-health-and-escalation.md.
-        case .streamOpened(_, let via):
-            // Successful stream open clears the consecutive-fail streak only when the
-            // open is on the direct path (veil opens are handled under .veilActive).
-            guard !via.isVEIL else { return (.direct(consecutiveFails: fails), []) }
-            return (.direct(consecutiveFails: 0), [])
-
-        case .streamHealthy:
-            // Skeleton: no FSM transition yet; UI/heartbeat SLO is ConnectionStatus follow-up.
-            return (.direct(consecutiveFails: fails), [])
-
-        case .streamFailed(_, let kind, let via):
-            guard !via.isVEIL else {
-                return (.direct(consecutiveFails: fails), [])
-            }
-            // A stream that established and then died is evidence a successful open cannot
-            // refute — see TransportConfig.midSessionDeathWeight.
-            let weight = kind.wasMidSession ? config.midSessionDeathWeight : 1
-            return countDirectTransportFailure(fails: fails, config: config, weight: weight)
-
-        case .streamSuppressed:
-            // Skeleton: method suppression is recorded by callers (Fast-UDP); router
-            // acknowledges without changing path family until streamFailed/rpcFailed.
-            return (.direct(consecutiveFails: fails), [])
-
-        case .proxyStarted:
-            // We are deliberately on the direct path — every transition INTO .direct
-            // (mode=off, manualReset, a fresh network path) issues requestProxyStop. A
-            // proxyStarted arriving here is therefore a STALE start that raced past that
-            // stop: e.g. an obfs4 handshake already in flight when the user turned VEIL
-            // OFF, completing ~200ms later. Adopting it would silently re-activate VEIL
-            // after an explicit OFF (observed device bug). Reject it and tear the stray
-            // proxy down so OFF means OFF. Legitimate starts are always awaited in
-            // .veilProbing (requestProxyStart only ever transitions to probing), so this
-            // never drops a wanted proxy.
-            return (.direct(consecutiveFails: fails), [.requestProxyStop, .setVeilPort(nil)])
-
-        default:
-            return (.direct(consecutiveFails: fails), [])
-        }
-    }
-
-    /// Shared counter for short-RPC and long-lived stream failures on direct.
-    private static func countDirectTransportFailure(
-        fails: Int,
-        config: TransportConfig,
-        weight: Int = 1
-    ) -> Outcome {
-        let newFails = fails + max(1, weight)
-        if config.allowDirectToVeilEscalation,
-           newFails >= config.directFailThreshold {
-            return (.veilProbing, [.requestProxyStart, .invalidateGRPCClient])
-        }
-        return (.direct(consecutiveFails: newFails), [])
-    }
-
-    private static func reduceProbing(event: TransportEvent, config: TransportConfig, now: Date) -> Outcome {
-        switch event {
-        case .proxyStarted(let relay, let port, let restarted):
-            var effects: [TransportEffect] = [.setVeilPort(port)]
-            if restarted { effects.append(.invalidateGRPCClient) }
-            return (.veilActive(relay: relay, port: port, since: now), effects)
-
-        case .proxyStartFailed:
-            // Single probe cycle failed (happy-eyeballs inside Rust). Host owns the
-            // backoff — do not re-fire `veil_start` immediately (that was the churn).
-            let until = now.addingTimeInterval(config.veilCooldownDuration)
-            return (.veilCooldown(until: until), [.setVeilPort(nil), .scheduleCooldownEnd(at: until)])
-
-        default:
-            // While probing we don't react to RPC events — the proxy isn't up yet.
-            return (.veilProbing, [])
-        }
-    }
-
-    private static func reduceActive(relay: String, port: UInt16, since: Date, event: TransportEvent, config: TransportConfig, now: Date) -> Outcome {
-        switch event {
-        case .rpcSucceeded:
-            return (.veilActive(relay: relay, port: port, since: since), [])
-
-        case .rpcFailed(let kind, let via, let foreground):
-            guard foreground, via.isVEIL, kind.isTransportFailure else {
-                return (.veilActive(relay: relay, port: port, since: since), [])
-            }
-            // Hard relay failures (observable DPI block, cert expiry, dead local proxy):
-            // the relay is broken. Rotate immediately.
-            if isHardRelayFailure(kind) {
-                return rotateRelay()
-            }
-            // Soft failures (random stream reset, generic transportUnknown / streamTimeout):
-            // the TCP socket got RST'd but the obfs4 tunnel may still be alive. Restarting
-            // the Rust proxy is expensive (8-13s of downtime, kills working tunnel state)
-            // and pointless when there's only one usable relay anyway. Just invalidate the
-            // gRPC client; the next RPC reconnects through the same proxy port.
-            return (.veilActive(relay: relay, port: port, since: since), [.invalidateGRPCClient])
-
-        case .streamOpened, .streamHealthy, .streamSuppressed:
-            return (.veilActive(relay: relay, port: port, since: since), [])
-
-        case .streamFailed(_, _, let via):
-            // Data-plane death under VEIL: soft-invalidate gRPC (same as soft rpcFailed).
-            // Hard rotate only when short-RPC hard kinds fire; stream alone does not
-            // prove the relay is DPI-burned.
-            guard via.isVEIL else {
-                return (.veilActive(relay: relay, port: port, since: since), [])
-            }
-            return (.veilActive(relay: relay, port: port, since: since), [.invalidateGRPCClient])
-
-        default:
-            return (.veilActive(relay: relay, port: port, since: since), [])
-        }
-    }
-
-    // MARK: - Helpers
-
-    /// A relay failure that means "this relay is observably broken right now" —
-    /// don't waste another RPC trying to confirm. Rotate.
-    private static func isHardRelayFailure(_ kind: RPCFailureKind) -> Bool {
-        switch kind {
-        case .staleLocalProxy,
-             .webTunnelBlocked,
-             .tlsCertExpired,
-             .tlsFingerprintBlocked:
-            return true
-        case .streamTimeout, .transportUnknown,
-             .authRejected, .applicationError, .transientCancellation:
-            return false
-        }
-    }
-
-    /// Effects for "stop current proxy, drop port + grpc client, start a fresh probe."
-    private static func rotateRelay() -> Outcome {
-        return (.veilProbing,
-                [.requestProxyStop, .setVeilPort(nil), .requestProxyStart, .invalidateGRPCClient])
-    }
-
-    private static func reduceCooldown(until: Date, event: TransportEvent, config: TransportConfig, now: Date) -> Outcome {
-        switch event {
-        case .cooldownElapsed:
-            return (.direct(consecutiveFails: 0), [.invalidateGRPCClient])
-        default:
-            // Cooldown swallows all events. The router schedules the elapsed event itself.
-            return (.veilCooldown(until: until), [])
+extension TransportEvent {
+    /// The event as the rule reads it.
+    var core: RouteEvent {
+        switch self {
+        case .rpcSucceeded(let via, _, let lane): return .rpcSucceeded(via: via.core, lane: lane)
+        case .rpcFailed(let kind, let via, let foreground, let lane):
+            return .rpcFailed(failure: kind, via: via.core, foreground: foreground, lane: lane)
+        case .streamOpened(let via): return .streamOpened(via: via.core)
+        case .streamFailed(let kind, let via): return .streamFailed(failure: kind, via: via.core)
+        case .networkPathChanged(let reachable, _, _): return .networkPathChanged(reachable: reachable)
+        case .veilModeChanged: return .veilModeChanged
+        case .veilConfigChanged: return .veilConfigChanged
+        case .backgroundWake: return .backgroundWake
+        case .proxyStarted(let relay, let port, let restarted, _):
+            return .proxyStarted(relay: relay, port: port, restarted: restarted)
+        case .proxyStartFailed: return .proxyStartFailed
+        case .frontDialed(let relay, let port): return .frontDialed(relay: relay, port: port)
+        case .frontDialFailed(let relay, let port): return .frontDialFailed(relay: relay, port: port)
+        case .cooldownElapsed: return .cooldownElapsed
+        case .manualReset: return .manualReset
         }
     }
 }
@@ -349,18 +97,14 @@ extension TransportEvent {
     /// Short label for use in transition log entries.
     var shortLabel: String {
         switch self {
-        case .rpcSucceeded(let via, let ms):
+        case .rpcSucceeded(let via, let ms, _):
             return "rpc-ok(via=\(via.isVEIL ? "veil" : "direct"), \(ms)ms)"
-        case .rpcFailed(let kind, let via, let fg):
+        case .rpcFailed(let kind, let via, let fg, _):
             return "rpc-fail(kind=\(kind), via=\(via.isVEIL ? "veil" : "direct"), fg=\(fg))"
-        case .streamOpened(let method, let via):
-            return "stream-open(method=\(method.shortLabel), via=\(via.isVEIL ? "veil" : "direct"))"
-        case .streamHealthy(let method, let age):
-            return "stream-healthy(method=\(method.shortLabel), age=\(age)ms)"
-        case .streamFailed(let method, let kind, let via):
-            return "stream-fail(method=\(method.shortLabel), kind=\(kind), via=\(via.isVEIL ? "veil" : "direct"))"
-        case .streamSuppressed(let method, let ttl):
-            return "stream-suppress(method=\(method.shortLabel), ttl=\(ttl)s)"
+        case .streamOpened(let via):
+            return "stream-open(via=\(via.streamLabel))"
+        case .streamFailed(let kind, let via):
+            return "stream-fail(kind=\(kind), via=\(via.streamLabel))"
         case .networkPathChanged(let r, let c, let m):
             return "network-path(reachable=\(r), censored=\(c), mode=\(m.rawValue))"
         case .veilModeChanged(let m, let c):
@@ -369,10 +113,14 @@ extension TransportEvent {
             return "veil-config-changed"
         case .backgroundWake:
             return "background-wake"
-        case .proxyStarted(let r, let p, let restarted):
+        case .proxyStarted(let r, let p, let restarted, _):
             return "proxy-started(\(r):\(p)\(restarted ? ",new" : ",reuse"))"
         case .proxyStartFailed(let r, let why):
             return "proxy-failed(\(r ?? "?"): \(why))"
+        case .frontDialed:
+            return "front-dialed"
+        case .frontDialFailed:
+            return "front-dial-failed"
         case .cooldownElapsed:
             return "cooldown-elapsed"
         case .manualReset:
@@ -381,12 +129,22 @@ extension TransportEvent {
     }
 }
 
-extension StreamMethod {
-    var shortLabel: String {
+extension TransportTarget {
+    var streamLabel: String {
         switch self {
-        case .quic: return "quic"
-        case .h2: return "h2"
         case .veil: return "veil"
+        case .direct(.h2): return "direct-h2"
+        case .direct(.quic): return "direct-quic"
+        }
+    }
+}
+
+extension VeilMode {
+    var routeMode: RouteMode {
+        switch self {
+        case .off: return .off
+        case .auto: return .auto
+        case .on: return .on
         }
     }
 }
@@ -395,11 +153,12 @@ extension TransportEffect {
     /// Short label for use in transition log entries.
     var shortLabel: String {
         switch self {
-        case .invalidateGRPCClient:           return "invalidate-grpc"
+        case .invalidateGrpcClient:           return "invalidate-grpc"
         case .setVeilPort(let p):              return "set-veil-port(\(p.map(String.init) ?? "nil"))"
         case .requestProxyStart:              return "start-proxy"
         case .requestProxyStop:               return "stop-proxy"
-        case .scheduleCooldownEnd(let d):     return "schedule-cooldown(\(Int(d.timeIntervalSinceNow))s)"
+        case .demoteRelay(let relay):         return "demote(\(relay))"
+        case .scheduleCooldownEnd(let atMs):  return "schedule-cooldown(\(Int(Date(unixMs: atMs).timeIntervalSinceNow))s)"
         }
     }
 }

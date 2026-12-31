@@ -1,0 +1,7 @@
+# A front is known by the hash of its key; the core reads it (todo 437, 440).
+
+name: any certificate that reads is the front's
+file: ConstructMessenger/Networking/gRPC/VEIL/VeilFrontExternalDialer.swift
+tests: ConstructMessengerTests/VeilChangedKeyDialTests
+find: pin: pinHex) == .pinned
+replace: pin: pinHex) != .unreadable

@@ -1,9 +1,10 @@
 import XCTest
 @testable import Construct_Messenger
 
-/// The KNST frame on iOS is the core's (core 0.31, TODO 94): this app splits, frames and parses
-/// through `knst_encode_chunks` / `knst_frame_whole` / `knst_parse`, and the result is what
+/// The KNST frame on iOS is the core's (core 0.31, TODO 94): this app splits and
+/// frames through `knst_encode_chunks` / `knst_frame_whole`, and the result is what
 /// `construct-protos/conformance/knst_frame.json` says — the same bytes Android and the TUI make.
+/// Reading a frame is the core's too, and so are its tests (core 0.98).
 ///
 /// Until 2026-10-02 `ChunkedMessageCodec` wrote the 30-byte header itself, a third copy of a format
 /// with no vectors. What stays in Swift are the two numbers other code budgets by
@@ -51,25 +52,6 @@ final class KnstFrameConformanceTests: XCTestCase {
                 XCTAssertEqual(frames, want.map(hex), name)
             } else {
                 XCTAssertTrue(frames.isEmpty, "\(name): refused, not truncated")
-            }
-        }
-    }
-
-    func testEveryFrameReadsAsTheVectorsSay() throws {
-        let cases = try XCTUnwrap(try vectors()["cases"] as? [[String: Any]])
-        XCTAssertGreaterThanOrEqual(cases.count, 9, "vectors look truncated")
-        for c in cases {
-            let name = c["name"] as? String ?? "?"
-            let bytes = hex(try XCTUnwrap(c["frame"] as? String))
-            let parsed = ChunkedMessageCodec.parseChunk(data: bytes)
-            XCTAssertEqual(parsed != nil, c["is_frame"] as? Bool, "\(name): is_frame")
-            guard let parsed else { continue }
-            XCTAssertEqual(Int(parsed.contentType), c["content_type"] as? Int, name)
-            XCTAssertEqual(parsed.messageId.uuidString.lowercased(), c["message_id"] as? String, name)
-            let control = ChunkedMessageCodec.controlFrame(bytes)
-            XCTAssertEqual(control != nil, c["control"] as? Bool, "\(name): control")
-            if let body = c["body"] as? String {
-                XCTAssertEqual(control?.payload, hex(body), "\(name): body")
             }
         }
     }

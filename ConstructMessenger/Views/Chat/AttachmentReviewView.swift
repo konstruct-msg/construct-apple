@@ -13,8 +13,8 @@ struct AttachmentReviewView: View {
     let attachments: [MediaAttachment]
     /// Index the strip was tapped on.
     let initialIndex: Int
-    /// Replace the image of the attachment at an index — the edited result.
-    let onEdit: (Int, UIImage) -> Void
+    /// Replace the attachment at an index — the edited result.
+    let onEdit: (Int, MediaAttachment) -> Void
     let onDelete: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -24,7 +24,7 @@ struct AttachmentReviewView: View {
     init(
         attachments: [MediaAttachment],
         initialIndex: Int,
-        onEdit: @escaping (Int, UIImage) -> Void,
+        onEdit: @escaping (Int, MediaAttachment) -> Void,
         onDelete: @escaping (Int) -> Void
     ) {
         self.attachments = attachments
@@ -48,15 +48,16 @@ struct AttachmentReviewView: View {
         .ctBackground()
         .screenTitle(counter)
         .fullScreenCover(isPresented: $editing) {
-            if let image = current?.displayImage {
+            if let current {
                 MediaEditorView(
-                    image: image,
+                    attachment: current,
                     onConfirm: { edited in
                         onEdit(index, edited)
                         editing = false
                     },
                     onCancel: { editing = false }
                 )
+                .sheetNavigation(closes: false)
             }
         }
     }
@@ -76,7 +77,7 @@ struct AttachmentReviewView: View {
     @ViewBuilder
     private func page(for attachment: MediaAttachment) -> some View {
         if let image = attachment.displayImage {
-            ZoomableImage(image: image)
+            ZoomableImage(image: image, animation: AnimatedPictureSource(attachment: attachment))
         } else {
             Rectangle().fill(Color.CT.bgMsg)
         }
@@ -103,10 +104,11 @@ struct AttachmentReviewView: View {
             .buttonStyle(.plain)
 
             // Video has no editor here — trimming is a different tool and pretending
-            // otherwise would offer a button that opens a crop for a poster frame.
-            if current?.kind == .image {
+            // otherwise would offer a button that opens a crop for a poster frame. Nor has an animation:
+            // the editor gives back one frame.
+            if let current, current.isEditable {
                 Button { editing = true } label: {
-                    Label(NSLocalizedString("edit", comment: ""), systemImage: "crop.rotate")
+                    Label(NSLocalizedString("edit", comment: ""), systemImage: "pencil")
                         .font(CTFont.body)
                         .foregroundColor(Color.CT.accent)
                         .frame(maxWidth: .infinity)
@@ -125,6 +127,7 @@ struct AttachmentReviewView: View {
 
 private struct ZoomableImage: View {
     let image: UIImage
+    let animation: AnimatedPictureSource?
 
     @State private var scale: CGFloat = 1
     @State private var committed: CGFloat = 1
@@ -133,6 +136,7 @@ private struct ZoomableImage: View {
         Image(uiImage: image)
             .resizable()
             .scaledToFit()
+            .playsAnimation(animation, fills: false, playsWhenAsked: true)
             .scaleEffect(scale)
             .gesture(
                 MagnificationGesture()
@@ -160,11 +164,12 @@ private struct ZoomableImage: View {
 /// photo cost a screen whose Delete duplicated the strip's own remove and whose pager duplicated the
 /// strip — one more tap for the one thing the screen offered that the strip did not. An image now
 /// goes straight to the editor. A video still opens the review, because there is no video editor
-/// here and that screen is the only way to look at one before it is sent.
+/// here and that screen is the only way to look at one before it is sent. So does an animation, which
+/// the editor would leave one frame of.
 enum AttachmentTapTarget: Identifiable, Equatable {
     /// Open the image editor on this attachment.
     case edit(index: Int)
-    /// Open the review pager on this attachment — video, which has no editor.
+    /// Open the review pager on this attachment — what the editor does not take.
     case review(index: Int)
 
     var index: Int {

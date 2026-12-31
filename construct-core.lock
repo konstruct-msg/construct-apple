@@ -1,0 +1,11 @@
+# The construct-core build this app is built against: its published Swift bindings are the ones in
+# ConstructMessenger/, and its published libraries are ConstructCore.xcframework's slices
+# (`scripts/check_core_pin.py libs`). Written by `scripts/check_core_pin.py fetch`; checked by
+# `scripts/check_core_pin.py check` and `slices`. Moving it is a reviewed change, like
+# construct-android's construct-core.lock.
+
+CONSTRUCT_CORE_VERSION=0.142.0+1801fdf5b525
+SHA256_construct_core.swift=2514170f6c136f56a30342940cb296628e08097af67265f92c6e2c823dee5ac2
+SHA256_construct_coreFFI.h=7fa7e944fe6b0309c6f7fb3708080728be0894a0305dfed8726afb97525be393
+SHA256_construct_coreFFI.modulemap=73485ad8c76e407ae04381877c9c9ed973aeaed3f3053fa73754f6b70a963f20
+SHA256_construct-core-apple.tar.gz=107508b41352f0ac994fbdb96579a1eca8a1a060ba3794af60ea072d978e384f

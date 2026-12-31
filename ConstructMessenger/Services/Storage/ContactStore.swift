@@ -72,9 +72,27 @@ struct OwnProfileRecord: Equatable, Sendable {
 
 extension OwnProfileRecord {
     /// Our name or avatar changed: the profile we send carries this as its version
-    /// (`ProfileShare.editedAtMs`), so contacts apply it over the one they hold and ignore older ones.
+    /// (`SharedProfile.editedAtMs`), so contacts apply it over the one they hold and ignore older ones.
     mutating func markEdited(now: Date = Date()) {
         profileEditedAtMs = Int64((now.timeIntervalSince1970 * 1000).rounded())
+    }
+
+    /// The username the account server has. A display name that was the previous username follows
+    /// a rename and that is an edit. An empty display name is left alone, and the version does
+    /// not move: the name and the photo may still be on the way from the device that set them,
+    /// and a stamp of "now" would make this fill newer than that edit, so the device that has
+    /// them would be ignored from then on. Nil when `serverUsername` says nothing new.
+    func fillingUsername(from serverUsername: String, now: Date = Date()) -> OwnProfileRecord? {
+        let trimmed = serverUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, username != trimmed else { return nil }
+        var next = self
+        let previous = next.username
+        next.username = trimmed
+        if !previous.isEmpty && next.displayName == previous {
+            next.displayName = trimmed
+            next.markEdited(now: now)
+        }
+        return next
     }
 }
 
@@ -303,8 +321,7 @@ final class CoreDataContactStore: ContactStore, OwnProfileStore, @unchecked Send
             req.fetchLimit = 1
             guard let user = try context.fetch(req).first else { return false }
             // `chats` cascades, and each chat's `messages` with it.
-            context.delete(user)
-            try context.saveOrThrow(category: "Contacts")
+            try CoreDataMessageDeletion.delete([user], in: context, category: "Contacts")
             return true
         }
     }
@@ -377,6 +394,8 @@ final class CoreDataContactStore: ContactStore, OwnProfileStore, @unchecked Send
 
     private func run<T>(_ body: (NSManagedObjectContext) throws -> T) throws -> T {
         let context = container.newBackgroundContext()
+        // `performAndWait` runs the body synchronously while this call waits, so it cannot outlive it.
+        nonisolated(unsafe) let body = body
         return try context.performAndWait { try body(context) }
     }
 }
@@ -559,7 +578,9 @@ final class LocalStoreContactStore: ContactStore, OwnProfileStore, @unchecked Se
         try store.markContact(id: id, addedAt: addedAt.unixMs)
     }
     func setBlocked(_ id: String, _ blocked: Bool) throws -> Bool {
-        try store.setContactBlocked(id: id, blocked: blocked)
+        let changed = try store.setContactBlocked(id: id, blocked: blocked)
+        if changed && blocked { session.collectPhotoFiles() }
+        return changed
     }
     func setAlias(_ id: String, _ alias: String?) throws -> Bool {
         try store.setContactAlias(id: id, alias: alias)
@@ -610,7 +631,9 @@ final class LocalStoreContactStore: ContactStore, OwnProfileStore, @unchecked Se
     }
 
     func delete(_ id: String) throws -> Bool {
-        try store.deleteContact(id: id)
+        let changed = try store.deleteContact(id: id)
+        if changed { session.collectPhotoFiles() }
+        return changed
     }
 
     // MARK: Our profile

@@ -2,9 +2,9 @@
 //  ReactionQuickSet.swift
 //  Construct Messenger
 //
-//  The five emoji at the head of the message menu. They start as a popular set and become the
-//  user's own: every reaction this device sends is counted, old uses fade, and an emoji that has
-//  been used more lately than the weakest of the five takes that one's place.
+//  The emoji at the head of the message menu, six of them (five on the Mac). They start as a
+//  popular set and become the user's own: every reaction this device sends is counted, old uses
+//  fade, and an emoji that has been used more lately than the weakest of the row takes its place.
 //
 //  Two properties are the point, and the tests pin both:
 //  - **Gradual.** A one-off reaction does not enter the row; a few uses close together do. The
@@ -21,14 +21,16 @@ import Foundation
 import Observation
 
 struct ReactionQuickSet: Codable, Equatable {
-    /// Five, with the plus after them, is what a menu palette shows without scrolling; a sixth
-    /// pushed the plus out of sight behind a scroll nobody would guess at (seen 2026-10-04).
-    /// Android's row, which is not a system palette, holds six.
-    static let size = 5
+    /// Six, as in Android's row. The Mac's is a palette of the system menu, where a sixth pushed
+    /// the plus out of sight behind a scroll nobody would guess at (seen on iOS, 2026-10-04).
+    static let size = defaults.count
 
     /// The row before anything is learned, in display order. The first is the double-tap like.
-    /// The Instagram six less 😠, which gave its place to the plus.
+    #if os(macOS)
     static let defaults = ["❤️", "😂", "😮", "😢", "🔥"]
+    #else
+    static let defaults = ["❤️", "😂", "😮", "😢", "😠", "🔥"]
+    #endif
 
     /// What every count is multiplied by when another reaction is recorded. At 0.9 a use is worth
     /// about a third of itself ten reactions later.
@@ -70,6 +72,25 @@ struct ReactionQuickSet: Codable, Equatable {
         return ReactionQuickSet(slots: slots, scores: scores)
     }
 
+    /// Used lately but not in the row, the most used first. Fades with the counts.
+    var recentBeyondSlots: [String] {
+        scores
+            .filter { !slots.contains($0.key) }
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map(\.key)
+    }
+
+    /// A row learned when there were five (until 2026-12-31) keeps them and gets a sixth, scored
+    /// under the weakest of them, so the next habit takes its place and not a learned one's.
+    var filledUp: ReactionQuickSet {
+        guard slots.count == Self.size - 1, let added = Self.defaults.first(where: { !slots.contains($0) }) else {
+            return self
+        }
+        var scores = scores
+        scores[added] = (slots.map { scores[$0, default: 0] }.min() ?? 0) * Self.decay
+        return ReactionQuickSet(slots: slots + [added], scores: scores)
+    }
+
     /// A stored row that does not have `size` distinct entries is not one this code wrote.
     var isWellFormed: Bool {
         slots.count == Self.size && Set(slots).count == Self.size
@@ -93,7 +114,7 @@ final class ReactionQuickSetStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.defaultsKey),
-           let stored = try? JSONDecoder().decode(ReactionQuickSet.self, from: data),
+           let stored = (try? JSONDecoder().decode(ReactionQuickSet.self, from: data))?.filledUp,
            stored.isWellFormed
         {
             quickSet = stored

@@ -7,7 +7,7 @@
 
 import Foundation
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 
 final class UserServiceClient: Sendable {
@@ -70,6 +70,15 @@ final class UserServiceClient: Sendable {
         }
     }
 
+    /// Everyone this account blocks on the server; the server returns the whole list at once.
+    func getBlockedUserIds() async throws -> [String] {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.blockUser) { grpcClient in
+            let client = Shared_Proto_Services_V1_UserService.Client(wrapping: grpcClient)
+            let response = try await client.getBlockedUsers(request: .init(message: .init()))
+            return response.blockedUsers.map(\.userID)
+        }
+    }
+
     // MARK: - Update Username
 
     func updateUsername(userId: String, username: String) async throws {
@@ -124,27 +133,17 @@ final class UserServiceClient: Sendable {
     // MARK: - Find User
 
     /// Searches for a user by exact username match.
-    /// Returns the userId if found and discoverable, nil otherwise (NOT_FOUND or rate-limited).
-    /// Never distinguishes "no such user" from "user not discoverable" — server intentionally returns
-    /// identical NOT_FOUND for both to prevent username enumeration attacks.
-    func findUser(username: String) async throws -> String? {
-        do {
-            return try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.findUser) { grpcClient in
-                let client = Shared_Proto_Services_V1_UserService.Client(wrapping: grpcClient)
+    /// Throws NOT_FOUND both for "no such user" and for "not discoverable": the server answers them
+    /// alike so that usernames cannot be enumerated. RESOURCE_EXHAUSTED is the hourly limit.
+    func findUser(username: String) async throws -> String {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.findUser) { grpcClient in
+            let client = Shared_Proto_Services_V1_UserService.Client(wrapping: grpcClient)
 
-                var request = Shared_Proto_Services_V1_FindUserRequest()
-                request.username = ContactName.handle(username).lowercased()
+            var request = Shared_Proto_Services_V1_FindUserRequest()
+            request.username = ContactName.handle(username).lowercased()
 
-                let response = try await client.findUser(request: .init(message: request))
-                return response.userID
-            }
-        } catch {
-            // NOT_FOUND and RESOURCE_EXHAUSTED (rate limit) both map to nil — caller never learns why.
-            let desc = error.localizedDescription.lowercased()
-            if desc.contains("not found") || desc.contains("resource exhausted") || desc.contains("unavailable") {
-                return nil
-            }
-            throw error
+            let response = try await client.findUser(request: .init(message: request))
+            return response.userID
         }
     }
 
@@ -209,16 +208,23 @@ final class UserServiceClient: Sendable {
         return trimmed
     }
 
+    /// Every poll carries the accepted requests already made into contacts
+    /// (`AcceptedRequestAcks`); the server deletes their rows before it answers, and they leave
+    /// the queue only once an answer arrives.
     func getContactRequests() async throws -> (
         incoming: [Shared_Proto_Services_V1_IncomingContactRequest],
         sent: [Shared_Proto_Services_V1_SentContactRequest]
     ) {
-        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.getUserProfile) { grpcClient in
+        let acks = AcceptedRequestAcks.pending()
+        let result = try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.getUserProfile) { grpcClient in
             let client = Shared_Proto_Services_V1_UserService.Client(wrapping: grpcClient)
-            let request = Shared_Proto_Services_V1_GetContactRequestsRequest()
+            var request = Shared_Proto_Services_V1_GetContactRequestsRequest()
+            request.ackAccepted = acks
             let response = try await client.getContactRequests(request: .init(message: request))
             return (incoming: response.incoming, sent: response.sent)
         }
+        AcceptedRequestAcks.confirm(acks)
+        return result
     }
 
     func respondToContactRequest(
@@ -294,5 +300,40 @@ final class SentinelServiceClient: Sendable {
             let response = try await client.reportSpam(request: .init(message: request))
             return response.accepted
         }
+    }
+
+    /// The account's standing with the operator (`SuspendedAccount`).
+    func getTrustLevel() async throws -> Shared_Proto_Sentinel_V1_TrustLevel {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.getTrustStatus) { grpcClient in
+            let client = Shared_Proto_Sentinel_V1_SentinelService.Client(wrapping: grpcClient)
+            return try await client.getTrustStatus(request: .init(message: .init())).trustLevel
+        }
+    }
+}
+
+/// Sent contact requests seen ACCEPTED and made into contacts, waiting to tell the server so it
+/// deletes their rows (TODO 157). Kept until a poll that carried them gets an answer: a lost
+/// answer resends them, and a second delete is nothing on the server.
+enum AcceptedRequestAcks {
+    private static let key = "cr_accepted_acks"
+    /// The server honours this many per poll; the rest go with the next one.
+    static let perPoll = 100
+
+    static func add(_ requestId: String, in defaults: UserDefaults = .standard) {
+        var ids = defaults.stringArray(forKey: key) ?? []
+        guard !ids.contains(requestId) else { return }
+        ids.append(requestId)
+        defaults.set(ids, forKey: key)
+    }
+
+    static func pending(in defaults: UserDefaults = .standard) -> [String] {
+        Array((defaults.stringArray(forKey: key) ?? []).prefix(perPoll))
+    }
+
+    /// Only the ids that went out: one added while the poll was in flight stays for the next.
+    static func confirm(_ sent: [String], in defaults: UserDefaults = .standard) {
+        guard !sent.isEmpty else { return }
+        let done = Set(sent)
+        defaults.set((defaults.stringArray(forKey: key) ?? []).filter { !done.contains($0) }, forKey: key)
     }
 }

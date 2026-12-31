@@ -47,8 +47,8 @@ struct IdenticonView: View {
     ///      retune here rather than fighting it with dot radius.
     ///   2. **Distinctiveness across the user base.** ~50% is the sweet spot for telling
     ///      identities apart. If real-world avatars ever read as too uniform/noisy, nudge it.
-    ///   3. **Background contrast changes.** The dots sit on a 12%-accent tint; if that
-    ///      backdrop changes, density may need a tweak to keep the pattern readable.
+    ///   3. **Background contrast changes.** The dots sit straight on whatever is behind the
+    ///      avatar; on a new backdrop density may need a tweak to keep the pattern readable.
     /// It does *not* clamp the rare near-empty/near-full outcome — that would need a post-build
     /// count check, not a threshold shift.
     var densityThreshold: UInt64 = 8
@@ -119,7 +119,6 @@ struct MainAvatarView: View {
     // MARK: Parameters
 
     let userId: String
-    var displayName: String = ""
     var image: PlatformImage? = nil
     var size: CGFloat = CTAvatarSize.row
     var isActive: Bool = false    // currently selected / foreground chat
@@ -171,6 +170,9 @@ struct MainAvatarView: View {
         }
         .clipShape(Circle())
         .contentShape(Circle())
+        // The name always stands beside it. Read out, it was the name twice, and for an account
+        // without one its whole identifier, letter by letter.
+        .accessibilityHidden(true)
     }
 
     // MARK: - Image layer
@@ -192,21 +194,17 @@ struct MainAvatarView: View {
     // MARK: - Identicon layer
 
     private var identiconLayer: some View {
-        ZStack {
-            // Background — subtle tint of the accent color
-            accentColor.opacity(0.12)
-
-            IdenticonView(seed: userId)
-        }
-        .frame(width: size, height: size)
-        .accessibilityLabel(displayName.isEmpty ? Text(verbatim: userId) : Text(displayName))
+        // Nothing behind the dots: a filled disc read as a second, muddy colour on the glass of the
+        // Mac's bar and on a selected row (owner, 2026-12-22). The ring holds the shape.
+        IdenticonView(seed: userId)
+            .frame(width: size, height: size)
     }
 
     // MARK: - Presence dot
 
     private var presenceDot: some View {
         Circle()
-            .fill(Color.green)
+            .fill(Color.CT.online)
             .frame(width: size * 0.22, height: size * 0.22)
             .overlay(
                 Circle()
@@ -224,7 +222,6 @@ struct MainAvatarView: View {
 /// live `User` object — chat rows already observe `User` and pass `image` directly.
 struct ContactMainAvatarView: View {
     let userId: String
-    var displayName: String = ""
     var size: CGFloat = CTAvatarSize.row
     var isActive: Bool = false
     var isOnline: Bool = false
@@ -232,14 +229,12 @@ struct ContactMainAvatarView: View {
 
     init(
         userId: String,
-        displayName: String = "",
         size: CGFloat = CTAvatarSize.row,
         isActive: Bool = false,
         isOnline: Bool = false,
         strokeWidth: CGFloat = 1.5
     ) {
         self.userId = userId
-        self.displayName = displayName
         self.size = size
         self.isActive = isActive
         self.isOnline = isOnline
@@ -249,12 +244,8 @@ struct ContactMainAvatarView: View {
     var body: some View {
         let user = ContactsLive.shared.contact(userId)
         let image: PlatformImage? = user?.avatar.flatMap { PlatformImage(data: $0) }
-        let resolvedName = displayName.isEmpty
-            ? (user?.resolvedDisplayName ?? "")
-            : displayName
         MainAvatarView(
             userId: userId,
-            displayName: resolvedName,
             image: image,
             size: size,
             isActive: isActive,
@@ -272,7 +263,6 @@ struct ContactMainAvatarView: View {
             // Image avatar
             MainAvatarView(
                 userId: "alice-123",
-                displayName: "Alice",
                 size: 52,
                 isActive: true,
                 isOnline: true
@@ -281,14 +271,12 @@ struct ContactMainAvatarView: View {
             // Initials, inactive
             MainAvatarView(
                 userId: "bob-456",
-                displayName: "Bob Smith",
                 size: 52
             )
 
             // Initials, online
             MainAvatarView(
                 userId: "carol-789",
-                displayName: "Carol",
                 size: 52,
                 isOnline: true
             )
@@ -296,7 +284,6 @@ struct ContactMainAvatarView: View {
             // Single word name
             MainAvatarView(
                 userId: "dave-000",
-                displayName: "Dave",
                 size: 52
             )
         }
@@ -306,7 +293,6 @@ struct ContactMainAvatarView: View {
             ForEach(["u1", "u2", "u3", "u4", "u5"], id: \.self) { id in
                 MainAvatarView(
                     userId: id,
-                    displayName: id.uppercased(),
                     size: 36
                 )
             }

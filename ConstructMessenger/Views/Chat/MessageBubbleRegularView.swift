@@ -17,7 +17,7 @@ struct MessageBubbleRegularView: View {
     /// NSManagedObject conforms to ObservableObject via KVO, so SwiftUI subscribes automatically.
     let message: TranscriptRow
 
-    let isLastInGroup: Bool
+    let showsStatusLine: Bool
     let isSelected: Bool
     let isEditMode: Bool
     let containerWidth: CGFloat
@@ -29,12 +29,15 @@ struct MessageBubbleRegularView: View {
     let onEnterSelectMode: ((TranscriptRow) -> Void)?
     /// Media open — second argument is the album tile index (0 for single-item).
     let onTapMedia: ((TranscriptRow, Int) -> Void)?
+    let onTapSticker: ((StickerReference) -> Void)?
     let onEdit: ((TranscriptRow) -> Void)?
     let onReplyWithQuote: ((TranscriptRow, String) -> Void)?
+    let onQuoteSelection: ((TranscriptRow, String) -> Void)?
     /// Tap on the in-bubble reply strip — parent jump + soft focus.
     let onJumpToReply: ((TranscriptRow) -> Void)?
     let onReact: ((TranscriptRow, String) -> Void)?
     let onForward: ((TranscriptRow) -> Void)?
+    let onSaveToNotes: ((TranscriptRow) -> Void)?
 
     @GestureState private var swipeOffset: CGFloat = 0
     @State private var isTranscribingVoice = false
@@ -59,7 +62,7 @@ struct MessageBubbleRegularView: View {
     }
 
     private var shouldShowMetaRow: Bool {
-        message.isSentByMe || message.isEdited || shouldShowTimestamp
+        message.isSentByMe || message.isEdited || message.copiedFrom != nil || shouldShowTimestamp
     }
 
     private var hasReplyReference: Bool {
@@ -76,6 +79,7 @@ struct MessageBubbleRegularView: View {
                 .font(CTFont.ui(14))
                 .foregroundColor(isSelected ? Color.CT.accent : Color.CT.textDim)
         }
+        .accessibilityLabel(Text(LocalizedStringKey("select")))
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -85,17 +89,20 @@ struct MessageBubbleRegularView: View {
         // The sticker is asked first and typed: it has no text form, so no parser below would
         // find it, and `legacyBody` is empty for it on purpose.
         let sticker = message.stickerReference
-        let profileData = sticker == nil ? MessageBubbleContentParsing.parseProfileMessage(message.legacyBody) : nil
-        let mediaContent = (sticker == nil && profileData == nil) ? MessageBubbleContentParsing.parseMediaMessage(message.legacyBody) : nil
-        let fileContent = (profileData == nil && mediaContent == nil) ? MessageBubbleContentParsing.parseFileMessage(message.legacyBody) : nil
-        let voiceContent = (profileData == nil && mediaContent == nil && fileContent == nil) ? MessageBubbleContentParsing.parseVoiceMessage(message.legacyBody) : nil
+        let mediaContent = sticker == nil ? MessageBubbleContentParsing.parseMediaMessage(message.legacyBody) : nil
+        let fileContent = mediaContent == nil ? MessageBubbleContentParsing.parseFileMessage(message.legacyBody) : nil
+        let voiceContent = (mediaContent == nil && fileContent == nil) ? MessageBubbleContentParsing.parseVoiceMessage(message.legacyBody) : nil
         let hasActionableText = MessageBubbleContentParsing.carriesActionableText(
-            isProfile: profileData != nil,
             isMedia: mediaContent != nil,
             isFile: fileContent != nil,
             isVoice: voiceContent != nil,
             text: message.legacyBody  // parser input: decides, never shown
         )
+        // Both entry points offer the same edit: our text or a photo/video caption.
+        let editMessage = !isEditMode && message.isSentByMe && message.hasDecryptedContent
+            && sticker == nil && (hasActionableText || mediaContent != nil) ? onEdit : nil
+        // A caption is text with no bubble pad under it; the reaction chip must clear it.
+        let endsInBareText = mediaContent.map { !$0.caption.isEmpty } ?? false
 
         HStack(spacing: ChatUIConstants.Bubble.rowSpacing) {
             // Selection checkbox in edit mode - positioned based on message direction
@@ -107,22 +114,13 @@ struct MessageBubbleRegularView: View {
                 Spacer(minLength: ChatUIConstants.Bubble.sideGutter)
             }
 
-            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: ChatUIConstants.Bubble.stackSpacing) {
+            VStack(alignment: message.isSentByMe ? .trailing : .leading, spacing: .zero) {
                 Group {
                 if let sticker {
                     VStack(alignment: .leading, spacing: 0) {
                         replyIndicatorView
                         StickerBubbleView(reference: sticker, isSelected: isSelected)
                     }
-                } else if let profileData {
-                    ProfileShareBubbleView(profileData: profileData)
-                        .overlay(
-                            CTShape.control()
-                                .stroke(
-                                    isSelected ? Color.CT.accent : Color.clear,
-                                    lineWidth: ChatUIConstants.Bubble.selectionStrokeWidth
-                                )
-                        )
                 } else if let mediaContent {
                     VStack(alignment: .leading, spacing: 0) {
                         replyIndicatorView
@@ -132,11 +130,31 @@ struct MessageBubbleRegularView: View {
                             isSelected: isSelected,
                             onTapFullScreen: { itemIndex in onTapMedia?(message, itemIndex) }
                         )
+                        // Its pictures carry no label, so VoiceOver dropped the whole album and
+                        // nobody using it could open, quote or answer a photo. One element: what
+                        // the reply strip would call it, opening as a tap does. The identifier is
+                        // the text bubble's, scoped the same way (not on the column).
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(
+                            ReplyPreviewPayload.projecting(originalContent: message.legacyBody)?  // parser input
+                                .localizedDisplayText ?? NSLocalizedString("photo", comment: "")
+                        ))
+                        .accessibilityAddTraits([.isImage, .isButton])
+                        .accessibilityAction { onTapMedia?(message, 0) }
+                        .modifier(UploadAccessibility(
+                            messageId: message.id, chatId: message.chatId,
+                            isUploading: mediaContent.isUploadPlaceholder && message.deliveryStatus == .sending
+                        ))
+                        .accessibilityIdentifier(A11y.Chat.message(message.id))
                     }
                 } else if let fileContent {
                     VStack(alignment: .leading, spacing: 0) {
                         replyIndicatorView
-                        FileAttachmentBubbleView(fileContent: fileContent, isSentByMe: message.isSentByMe)
+                        FileAttachmentBubbleView(
+                            fileContent: fileContent,
+                            isSentByMe: message.isSentByMe,
+                            source: PlaybackSource(chatId: message.chatId, messageId: message.id)
+                        )
                             .overlay(
                                 CTShape.control()
                                     .stroke(
@@ -146,42 +164,47 @@ struct MessageBubbleRegularView: View {
                             )
                     }
                 } else if let voiceContent {
-                    VoiceMessageBubbleView(
-                        voiceContent: voiceContent,
-                        isSentByMe: message.isSentByMe,
-                        deliveryStatus: message.deliveryStatus,
-                        onRetry: onRetry != nil ? { onRetry?(message) } : nil,
-                        transcript: message.transcript,
-                        isTranscribing: isTranscribingVoice,
-                        onTranscribe: {
-                            guard !isTranscribingVoice else { return }
-                            isTranscribingVoice = true
-                            Task {
-                                defer { isTranscribingVoice = false }
-                                do {
-                                    let data = try await MediaManager.shared.downloadAndDecryptMedia(
-                                        mediaId: voiceContent.mediaId,
-                                        mediaUrl: voiceContent.mediaUrl,
-                                        mediaKey: voiceContent.mediaKey
-                                    )
-                                    try await VoiceTranscriptionService.shared.transcribe(
-                                        audioData: data,
-                                        messageId: message.id
-                                    )
-                                } catch {
-                                    Log.error("Transcription failed: \(error)", category: "MessageBubbleRegularView")
+                    VStack(alignment: .leading, spacing: .zero) {
+                        replyIndicatorView
+                        VoiceMessageBubbleView(
+                            voiceContent: voiceContent,
+                            isSentByMe: message.isSentByMe,
+                            deliveryStatus: message.deliveryStatus,
+                            onRetry: onRetry != nil ? { onRetry?(message) } : nil,
+                            transcript: message.transcript,
+                            isTranscribing: isTranscribingVoice,
+                            onTranscribe: {
+                                guard !isTranscribingVoice else { return }
+                                isTranscribingVoice = true
+                                Task {
+                                    defer { isTranscribingVoice = false }
+                                    do {
+                                        let data = try await MediaManager.shared.downloadAndDecryptMedia(
+                                            mediaId: voiceContent.mediaId,
+                                            mediaUrl: voiceContent.mediaUrl,
+                                            mediaKey: voiceContent.mediaKey
+                                        )
+                                        try await VoiceTranscriptionService.shared.transcribe(
+                                            audioData: data,
+                                            messageId: message.id
+                                        )
+                                    } catch {
+                                        Log.error("Transcription failed: \(error)", category: "MessageBubbleRegularView")
+                                        ErrorRouter.shared.report(error, context: "transcription")
+                                    }
                                 }
-                            }
-                        }
-                    )
-                    .frame(maxWidth: ChatUIConstants.Bubble.maxWidth)
-                    .overlay(
-                        CTShape.control()
-                            .stroke(
-                                isSelected ? Color.CT.accent : Color.clear,
-                                lineWidth: ChatUIConstants.Bubble.selectionStrokeWidth
-                            )
-                    )
+                            },
+                            source: PlaybackSource(chatId: message.chatId, messageId: message.id)
+                        )
+                        .frame(maxWidth: ChatUIConstants.Bubble.maxWidth)
+                        .overlay(
+                            CTShape.control()
+                                .stroke(
+                                    isSelected ? Color.CT.accent : Color.clear,
+                                    lineWidth: ChatUIConstants.Bubble.selectionStrokeWidth
+                                )
+                        )
+                    }
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         replyIndicatorView
@@ -190,16 +213,25 @@ struct MessageBubbleRegularView: View {
                             let text = message.readableText
                             if text.isEmpty {
                                 Text((NSLocalizedString("message_unavailable", comment: "")))
-                                    .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
+                                    .messageFont()
                                     .foregroundColor(Color.CT.textDim)
                                     .italic()
                             } else {
-                                LinkDetectingText(
-                                    text,
-                                    color: message.isSentByMe ? Color.CT.outMsgText : Color.CT.text
+                                let color = message.isSentByMe ? Color.CT.outMsgText : Color.CT.text
+                                #if os(macOS)
+                                SelectableMessageText(
+                                    text: text,
+                                    color: color,
+                                    onQuote: onQuoteSelection.map { quote in { quote(message, $0) } }
                                 )
-                                .font(CTFont.message(ChatUIConstants.Typography.messageTextSize))
                                 .fixedSize(horizontal: false, vertical: true)
+                                // Choosing messages: a click anywhere on one is the row's.
+                                .allowsHitTesting(!isEditMode)
+                                #else
+                                LinkDetectingText(text, color: color)
+                                    .messageFont()
+                                    .fixedSize(horizontal: false, vertical: true)
+                                #endif
                             }
                         }
                         .padding(.horizontal, ChatUIConstants.Bubble.horizontalPadding)
@@ -235,42 +267,80 @@ struct MessageBubbleRegularView: View {
                     .accessibilityIdentifier(A11y.Chat.message(message.id))
                 }
                 }
+                // The menu belongs to the bubble alone, not to the column with the reaction chips
+                // and the time under it.
+                #if os(iOS)
+                .messageMenu(
+                    isEnabled: !isEditMode,
+                    isSentByMe: message.isSentByMe,
+                    currentEmoji: ownReactionEmoji,
+                    items: { menuItems(editMessage: editMessage, hasActionableText: hasActionableText) },
+                    onReact: onReact.map { react in { react(message, $0) } },
+                    onPickMore: { showFullEmojiPicker = true }
+                )
+                #else
+                .contextMenu {
+                    if !isEditMode {
+                        if let onReact {
+                            ReactionMenuRow(
+                                currentEmoji: ownReactionEmoji,
+                                onPick: { emoji in onReact(message, emoji) },
+                                onPickMore: { showFullEmojiPicker = true }
+                            )
+                        }
+                        ForEach(menuItems(editMessage: editMessage, hasActionableText: hasActionableText)) { item in
+                            if item.startsSection { Divider() }
+                            Button(role: item.isDestructive ? .destructive : nil, action: item.action) {
+                                Label(item.title, systemImage: item.symbol)
+                            }
+                        }
+                    }
+                }
+                #endif
                 .overlay(alignment: ChatUIConstants.Reaction.badgeAlignment(isSentByMe: message.isSentByMe)) {
-                    reactionBadgeRow
+                    reactionBadgeRow(endsInBareText: endsInBareText)
                 }
                 .padding(
                     .bottom,
-                    ReactionBadgeLayout.reservedOverflow(hasBadges: !reactionBadges.isEmpty)
+                    ReactionBadgeLayout.reservedOverflow(hasBadges: !reactionBadges.isEmpty, endsInBareText: endsInBareText)
                 )
 
-                if isLastInGroup && shouldShowMetaRow {
-                    HStack(spacing: ChatUIConstants.Bubble.stackSpacing) {
-                        if message.isSentByMe {
-                            // The label is what makes this an accessibility element at all:
-                            // the status is a bare SF Symbol, and SwiftUI drops unlabeled
-                            // decorative images from the tree — identifier and all. Without
-                            // it the delivery state is invisible to VoiceOver *and* to the
-                            // two-simulator stand.
-                            deliveryStatusView
-                                .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
-                                .accessibilityIdentifier(
-                                    A11y.Chat.messageStatus(message.id, message.deliveryStatus)
-                                )
-                        }
+                if shouldShowMetaRow {
+                    CollapsingLine(shown: showsStatusLine, gap: ChatUIConstants.Bubble.stackSpacing) {
+                        HStack(spacing: ChatUIConstants.Bubble.stackSpacing) {
+                            if message.isSentByMe {
+                                // The label is what makes this an accessibility element at all:
+                                // the status is a bare SF Symbol, and SwiftUI drops unlabeled
+                                // decorative images from the tree — identifier and all. Without
+                                // it the delivery state is invisible to VoiceOver *and* to the
+                                // two-simulator stand.
+                                deliveryStatusView
+                                    .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
+                                    .accessibilityIdentifier(
+                                        A11y.Chat.messageStatus(message.id, message.deliveryStatus)
+                                    )
+                            }
 
-                        if message.isEdited {
-                            Text(NSLocalizedString("edited", comment: ""))
-                                .font(CTFont.micro)
-                                .foregroundColor(Color.CT.textDim)
-                        }
+                            if message.copiedFrom != nil {
+                                Text(NSLocalizedString("shared_chat_copy_mark", comment: ""))
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
+                            }
 
-                        if shouldShowTimestamp {
-                            Text(message.safeTimestamp, style: .time)
-                                .font(CTFont.micro)
-                                .foregroundColor(Color.CT.textDim)
+                            if message.isEdited {
+                                Text(NSLocalizedString("edited", comment: ""))
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
+                            }
+
+                            if shouldShowTimestamp {
+                                Text(message.safeTimestamp, style: .time)
+                                    .font(CTFont.micro)
+                                    .foregroundColor(Color.CT.textDim)
+                            }
                         }
+                        .padding(.horizontal, ChatUIConstants.Bubble.metaHorizontalPadding)
                     }
-                    .padding(.horizontal, ChatUIConstants.Bubble.metaHorizontalPadding)
                 }
             }
             // Guard non-finite / tiny container widths from mid-layout geometry passes
@@ -289,18 +359,25 @@ struct MessageBubbleRegularView: View {
                 alignment: message.isSentByMe ? .trailing : .leading
             )
             .contentShape(.interaction, Rectangle())
-            #if os(iOS)
-            .contentShape(.contextMenuPreview, Rectangle())
-            #endif
             .onTapGesture {
-                if isEditMode {
-                    onSelect?(message)
+                switch BubbleTapAction.of(isEditMode: isEditMode, sticker: sticker) {
+                case .select: onSelect?(message)
+                #if !os(iOS)
+                case .openPack(let ref): onTapSticker?(ref)
+                #endif
+                default: break
                 }
             }
             #if os(iOS)
             // Simultaneous so swipe-to-reply and long-press keep the arena.
             // High-priority would steal the drag the way the old rightward reply did.
-            .simultaneousGesture(doubleTapLikeGesture)
+            // The single tap that opens a sticker's pack waits for the double tap to fail: a like
+            // on a sticker must not open its pack as well.
+            .simultaneousGesture(doubleTapLikeGesture.exclusively(before: TapGesture().onEnded {
+                if case .openPack(let ref) = BubbleTapAction.of(isEditMode: isEditMode, sticker: sticker) {
+                    onTapSticker?(ref)
+                }
+            }))
             #endif
             .onAppear { reloadReactionBadges() }
             .onReceive(NotificationCenter.default.publisher(for: Reactions.didChange)) { note in
@@ -309,91 +386,12 @@ struct MessageBubbleRegularView: View {
                 else { return }
                 reloadReactionBadges()
             }
-            .contextMenu {
-                if !isEditMode {
-                    if let onReact {
-                        ReactionMenuRow(
-                            currentEmoji: ownReactionEmoji,
-                            onPick: { emoji in onReact(message, emoji) },
-                            onPickMore: { showFullEmojiPicker = true }
-                        )
-                    }
-
-                    if let onReply {
-                        Button { onReply(message) } label: {
-                            Label("reply", systemImage: "arrowshape.turn.up.left")
-                        }
-                    }
-
-                    if let onReplyWithQuote, hasActionableText {
-                        Button { onReplyWithQuote(message, message.readableText) } label: {
-                            Label(NSLocalizedString("quote_reply", comment: ""), systemImage: "text.quote")
-                        }
-                    }
-
-                    // Editable: plain text (edit the text) and media/photo/video (edit the
-                    // caption — the edit pipeline rebuilds the album, see ChatSendCoordinator).
-                    // NOT editable: voice, files, profile shares — their payload has no text the
-                    // user should edit, and a text edit would destroy/garble it. Media is the one
-                    // difference from `hasActionableText`, which is why this list stays spelled out:
-                    // a caption is text to edit but is not text to copy or quote.
-                    if message.isSentByMe,
-                       message.hasDecryptedContent,
-                       fileContent == nil,
-                       voiceContent == nil,
-                       profileData == nil,
-                       let onEdit
-                    {
-                        Button { onEdit(message) } label: {
-                            Label(NSLocalizedString("edit_message", comment: ""), systemImage: "pencil")
-                        }
-                    }
-
-                    if hasActionableText {
-                        Button { PlatformClipboard.copy(message.readableText) } label: {
-                            Label("copy", systemImage: "doc.on.doc")
-                        }
-                    }
-
-                    // Any message a person wrote, except a shared profile: its meaning is who shared
-                    // it. What goes is the content alone (`ForwardItem`).
-                    if let onForward, profileData == nil, ForwardItem.isForwardable(message) {
-                        Button { onForward(message) } label: {
-                            Label("forward", systemImage: "arrowshape.turn.up.right")
-                        }
-                    }
-
-                    #if os(iOS)
-                    if let onEnterSelectMode {
-                        Button { onEnterSelectMode(message) } label: {
-                            Label("select_messages", systemImage: "checkmark.circle")
-                        }
-                    }
-                    #endif
-
-                    Divider()
-
-                    if let onDelete {
-                        Button(role: .destructive) { onDelete(message) } label: {
-                            Label("delete", systemImage: "trash")
-                        }
-                    }
-
-                    if (message.deliveryStatus == .failed || message.deliveryStatus == .queued),
-                       let onRetry
-                    {
-                        Button { onRetry(message) } label: {
-                            Label("retry", systemImage: "arrow.clockwise")
-                        }
-                    }
-                }
-            }
             #if os(iOS)
-            .offset(x: -swipeOffset)
+            .offset(x: swipeOffset)
             // Tracks the finger closely while dragging and springs home on release —
             // `@GestureState` resets instantly, so the animation has to live here.
             .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.8), value: swipeOffset)
-            .gesture(swipeToReplyGesture)
+            .gesture(bubbleSwipeGesture(editMessage: editMessage))
             #endif
             .sheet(isPresented: $showFullEmojiPicker) {
                 ReactionEmojiPickerSheet { emoji in
@@ -405,10 +403,8 @@ struct MessageBubbleRegularView: View {
                 .presentationDragIndicator(.visible)
                 #endif
             }
-            // The bubble slides left, so the space it vacates is on its trailing side — the same
-            // side for sent and received alike, which is why this no longer switches on the author.
             #if os(iOS)
-            .overlay(alignment: .trailing) { swipeIndicatorOverlay }
+            .overlay(alignment: swipeOffset > 0 ? .leading : .trailing) { swipeIndicatorOverlay }
             #endif
 
             if !message.isSentByMe {
@@ -419,6 +415,45 @@ struct MessageBubbleRegularView: View {
                 selectionToggle
             }
         }
+    }
+
+    /// What can be done with this message, in the menu's order.
+    private func menuItems(
+        editMessage: ((TranscriptRow) -> Void)?, hasActionableText: Bool
+    ) -> [MessageMenuItem] {
+        var items: [MessageMenuItem] = []
+        if let onReply {
+            items.append(.init(id: "reply", symbol: "arrowshape.turn.up.left") { onReply(message) })
+        }
+        if let onReplyWithQuote, hasActionableText {
+            items.append(.init(id: "quote_reply", symbol: "text.quote") { onReplyWithQuote(message, message.readableText) })
+        }
+        if let editMessage {
+            items.append(.init(id: "edit_message", symbol: "pencil") { editMessage(message) })
+        }
+        if hasActionableText {
+            items.append(.init(id: "copy", symbol: "doc.on.doc") { PlatformClipboard.copy(message.readableText) })
+        }
+        // Any message a person wrote. What goes is the content alone (`ForwardItem`).
+        if let onForward, ForwardItem.isForwardable(message) {
+            items.append(.init(id: "forward", symbol: "arrowshape.turn.up.right") { onForward(message) })
+        }
+        // The same content, kept on this device (todo 279).
+        if let onSaveToNotes, ForwardItem.isForwardable(message) {
+            items.append(.init(id: "notes_save_message", symbol: "note.text.badge.plus") { onSaveToNotes(message) })
+        }
+        #if os(iOS)
+        if let onEnterSelectMode {
+            items.append(.init(id: "select_messages", symbol: "checkmark.circle") { onEnterSelectMode(message) })
+        }
+        #endif
+        if let onDelete {
+            items.append(.init(id: "delete", symbol: "trash", isDestructive: true, startsSection: true) { onDelete(message) })
+        }
+        if message.deliveryStatus == .failed || message.deliveryStatus == .queued, let onRetry {
+            items.append(.init(id: "retry", symbol: "arrow.clockwise") { onRetry(message) })
+        }
+        return items
     }
 
     @ViewBuilder
@@ -437,7 +472,7 @@ struct MessageBubbleRegularView: View {
         case .delivered:
             Image(systemName: "checkmark.circle")
                 .font(CTFont.micro)
-                .foregroundColor(.green)
+                .foregroundColor(Color.CT.delivered)
 
         case .queued:
             Button { onRetry?(message) } label: {
@@ -445,6 +480,7 @@ struct MessageBubbleRegularView: View {
                     .font(CTFont.micro)
                     .foregroundColor(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
             .buttonStyle(.plain)
 
         case .failed:
@@ -453,7 +489,9 @@ struct MessageBubbleRegularView: View {
                     .font(CTFont.micro)
                     .foregroundColor(Color.CT.danger)
             }
+            .accessibilityLabel(Text(message.deliveryStatus.a11yLabel))
             .buttonStyle(.plain)
+            .allowsHitTesting(onRetry != nil)
         }
     }
 
@@ -476,7 +514,7 @@ struct MessageBubbleRegularView: View {
 
     private func likeIfPossible() {
         guard !isEditMode, let onReact else { return }
-        onReact(message, ReactionReducer.likeEmoji)
+        onReact(message, reactionLike())
         #if canImport(UIKit)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         #endif
@@ -489,7 +527,7 @@ struct MessageBubbleRegularView: View {
     }
 
     @ViewBuilder
-    private var reactionBadgeRow: some View {
+    private func reactionBadgeRow(endsInBareText: Bool) -> some View {
         if !reactionBadges.isEmpty {
             HStack(spacing: 2) {
                 ForEach(reactionBadges, id: \.reactorUserId) { badge in
@@ -511,7 +549,7 @@ struct MessageBubbleRegularView: View {
             .background(Color.CT.bgMsg)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Color.CT.noise, lineWidth: ChatUIConstants.Bubble.strokeWidth))
-            .offset(y: ChatUIConstants.Reaction.badgeOverlap)
+            .offset(y: ReactionBadgeLayout.hang(endsInBareText: endsInBareText))
         }
     }
 
@@ -522,56 +560,39 @@ struct MessageBubbleRegularView: View {
         }?.emoji
     }
 
-    /// How far the bubble should trail the finger, or nil when this drag is not a reply
-    /// swipe at all.
-    ///
-    /// **Reply swipes go left.** They used to go right, the same way as the interactive pop,
-    /// and the two were told apart by where the drag started: anything inside a 44pt leading
-    /// strip was conceded to the pop. That is a truce, not a separation — one gesture in two
-    /// roles, resolved by a margin. A back swipe beginning further inboard still quoted a
-    /// message, and the concession cost the leftmost 44pt of every incoming bubble, exactly
-    /// where the short ones live.
-    ///
-    /// Direction separates them completely and needs no strip: the pop travels right, a reply
-    /// travels left, and no start position can make one look like the other. (RTL locales would
-    /// mirror the pop and re-open the conflict — the app ships en/ru/ja, and this is the line
-    /// to revisit if that changes.)
-    ///
-    /// Reads only `translation`, so the answer is derived fresh from the gesture rather than
-    /// latched in state — no armed/rejected flag is left behind when the scroll view takes the
-    /// drag away. Not private: the rules are the whole fix, and `DragGesture.Value` cannot be
-    /// built in a test, so the decision is taken on plain numbers a test can supply.
-    ///
-    /// - Returns: travel as a positive magnitude, in the direction of the swipe. The call site
-    ///   applies the sign — the bubble moves by `-offset`.
-    static func replySwipeOffset(translation: CGSize) -> CGFloat? {
-        let h = -translation.width          // leftward travel, as a positive number
-        let v = abs(translation.height)
-        guard h > 0, h > v * ChatUIConstants.ReplySwipe.directionRatio else { return nil }
-        return min(h * 0.5, ChatUIConstants.ReplySwipe.maxOffset)
+    /// Signed slide in screen coordinates. Only edits, not replies, yield at the Back edge.
+    static func bubbleSwipeOffset(translation: CGSize, startX: CGFloat, canEdit: Bool) -> CGFloat {
+        let dx = translation.width
+        let horizontal = abs(dx)
+        guard horizontal > abs(translation.height) * ChatUIConstants.BubbleSwipe.directionRatio else { return 0 }
+        let offset = min(horizontal * 0.5, ChatUIConstants.BubbleSwipe.maxOffset)
+        if dx < 0 { return -offset }
+        return canEdit && startX >= ChatUIConstants.BubbleSwipe.backEdgeWidth ? offset : 0
     }
 
-    private static func replySwipeOffset(for value: DragGesture.Value) -> CGFloat? {
-        replySwipeOffset(translation: value.translation)
-    }
-
-    private var swipeToReplyGesture: some Gesture {
-        DragGesture(
-            minimumDistance: ChatUIConstants.ReplySwipe.minimumDistance,
+    private func bubbleSwipeGesture(editMessage: ((TranscriptRow) -> Void)?) -> some Gesture {
+        func slide(for value: DragGesture.Value) -> CGFloat {
+            Self.bubbleSwipeOffset(
+                translation: value.translation,
+                startX: value.startLocation.x,
+                canEdit: editMessage != nil
+            )
+        }
+        return DragGesture(
+            minimumDistance: ChatUIConstants.BubbleSwipe.minimumDistance,
             coordinateSpace: .global
         )
-        // `@GestureState` snaps back on its own when the gesture ends *or is cancelled*,
-        // so a drag stolen mid-way can no longer leave the bubble parked off-centre.
+        // GestureState resets on release and on cancellation by the transcript or system Back.
         .updating($swipeOffset) { value, offset, _ in
             guard !isEditMode else { return }
-            offset = Self.replySwipeOffset(for: value) ?? 0
+            offset = slide(for: value)
         }
         .onEnded { value in
+            let offset = slide(for: value)
             guard !isEditMode,
-                  let offset = Self.replySwipeOffset(for: value),
-                  offset >= ChatUIConstants.ReplySwipe.commitOffset
-            else { return }
-            onReply?(message)
+                  abs(offset) >= ChatUIConstants.BubbleSwipe.commitOffset,
+                  let action = offset > 0 ? editMessage : onReply else { return }
+            action(message)
             #if canImport(UIKit)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             #endif
@@ -580,15 +601,16 @@ struct MessageBubbleRegularView: View {
 
     @ViewBuilder
     private var swipeIndicatorOverlay: some View {
-        if swipeOffset > ChatUIConstants.ReplySwipe.indicatorThreshold {
-            Image(systemName: "arrow.uturn.left")
+        let distance = abs(swipeOffset)
+        if distance > ChatUIConstants.BubbleSwipe.indicatorThreshold {
+            let editing = swipeOffset > 0
+            Image(systemName: editing ? "pencil" : "arrow.uturn.left")
                 .font(CTFont.ui(14))
                 .foregroundColor(Color.CT.accent)
-                .opacity(min(max(Double(swipeOffset / ChatUIConstants.ReplySwipe.commitOffset), 0), 1))
-                // The overlay is attached after `.offset(x: -swipeOffset)` and therefore moves
-                // with the bubble; `+swipeOffset` holds it still so the bubble slides out from
-                // under it, and the 8pt is the gap it settles into.
-                .offset(x: swipeOffset + 8)
+                .opacity(min(Double(distance / ChatUIConstants.BubbleSwipe.commitOffset), 1))
+                .accessibilityHidden(true)
+                // The overlay follows the translated column; cancel that translation to reveal it.
+                .offset(x: -swipeOffset + (editing ? -CTLayout.inlinePad : CTLayout.inlinePad))
         }
     }
 }
@@ -640,5 +662,19 @@ struct MessageBubbleReplyPreview: View {
                 comment: "Jump to the message this reply quotes"
             )
         )
+    }
+}
+
+/// What a single tap on a bubble does. Pure, so it is tested apart from the gestures.
+enum BubbleTapAction: Equatable {
+    case select
+    /// A sticker opens its pack (`StickerPackPreviewView`).
+    case openPack(StickerReference)
+    case none
+
+    static func of(isEditMode: Bool, sticker: StickerReference?) -> Self {
+        if isEditMode { return .select }
+        if let sticker { return .openPack(sticker) }
+        return .none
     }
 }

@@ -19,8 +19,8 @@ final class UploadPlaceholderVisibilityTests: XCTestCase {
     private var container: NSPersistentContainer!
     private let service = MessagePersistenceService()
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         container = PersistenceController(inMemory: true).container
         context = container.viewContext
         // The placeholders are written through the repositories (messages B1); point them here.
@@ -28,12 +28,12 @@ final class UploadPlaceholderVisibilityTests: XCTestCase {
         LocalRepositories.useChatsForTesting(container)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         LocalRepositories.useMessagesForTesting(nil)
         LocalRepositories.useChatsForTesting(nil)
         context = nil
         container = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// A saved chat: the repository finds it by id in its own context.
@@ -70,6 +70,28 @@ final class UploadPlaceholderVisibilityTests: XCTestCase {
         let visible = visibleMessages(in: chat)
         XCTAssertEqual(visible.count, 1, "Upload placeholder must be a transcript row")
         XCTAssertEqual(visible.first?.deliveryStatus, .sending)
+    }
+
+    /// The row, its thumbnail and its progress are looked up by the row's own id, which the store
+    /// keeps lowercased. Mutation: `newPlaceholderId` in capitals, the thumbnail under `id`.
+    func testThePictureGoingUpIsFoundByItsRow() throws {
+        let chat = makeChat()
+        let picture = Data([1, 2, 3])
+        let id = PendingUploads.newPlaceholderId()
+        for written in [id, UUID().uuidString] {
+            service.savePlaceholderMessage(
+                id: written, fromUserId: UUID().uuidString, toUserId: UUID().uuidString, caption: "",
+                items: [MessagePersistenceService.UploadPlaceholderItem(thumbnail: picture, mimeType: "image/jpeg")],
+                replyTo: nil, chatId: chat.id, in: context
+            )
+        }
+        let rows = visibleMessages(in: chat)
+        defer { rows.forEach { MediaManager.shared.removeThumbnail(for: $0.id) } }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows.contains { $0.id == id }, "progress and retry are kept under the id given")
+        for row in rows {
+            XCTAssertEqual(MediaManager.shared.retrieveThumbnail(for: row.id, at: 0), picture)
+        }
     }
 
     func testVoicePlaceholderIsVisibleInTranscript() {

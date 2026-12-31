@@ -1,0 +1,39 @@
+# Which device a history transfer is believed from, and who gets one (todo 460). Each block is one
+# mutation of the rule; `tests` are the ones it must redden.
+# python3 -I scripts/mutation_battery.py scripts/mutations/history_source.txt
+
+name: the pinned device vouches for nobody
+file: ConstructMessenger/Services/HistorySync/HistorySource.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: if case .pinned(let pins) = held { anchors.formUnion(pins.fingerprints) }
+replace: _ = anchors.insert(ownFingerprint)
+
+name: this device vouches for nobody
+file: ConstructMessenger/Services/HistorySync/HistorySource.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: var anchors: Set<Data> = [ownFingerprint]
+replace: var anchors: Set<Data> = []
+
+name: any verdict passes for a certificate
+file: ConstructMessenger/Services/HistorySync/HistorySource.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: case .vouched(let by) = verdicts[index]
+replace: let by = Optional("anyone"), verdicts[index] != .invalid
+
+name: a verified transfer names nobody
+file: ConstructMessenger/Services/Transfer/HistoryNearbyChannel.swift
+tests: ConstructMessengerTests/HistoryNearbyChannelTests
+find:         finder.settle()
+replace:         _ = finder
+
+name: a transfer replaces the pin of the QR
+file: ConstructMessenger/Services/DeviceLink/DeviceLinkPendingPin.swift
+tests: ConstructMessengerTests/DeviceLinkPendingPinTests
+find: guard trust(forUserId: userId) == .bundleOnly, fp.count == 32 else { return }
+replace: guard fp.count == 32 else { return }
+
+name: the first of several devices gets the history
+file: ConstructMessenger/Views/Settings/DevicesView.swift
+tests: ConstructMessengerTests/HistorySourceTests
+find: return others.count == 1 ? .only(first) : .ask
+replace: return .only(first)

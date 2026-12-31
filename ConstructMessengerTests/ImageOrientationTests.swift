@@ -6,6 +6,8 @@
 //  the editor works in.
 //
 
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 #if canImport(UIKit)
 import UIKit
@@ -120,32 +122,24 @@ final class ImageOrientationTests: XCTestCase {
     /// Composes the real arithmetic with the real cut rather than asserting on a hand-written
     /// rect: the two agreeing is the thing that was broken.
     func testZoomingIntoARotatedPhotoKeepsTheMiddleOfWhatWasOnScreen() {
-        // Buffer 80×40; displayed `.right` that is a 40×80 portrait. The band painted here
+        // Buffer 800×400; displayed `.right` that is a 400×800 portrait. The band painted here
         // lands exactly on the middle of the picture as the viewer sees it.
-        let buffer = Self.image(size: CGSize(width: 80, height: 40), opaque: true) { ctx, rect in
+        let buffer = Self.image(size: CGSize(width: 800, height: 400), opaque: true) { ctx, rect in
             UIColor.red.setFill()
             ctx.fill(rect)
             UIColor.green.setFill()
-            ctx.fill(CGRect(x: 20, y: 10, width: 40, height: 20))
+            ctx.fill(CGRect(x: 200, y: 100, width: 400, height: 200))
         }
         let photo = UIImage(cgImage: buffer.cgImage!, scale: 1, orientation: .right)
 
-        // Free aspect: the window takes the picture's own shape, so at rest the whole photo
-        // is in frame. Pinch to 2×.
-        let window = CGSize(width: 40, height: 80)
-        let rect = CropGeometry.cropRect(
-            imagePixelSize: photo.size,
-            displayedImageSize: window,
-            scale: 2,
-            offset: .zero,
-            window: window
-        )
-        XCTAssertEqual(rect, CGRect(x: 10, y: 20, width: 20, height: 40), "the middle at 2×")
+        var edit = PhotoEdit(sourceSize: photo.pixelSize)
+        edit.zoom(by: 2, at: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual(edit.cut, CGRect(x: 100, y: 200, width: 200, height: 400), "the middle at 2×")
 
-        let cropped = photo.cropped(to: rect)
+        let cropped = photo.cropped(to: edit.cut)
 
-        XCTAssertEqual(cropped.size, CGSize(width: 20, height: 40))
-        for point in [CGPoint(x: 2, y: 2), CGPoint(x: 10, y: 20), CGPoint(x: 18, y: 38)] {
+        XCTAssertEqual(cropped.size, CGSize(width: 200, height: 400))
+        for point in [CGPoint(x: 3, y: 3), CGPoint(x: 100, y: 200), CGPoint(x: 196, y: 396)] {
             XCTAssertEqual(Self.pixel(cropped, at: point), .green,
                            "at \(point) the zoom kept a region the viewer never framed")
         }
@@ -182,6 +176,63 @@ final class ImageOrientationTests: XCTestCase {
         turn.mirror()
 
         XCTAssertEqual(photo.applying(turn).size, photo.size)
+    }
+
+    /// The defect: flipped after a turn, a photo went upside down. Red on the left, and it must come out
+    /// on the right however the photo was turned first.
+    ///
+    /// Mutation: `mirror` without turning the other way.
+    func testAMirrorIsLeftToRightAfterATurnToo() {
+        let photo = Self.image(size: CGSize(width: 100, height: 100), opaque: true) { ctx, rect in
+            UIColor.green.setFill()
+            ctx.fill(rect)
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 75, width: 100, height: 25))
+        }
+        var turn = CropOrientation.identity
+        turn.rotateClockwise()
+        XCTAssertEqual(Self.pixel(photo.applying(turn), at: CGPoint(x: 10, y: 50)), .red, "the foot is on the left")
+        turn.mirror()
+        XCTAssertEqual(Self.pixel(photo.applying(turn), at: CGPoint(x: 90, y: 50)), .red)
+        XCTAssertEqual(Self.pixel(photo.applying(turn), at: CGPoint(x: 50, y: 10)), .green)
+        XCTAssertEqual(Self.pixel(photo.applying(turn), at: CGPoint(x: 50, y: 90)), .green)
+    }
+
+    // MARK: - The edited attachment
+
+    /// Mutations: `applying` that forgets `editedFrom`, or keeps the quality of a new attachment.
+    func testAnEditedPhotoRemembersThePhotoItWasMadeFrom() throws {
+        let photo = Self.solid(size: CGSize(width: 400, height: 300), color: .green)
+        let original = MediaAttachment(originalData: Data([1, 2, 3]), mimeType: "image/heic", displayImage: photo)
+        var edit = PhotoEdit(sourceSize: photo.pixelSize)
+        edit.drag(CropHandle(x: 1, y: 0), by: CGSize(width: -100, height: 0))
+
+        let edited = original.applying(edit, quality: .original)
+        XCTAssertEqual(edited.displayImage?.pixelSize, CGSize(width: 300, height: 300))
+        XCTAssertEqual(PlatformImage(data: edited.originalData)?.pixelSize, CGSize(width: 300, height: 300),
+                       "what is sent is not what is shown")
+        XCTAssertEqual(edited.quality, .original)
+        let from = try XCTUnwrap(edited.editedFrom)
+        XCTAssertEqual(from.edit, edit)
+
+        let restored = from.original.applying(PhotoEdit(sourceSize: photo.pixelSize), quality: .compressed)
+        XCTAssertEqual(restored.originalData, original.originalData, "undone, the photo goes as it was picked")
+        XCTAssertNil(restored.editedFrom)
+    }
+
+    /// Mutation: `isEditable` without the animation: the editor would leave one frame of it.
+    func testTheEditorTakesNeitherAVideoNorAnAnimation() throws {
+        let photo = Self.solid(size: CGSize(width: 10, height: 10), color: .green)
+        XCTAssertTrue(MediaAttachment(image: photo).isEditable)
+        XCTAssertFalse(MediaAttachment(videoURL: URL(fileURLWithPath: "/x.mp4"), poster: photo, duration: 1).isEditable)
+
+        let gif = NSMutableData()
+        let out = try XCTUnwrap(CGImageDestinationCreateWithData(gif, UTType.gif.identifier as CFString, 2, nil))
+        for _ in 0..<2 { CGImageDestinationAddImage(out, try XCTUnwrap(photo.cgImage), nil) }
+        XCTAssertTrue(CGImageDestinationFinalize(out))
+        let animation = MediaAttachment(originalData: gif as Data, mimeType: "image/gif", displayImage: photo)
+        XCTAssertTrue(animation.isAnimated)
+        XCTAssertFalse(animation.isEditable)
     }
 
     // MARK: - Helpers

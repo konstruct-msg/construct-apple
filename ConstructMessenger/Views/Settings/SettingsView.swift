@@ -10,7 +10,6 @@ struct SettingsView: View {
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(AccountRecoveryViewModel.self) private var recoveryVM
-    @Environment(SocialRecoveryService.self) private var socialRecoveryService
     @Environment(ChatsViewModel.self) private var chatsViewModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var viewModel = SettingsViewModel()
@@ -55,7 +54,7 @@ struct SettingsView: View {
                                 VStack(spacing: SettingsRootLayout.listSpacing) {
                                     shareSection
                                     aboutSection
-                                    // Diagnostics disclose reachability (active relay, cert) — internal only.
+                                    // The log and its export — Debug and Beta only.
                                     #if DEBUG || INTERNAL_TOOLS
                                     developerSection
                                     #endif
@@ -85,12 +84,14 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity)
             .ctBackground()
             .screenTitle(NSLocalizedString("settings", comment: ""))
-            .connectionSubtitle()
             .onAppear {
                 viewModel.setContext(viewContext)
                 if viewModel.needsUserInfoRefresh(from: authViewModel) {
                     viewModel.loadUserInfo(from: authViewModel)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .ownProfileDidChange)) { _ in
+                viewModel.loadUserInfo(from: authViewModel)
             }
             .task { await recoveryVM.loadStatus() }
             .sheet(isPresented: $showingRecoverySetup) {
@@ -153,10 +154,10 @@ struct SettingsView: View {
             AccountSettingsView()
                 .environment(authViewModel)
                 .environment(recoveryVM)
-                .environment(socialRecoveryService)
                 .environment(viewModel)
         } label: {
             label()
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -207,31 +208,31 @@ struct SettingsView: View {
         }
     }
 
-    /// One row, opening one sheet.
+    /// A button, not a row: it does something — opens the invite's QR and link — and a row with a
+    /// chevron promises a screen to go into (vault todo 347). Secondary: an action beside the
+    /// settings, not the step forward.
     ///
-    /// This was a [QR][COPY LINK] pair plus a caption linking to a third screen for
-    /// inviting several people. All three did the same thing — mint a v4 one-time invite —
-    /// and the split forced the user to decide which shape they wanted before seeing
-    /// either. `ContactQRCodeView` now shows both and states the rule that made the third
-    /// screen unnecessary.
+    /// One button, opening one sheet. This was a [QR][COPY LINK] pair plus a caption linking to a
+    /// third screen for inviting several people. All three did the same thing — mint a v4 one-time
+    /// invite — and the split forced the user to decide which shape they wanted before seeing
+    /// either. `ContactQRCodeView` now shows both and states the rule that made the third screen
+    /// unnecessary.
     private var shareSection: some View {
-        CTSectionGroup {
-            Button { showingQRCode = true } label: {
-                CTSettingsRow(
-                    label: NSLocalizedString("invite", comment: ""),
-                    icon: "qrcode",
-                    disclosure: true
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(A11y.Settings.invite)
+        CTButton(label: NSLocalizedString("invite", comment: ""), systemImage: "qrcode", role: .secondary) {
+            showingQRCode = true
         }
+        .accessibilityIdentifier(A11y.Settings.invite)
+        .padding(.horizontal, CTLayout.edgePad)
     }
 
     private var mainSettingsSection: some View {
         CTSectionGroup {
             NavigationLink(destination: DevicesView()) {
-                CTSettingsRow(label: NSLocalizedString("linked_devices", comment: ""), icon: "laptopcomputer", disclosure: true)
+                CTSettingsRow(
+                    label: NSLocalizedString("linked_devices", comment: ""),
+                    status: AccountKeyService.shared.state?.needsPerson == true ? .warning : nil,
+                    icon: "laptopcomputer", disclosure: true
+                )
             }
             .buttonStyle(.plain)
             // On the link, not on the row inside it: an identifier applied within `CTSettingsRow`
@@ -276,11 +277,6 @@ struct SettingsView: View {
                 )
             }
             .buttonStyle(.plain)
-            ConstructRowDivider(indent: CTSettingsRow.dividerIndent)
-            NavigationLink(destination: DraftsView()) {
-                CTSettingsRow(label: NSLocalizedString("drafts", comment: ""), icon: "folder", disclosure: true)
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -292,7 +288,7 @@ struct SettingsView: View {
             emergencyImportMsg = NSLocalizedString("veil_config_import_ok", comment: "")
             Task {
                 let vm = VeilProxyManager.shared
-                if vm.mode != .off { vm.stop(); await vm.startIfEnabled() }
+                if vm.mode != .off { vm.stop(); await vm.startIfNeeded() }
             }
         case .failure(let e):
             emergencyImportMsg = e.userFacingMessage
@@ -311,12 +307,22 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             ConstructRowDivider(indent: CTSettingsRow.dividerIndent)
+            NavigationLink(destination: LegalView()) {
+                CTSettingsRow(label: NSLocalizedString("legal_title", comment: ""), icon: "hand.raised", disclosure: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(A11y.Settings.legal)
+            ConstructRowDivider(indent: CTSettingsRow.dividerIndent)
             CTSettingsRow(
                 label: NSLocalizedString("version", comment: ""),
                 value: AppConstants.versionDisplayString,
                 icon: "info.circle",
                 valueColor: AppConstants.isNonProductionBuild ? .orange : Color.CT.textDim
             )
+                #if DEBUG
+                // Debug only (owner, 2026-10-16): a hidden gesture in a store build is a hidden
+                // feature to App Review (2.3.1), and whether the escape hatch is wanted at all is
+                // undecided.
                 .contentShape(Rectangle())
                 .onTapGesture {
                     versionTapCount += 1
@@ -327,6 +333,7 @@ struct SettingsView: View {
                         showEmergencyImport = true
                     }
                 }
+                #endif
         }
         .alert(NSLocalizedString("veil_config_paste", comment: ""), isPresented: $showEmergencyImport) {
             TextField(NSLocalizedString("veil_config_paste", comment: ""), text: $emergencyPasteText)
@@ -389,6 +396,7 @@ struct SettingsView: View {
                     .font(CTIcon.font(CTIcon.caption, weight: .regular))
                     .foregroundColor(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("close")))
         }
         .padding(SettingsRootLayout.recoveryBannerPadding)
         .background(Color.CT.danger.opacity(0.06))
@@ -431,7 +439,6 @@ struct SettingsView: View {
         .environment(\.managedObjectContext, context)
         .environment(authViewModel)
         .environment(recoveryVM)
-        .environment(SocialRecoveryService())
         .environment(chatsVM)
         .environment(SecurityViewModel())
 }

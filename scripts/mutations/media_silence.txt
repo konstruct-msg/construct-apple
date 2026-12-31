@@ -1,0 +1,17 @@
+name: silent media no longer reaches its retry policy
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/TransferSilenceTests/testASilentTransferIsRetried
+find: return mediaRetryableStatus(code: UInt32(RPCError.Code.deadlineExceeded.rawValue))
+replace: return false
+
+name: media cancellation is retried
+file: ConstructMessenger/Services/Media/MediaManager+Upload.swift
+tests: ConstructMessengerTests/TransferSilenceTests/testACancelledAttemptDoesNotRetry
+find: nonisolated static func isDroppedTransfer(_ error: Error) -> Bool {
+replace: nonisolated static func isDroppedTransfer(_ error: Error) -> Bool {\n        if error is CancellationError { return true }
+
+name: watchdog stall is not a timeout for routing
+file: ConstructMessenger/Networking/Transport/RPCFailureClassifier.swift
+tests: ConstructMessengerTests/TransferSilenceTests/testASilentTransferEndsWithoutWaitingForIt
+find: case .clientSideTimeout, .mediaTransferStalled: return .streamTimeout
+replace: case .clientSideTimeout: return .streamTimeout\n            case .mediaTransferStalled: return .transportUnknown

@@ -20,6 +20,10 @@ enum HistorySkipReason: Equatable {
     case bodyUnknown
     case hintDroppedBadId
     case mediaAlreadyPresent
+    /// The core refused the blob: its id is not a server media id (`HistoryMediaRefusal.badId`).
+    case mediaRefusedBadId
+    /// The core refused the blob: no message of the transcript names it (`.notReferenced`).
+    case mediaRefusedUnreferenced
     case reactionTargetMissing
 }
 
@@ -30,7 +34,7 @@ enum HistoryApplyResult: Equatable {
     case ignored
 }
 
-struct HistoryImportSummary: Equatable {
+struct HistoryAppliedSummary: Equatable {
     var applied: Int = 0
     var conflictKeepExisting: Int = 0
     var skipped: [HistorySkipReason: Int] = [:]
@@ -44,7 +48,7 @@ struct HistoryImportSummary: Equatable {
         }
     }
 
-    mutating func merge(_ other: HistoryImportSummary) {
+    mutating func merge(_ other: HistoryAppliedSummary) {
         applied += other.applied
         conflictKeepExisting += other.conflictKeepExisting
         for (reason, count) in other.skipped {
@@ -69,10 +73,12 @@ final class HistorySnapshotImporter {
     private let calls: any CallStore
     /// The calls already logged here, read at the first call record of the stream.
     private var knownCallIds: Set<String>?
-    private(set) var summary = HistoryImportSummary()
+    private(set) var summary = HistoryAppliedSummary()
     private var pending: [(message: MessageRecord, searchText: String?)] = []
     /// Chat ids by peer, opened this stream.
     private var chatIds: [String: String] = [:]
+    /// Of those, the accounts whose chat is with another one by now (`ChatStore.chat(ofAccount:)`).
+    private var pastAccounts: Set<String> = []
 
     init(
         expectedUserId: String,
@@ -110,7 +116,7 @@ final class HistorySnapshotImporter {
     }
 
     /// Apply a whole decoded stream and flush; this stream's summary.
-    func importRecords(_ records: [HistoryRecord]) throws -> HistoryImportSummary {
+    func importRecords(_ records: [HistoryRecord]) throws -> HistoryAppliedSummary {
         for record in records { try apply(record) }
         try flush()
         return summary
@@ -173,17 +179,19 @@ final class HistorySnapshotImporter {
         return .applied
     }
 
-    /// The receiver's chat with `peer` — its own id, never the sender's — made if missing, with
-    /// a contact row for it to point at. Made with no time, not `openChat`'s "now": the preview
-    /// only moves forward, and an imported message is older than now.
+    /// The receiver's chat of `peer` — its own id, never the sender's; for an account whose chat
+    /// went on with another one, that chat — made if missing, with a contact row for it to point
+    /// at. Made with no time, not `openChat`'s "now": the preview only moves forward, and an
+    /// imported message is older than now.
     private func openChat(withPeer peer: String) throws -> String {
         if let id = chatIds[peer] { return id }
         if try contacts.contact(peer) == nil {
             try contacts.insert(.new(id: peer, isContact: false, addedAt: nil))
         }
         let id: String
-        if let held = try chats.chat(withPeer: peer) {
+        if let held = try chats.chat(ofAccount: peer) {
             id = held.id
+            if held.peerId != peer { pastAccounts.insert(peer) }
         } else {
             let new = ChatRecord(
                 id: UUID().uuidString, peerId: peer, lastMessageText: nil, lastMessageTime: nil,
@@ -201,6 +209,9 @@ final class HistorySnapshotImporter {
         return id
     }
 
+    /// `peer`, when the chat `openChat` found for it is with another account by now.
+    private func pastAccount(_ peer: String) -> String? { pastAccounts.contains(peer) ? peer : nil }
+
     // MARK: - Message
 
     private func applyMessage(_ proto: Data) throws {
@@ -208,14 +219,15 @@ final class HistorySnapshotImporter {
         case .unknownBody:
             summary.add(.skipped(.bodyUnknown))
         case .row(let peerId, let row):
-            let message = MessageRecord(row, chatId: try openChat(withPeer: peerId))
+            var message = MessageRecord(row, chatId: try openChat(withPeer: peerId))
+            message.pastAccount = pastAccount(peerId)
             let readable = LocalMessagePayload.decode(message.body).readableText
             pending.append((message, readable.isEmpty ? nil : readable))
             if pending.count >= Self.saveBatchSize { try writePending() }
         }
     }
 
-    /// The batch, one write; then each chat's preview moves to the newest message it gained.
+    /// The batch, one write; then each chat it touched shows its last message in transcript order.
     private func writePending() throws {
         guard !pending.isEmpty else { return }
         let batch = pending
@@ -224,15 +236,9 @@ final class HistorySnapshotImporter {
         summary.applied += added.count
         summary.conflictKeepExisting += batch.count - added.count
 
-        var newest: [String: MessageRecord] = [:]
-        for (message, _) in batch where added.contains(message.id) {
-            if let held = newest[message.chatId], held.timestamp >= message.timestamp { continue }
-            newest[message.chatId] = message
-        }
-        for (chatId, message) in newest {
-            try chats.advancePreview(
-                chatId, text: LocalMessagePayload.decode(message.body).previewHint, time: message.timestamp
-            )
+        let touched = Set(batch.lazy.filter { added.contains($0.message.id) }.map(\.message.chatId))
+        for chatId in touched {
+            MessagePersistenceService.refreshPreview(ofChat: chatId, store: messages, chats: chats)
             try chats.setUnread(chatId, 0)
         }
     }
@@ -271,7 +277,7 @@ final class HistorySnapshotImporter {
         var known = try knownCallIds ?? Set(calls.calls(limit: Int(Int32.max)).map(\.id))
         defer { knownCallIds = known }
         if known.contains(unnamed.id) { return .conflictKeepExisting }
-        try calls.upsert(CallRecord(
+        let call = CallRecord(
             id: unnamed.id,
             peerUserId: unnamed.peerUserId,
             peerName: try contacts.contact(unnamed.peerUserId)?.displayName ?? "",
@@ -280,7 +286,13 @@ final class HistorySnapshotImporter {
             startedAt: unnamed.startedAt.map(Date.init(unixMs:)) ?? Date(),
             endedAt: unnamed.endedAt.map(Date.init(unixMs:)),
             durationSeconds: unnamed.durationSeconds
-        ))
+        )
+        try calls.upsert(call)
+        // Its row in the conversation: the sending device left it out of the messages.
+        try CallTranscript.write(
+            call, announce: false, ownUserId: expectedUserId, chatId: openChat(withPeer: call.peerUserId),
+            pastAccount: pastAccount(call.peerUserId), messages: messages, chats: chats
+        )
         known.insert(unnamed.id)
         return .applied
     }

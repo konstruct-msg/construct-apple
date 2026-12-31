@@ -265,7 +265,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testZeroToN_opensEvenWithAutoScrollOff() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 0, newCount: 30, autoScrollOn: false, searchActive: false, isOpening: false
+                oldCount: 0, newCount: 30, autoScrollOn: false, isOpening: false
             ),
             .openTranscript
         )
@@ -275,7 +275,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testGrowthDuringOpening_isCorrectivePinNotAnimated() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 30, newCount: 50, autoScrollOn: true, searchActive: false, isOpening: true
+                oldCount: 30, newCount: 50, autoScrollOn: true, isOpening: true
             ),
             .correctivePin
         )
@@ -295,7 +295,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: true,
                 contentFits: false,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -306,7 +305,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: true,
                 contentFits: true,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             ),
@@ -322,7 +320,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: midList,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -337,7 +334,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -348,7 +344,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: ChatScrollManager.Threshold.nearTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             ),
@@ -360,7 +355,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: ChatScrollManager.Threshold.nearTop + 1,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -375,30 +369,23 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: true,
                 visibleMinY: midList,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
         )
     }
 
-    func testLoadOlder_respectsBusyAndSearchAndExhausted() {
+    func testLoadOlder_respectsBusyAndExhausted() {
         XCTAssertFalse(
             ChatScrollManager.shouldLoadOlderHistory(
                 hasMeasuredViewportTop: true, isOpening: false, contentFits: true, visibleMinY: atTop,
-                isSearchActive: true, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: true, hasMoreMessages: true
             )
         )
         XCTAssertFalse(
             ChatScrollManager.shouldLoadOlderHistory(
                 hasMeasuredViewportTop: true, isOpening: false, contentFits: true, visibleMinY: atTop,
-                isSearchActive: false, isLoadingMore: true, hasMoreMessages: true
-            )
-        )
-        XCTAssertFalse(
-            ChatScrollManager.shouldLoadOlderHistory(
-                hasMeasuredViewportTop: true, isOpening: false, contentFits: true, visibleMinY: atTop,
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: false
+                isLoadingMore: false, hasMoreMessages: false
             )
         )
     }
@@ -423,7 +410,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             ),
@@ -435,7 +421,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: true,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             ),
@@ -451,7 +436,6 @@ final class ChatOpeningScrollTests: XCTestCase {
                 isOpening: false,
                 contentFits: false,
                 visibleMinY: atTop,
-                isSearchActive: false,
                 isLoadingMore: false,
                 hasMoreMessages: true
             )
@@ -464,7 +448,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         let manager = ChatScrollManager()
         XCTAssertFalse(
             manager.shouldLoadOlderHistory(
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: false, hasMoreMessages: true
             ),
             "fresh manager: nothing has been measured, the sentinel must be refused"
         )
@@ -477,7 +461,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         )
         XCTAssertFalse(
             manager.shouldLoadOlderHistory(
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: false, hasMoreMessages: true
             ),
             "measured and far from the top → still no"
         )
@@ -489,7 +473,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         )
         XCTAssertTrue(
             manager.shouldLoadOlderHistory(
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: false, hasMoreMessages: true
             ),
             "person actually scrolled to the oldest edge"
         )
@@ -507,23 +491,54 @@ final class ChatOpeningScrollTests: XCTestCase {
         )
         XCTAssertFalse(
             manager.shouldLoadOlderHistory(
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: false, hasMoreMessages: true
             ),
             "opening still blocks"
         )
         manager.endOpening()
         XCTAssertTrue(
             manager.shouldLoadOlderHistory(
-                isSearchActive: false, isLoadingMore: false, hasMoreMessages: true
+                isLoadingMore: false, hasMoreMessages: true
             ),
             "after opening, contentFits fill is allowed"
         )
     }
 
+    // MARK: - takeOlderPage (one page per visit to the top)
+
+    private func takes(_ manager: ChatScrollManager) -> Bool {
+        manager.takeOlderPage(isLoadingMore: false, hasMoreMessages: true)
+    }
+
+    /// Desktop, 2026-12-22: the first tick after a page has the new height and the old offset, so
+    /// it reads "at the top" again. Each page asked for the next one, 25 in one visit.
+    func testOlderPage_oncePerVisitToTheTop() {
+        let manager = ChatScrollManager()
+        manager.updateScrollOffset(distanceFromBottom: 960, contentHeight: 1536, visibleMinY: 0)
+        XCTAssertTrue(takes(manager))
+        manager.updateScrollOffset(distanceFromBottom: 1920, contentHeight: 2496, visibleMinY: 0)
+        XCTAssertFalse(takes(manager), "the page has landed and the viewport has not moved yet")
+        manager.updateScrollOffset(distanceFromBottom: 960, contentHeight: 2496, visibleMinY: 960)
+        XCTAssertFalse(takes(manager), "reading, away from the top")
+        manager.updateScrollOffset(distanceFromBottom: 1920, contentHeight: 2496, visibleMinY: 0)
+        XCTAssertTrue(takes(manager), "the next visit")
+    }
+
+    /// A transcript that fits has no top to leave: it fills until it can scroll, and the page that
+    /// makes it scroll does not use up the first visit.
+    func testOlderPage_aTranscriptThatFitsKeepsFilling() {
+        let manager = ChatScrollManager()
+        manager.updateScrollOffset(distanceFromBottom: 0, contentFits: true, contentHeight: 200, visibleMinY: 0)
+        XCTAssertTrue(takes(manager))
+        XCTAssertTrue(takes(manager))
+        manager.updateScrollOffset(distanceFromBottom: 0, contentFits: false, contentHeight: 700, visibleMinY: 100)
+        XCTAssertTrue(takes(manager))
+    }
+
     func testGrowthAfterOpening_isAnimatedFollow() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 50, newCount: 51, autoScrollOn: true, searchActive: false, isOpening: false
+                oldCount: 50, newCount: 51, autoScrollOn: true, isOpening: false
             ),
             .animatedFollow
         )
@@ -534,7 +549,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testCountDrop_doesNothing() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 83, newCount: 51, autoScrollOn: true, searchActive: false, isOpening: false
+                oldCount: 83, newCount: 51, autoScrollOn: true, isOpening: false
             ),
             .none
         )
@@ -543,23 +558,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testReaderScrolledUp_isNotFollowed() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 50, newCount: 51, autoScrollOn: false, searchActive: false, isOpening: false
-            ),
-            .none
-        )
-    }
-
-    /// Search owns the scroll position while it is active — including the opening.
-    func testSearchActive_neverScrolls() {
-        XCTAssertEqual(
-            ChatScrollManager.countChangeAction(
-                oldCount: 0, newCount: 30, autoScrollOn: true, searchActive: true, isOpening: false
-            ),
-            .none
-        )
-        XCTAssertEqual(
-            ChatScrollManager.countChangeAction(
-                oldCount: 50, newCount: 51, autoScrollOn: true, searchActive: true, isOpening: false
+                oldCount: 50, newCount: 51, autoScrollOn: false, isOpening: false
             ),
             .none
         )
@@ -568,7 +567,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testEmptyTranscript_doesNothing() {
         XCTAssertEqual(
             ChatScrollManager.countChangeAction(
-                oldCount: 0, newCount: 0, autoScrollOn: true, searchActive: false, isOpening: false
+                oldCount: 0, newCount: 0, autoScrollOn: true, isOpening: false
             ),
             .none
         )
@@ -641,8 +640,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 0.0, visibleContentFraction: 0.42,
-                distanceFromBottom: -538, contentFits: true, autoScrollOn: true, isOpening: false,
-                searchActive: false
+                distanceFromBottom: -538, contentFits: true, autoScrollOn: true, isOpening: false
             ),
             "a chat too short to fill the screen is not stranded — recovering yanks the reader for nothing"
         )
@@ -654,8 +652,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 0.0, visibleContentFraction: 0.42,
-                distanceFromBottom: -538, contentFits: false, autoScrollOn: true, isOpening: false,
-                searchActive: false
+                distanceFromBottom: -538, contentFits: false, autoScrollOn: true, isOpening: false
             ),
             "same geometry with a transcript taller than the viewport IS the stranded case"
         )
@@ -668,8 +665,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 1.5, visibleContentFraction: 0.42,
-                distanceFromBottom: -538, contentFits: true, autoScrollOn: true, isOpening: false,
-                searchActive: false
+                distanceFromBottom: -538, contentFits: true, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -683,7 +679,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testPinnedButLastMessageOffScreenRecovers() {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
-                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -691,7 +687,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testLastMessageVisibleNeedsNoRecovery() {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
-                lastMessageVisible: true, newestHiddenFor: 0, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                lastMessageVisible: true, newestHiddenFor: 0, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -701,7 +697,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testReadingUpTheTranscriptIsNotRecovered() {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
-                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: false, isOpening: false, searchActive: false
+                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: false, isOpening: false
             ),
             "recovering here would yank a reader back to the bottom on every scroll"
         )
@@ -712,16 +708,7 @@ final class ChatOpeningScrollTests: XCTestCase {
     func testOpeningWindowOwnsItsOwnCorrection() {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
-                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: true, searchActive: false
-            )
-        )
-    }
-
-    /// Search deliberately puts the transcript somewhere other than the end.
-    func testSearchIsNotRecovered() {
-        XCTAssertFalse(
-            ChatScrollManager.shouldRecoverStrandedViewport(
-                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: false, searchActive: true
+                lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: 0.01, distanceFromBottom: -84, contentFits: false, autoScrollOn: true, isOpening: true
             )
         )
     }
@@ -759,7 +746,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 4, visibleContentFraction: fraction, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             ),
             "geometry no longer holds a veto over a row that is provably not on screen"
         )
@@ -773,7 +760,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 0.1, visibleContentFraction: fraction, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             ),
             "a flicker cannot sustain an absence; 112 of 585's 120 episodes were under a second"
         )
@@ -784,7 +771,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         func stranded(after seconds: TimeInterval) -> Bool {
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: seconds, visibleContentFraction: 0.9, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         }
         XCTAssertFalse(stranded(after: grace - 0.01))
@@ -797,7 +784,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 0, visibleContentFraction: 0.01, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -808,7 +795,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: true, newestHiddenFor: 0, visibleContentFraction: 0.01, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -833,7 +820,7 @@ final class ChatOpeningScrollTests: XCTestCase {
                 ChatScrollManager.shouldRecoverStrandedViewport(
                     lastMessageVisible: false, newestHiddenFor: 1.1, visibleContentFraction: 0.94,
                     distanceFromBottom: distance,
-                    contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                    contentFits: false, autoScrollOn: true, isOpening: false
                 ),
                 "fromBottom=\(distance): the newest message is off screen because the reader put it there"
             )
@@ -846,7 +833,7 @@ final class ChatOpeningScrollTests: XCTestCase {
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 4, visibleContentFraction: 0.91,
                 distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -856,7 +843,7 @@ final class ChatOpeningScrollTests: XCTestCase {
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 4, visibleContentFraction: 0.91,
                 distanceFromBottom: distance,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         }
         XCTAssertTrue(stranded(at: ChatScrollManager.Threshold.nearBottom))
@@ -865,13 +852,13 @@ final class ChatOpeningScrollTests: XCTestCase {
 
     /// Neither route may override the guards. A reader who scrolled up asked for exactly this.
     func testAPersistentAbsenceStillRespectsTheGuards() {
-        for (auto, opening, search) in [(false, false, false), (true, true, false), (true, false, true)] {
+        for (auto, opening) in [(false, false), (true, true)] {
             XCTAssertFalse(
                 ChatScrollManager.shouldRecoverStrandedViewport(
                     lastMessageVisible: false, newestHiddenFor: 30, visibleContentFraction: 0.01, distanceFromBottom: -84,
-                    contentFits: false, autoScrollOn: auto, isOpening: opening, searchActive: search
+                    contentFits: false, autoScrollOn: auto, isOpening: opening
                 ),
-                "autoScroll=\(auto) opening=\(opening) search=\(search)"
+                "autoScroll=\(auto) opening=\(opening)"
             )
         }
     }
@@ -879,9 +866,9 @@ final class ChatOpeningScrollTests: XCTestCase {
     /// The flag follows what the transcript reports, in both directions.
     func testVisibilityIsRecorded() {
         let manager = ChatScrollManager()
-        manager.noteLastMessageVisible(false, searchActive: false)
+        manager.noteLastMessageVisible(false)
         XCTAssertFalse(manager.isLastMessageVisible)
-        manager.noteLastMessageVisible(true, searchActive: false)
+        manager.noteLastMessageVisible(true)
         XCTAssertTrue(manager.isLastMessageVisible)
     }
 
@@ -947,17 +934,10 @@ final class ChatOpeningScrollTests: XCTestCase {
     /// handleTranscriptCountChange is the single entry ChatView uses — 0→N must open.
     func testHandleTranscriptCountChange_zeroToNBeginsOpening() {
         let manager = ChatScrollManager()
-        manager.handleTranscriptCountChange(oldCount: 0, newCount: 30, searchActive: false)
+        manager.handleTranscriptCountChange(oldCount: 0, newCount: 30)
         XCTAssertTrue(manager.isOpening)
         XCTAssertEqual(manager.viewportMode, .opening)
         XCTAssertTrue(manager.shouldScrollToBottom)
-    }
-
-    func testHandleTranscriptCountChange_searchIsNoOp() {
-        let manager = ChatScrollManager()
-        manager.handleTranscriptCountChange(oldCount: 0, newCount: 30, searchActive: true)
-        XCTAssertFalse(manager.isOpening)
-        XCTAssertEqual(manager.viewportMode, .following)
     }
 
     // MARK: - Keyboard pin coalesce (build 586: one willShow → two PIN arm)
@@ -1160,7 +1140,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertTrue(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 2, visibleContentFraction: fraction, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
     }
@@ -1175,7 +1155,7 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: false, newestHiddenFor: 0.1, visibleContentFraction: fraction, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             ),
             "recovering a chat that is already at the bottom is what made it jerk"
         )
@@ -1217,8 +1197,32 @@ final class ChatOpeningScrollTests: XCTestCase {
         XCTAssertFalse(
             ChatScrollManager.shouldRecoverStrandedViewport(
                 lastMessageVisible: true, newestHiddenFor: 0, visibleContentFraction: 0.01, distanceFromBottom: -84,
-                contentFits: false, autoScrollOn: true, isOpening: false, searchActive: false
+                contentFits: false, autoScrollOn: true, isOpening: false
             )
         )
+    }
+
+    // MARK: - A window that ends before the newest message
+
+    /// Mutation: drop the `endsBeforeNewest` branch in `flags` — the chat follows an end that is
+    /// not its newest message.
+    func testTheEndOfAWindowBeforeTheNewestIsNotFollowed() {
+        for fits in [false, true] {
+            let flags = ChatScrollManager.flags(
+                current: .init(autoScroll: true, showJumpButton: false), distanceFromBottom: 0,
+                contentFits: fits, keyboardVisible: false, userIsDragging: false, isOpening: false,
+                endsBeforeNewest: true
+            )
+            XCTAssertEqual(flags, .init(autoScroll: false, showJumpButton: true))
+        }
+    }
+
+    /// Opened at an old message, the chat is off the tail from the start, and arrivals do not pin.
+    func testAChatOpenedAtAMessageIsNotFollowing() {
+        let manager = ChatScrollManager()
+        manager.handleTranscriptCountChange(oldCount: 0, newCount: 60)
+        manager.open(at: "line", holding: "m1", anchor: .top)
+        XCTAssertFalse(manager.shouldScrollToBottom)
+        XCTAssertTrue(manager.isOpening)
     }
 }

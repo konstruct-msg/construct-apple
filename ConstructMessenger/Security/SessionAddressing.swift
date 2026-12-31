@@ -247,6 +247,8 @@ enum SessionAddressing {
         ofPeer accountId: String
     ) {
         guard !accountId.isEmpty, !devices.isEmpty else { return }
+        // Before this write can add a row: the seed marks the rows from before judging existed.
+        PeerDeviceJudgement.seedIfDue()
         let store = LocalRepositories.peerDevices
         var candidates: [PeerDeviceRecord] = []
         let now = Date()
@@ -287,6 +289,14 @@ enum SessionAddressing {
                 + "(set is now \(Self.devices(ofPeer: accountId).count))",
                 category: "Crypto"
             )
+            // A device of ours the cached list cannot hold yet. Left alone, copies skip it until the
+            // cache's hour is up (todo/275). Every way of learning of a device comes through here:
+            // the link itself, a bundle fetch, its first copy. `fresh` names it once.
+            Task { @MainActor in
+                if isOurOwnAccount(accountId) {
+                    MultiDeviceSendCoordinator.shared.invalidateOwnDeviceCache()
+                }
+            }
         } catch {
             Log.error("PEER_DEVICE_PERSIST_FAIL for \(accountId.prefix(8))…: \(error)", category: "Crypto")
         }
@@ -330,6 +340,7 @@ enum SessionAddressing {
         do {
             let stale = try LocalRepositories.peerDevices.retain(ofAccount: accountId, keeping: keep)
             guard !stale.isEmpty else { return }
+            PeerDeviceJudgement.retire(stale, ofPeer: accountId)
             Log.info(
                 "PEER_DEVICE_RETIRED: \(stale.count) device(s) of \(accountId.prefix(8))… no longer "
                 + "active — \(stale.map { $0.prefix(8) + "…" }.joined(separator: ",")) "
@@ -463,8 +474,9 @@ enum SessionAddressing {
     // MARK: - Internals
 
     #if DEBUG
-    /// Test seam: lets a unit test answer without a Core Data stack.
-    nonisolated(unsafe) static var pinnedIdentityKeyOverrideForTesting: ((String) -> Data?)?
+    /// Test seam: lets a unit test answer without a Core Data stack. `@Sendable` because the pin is
+    /// read on whatever thread opens the session: a closure tied to a test's main actor traps there.
+    nonisolated(unsafe) static var pinnedIdentityKeyOverrideForTesting: (@Sendable (String) -> Data?)?
 
     /// Test seam: lets a unit test answer without a Keychain entry.
     nonisolated(unsafe) static var localIdentityOverrideForTesting: String?

@@ -21,6 +21,8 @@ import CoreImage.CIFilterBuiltins
 
 struct ContactQRCodeView: View {
     @Environment(\.containerWidth) private var containerWidth
+    /// The scroll view's visible height: the QR must fit in it whole (`QRCodeSize.standard`).
+    @State private var visibleHeight: CGFloat = .infinity
     let userId: String
     let username: String
 
@@ -98,6 +100,10 @@ struct ContactQRCodeView: View {
                     footer
                 }
             }
+            // The area not under the title bar or the home indicator: content scrolls beneath both.
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom
+            } action: { visibleHeight = $0 }
         }
         .screenTitle(NSLocalizedString("invite", comment: ""))
         .background(Color.CT.bg.ignoresSafeArea())
@@ -125,7 +131,7 @@ struct ContactQRCodeView: View {
 
     @ViewBuilder
     private var qrBlock: some View {
-        let size = QRCodeSize.standard(in: containerWidth)
+        let size = QRCodeSize.standard(in: containerWidth, visibleHeight: visibleHeight)
 
         if qrPayloadBytes != nil, let qrImage {
             // White bg required for camera readability; bordered with CT noise
@@ -135,7 +141,7 @@ struct ContactQRCodeView: View {
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .padding(QRCodeSize.padding)
-                .background(Color.white)
+                .background(Color.CT.qrPaper)
                 .clipShape(CTShape.card())
                 .overlay(CTShape.card().strokeBorder(Color.CT.noise, lineWidth: ContactQRCodeLayout.qrCodeBorderWidth))
         } else if let error = generationError {
@@ -178,7 +184,7 @@ struct ContactQRCodeView: View {
     private var refreshRow: some View {
         if previewPayload == nil, qrPayloadBytes != nil || generationError != nil {
             Button { regenerateQRCode() } label: {
-                Text(NSLocalizedString("qr_new_code", comment: "").lowercased())
+                Text(NSLocalizedString("qr_new_code", comment: ""))
                     .font(CTFont.body)
                     .foregroundStyle(Color.CT.accent)
                     .padding(.horizontal, ContactQRCodeLayout.refreshButtonHorizontalPadding)
@@ -280,19 +286,8 @@ struct ContactQRCodeView: View {
             debounce: SettingsShareLayout.copyDebounce
         ) else { return }
 
-        guard let deviceId = KeychainManager.shared.loadDeviceID() else {
-            copyError = NSLocalizedString("invite_create_failed", comment: "")
-            return
-        }
         do {
-            // HTTPS share: the generator leaves the username out (see `generateDeepLink`).
-            let minted = try generator.generateDeepLink(
-                userId: userId,
-                deviceId: deviceId,
-                username: nil,
-                server: ServerConfig.inviteHost,
-                useHTTPS: true
-            )
+            let minted = try generator.generateLink(userId: userId, server: ServerConfig.inviteHost)
             PlatformClipboard.copy(minted.artifact)
             // Recorded only once the link is actually on the clipboard: a jti journalled
             // for a link the user never received is an entry they cannot account for, and
@@ -320,11 +315,6 @@ struct ContactQRCodeView: View {
             return
         }
         do {
-            let serverHostname = ServerConfig.inviteHost
-            guard let deviceId = KeychainManager.shared.loadDeviceID() else {
-                generationError = "Device ID not found"
-                return
-            }
             // Text-safe base64url(CIv1) in UTF-8 QR — AVFoundation reliably returns
             // stringValue for this. Pure byte-mode CIv1 often yields nil stringValue
             // on device (no haptic, no redeem). Scanner still dual-reads Latin-1
@@ -333,9 +323,8 @@ struct ContactQRCodeView: View {
             // in person and rotated in seconds; the HTTPS link does not carry it (TODO 95).
             let minted = try generator.generateQRBinary(
                 userId: userId,
-                deviceId: deviceId,
                 username: username.isEmpty ? nil : username,
-                server: serverHostname
+                server: ServerConfig.inviteHost
             )
             let textPayload = InviteBinaryCodec.base64URLEncode(minted.artifact)
             qrPayloadBytes = minted.artifact

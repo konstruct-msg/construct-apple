@@ -36,11 +36,32 @@ enum SecurityNotice: Int16, Sendable {
     case none = 0
     /// The contact named an account address other than the one pinned for them.
     case addressChanged = 1
+    /// The contact's account has a device none of its devices we trust vouched for — the server
+    /// may have added it (`decisions/devices-of-an-account-sign-each-other.md`). Only the alarm:
+    /// the device still receives copies, by the owner's choice (2026-10-23).
+    case unvouchedDevice = 3
+    /// The account's key is another one than we knew, and their phrase does not speak for it
+    /// (`decisions/the-account-key-is-made-passed-and-replaced.md`). Goes only when the numbers are
+    /// compared: nobody can say "accept" without having looked.
+    case accountKeyReplaced = 4
+    /// The same, put away in the chat by the person; the card and the list still show it.
+    case accountKeyHidden = 5
+
+    var isAboutAccountKey: Bool { self == .accountKeyReplaced || self == .accountKeyHidden }
+
+    /// What stands once `event` comes on top of this one. A warning about the key outlasts the
+    /// others: they ask for the same comparison and could be put away without it. An event on top
+    /// of a hidden one brings it back.
+    func joined(by event: SecurityNotice) -> SecurityNotice {
+        isAboutAccountKey ? .accountKeyReplaced : event
+    }
 }
 
 /// The warning shown for a contact, whichever source raised it.
 enum ContactTrustAlert: Equatable, Sendable {
     case addressChanged
+    case unvouchedDevice
+    case accountKeyReplaced(hidden: Bool)
     /// The key server's proof for their bundle did not verify.
     case verificationFailed
 
@@ -48,15 +69,29 @@ enum ContactTrustAlert: Equatable, Sendable {
     init?(notice: SecurityNotice, ktStatus: KTStatus) {
         switch notice {
         case .addressChanged: self = .addressChanged
+        case .unvouchedDevice: self = .unvouchedDevice
+        case .accountKeyReplaced: self = .accountKeyReplaced(hidden: false)
+        case .accountKeyHidden: self = .accountKeyReplaced(hidden: true)
         case .none:
             guard ktStatus == .failed else { return nil }
             self = .verificationFailed
         }
     }
 
+    /// Whether the chat says it above the messages. The badge, the list and the card always do.
+    var isInChat: Bool { self != .accountKeyReplaced(hidden: true) }
+
+    /// Whether "I've Checked" puts it away. Not for the key: only the comparison does.
+    var canBeAcknowledged: Bool {
+        if case .accountKeyReplaced = self { return false }
+        return true
+    }
+
     var titleKey: String {
         switch self {
         case .addressChanged: return "security_notice_address_title"
+        case .unvouchedDevice: return "security_notice_device_title"
+        case .accountKeyReplaced: return "security_notice_key_title"
         case .verificationFailed: return "key_change_banner_title_failed"
         }
     }
@@ -65,6 +100,10 @@ enum ContactTrustAlert: Equatable, Sendable {
         switch self {
         case .addressChanged:
             return String(format: NSLocalizedString("security_notice_address_body_fmt", comment: ""), contactName)
+        case .unvouchedDevice:
+            return String(format: NSLocalizedString("security_notice_device_body_fmt", comment: ""), contactName)
+        case .accountKeyReplaced:
+            return String(format: NSLocalizedString("security_notice_key_body_fmt", comment: ""), contactName)
         case .verificationFailed:
             return NSLocalizedString("key_change_banner_subtitle_failed", comment: "")
         }

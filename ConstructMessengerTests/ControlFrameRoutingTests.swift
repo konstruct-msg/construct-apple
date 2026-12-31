@@ -17,8 +17,8 @@ final class ControlFrameRoutingTests: XCTestCase {
     private var context: NSManagedObjectContext!
     private var contact: User!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         let container = PersistenceController(inMemory: true).container
         LocalRepositories.useContactsForTesting(container)
         context = container.viewContext
@@ -29,35 +29,38 @@ final class ControlFrameRoutingTests: XCTestCase {
         try! context.save()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         LocalRepositories.useContactsForTesting(nil)
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func profileFrame(_ name: String, editedAt: UInt64) throws -> CfeAction {
-        let body = try ProfileShare(displayName: name, editedAtMs: editedAt, avatar: .unchanged).encoded()
-        return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", contentType: 29, body: body)
+        let body = sharedProfileEncode(profile: SharedProfile(displayName: name, editedAtMs: editedAt, avatar: .unchanged))
+        return .controlFrameDecrypted(contactId: device, messageId: "m-\(editedAt)", control: .profile, body: body, envelope: facts(from: contact.id))
     }
 
     /// The profile lands on the account the router names, though the action names a device.
-    /// Mutation: pass the action's contact id instead of `otherUserId` — this reddens.
+    /// Mutation: file by the envelope's device instead of its account — this reddens.
     func testAProfileFrameIsAppliedToTheAccount() throws {
-        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], messageId: "m-10", from: contact.id, in: context)
+        MessageRouter().handleOpened(try profileFrame("Alice One", editedAt: 10))
         XCTAssertEqual(try LocalRepositories.contacts.contact(contact.id)?.displayName, "Alice One")
     }
 
-    /// Mutation: drop the block check in `handleControlFrames` — this reddens.
+    /// Mutation: drop the block check in `reasonToDrop` — this reddens.
     func testABlockedContactsFrameIsDropped() throws {
         contact.isBlocked = true
         try context.save()
-        MessageRouter().handleControlFrames(in: [try profileFrame("Alice One", editedAt: 10)], messageId: "m-10", from: contact.id, in: context)
-        XCTAssertEqual(contact.displayName, "Mystic Parrot")
+        MessageRouter().handleOpened(try profileFrame("Alice One", editedAt: 10))
+        // Read from the store: the object this test holds does not see the router's write.
+        XCTAssertEqual(try LocalRepositories.contacts.contact(contact.id)?.displayName, "Mystic Parrot")
     }
 
-    func testTheVerdictAndTheExecutorAgreeItIsTheRoutersToCarryOut() throws {
-        let action = try profileFrame("x", editedAt: 1)
-        XCTAssertEqual(OrchestratorActionPlan.routingVerdict(from: [action]), .controlFrameDecrypted)
-        XCTAssertEqual(SessionActionExecutor.routerBoundName(action), "controlFrameDecrypted")
-        XCTAssertEqual(MessageRouter.controlFrames(in: [action]).map(\.contentType), [29])
+    /// The executor hands it to the router whatever event it answered. Mutation: leave the case out
+    /// of the executor's opened messages — this reddens.
+    func testTheExecutorHandsTheFrameToTheRouter() throws {
+        let router = MessageRouter()
+        SessionActionExecutor.shared.execute([try profileFrame("Alice One", editedAt: 10)])
+        XCTAssertEqual(try LocalRepositories.contacts.contact(contact.id)?.displayName, "Alice One")
+        _ = router
     }
 }

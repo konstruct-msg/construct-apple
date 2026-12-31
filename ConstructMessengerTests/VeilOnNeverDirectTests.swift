@@ -52,6 +52,44 @@ final class VeilOnNeverDirectTests: XCTestCase {
         #endif
     }
 
+    /// A channel opened under `auto` is not reused once `on` is chosen (2026-10-14: the cached
+    /// direct channel carried a token registration and a fetch 10–30 s after the switch).
+    func testWithOnTheCachedChannelsAreNotReused() throws {
+        let manager = GRPCChannelManager.shared
+        try XCTSkipIf(manager.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        UserDefaults.standard.set(VeilMode.auto.rawValue, forKey: VeilProxyStore.modeKey)
+        _ = try manager.acquirePersistentClient()
+        _ = try manager.acquireSealedPersistentClient()
+        UserDefaults.standard.set(VeilMode.on.rawValue, forKey: VeilProxyStore.modeKey)
+        XCTAssertThrowsError(try manager.acquirePersistentClient()) { XCTAssertTrue($0 is VeilTunnelNotUp) }
+        XCTAssertThrowsError(try manager.acquireSealedPersistentClient()) { XCTAssertTrue($0 is VeilTunnelNotUp) }
+    }
+
+    #if os(iOS)
+    /// The QUIC connection carries the stream alone and goes with it (2026-11-25: under Auto it stayed
+    /// up beside the tunnel the stream had moved into, and `on` chosen later kept it).
+    func testAStreamLeavesNoQuicConnectionBehind() async throws {
+        let manager = GRPCChannelManager.shared
+        try XCTSkipIf(manager.veilProxyPort() != nil, "a tunnel is up in this host; the case needs none")
+        UserDefaults.standard.set(VeilMode.auto.rawValue, forKey: VeilProxyStore.modeKey)
+        GRPCAuthCache.shared.update(AuthSnapshot(token: "t", userId: "u", deviceId: "d", expiresAt: nil))
+        defer { GRPCAuthCache.shared.invalidate() }
+        _ = try XCTUnwrap(manager.acquireEngineQuicChannel())
+        XCTAssertTrue(manager.holdsEngineQuicConnection)
+
+        _ = await MessageStreamWork(transport: EndedAtOnce(), router: .shared).stream(attempt: 1, over: .fastUdp) {}
+
+        XCTAssertFalse(manager.holdsEngineQuicConnection)
+    }
+
+    private final class EndedAtOnce: StreamTransport {
+        func open(
+            over: StreamOpenPath, outbound: AsyncStream<Shared_Proto_Services_V1_MessageStreamRequest>,
+            onFrame: @escaping @Sendable (StreamEvent?) -> Void
+        ) async throws {}
+    }
+    #endif
+
     func testWithAutoAndNoTunnelTheDirectPathStillOpens() throws {
         UserDefaults.standard.set(VeilMode.auto.rawValue, forKey: VeilProxyStore.modeKey)
         let manager = GRPCChannelManager.shared

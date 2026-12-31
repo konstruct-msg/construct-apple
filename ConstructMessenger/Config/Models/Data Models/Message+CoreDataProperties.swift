@@ -23,6 +23,15 @@ enum MessageContentType: Int16 {
     case profileShare = 1
     /// Media attachment message.
     case media        = 2
+    /// A call, in the conversation it was with: written here when the call ends, never sent. The
+    /// row holds no call facts — its id names the call log's record (`CallTranscript`).
+    case call         = 3
+    /// A message of a type this version does not know (core `UnsupportedMessage`, 0.106): a row that
+    /// says so, never sent, with no body (`UnsupportedMessageRow`). The same number on Android.
+    case unsupported  = 4
+    /// The contact's account key was replaced by their phrase: a row that says so, written here,
+    /// never sent, with no body (`AccountRestoredRow`).
+    case accountRestored = 5
     /// Session ping control signal (ephemeral, not persisted).
     case sessionPing  = 10
     /// Session-ready handshake confirmation (ephemeral, not persisted).
@@ -34,7 +43,7 @@ enum MessageContentType: Int16 {
     var isEphemeral: Bool {
         switch self {
         case .sessionPing, .sessionReady, .sessionReset, .profileShare: return true
-        case .regular, .media: return false
+        case .regular, .media, .call, .unsupported, .accountRestored: return false
         }
     }
 

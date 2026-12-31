@@ -4,6 +4,9 @@
 //
 //  SLIP-39 social recovery — Variant A (vault key Shamir splitting).
 //
+//  No screen opens this: setting it up told the person their account was protected, and nothing
+//  could bring it back. It returns to Settings together with the restore (vault todo 456).
+//
 //  Setup only. The restore half (`reconstructAndRestore`) stood here until 2026-09-29 with no
 //  screen reaching it, and what it did was write the bundle's keys into Keychain copies the core
 //  never loads from — a restore that restored nothing. A real one needs a core call that turns

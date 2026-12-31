@@ -69,8 +69,13 @@ final class StickerCatalogTests: XCTestCase {
 
     private func makeCatalog(_ mock: Mock) -> (StickerCatalog, StickerService) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("sticker-catalog-\(UUID().uuidString)", isDirectory: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
-        let service = StickerService(store: StickerPackStore(root: root), fetcher: mock, trustedKeys: { [Self.signingKey.publicKey] })
+        let suite = "sticker-catalog-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        }
+        let service = StickerService(store: StickerPackStore(root: root, defaults: defaults), fetcher: mock, trustedKeys: { [Self.signingKey.publicKey] })
         return (StickerCatalog(service: service), service)
     }
 

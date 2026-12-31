@@ -15,10 +15,11 @@ import GRPCCore
 /// that transport errors are handled before application-layer auth retry.
 enum VeilFailurePolicy {
     /// Classify an error as a transport-layer VEIL failure, or nil if application-layer.
+    /// `method` is captured with the failed call's route; a later rotation cannot change it.
     ///
     /// - Returns: `VeilFailureReason` if the error represents a transport failure that
     ///            should trigger VEIL failover; `nil` for application errors (auth, validation, etc.).
-    static func classify(_ error: Error) -> VeilFailureReason? {
+    static func classify(_ error: Error, method: VeilMethod? = nil) -> VeilFailureReason? {
         // Local proxy dead — distinct from relay failure.
         if isStaleLocalProxy(error) { return .staleLocalProxy }
         
@@ -29,8 +30,12 @@ enum VeilFailurePolicy {
         
         switch rpc.code {
         case .unimplemented:
-            // "Unexpected non-200 HTTP Status Code" → relay decoy 404 on WebTunnel.
-            if isWebTunnelBlocked(rpc) { return .webTunnelBlocked }
+            // "Unexpected non-200 HTTP Status Code" → relay decoy 404 on WebTunnel — only when
+            // WebTunnel carries the call. Over veil-front or direct TLS a 404 is the server's own
+            // answer to a method it does not serve: on 2026-10-14 a server without
+            // ServerTrustService answered 404 and a working veil-front tunnel was torn down as
+            // "WebTunnel blocked" on every trust refresh.
+            if method == .webTunnel, isWebTunnelBlocked(rpc) { return .webTunnelBlocked }
             return nil  // Other unimplemented errors are application-layer.
             
         case .unavailable, .unknown:
@@ -47,28 +52,6 @@ enum VeilFailurePolicy {
         default:
             // Auth, permission, validation, not-found, etc. are application-layer.
             return nil
-        }
-    }
-    
-    /// Map a failure reason to the corresponding relay blacklist TTL.
-    ///
-    /// - Parameter reason: The classified failure reason.
-    /// - Returns: RelayFailureType with appropriate TTL for blacklist.
-    static func relayFailureType(for reason: VeilFailureReason) -> RelayFailureType {
-        switch reason {
-        case .staleLocalProxy:
-            // Local proxy crash — no blacklist needed (coordinator handles restart).
-            return .streamTimeout  // fallback
-        case .webTunnelBlocked:
-            return .webTunnelBlocked
-        case .tlsCertExpired:
-            return .tlsHandshake
-        case .tlsFingerprintBlocked:
-            return .fingerprintBlocked
-        case .streamTimeout:
-            return .streamTimeout
-        case .transportUnknown:
-            return .streamTimeout  // default
         }
     }
     

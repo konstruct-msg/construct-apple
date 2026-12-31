@@ -62,11 +62,19 @@ struct StickerBubbleView: View {
         }
     }
 
-    /// Off the main actor: a file read and a WebP decode per visible sticker row.
+    /// Off the main actor: a file read and a WebP decode per visible sticker row. The manifest is
+    /// tiny and read here; only the blob goes off-actor (`StickerPackStore` holds the choices'
+    /// `UserDefaults`, which is main-actor's, so the whole store is not handed across).
+    @MainActor
     private static func load(_ ref: StickerReference) async -> PlatformImage? {
         let store = StickerService.shared.store
+        guard let pack = store.pack(ref.pack),
+              pack.stickers.indices.contains(Int(ref.index))
+        else { return nil }
+        let blobs = store.blobs
+        let sha256 = pack.stickers[Int(ref.index)].sha256
         return await Task.detached(priority: .userInitiated) {
-            guard let data = store.blob(for: ref) else { return nil }
+            guard let data = blobs.data(for: sha256) else { return nil }
             return PlatformImage(data: data)
         }.value
     }

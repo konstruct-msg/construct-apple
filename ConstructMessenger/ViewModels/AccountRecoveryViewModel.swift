@@ -12,6 +12,10 @@
 //  (`AccountAddress.rememberOwn`): the address is the recovery public key, and the phrase is the
 //  only source of it this app trusts.
 //
+//  The key is hybrid Ed25519 + ML-DSA-65 (`RecoveryKey`). An account set up before that has the
+//  Ed25519 key alone, and every flow that has the phrase in hand completes it (`upgrade`); one
+//  whose phrase is nowhere on the device asks for it once (`upgradeNeeded`, the gate's `.upgrade`).
+//
 
 import Foundation
 import GRPCCore
@@ -27,6 +31,8 @@ final class AccountRecoveryViewModel {
         case idle
         case displayWords
         case quiz
+        /// The phrase is in a file that read back whole. The person says it is not only here.
+        case fileSaved
         case uploading
         case done(fingerprint: String)
         case failed(String)
@@ -39,19 +45,48 @@ final class AccountRecoveryViewModel {
     /// Index → the words offered for it: the right one and others from the same phrase. Picking
     /// is the check (owner's decision 2026-10-04); typing on a phone was the wall.
     var quizOptions: [Int: [String]] = [:]
+    /// The saved file did not read back: said beside the words, which stay on the screen.
+    private(set) var fileUnreadable = false
 
     /// What the setup screen is doing: making a key and setting it (no passcode on this device,
-    /// or no key yet), or showing one that was made silently so the person can copy it.
+    /// or no key yet), showing one that was made silently so the person can copy it, or one of
+    /// the answers for an account that has its key already.
     enum SetupMode: Equatable {
         case create
         case backupHeld
+        /// The server holds the account's key and the phrase is not on this device. The key cannot
+        /// be replaced, so a new phrase would only be refused after the person had copied it.
+        case alreadySet
+        /// The account has its key and this device does not know the address it gives: the
+        /// person enters the phrase once (`submitConfirm`), as the invite gate asks.
+        case confirm
+        /// Nobody has said whether the account has a key — the status did not load and none was
+        /// cached. Offering a new phrase here is the guess the server refuses.
+        case unavailable
     }
     var setupMode: SetupMode = .create
+
+    /// The whole rule for which flow the setup screen opens on. A held phrase wins: it is the
+    /// account's key, waiting to be copied. Without one, a key the server has reported decides:
+    /// a device that knows its address, or whose phrase is lost and cannot be entered, is told
+    /// so; any other enters the phrase. A new phrase is offered only once the server has said
+    /// there is no key.
+    static func setupMode(
+        held: Bool,
+        isSetup: Bool,
+        answered: Bool,
+        knowsAddress: Bool,
+        phraseLost: Bool
+    ) -> SetupMode {
+        if held { return .backupHeld }
+        if isSetup { return knowsAddress || phraseLost ? .alreadySet : .confirm }
+        return answered ? .create : .unavailable
+    }
 
     /// The silent key's phrase waits in the vault until it is copied
     /// (`decisions/recovery-key-backup-is-deferred-not-skipped.md`).
     private(set) var backupPending = false
-    private let phraseStore: RecoveryPhraseStore = RecoveryPhraseVault.shared
+    private let phraseStore: any RecoveryPhraseStore & Sendable = RecoveryPhraseVault.shared
     private let marks = RecoveryBackupMarks()
 
     /// What the chat list should say about the copy (`RecoveryReminder.decide`). Recomputed with
@@ -70,12 +105,22 @@ final class AccountRecoveryViewModel {
     /// Settings asks for a copy while there is no key or the silent one is not copied yet.
     var needsBackup: Bool { statusLoaded && (!isSetup || backupPending) }
 
+    /// The account's key is Ed25519 alone and no phrase on this device can complete it: the
+    /// person enters it once. A held phrase completes it when it is copied instead.
+    var upgradeNeeded: Bool { statusLoaded && isSetup && !isHybrid && !backupPending }
+
     // MARK: - Recovery status state
 
     var isSetup: Bool = false
+    /// The account's key has its ML-DSA-65 half. Taken as true until the server says otherwise,
+    /// so nothing asks for the phrase on a status that never loaded.
+    var isHybrid: Bool = true
     var fingerprint: String? = nil
     var lastUsedAt: Int64? = nil
     var statusLoaded: Bool = false
+    /// The server answered the last status request. `statusLoaded` turns true on a failure too
+    /// (the banner should stop waiting); this is what says `isSetup == false` means "no key".
+    private(set) var statusAnswered = false
     private var statusLoadTask: Task<Void, Never>? = nil
 
     private static let udKeyIsSetup = "recovery_is_setup"
@@ -91,8 +136,32 @@ final class AccountRecoveryViewModel {
     }
 
     var recoverStep: RecoverStep = .idle
+    /// `RecoverAccount`, replaceable in tests.
+    var recoverRequest: (
+        _ claim: RecoveryKey.Signed,
+        _ deviceId: String,
+        _ deviceName: String,
+        _ publicKeys: Shared_Proto_Services_V1_DevicePublicKeys
+    ) async throws -> AuthResponse = { claim, deviceId, deviceName, publicKeys in
+        try await AuthServiceClient.shared.recoverAccount(
+            claim: claim,
+            deviceId: deviceId,
+            deviceName: deviceName,
+            publicKeys: publicKeys
+        )
+    }
+
     var enteredWords: [String] = Array(repeating: "", count: 12)
-    var recoverIdentifier: String = ""    // username or UUID to identify account
+
+    /// The words, to whoever replaces the account's key with them; replaceable in tests.
+    var keepForNewKey: (_ account: String, _ phrase: String) -> Void = {
+        AccountKeyService.shared.recovered($0, withPhrase: $1)
+    }
+
+    /// `GetRecoveryStatus`, replaceable in tests.
+    var recoveryStatus: () async throws -> AuthServiceClient.RecoveryStatus = {
+        try await AuthServiceClient.shared.getRecoveryStatus()
+    }
 
     // MARK: - Confirm flow state
 
@@ -112,7 +181,13 @@ final class AccountRecoveryViewModel {
     /// Which flow the screen opens on. Called when it appears.
     func prepareSetup() {
         refreshBackupPending()
-        setupMode = backupPending ? .backupHeld : .create
+        setupMode = Self.setupMode(
+            held: backupPending,
+            isSetup: isSetup,
+            answered: statusAnswered,
+            knowsAddress: AccountAddress.own() != nil,
+            phraseLost: phraseLost
+        )
     }
 
     func refreshBackupPending() {
@@ -141,16 +216,14 @@ final class AccountRecoveryViewModel {
 
     /// Shows the silently made phrase, after Face ID / Touch ID / the passcode.
     func startBackup() async {
-        guard let userId = AuthSessionManager.shared.currentUserId,
-              let phrase = await phraseStore.readHeld(
-                account: userId,
-                reason: NSLocalizedString("recovery_backup_auth_reason", comment: "")
-              )
-        else { return }
+        guard let phrase = await heldPhrase(
+            reason: NSLocalizedString("recovery_backup_auth_reason", comment: "")
+        ) else { return }
         beginQuiz(with: phrase)
     }
 
     func startSetup() {
+        guard setupMode == .create else { return }
         do {
             beginQuiz(with: try generateMnemonic(wordCount: 12))
         } catch {
@@ -193,6 +266,29 @@ final class AccountRecoveryViewModel {
         setupStep = .quiz
     }
 
+    /// The person chose a place and the system says the file is written: read it back.
+    func fileExported(_ file: RecoveryPhraseFile, to url: URL) {
+        guard case .displayWords = setupStep else { return }
+        fileUnreadable = !file.isWhole(at: url)
+        if fileUnreadable {
+            Log.error("Recovery phrase file did not read back", category: "Recovery")
+        } else {
+            setupStep = .fileSaved
+        }
+    }
+
+    /// Back to the words, to save the file somewhere else or write them down.
+    func showWordsAgain() {
+        guard case .fileSaved = setupStep else { return }
+        setupStep = .displayWords
+    }
+
+    /// The file is kept somewhere besides this device: the copy is made, no quiz.
+    func confirmFileCopy(userId: String) async {
+        guard case .fileSaved = setupStep else { return }
+        await finishSetup(userId: userId)
+    }
+
     var quizPassed: Bool {
         guard !mnemonic.isEmpty, !quizIndices.isEmpty else { return false }
         return quizIndices.allSatisfy { idx in
@@ -207,9 +303,24 @@ final class AccountRecoveryViewModel {
             setupStep = .failed(NSLocalizedString("recovery_quiz_failed", comment: ""))
             return
         }
+        await finishSetup(userId: userId)
+    }
+
+    /// The copy is made, by either form.
+    private func finishSetup(userId: String) async {
         if setupMode == .backupHeld {
             // The key is on the server already; copying it is all that was left. The phrase
-            // leaves the device now, and the rule "never stored" applies again.
+            // leaves the device now, and the rule "never stored" applies again — so a key still
+            // Ed25519 alone is completed first, while the phrase is in hand. A failure does not
+            // hold the copy back: `upgradeNeeded` asks for the phrase later.
+            if isSetup && !isHybrid {
+                do {
+                    try await upgrade(phrase: mnemonic.joined(separator: " "), userId: userId)
+                } catch {
+                    logFailure("upgrade", error)
+                }
+            }
+            AccountKeyService.shared.sign(withPhrase: mnemonic.joined(separator: " "))
             phraseStore.forgetHeld()
             marks.markCopied()
             refreshBackupPending()
@@ -217,27 +328,20 @@ final class AccountRecoveryViewModel {
             mnemonic = []
             return
         }
+        guard setupMode == .create else { return }
         setupStep = .uploading
         do {
-            let seed = try mnemonicToSeed(mnemonic: mnemonic.joined(separator: " "))
-            let keypair = try deriveRecoveryKeypair(seed: seed)
-
-            let timestamp = Int64(Date().timeIntervalSince1970)
-            let message = "CONSTRUCT_RECOVERY_SETUP:\(userId):\(timestamp)"
-            let sigBytes = try signRecoveryChallenge(
-                privateKey: keypair.privateKey,
-                message: message
+            let signed = try RecoveryKey.setup(
+                phrase: mnemonic.joined(separator: " "),
+                accountId: userId
             )
-
-            let result = try await AuthServiceClient.shared.setRecoveryKey(
-                publicKey: keypair.publicKey,
-                signature: Data(sigBytes),
-                timestamp: timestamp
-            )
+            let result = try await AuthServiceClient.shared.setRecoveryKey(signed)
 
             isSetup = true
+            isHybrid = true
             fingerprint = result.fingerprint
-            AccountAddress.rememberOwn(keypair.publicKey)
+            AccountAddress.rememberOwn(signed.address)
+            AccountKeyService.shared.sign(withPhrase: mnemonic.joined(separator: " "))
             UserDefaults.standard.set(true, forKey: Self.udKeyIsSetup)
             setupStep = .done(fingerprint: result.fingerprint)
             mnemonic = []   // clear sensitive data after switching away from display view
@@ -253,6 +357,7 @@ final class AccountRecoveryViewModel {
         quizIndices = []
         quizAnswers = [:]
         quizOptions = [:]
+        fileUnreadable = false
     }
 
     // MARK: - Status check
@@ -270,10 +375,12 @@ final class AccountRecoveryViewModel {
                 isSetup = true
             }
             do {
-                let status = try await AuthServiceClient.shared.getRecoveryStatus()
+                let status = try await recoveryStatus()
                 isSetup = status.isSetup
+                isHybrid = status.isHybrid
                 fingerprint = status.fingerprint
                 lastUsedAt = status.lastUsedAt
+                statusAnswered = true
                 if status.isSetup {
                     UserDefaults.standard.set(true, forKey: Self.udKeyIsSetup)
                 }
@@ -302,16 +409,17 @@ final class AccountRecoveryViewModel {
         UserDefaults.standard.removeObject(forKey: Self.udKeyIsSetup)
         UserDefaults.standard.removeObject(forKey: "recovery_banner_dismissed")
         isSetup = false
+        isHybrid = true
         fingerprint = nil
         lastUsedAt = nil
         statusLoaded = false
+        statusAnswered = false
     }
 
     // MARK: - Recover Flow
 
     func startRecover() {
         enteredWords = Array(repeating: "", count: 12)
-        recoverIdentifier = ""
         recoverStep = .enterPhrase
     }
 
@@ -324,22 +432,22 @@ final class AccountRecoveryViewModel {
     }
 
     func submitRecover() async {
-        guard enteredMnemonicValid, !recoverIdentifier.isEmpty else { return }
+        guard enteredMnemonicValid else { return }
         recoverStep = .recovering
         do {
-            // 1. Derive keypair from entered phrase
-            let seed = try mnemonicToSeed(mnemonic: enteredMnemonic)
-            let keypair = try deriveRecoveryKeypair(seed: seed)
+            // 1. Fresh device keys, kept out of the key record until the server takes them: a
+            // refused recovery leaves this device as it was (todo/269).
+            let keys = try CryptoManager.shared.generateUnsavedDeviceKeys()
+            let (deviceId, bundle) = (keys.deviceId, keys.bundle)
 
-            // 2. Client-generated challenge (timestamp string)
-            let challenge = String(Int64(Date().timeIntervalSince1970))
-            let sigBytes = try signRecoveryChallenge(
-                privateKey: keypair.privateKey,
-                message: challenge
+            // 2. The phrase's key hands the account to exactly these keys: the claim names them,
+            // so a request seen on the way cannot be replayed with others.
+            let claim = try RecoveryKey.claim(
+                phrase: enteredMnemonic,
+                deviceId: deviceId,
+                verifyingKey: bundle.verifyingKey,
+                identityPublic: bundle.identityPublic
             )
-
-            // 3. Generate fresh device keys
-            let (deviceId, bundle) = try CryptoManager.shared.generateRegistrationBundle()
 
             var publicKeys = Shared_Proto_Services_V1_DevicePublicKeys()
             publicKeys.verifyingKey = bundle.verifyingKey
@@ -348,22 +456,16 @@ final class AccountRecoveryViewModel {
             publicKeys.signedPrekeySignature = bundle.signature
             publicKeys.cryptoSuite = "Curve25519+Ed25519"
 
-            // 4. Call RecoverAccount (no auth header).
-            // Normalize the identifier to match registration (server hashes
-            // `username.trim().to_lowercase()`); a UUID is unaffected by lowercasing.
-            // Defense-in-depth: the server now normalizes too, but this makes recovery work
-            // against an older server and mirrors what the user actually registered.
-            let identifier = recoverIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let response = try await AuthServiceClient.shared.recoverAccount(
-                identifier: identifier,
-                challenge: challenge,
-                recoverySignature: Data(sigBytes),
-                deviceId: deviceId,
-                deviceName: DeviceInfo.deviceName,
-                publicKeys: publicKeys
+            // 3. Call RecoverAccount (no auth header).
+            let response = try await recoverRequest(
+                claim,
+                deviceId,
+                DeviceInfo.deviceName,
+                publicKeys
             )
 
-            // 5. Persist the device id and tokens (the keys are in the record the bundle saved)
+            // 4. The account is these keys now: persist them, the device id and the tokens.
+            guard CryptoManager.shared.adopt(keys) else { throw RecoveryError.keysNotSaved }
             KeychainManager.shared.saveDeviceID(deviceId)
             AuthSessionManager.shared.saveTokens(
                 accessToken: response.accessToken,
@@ -373,27 +475,16 @@ final class AccountRecoveryViewModel {
             )
             VeilProxyManager.shared.configureFromServer(cert: response.veilBridgeCert ?? "")
             // The server just accepted a signature by this key as the account's, so it is the
-            // account's recovery key — and therefore its address.
-            AccountAddress.rememberOwn(keypair.publicKey)
+            // account's recovery key — and therefore its address. A recovered Ed25519 account is
+            // hybrid now: the server kept the claim's ML-DSA half.
+            AccountAddress.rememberOwn(claim.address)
+            OrientationStore.markCompleted(userId: response.userId)
+            // The account's key left with the devices that held it.
+            keepForNewKey(response.userId, enteredMnemonic)
 
-            Task {
-                _ = try? await OtpkReplenishmentService.generateAndUpload(
-                    count: 100,
-                    deviceId: deviceId,
-                    replaceExisting: true
-                )
-            }
-
-            // Force-rotate SPK after recovery: the server still holds the original
-            // device's SPK (which may be stale). Upload a fresh SPK so peers can
-            // init sessions without hitting the Rust 14-day staleness rejection.
-            Task { [weak self] in
-                _ = self
-                try? await PreKeyRotationService.shared.forceRotate(
-                    deviceId: deviceId,
-                    reason: .reinstall
-                )
-            }
+            // The keys peers need (SPK, Kyber, one-time keys, the hybrid identity) are published
+            // by the post-auth maintenance `AuthViewModel.completeAccountRecovery` starts. They
+            // cannot be published from here: the core is not up yet.
             recoverStep = .done
             enteredWords = Array(repeating: "", count: 12)  // clear sensitive data after step change
         } catch {
@@ -409,35 +500,66 @@ final class AccountRecoveryViewModel {
     /// The key is derived here and compared with the fingerprint the server reports for the
     /// account. The phrase never leaves the device, and the server can only make the comparison
     /// fail — it cannot make this device adopt a key the phrase did not produce.
+    ///
+    /// An account whose key is Ed25519 alone is completed with the same input (`upgrade`): this
+    /// is the one place a phrase that is nowhere on the device can do it.
     func submitConfirm() async {
-        let phrase = confirmPhrase
-            .split(whereSeparator: { $0.isWhitespace })
-            .map { $0.lowercased() }
-            .joined(separator: " ")
-        guard validateMnemonic(mnemonic: phrase) else {
-            confirmStep = .failed(NSLocalizedString("recovery_confirm_invalid_phrase", comment: ""))
-            return
-        }
         confirmStep = .checking
         do {
-            let keypair = try deriveRecoveryKeypair(seed: try mnemonicToSeed(mnemonic: phrase))
-            let status = try await AuthServiceClient.shared.getRecoveryStatus()
-            guard status.isSetup, let fingerprint = status.fingerprint else {
-                confirmStep = .failed(NSLocalizedString("recovery_error_not_configured", comment: ""))
-                return
-            }
-            let key = keypair.publicKey
-            guard AccountAddress.matchesServerFingerprint(key, fingerprint: fingerprint) else {
-                confirmStep = .failed(NSLocalizedString("recovery_confirm_other_account", comment: ""))
-                return
-            }
-            AccountAddress.rememberOwn(key)
+            AccountKeyService.shared.sign(withPhrase: try await confirmed(confirmPhrase))
             confirmPhrase = ""
             confirmStep = .done
         } catch {
-            logFailure("confirm", error)
             confirmStep = .failed(Self.errorMessage(from: error))
         }
+    }
+
+    /// The phrase as typed, once it is known to be this account's. The address is kept and the
+    /// account's key is complete by the time it returns.
+    func confirmed(_ typed: String) async throws -> String {
+        let phrase = typed
+            .split(whereSeparator: { $0.isWhitespace })
+            .map { $0.lowercased() }
+            .joined(separator: " ")
+        guard validateMnemonic(mnemonic: phrase) else { throw PhraseRefusal.notAPhrase }
+        do {
+            let key = try RecoveryKey.address(phrase: phrase)
+            let status = try await recoveryStatus()
+            guard status.isSetup, let fingerprint = status.fingerprint else { throw PhraseRefusal.notSetUp }
+            guard accountAddressOwnVerdict(stored: key, serverFingerprint: fingerprint) == .confirmed else {
+                throw PhraseRefusal.anotherAccount
+            }
+            AccountAddress.rememberOwn(key)
+            isHybrid = status.isHybrid
+            if !status.isHybrid, let userId = AuthSessionManager.shared.currentUserId {
+                try await upgrade(phrase: phrase, userId: userId)
+            }
+            return phrase
+        } catch {
+            logFailure("confirm", error)
+            throw error
+        }
+    }
+
+    enum PhraseRefusal: Error {
+        case notAPhrase
+        case notSetUp
+        case anotherAccount
+
+        var message: String {
+            switch self {
+            case .notAPhrase: return NSLocalizedString("recovery_confirm_invalid_phrase", comment: "")
+            case .notSetUp: return NSLocalizedString("recovery_error_not_configured", comment: "")
+            case .anotherAccount: return NSLocalizedString("recovery_confirm_other_account", comment: "")
+            }
+        }
+    }
+
+    /// The phrase made for the person and not copied yet, after Face ID / Touch ID / the passcode;
+    /// nil when it is not here or the person said no.
+    func heldPhrase(reason: String) async -> String? {
+        guard let userId = AuthSessionManager.shared.currentUserId else { return nil }
+        return await phraseStore.readHeld(account: userId, reason: reason)
     }
 
     func resetConfirm() {
@@ -448,7 +570,17 @@ final class AccountRecoveryViewModel {
     func resetRecover() {
         recoverStep = .idle
         enteredWords = Array(repeating: "", count: 12)
-        recoverIdentifier = ""
+    }
+
+    // MARK: - Upgrade
+
+    /// Completes the account's Ed25519 key with the phrase's ML-DSA-65 half. The server takes it
+    /// only when the key's Ed25519 half is the one it holds, signed by both halves.
+    private func upgrade(phrase: String, userId: String) async throws {
+        let signed = try RecoveryKey.setup(phrase: phrase, accountId: userId)
+        _ = try await AuthServiceClient.shared.setRecoveryKey(signed)
+        isHybrid = true
+        Log.info("Recovery key: completed to hybrid", category: "Recovery")
     }
 
     // MARK: - Helpers
@@ -464,6 +596,7 @@ final class AccountRecoveryViewModel {
     /// (GRPCCore.RPCError error 1)", so no branch ever matched: every refusal — a key already set,
     /// an expired signature, a server fault — showed that sentence, and nothing was logged.
     static func errorMessage(from error: Error) -> String {
+        if let refusal = error as? PhraseRefusal { return refusal.message }
         guard let rpc = error as? RPCError else { return error.userFacingMessage }
         switch rpc.code {
         case .notFound: return NSLocalizedString("recovery_error_not_found", comment: "")
@@ -486,6 +619,14 @@ final class AccountRecoveryViewModel {
 
     enum RecoveryError: LocalizedError {
         case bundleGenerationFailed
-        var errorDescription: String? { "Failed to generate new device keys" }
+        /// The server took the keys and the Keychain would not keep them. Recovering again
+        /// replaces them: the next recovery revokes the device they made.
+        case keysNotSaved
+        var errorDescription: String? {
+            switch self {
+            case .bundleGenerationFailed: return "Failed to generate new device keys"
+            case .keysNotSaved: return "Failed to save the new device keys"
+            }
+        }
     }
 }

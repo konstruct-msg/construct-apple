@@ -30,9 +30,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         UnsealedMemory.forgetOnBackground()
 
         // Register UserDefaults defaults — only applies when key has never been set.
-        // This makes push notifications and background fetch ON for new installs.
+        // This makes background fetch ON for new installs.
         UserDefaults.standard.register(defaults: [
-            "pushNotificationsEnabled": true,
             "backgroundFetchEnabled": true,
             "stt_auto_transcribe": false,
             "stt_engine": "auto",
@@ -42,16 +41,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             return true
         }
 
-        // Bound the outgoing wire-payload store. Its 24h TTL was only ever evaluated when a
-        // specific message's key was read back, so payloads for messages that were never retried
-        // accumulated without limit — see OutgoingWirePayloadRetention. Off the main thread: it
-        // decodes every stored entry, and by the time this matters there are a lot of them.
+        // What grows or moves at launch, off the main thread.
         DispatchQueue.global(qos: .utility).async {
-            OutgoingWirePayloadStore.shared.sweepExpired()
+            LegacyOutgoingPayloads.remove()
+            LegacyMlsStore.remove()
+            HistoryFiles.removeLeftovers()
 
-            // Same shape, same reason: a spend unit whose message was never retried is never asked
-            // for by id, so its per-key expiry never runs. This is the only thing that bounds that
-            // keyspace. On the main actor because the store is, and it is a handful of small keys.
+            // A spend unit whose message was never retried is never asked for by id, so its
+            // per-key expiry never runs. This is the only thing that bounds that keyspace. On the
+            // main actor because the store is, and it is a handful of small keys.
             Task { @MainActor in TokenSpendUnitStore.sweepExpired() }
 
             // Drain message thumbnails out of UserDefaults — 37 MB of JPEG in a 4 MB domain, which
@@ -98,7 +96,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // Initialize local notification manager
         // This ensures it's ready when needed
         _ = LocalNotificationManager.shared
-        
+        LocalNotificationManager.publishSettingsForExtension()
+
         // NEW: Initialize push notification manager
         // This sets up the UNUserNotificationCenter delegate
         _ = PushNotificationManager.shared
@@ -112,7 +111,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // reconcileModels(). This recovers downloaded models that would otherwise look
         // "missing" after an app update (stale absolute paths in UserDefaults, changed
         // container layout, etc.).
-        _ = VoiceTranscriptionService.shared.isAvailable
+        Task { await VoiceTranscriptionService.shared.prepare() }
 
         // NOTE: NetworkReachabilityManager and MessageQueueManager will be initialized
         // lazily when first accessed. This avoids potential circular dependencies
@@ -356,7 +355,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             return false
         }
 
-        Log.info("AppDelegate: Received Universal Link: \(url.absoluteString)", category: "DeepLink")
+        Log.info("AppDelegate: Received Universal Link: \(Log.link(url))", category: "DeepLink")
         let result = deepLinkHandler.handleURL(url)
         Log.info("AppDelegate: Deep link handling result: \(result)", category: "DeepLink")
         return result
@@ -368,7 +367,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         open url: URL,
         options: [UIApplication.OpenURLOptionsKey : Any] = [:]
     ) -> Bool {
-        Log.info("AppDelegate: Received URL Scheme: \(url.absoluteString)", category: "DeepLink")
+        Log.info("AppDelegate: Received URL Scheme: \(Log.link(url))", category: "DeepLink")
         let result = deepLinkHandler.handleURL(url)
         Log.info("AppDelegate: URL Scheme handling result: \(result)", category: "DeepLink")
         return result
@@ -404,8 +403,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication) {
         Log.debug("Application did become active")
 
-        // Clear badge when app becomes active
-        LocalNotificationManager.shared.clearBadge()
+        // The badge is the unread count, not zero: opening the app reads nothing yet.
+        LocalNotificationManager.shared.syncBadge()
 
         // Remove all delivered notifications
         LocalNotificationManager.shared.removeAllNotifications()

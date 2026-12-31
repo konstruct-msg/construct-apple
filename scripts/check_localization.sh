@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check_localization.sh — the localization rules in AGENTS.md, enforced.
 #
-# Four checks, no build required:
+# Five checks, no build required:
 #
 #   1. Every .lproj in OTHER_LOCALES declares the same key set as en. AGENTS.md requires a new key to land
 #      in every locale in the same commit; nothing enforced it until now.
@@ -21,11 +21,11 @@
 #      wrong word on screen, it is a crash or a garbage pointer read, and it only
 #      happens in the one locale nobody on the team runs.
 #
-# Check 3 is a ratchet, not a proof. Twelve keys were already unresolved when this
-# script was written (see BASELINE below) and are listed so the check can be turned
-# on today rather than after someone writes twelve strings of product copy. The
-# check fails on a *new* one. Deleting a name from BASELINE after fixing it is the
-# point; adding one is not.
+# Check 3 was a ratchet: twelve keys were already unresolved when this script was
+# written and went into BASELINE so the check could be turned on that day. It fails on
+# a *new* unresolved key, and on a BASELINE entry that starts resolving. BASELINE has
+# been empty since 2026-09-24 (every key on screen got a translation); adding to it is
+# not what this file is for.
 #
 # Check 3 read only `NSLocalizedString("…")` under `ConstructMessenger/` until
 # 2026-09-06, which is two blind spots, not one:
@@ -198,6 +198,50 @@ if bad:
     print("  A mismatched specifier is a crash in that locale, not a typo.")
     sys.exit(1)
 print("\u2713 format specifiers match English in every locale")
+PY
+
+# ── 6. text starts with a capital ─────────────────────────────────────────────
+#
+# Until 2026-12-28 a quarter of the buttons and titles were left in the lower case of the first,
+# terminal-like design: "enable search?" stood over "enable" and "Cancel". What goes on a line of
+# its own starts with a capital. Japanese has none. A text that goes on from something before it
+# is listed here, with what comes before.
+python3 - "$STRINGS" "${CODE_ROOTS[@]}" <<'PY' || FAIL=1
+import io, os, re, sys
+MID_SENTENCE = {
+    "message_selected",         # "1 message selected"
+    "messages_selected",        # "3 messages selected"
+    "chat_new_below",           # "Scroll to the latest, 3 new below"
+    "history_sync_eta_seconds", # "12 MB of 40 MB · about 30 s left"
+    "history_sync_eta_minutes", # "12 MB of 40 MB · about 2 min left"
+    "device_default_name_ios",  # iPhone
+}
+START = re.compile(r"(?:>\s*)?([^\W\d_])")
+PAIR = re.compile(r'^"([^"]+)"\s*=\s*"(.*)";\s*$', re.M)
+def small(value):
+    m = START.match(value)
+    return bool(m) and m[1].islower() and not re.match(r"\w+://", value)
+assert small("enable") and small("> жест") and small("միացնել") and not small("Enable")
+assert not small("%d files") and not small("konstruct://add")
+root, bad = sys.argv[1], 0
+for loc in sorted(d for d in os.listdir(root) if d.endswith(".lproj") and d != "ja.lproj"):
+    path = os.path.join(root, loc, "Localizable.strings")
+    if not os.path.exists(path): continue
+    for key, value in PAIR.findall(io.open(path, encoding="utf-8").read()):
+        if key not in MID_SENTENCE and small(value):
+            print(f"\u2717 {loc}/{key} starts in lower case: {value}")
+            bad += 1
+for top in sys.argv[2:]:
+    for folder, _, names in os.walk(top):
+        for name in names:
+            if not name.endswith(".swift"): continue
+            path = os.path.join(folder, name)
+            for n, line in enumerate(io.open(path, encoding="utf-8"), 1):
+                if re.search(r'NSLocalizedString\([^)]*\)\.lowercased\(\)', line):
+                    print(f"\u2717 {path}:{n} puts a localized text in lower case")
+                    bad += 1
+if bad: sys.exit(1)
+print("\u2713 every text on a line of its own starts with a capital")
 PY
 
 exit $FAIL

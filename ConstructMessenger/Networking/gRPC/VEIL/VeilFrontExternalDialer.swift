@@ -27,7 +27,7 @@
 //  outlive any single gRPC connection; a reconnect is just the next accept.
 //
 //  The spike proved the two fiddly halves: SPKI pinning here
-//  (SecKeyCopyExternalRepresentation + the P-256 SPKI prefix hashes to the pin)
+//  (the SPKI of the leaf hashes to the pin)
 //  and that one NWConnection send() maps to one TLS record (so record-size
 //  control survives via one-frame-per-send on the Rust side).
 //
@@ -37,9 +37,12 @@
 //
 
 import Foundation
+// DispatchWorkItem is documented thread-safe (cancel() may be called from any thread).
+@preconcurrency import Dispatch
 import Network
 import Security
 import CryptoKit
+import os
 
 /// Owns the host-terminated veil-front session: one stable local gRPC listener
 /// plus one native NWConnection per accepted connection. Retain the instance for
@@ -72,15 +75,9 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
-    /// Upper bound on each TLS handshake to the relay. The happy path reaches
-    /// .ready in well under a second; this ceiling ensures a stalled/censored
-    /// handshake fails over (at start, to the rustls coordinator; per connection,
-    /// by dropping just that connection) instead of hanging.
-    private static let handshakeTimeout: TimeInterval = 8
-
     /// A handshaken, pin-verified native connection plus the exporter Rust binds
     /// AUTH to for it.
-    private struct Prepared {
+    struct Prepared: Sendable {
         let conn: NWConnection
         let exporter: Data
     }
@@ -100,11 +97,16 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
     private let capabilityV2B64: String
     private let veilSkHex: String
     private let ticketB64: String
+    /// Told after each handshake that got as far as the front's key: whether it was the pinned one.
+    private let met: @Sendable (_ itsKey: Bool) -> Void
+    private let dialFinished: @Sendable (_ listenerPort: UInt16, _ connected: Bool) -> Void
 
     /// - Parameters mirror `VeilRelay`: `host:port` split out, `sni` = tlsServerName,
     ///   `pinnedSpkiHex` = pinnedSpki, and the AUTH material (v3 capability+sk, or v2 ticket).
     init(host: String, port: UInt16, sni: String, pinnedSpkiHex: String,
-         capabilityV2B64: String, veilSkHex: String, ticketB64: String) {
+         capabilityV2B64: String, veilSkHex: String, ticketB64: String,
+         met: @escaping @Sendable (_ itsKey: Bool) -> Void = { _ in },
+         dialFinished: @escaping @Sendable (UInt16, Bool) -> Void = { _, _ in }) {
         self.host = host
         self.port = port
         self.sni = sni
@@ -112,20 +114,18 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         self.capabilityV2B64 = capabilityV2B64
         self.veilSkHex = veilSkHex
         self.ticketB64 = ticketB64
+        self.met = met
+        self.dialFinished = dialFinished
     }
 
     deinit { stop() }
 
-    /// Validates the native path, binds the stable local gRPC listener, and returns
-    /// its port. Throws `DialError` on any failure (everything left torn down), so
-    /// the caller can fall back to the rustls coordinator.
-    func start() async throws -> UInt16 {
-        // 1. Validate one native dial up front: reachability + SPKI pin + exporter.
-        //    On failure the caller falls back to rustls before committing veil-active.
-        let prepared = try await dialAndValidate()
-
-        // 2. Bind the stable local gRPC listener. This port outlives any single
-        //    gRPC connection — each accept below dials its own fresh NWConnection.
+    /// Binds the stable local gRPC listener and returns its port. `prepared` is the connection
+    /// that showed the front reachable and its key the pinned one; it serves the first gRPC
+    /// connection. Throws `DialError` on any failure, everything left torn down.
+    func startListening(first prepared: Prepared) throws -> UInt16 {
+        // This port outlives any single gRPC connection — each later accept dials its own
+        // fresh NWConnection.
         let bound: (fd: Int32, port: UInt16)
         do {
             bound = try Self.bindLoopbackListener()
@@ -140,13 +140,13 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
             throw DialError.stopped
         }
 
-        // 3. Serve the validated connection as the first accepted, then loop.
-        acceptQueue.async { [weak self] in self?.runAcceptLoop(first: prepared) }
+        // Serve the validated connection as the first accepted, then loop.
+        acceptQueue.async { [weak self] in self?.runAcceptLoop(first: prepared, listenerPort: bound.port) }
         return bound.port
     }
 
     /// Publishes the bound listener fd unless `stop()` already ran. Kept synchronous
-    /// because `start()` is async and an NSLock must not be held across a suspension.
+    /// so the lock is never held across a suspension.
     private func adoptListener(_ fd: Int32) -> Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -173,19 +173,50 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     // MARK: - Accept loop
 
-    private func runAcceptLoop(first: Prepared?) {
+    private func runAcceptLoop(first: Prepared?, listenerPort: UInt16) {
         var first = first
         while true {
             let fd = currentListenFD()
             if fd < 0 { break }
             let localFD = accept(fd, nil, nil)
-            if localFD < 0 { break }   // listener closed (stop()) or fatal error
+            if localFD < 0 {
+                let err = errno
+                switch Self.afterAcceptFailure(errno: err, listenerCurrent: currentListenFD() == fd) {
+                case .retry:
+                    continue
+                case .retryAfterPause:
+                    Thread.sleep(forTimeInterval: Self.acceptPauseSeconds)
+                    continue
+                case .stop:
+                    if currentListenFD() == fd {
+                        Log.error("VEIL native-TLS: accept failed errno \(err), listener ends", category: "VEIL")
+                    }
+                }
+                break
+            }
             let prepared = first
             first = nil
-            serve(localFD: localFD, prepared: prepared)
+            serve(localFD: localFD, prepared: prepared, listenerFD: fd, listenerPort: listenerPort)
         }
         // A validated-but-never-served connection (stop() before any accept) is dropped.
         first?.conn.cancel()
+    }
+
+    enum AcceptFailure: Equatable { case retry, retryAfterPause, stop }
+
+    /// Pause after running out of descriptors or buffers, so the loop does not spin.
+    static let acceptPauseSeconds: TimeInterval = 0.1
+
+    /// What a failed `accept` means for the listener. Until 2026-10-18 any failure ended the loop,
+    /// so one connection reset before it was accepted (`ECONNABORTED`) left gRPC pointed at a port
+    /// nobody accepted on, with nothing to say so. Android hit the same class (TODO 164).
+    static func afterAcceptFailure(errno err: Int32, listenerCurrent: Bool) -> AcceptFailure {
+        guard listenerCurrent else { return .stop }   // stop() closed it, or a new listener replaced it
+        switch err {
+        case EINTR, ECONNABORTED: return .retry
+        case EMFILE, ENFILE, ENOBUFS, ENOMEM: return .retryAfterPause
+        default: return .stop
+        }
     }
 
     private func currentListenFD() -> Int32 {
@@ -195,19 +226,21 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     /// Wire one accepted local gRPC socket to a native NWConnection (the validated
     /// one for the first connection, a fresh dial otherwise) and hand the pair to Rust.
-    private func serve(localFD: Int32, prepared: Prepared?) {
+    private func serve(localFD: Int32, prepared: Prepared?, listenerFD: Int32, listenerPort: UInt16) {
         Task { [weak self] in
             guard let self else { close(localFD); return }
 
             // A fresh connection per accept — except the very first, which reuses
-            // the connection start() already validated (saves one handshake).
+            // the connection that won the race (saves one handshake).
             let ready: Prepared
             if let prepared {
                 ready = prepared
             } else {
                 do {
-                    ready = try await self.dialAndValidate()
+                    ready = try await self.connect()
+                    if currentListenFD() == listenerFD { dialFinished(listenerPort, true) }
                 } catch {
+                    if currentListenFD() == listenerFD { dialFinished(listenerPort, false) }
                     Log.info("VEIL native-TLS: per-connection dial failed, dropping gRPC conn: \(error)",
                              category: "VEIL")
                     close(localFD)
@@ -223,16 +256,12 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
     /// and start pumping our socketpair end ↔ the NWConnection.
     private func startSession(localFD: Int32, ready: Prepared) {
         // socketpair: Rust gets one end (decrypted relay duplex), we pump the other.
-        var fds: [Int32] = [-1, -1]
-        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else {
+        guard Self.refusesSigpipe(localFD), let (swiftFD, rustFD) = Self.makeSessionPair() else {
             ready.conn.cancel()
             close(localFD)
             Log.info("VEIL native-TLS: socketpair failed errno \(errno)", category: "VEIL")
             return
         }
-        let rustFD = fds[1]
-        let swiftFD = fds[0]
-        _ = fcntl(swiftFD, F_SETFL, fcntl(swiftFD, F_GETFL, 0) | O_NONBLOCK)
 
         // Rust adopts localFD and rustFD unconditionally (it closes both), so we
         // must not touch them after the call. We keep swiftFD for the pump.
@@ -275,6 +304,31 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
+    /// The socketpair of one session: our end (non-blocking, pumped by DispatchIO) and Rust's.
+    ///
+    /// Both refuse SIGPIPE. A write to a socket whose peer has closed raises SIGPIPE, and its
+    /// default action ends the app: our pump writes the relay's bytes after Rust's ferry has
+    /// ended, and the ferry writes after a VEIL stop closed our end. Until 2026-11-14 neither
+    /// end, nor the accepted gRPC socket, was guarded, and a front demoted with sends in
+    /// flight killed the app (todo 313; construct-veil tests/ferry_sigpipe.rs reproduces it).
+    static func makeSessionPair() -> (swiftFD: Int32, rustFD: Int32)? {
+        var fds: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else { return nil }
+        guard refusesSigpipe(fds[0]), refusesSigpipe(fds[1]) else {
+            close(fds[0])
+            close(fds[1])
+            return nil
+        }
+        _ = fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL, 0) | O_NONBLOCK)
+        return (fds[0], fds[1])
+    }
+
+    /// Writes on `fd` fail with EPIPE instead of raising SIGPIPE (Darwin's SO_NOSIGPIPE).
+    static func refusesSigpipe(_ fd: Int32) -> Bool {
+        var on: Int32 = 1
+        return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0
+    }
+
     private func removeSession(_ session: Session) {
         lock.lock()
         sessions.removeValue(forKey: ObjectIdentifier(session))
@@ -283,54 +337,99 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
     // MARK: - TLS dial (fresh native NWConnection, handshaken, pin-verified)
 
+    /// One more connection to a front that is up, and a second beside it if the first stays silent.
+    func connect() async throws -> Prepared {
+        let outcome = try await FrontRace<Prepared>(
+            native: { [self] _, timeout in try await handshake(timeout: timeout) },
+            discard: { $0.conn.cancel() }
+        ).run([host])
+        if let prepared = outcome.value { return prepared }
+        throw outcome.error ?? DialError.handshakeFailed("not dialed")
+    }
+
     /// Opens one native NWConnection, waits for the pinned TLS 1.3 handshake, and
-    /// derives the exporter. Bounded by `handshakeTimeout`. Returns a `Prepared`
-    /// ready to ferry, or throws.
-    private func dialAndValidate() async throws -> Prepared {
+    /// derives the exporter. Cancelling the task cancels the connection.
+    func handshake(timeout: Duration) async throws -> Prepared {
         // Per-connection serial queue for the verify block, handshake handler, and
         // NWConnection callbacks. It must NOT be `acceptQueue`, which is parked in a
         // blocking accept() — a verify block dispatched there would never run and the
         // handshake would stall to the timeout.
         let connQueue = DispatchQueue(label: "veil.front.external.conn", qos: .userInitiated)
-        let conn = makeConnection(callbackQueue: connQueue)
+        let refused = OSAllocatedUnfairLock(initialState: false)
+        let conn = makeConnection(callbackQueue: connQueue) { [met] itsKey in
+            if !itsKey { refused.withLock { $0 = true } }
+            met(itsKey)
+        }
+        let dialStarted = Date()
 
         do {
-            let exporter = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
-                // NWConnection's handshake wait is otherwise unbounded: a stalled or
-                // censored handshake would never emit .ready or .failed. Arm a one-shot
-                // timeout on the same serial queue as the state handler so the two can't
-                // race a double-resume — whichever fires first clears the handler and
-                // cancels the timer.
-                let timeout = DispatchWorkItem {
-                    conn.stateUpdateHandler = nil
-                    conn.cancel()
-                    cont.resume(throwing: DialError.handshakeFailed("timeout after \(Self.handshakeTimeout)s"))
-                }
-                connQueue.asyncAfter(deadline: .now() + Self.handshakeTimeout, execute: timeout)
-                conn.stateUpdateHandler = { [weak self] state in
-                    switch state {
-                    case .ready:
-                        timeout.cancel()
+            let exporter = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
+                    // NWConnection's handshake wait is otherwise unbounded: a stalled or
+                    // censored handshake would never emit .ready or .failed. Arm a one-shot
+                    // timeout on the same serial queue as the state handler: whichever runs first
+                    // answers. A cancelled work item does not run, but a state change that is
+                    // already queued reaches the handler even after it was set to nil, so the
+                    // handler asks `answered`. Until 2026-12-29 it did not, and a state queued
+                    // behind the deadline ended the app (TestFlight, 0.37.4).
+                    let answered = ResumeOnce()
+                    let answer: @Sendable (Result<Data, Error>) -> Void = { result in
+                        answered.done = true
                         conn.stateUpdateHandler = nil
-                        guard let self, let data = self.deriveExporter(conn) else {
-                            cont.resume(throwing: DialError.invalidExporter); return
-                        }
-                        cont.resume(returning: data)
-                    case .failed(let error):
-                        timeout.cancel()
-                        conn.stateUpdateHandler = nil
-                        cont.resume(throwing: DialError.handshakeFailed("\(error)"))
-                    case .cancelled:
-                        timeout.cancel()
-                        conn.stateUpdateHandler = nil
-                        cont.resume(throwing: DialError.handshakeFailed("cancelled"))
-                    default:
-                        break
+                        cont.resume(with: result)
                     }
+                    let deadline = DispatchWorkItem {
+                        // todo 320: after a network change this waited the whole 8 s while rustls to
+                        // the same front took 0.4 s. Which path the connection was on says whether it
+                        // waited on the one that had just gone.
+                        Log.info("VEIL native-TLS: handshake timed out on path \(Self.describe(conn.currentPath))", category: "VEIL")
+                        conn.cancel()
+                        answer(.failure(DialError.handshakeFailed("timeout after \(timeout)")))
+                    }
+                    connQueue.asyncAfter(deadline: .now() + timeout / .seconds(1), execute: deadline)
+                    conn.stateUpdateHandler = { [weak self] state in
+                        guard !answered.done else { return }
+                        // A refused key ends the dial here. Network.framework puts the connection
+                        // into `.waiting` instead of `.failed` and would sit there until the
+                        // deadline: 15 s for every VEIL start, rustls included, on a front whose
+                        // key had changed (iPhone, 2026-12-20).
+                        if refused.withLock({ $0 }) {
+                            deadline.cancel()
+                            conn.cancel()
+                            answer(.failure(DialError.pinMismatch))
+                            return
+                        }
+                        switch state {
+                        case .ready:
+                            deadline.cancel()
+                            guard let self, let data = self.deriveExporter(conn) else {
+                                answer(.failure(DialError.invalidExporter)); return
+                            }
+                            answer(.success(data))
+                        case .failed(let error):
+                            deadline.cancel()
+                            answer(.failure(DialError.handshakeFailed("\(error)")))
+                        case .cancelled:
+                            deadline.cancel()
+                            answer(.failure(DialError.handshakeFailed("cancelled")))
+                        case .waiting(let error):
+                            // Network.framework waits for a better path here, and the handshake
+                            // timer keeps running. Logged only, for now (todo 320, measure first).
+                            let ms = Int(Date().timeIntervalSince(dialStarted) * 1000)
+                            Log.info("VEIL native-TLS: handshake waiting after \(ms)ms: \(error) path \(Self.describe(conn.currentPath))", category: "VEIL")
+                        default:
+                            break
+                        }
+                    }
+                    conn.start(queue: connQueue)
                 }
-                conn.start(queue: connQueue)
+            } onCancel: {
+                // Started or not, a cancelled NWConnection reports `.cancelled` once it has a queue.
+                conn.cancel()
             }
             guard exporter.count == 32 else { conn.cancel(); throw DialError.invalidExporter }
+            let ms = Int(Date().timeIntervalSince(dialStarted) * 1000)
+            Log.info("VEIL native-TLS: \(host) handshake in \(ms)ms", category: "VEIL")
             return Prepared(conn: conn, exporter: exporter)
         } catch {
             conn.cancel()
@@ -338,7 +437,26 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
-    private func makeConnection(callbackQueue: DispatchQueue) -> NWConnection {
+    /// A path as one log word: its status and the kinds of interface it runs over — never a name
+    /// or an address.
+    private static func describe(_ path: NWPath?) -> String {
+        guard let path else { return "none" }
+        let kinds = path.availableInterfaces.map { interface -> String in
+            switch interface.type {
+            case .wifi: return "wifi"
+            case .cellular: return "cellular"
+            case .wiredEthernet: return "wired"
+            case .loopback: return "loopback"
+            case .other: return "other"
+            @unknown default: return "unknown"
+            }
+        }
+        return "\(path.status)[\(kinds.joined(separator: ","))]"
+    }
+
+    private func makeConnection(
+        callbackQueue: DispatchQueue, checked: @escaping @Sendable (_ itsKey: Bool) -> Void
+    ) -> NWConnection {
         let tls = NWProtocolTLS.Options()
         // Offer TLS 1.2+1.3 (not 1.3-only) so our ClientHello sits in the largest
         // iOS crowd — a plain Safari/NWConnection hello — rather than a rarer
@@ -350,10 +468,19 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, "h2")
         sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, sni)
+        // Never resume a TLS session to a relay: the relay issued the ticket, so a resumed
+        // session names this device's previous connection to it — across an IP change,
+        // whatever AUTH carries (decisions/veil-relay-sees-no-stable-device-id.md, todo 311).
+        // Measured 2026-11-13 (scripts/veil_tls_resumption_probe): Network.framework sent no
+        // PSK on a reconnect with or without this line, and the ClientHello's extensions are
+        // the same with it — it fixes the behaviour without changing the fingerprint.
+        sec_protocol_options_set_tls_resumption_enabled(tls.securityProtocolOptions, false)
         sec_protocol_options_set_verify_block(
             tls.securityProtocolOptions,
             { [pinnedSpkiHex] _, trust, complete in
-                complete(Self.spkiMatchesPin(trust, pinHex: pinnedSpkiHex))
+                let itsKey = Self.spkiMatchesPin(trust, pinHex: pinnedSpkiHex)
+                checked(itsKey)
+                complete(itsKey)
             },
             callbackQueue
         )
@@ -382,25 +509,12 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
         }
     }
 
-    /// EC P-256 pinning: rebuild the leaf SubjectPublicKeyInfo DER from the raw
-    /// public key and compare its SHA-256 to the pin. The RU front is Let's Encrypt
-    /// ECDSA P-256; if a front ever ships a non-EC key this must grow a branch.
-    private static let ecP256SpkiPrefix: [UInt8] = [
-        0x30,0x59,0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01,
-        0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07,0x03,0x42,0x00
-    ]
-
+    /// Whether the leaf's key is the pinned one, whatever its type (`checkFrontKey` in the core).
     private static func spkiMatchesPin(_ trust: sec_trust_t, pinHex: String) -> Bool {
         let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
         guard let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate],
-              let leaf = chain.first,
-              let key = SecCertificateCopyKey(leaf),
-              let raw = SecKeyCopyExternalRepresentation(key, nil) as Data? else {
-            return false
-        }
-        let spki = Data(ecP256SpkiPrefix) + raw
-        let got = SHA256.hash(data: spki).map { String(format: "%02x", $0) }.joined()
-        return got == pinHex
+              let leaf = chain.first else { return false }
+        return checkFrontKey(certificate: SecCertificateCopyData(leaf) as Data, pin: pinHex) == .pinned
     }
 
     // MARK: - Local listener
@@ -444,19 +558,60 @@ final class VeilFrontExternalDialer: @unchecked Sendable {
 
 // MARK: - Per-connection ferry session
 
+/// Why a ferry session ended — one log line per session, so a phone's export says how its relay
+/// sessions die (todo 315: after a suspend an RPC went into a session that no longer reached the
+/// relay and waited out its 15 s timeout, and nothing in the log said why).
+enum FerrySessionEnd: String, Equatable, Sendable {
+    /// The relay closed the stream (EOF).
+    case relayClosed = "relay-closed"
+    /// A receive from the relay failed.
+    case relayError = "relay-error"
+    /// The connection to the relay went `.failed` after it was ready.
+    case relayFailed = "relay-failed"
+    /// A send to the relay failed: what we wrote never left.
+    case sendFailed = "send-failed"
+    /// Our side closed (the gRPC connection behind the socketpair ended).
+    case localClosed = "local-closed"
+    /// VEIL stopped, or the session raced a stop.
+    case stopped = "stopped"
+
+    /// Whether a state the relay connection reports after `.ready` ends the session. `.failed` is
+    /// final: the connection will carry nothing more, and the gRPC connection behind it must hear
+    /// EOF now rather than wait out its own timeout. `.waiting` is not — Network.framework may
+    /// bring the same connection back — so it is only logged. `.cancelled` is our own teardown.
+    static func ending(_ state: NWConnection.State) -> FerrySessionEnd? {
+        if case .failed = state { return .relayFailed }
+        return nil
+    }
+
+    /// Whether a send's completion ends the session: any error does. Until 2026-11-14 the
+    /// completion was ignored, so a session whose relay connection had died kept taking bytes.
+    static func ending(sendError: NWError?) -> FerrySessionEnd? {
+        sendError == nil ? nil : .sendFailed
+    }
+}
+
 /// One accepted gRPC connection bridged to one native NWConnection. Owns the
 /// NWConnection and our socketpair end; pumps bytes both ways. When either side
 /// EOFs it tears down and calls `onClosed` so the dialer forgets it.
-private final class Session {
+/// `@unchecked Sendable`: `channel` / `swiftFD` / `closed` / the counters are guarded by `lock`;
+/// the rest are `let`.
+private final class Session: @unchecked Sendable {
     private let queue = DispatchQueue(label: "veil.front.external.session", qos: .userInitiated)
     private let lock = NSLock()
     private let conn: NWConnection
     private var channel: DispatchIO?
     private var swiftFD: Int32
     private var closed = false
-    private let onClosed: (Session) -> Void
+    private let onClosed: @Sendable (Session) -> Void
+    // Wall clock on purpose: a suspend counts, and a session that lived through one is the case
+    // the end line is for.
+    private let startedAt = Date()
+    private var lastReceivedAt: Date?
+    private var bytesUp = 0
+    private var bytesDown = 0
 
-    init(conn: NWConnection, swiftFD: Int32, onClosed: @escaping (Session) -> Void) {
+    init(conn: NWConnection, swiftFD: Int32, onClosed: @escaping @Sendable (Session) -> Void) {
         self.conn = conn
         self.swiftFD = swiftFD
         self.onClosed = onClosed
@@ -465,14 +620,27 @@ private final class Session {
     /// Begin pumping: Rust→relay (socketpair→NWConnection) and relay→Rust
     /// (NWConnection→socketpair). Called once.
     func startPump() {
-        let ch = DispatchIO(type: .stream, fileDescriptor: swiftFD, queue: queue) { [weak self] _ in
+        // The handshake cleared the handler at `.ready`; from here a state change is the
+        // connection's life after the handshake (`FerrySessionEnd.ending`).
+        conn.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            if case .waiting(let error) = state {
+                Log.info("VEIL native-TLS: relay session waiting: \(error)", category: "VEIL")
+            }
+            if let end = FerrySessionEnd.ending(state) { self.finish(end) }
+        }
+
+        lock.lock()
+        let fd = swiftFD
+        lock.unlock()
+        let ch = DispatchIO(type: .stream, fileDescriptor: fd, queue: queue) { [weak self] _ in
             // Cleanup handler: the channel is done with the fd — close it here (the
             // one place swiftFD is closed once a channel exists) and end the session.
             guard let self else { return }
             self.lock.lock()
             if self.swiftFD >= 0 { close(self.swiftFD); self.swiftFD = -1 }
             self.lock.unlock()
-            self.finish()
+            self.finish(.localClosed)
         }
         ch.setLimit(lowWater: 1)   // deliver bytes as soon as any arrive
 
@@ -488,9 +656,14 @@ private final class Session {
         // Rust → relay: bytes Rust writes to its socketpair end arrive here; send them.
         ch.read(offset: 0, length: Int.max, queue: queue) { [weak self] done, data, _ in
             if let self, let data, !data.isEmpty {
-                self.conn.send(content: Data(data), completion: .contentProcessed { _ in })
+                self.lock.lock()
+                self.bytesUp += data.count
+                self.lock.unlock()
+                self.conn.send(content: Data(data), completion: .contentProcessed { [weak self] error in
+                    if let end = FerrySessionEnd.ending(sendError: error) { self?.finish(end) }
+                })
             }
-            if done { self?.finish() }   // EOF from Rust side → end session
+            if done { self?.finish(.localClosed) }   // EOF from Rust side → end session
         }
 
         // relay → Rust: decrypted bytes from NWConnection get written to our end.
@@ -503,14 +676,20 @@ private final class Session {
             if let data, !data.isEmpty {
                 self.lock.lock()
                 let ch = self.channel
+                self.bytesDown += data.count
+                self.lastReceivedAt = Date()
                 self.lock.unlock()
                 if let ch {
                     let dd = data.withUnsafeBytes { DispatchData(bytes: $0) }
                     ch.write(offset: 0, data: dd, queue: self.queue) { _, _, _ in }
                 }
             }
-            if isComplete || error != nil {
-                self.finish()    // relay closed → end session
+            if error != nil {
+                self.finish(.relayError)
+                return
+            }
+            if isComplete {
+                self.finish(.relayClosed)    // relay closed → end session
                 return
             }
             self.pumpDown()
@@ -518,21 +697,32 @@ private final class Session {
     }
 
     /// Tear down and notify the dialer. Safe to call multiple times / from either pump.
-    private func finish() {
-        teardown()
+    private func finish(_ end: FerrySessionEnd) {
+        teardown(end)
         onClosed(self)
     }
 
-    /// Cancel the NWConnection and close the socketpair end. Idempotent.
-    func teardown() {
+    /// Cancel the NWConnection and close the socketpair end. Idempotent; the first caller's
+    /// reason is the one logged.
+    func teardown(_ end: FerrySessionEnd = .stopped) {
         lock.lock()
         if closed { lock.unlock(); return }
         closed = true
         let ch = channel
         channel = nil
         let fd = swiftFD
+        let now = Date()
+        let age = Int(now.timeIntervalSince(startedAt))
+        let quiet = lastReceivedAt.map { Int(now.timeIntervalSince($0)) }
+        let up = bytesUp, down = bytesDown
         lock.unlock()
 
+        // Counts and times only — no address, no identifier.
+        Log.info(
+            "VEIL native-TLS: session ended reason=\(end.rawValue) age=\(age)s up=\(up)B down=\(down)B quiet=\(quiet.map { "\($0)s" } ?? "never")",
+            category: "VEIL"
+        )
+        conn.stateUpdateHandler = nil
         conn.cancel()
         if let ch {
             ch.close(flags: .stop)   // its cleanup handler closes swiftFD

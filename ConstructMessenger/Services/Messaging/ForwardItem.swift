@@ -35,11 +35,10 @@ enum ForwardItem: Equatable, Sendable {
     case voice(ForwardMedia, duration: TimeInterval, waveform: [Float])
     case sticker(StickerReference)
 
-    /// The content of a stored message, read the way its bubble reads it. Nil for what is not
-    /// forwarded: a shared profile (whose meaning is the sharer), and anything with nothing to send.
+    /// The content of a stored message, read the way its bubble reads it. Nil for anything with
+    /// nothing to send.
     static func content(legacyBody: String, plainText: String?, sticker: StickerReference?) -> ForwardItem? {
         if let sticker { return .sticker(sticker) }
-        if MessageBubbleContentParsing.parseProfileMessage(legacyBody) != nil { return nil }
         if let media = MessageBubbleContentParsing.parseMediaMessage(legacyBody) {
             let items = media.mediaItems.compactMap(Self.media(from:))
             guard items.count == media.mediaItems.count else { return nil }

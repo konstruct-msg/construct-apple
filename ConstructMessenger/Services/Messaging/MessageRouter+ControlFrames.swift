@@ -1,0 +1,98 @@
+//
+//  MessageRouter+ControlFrames.swift
+//  Construct Messenger
+//
+//  MessageRouter: carrying out the control frames the core names for a message.
+//
+
+import Foundation
+import SwiftProtobuf
+
+@MainActor
+extension MessageRouter {
+    /// Carry out a control frame the core named (core 0.30, by `ControlType` since 0.107).
+    ///
+    /// Everything below files by **account** — the receipt, the card's intake key and address, the
+    /// profile — never by the device the core keeps the session under. A blocked contact's frames
+    /// were dropped before this (`reasonToDrop`). Inside a SENDER_SYNC the frame is about us.
+    func receiveControlFrame(_ control: ControlType, body: Data, in envelope: OpenedEnvelope) {
+        if envelope.isOwnCopy {
+            handleOwnControlFrame(control, body: body, in: envelope)
+        } else {
+            handleControlFrame(control, body: body, from: envelope.account)
+        }
+    }
+
+    private func handleControlFrame(
+        _ control: ControlType,
+        body: Data,
+        from otherUserId: String
+    ) {
+        // Every type the core names has its case: a new one does not build until it is given one.
+        switch control {
+        case .deliveryReceipt:
+            handleIncomingE2EDeliveryReceipt(body, from: otherUserId)
+        case .contactCard:
+            // The peer's card: the intake key their account accepts, so our envelopes to them
+            // carry a tag instead of buying a Privacy Pass token, and their account address.
+            // Filed by ACCOUNT: `sealedTag(forRecipient:)` looks the key up by account, and the
+            // tag is derived over the recipient's account id — a key filed under a device id
+            // would never be found, and a missing credential is a token spent, not an error.
+            if let card = contactCardRead(payload: body) {
+                // Our own account's card comes only inside SENDER_SYNC, opened by a session with
+                // one of our devices (`handleOwnControlFrame`). One that reaches this path under
+                // our own id is filed nowhere: as a contact's key it would be a key for writing
+                // to ourselves, and as our own it would skip the own-device check.
+                if let key = card.intakeKey, otherUserId.lowercased() != AuthSessionManager.shared.currentUserId?.lowercased() {
+                    IntakeCredentialService.shared.recordPeerIntakeKey(
+                        IntakeKeyState(generation: card.intakeGeneration, key: key), from: otherUserId
+                    )
+                }
+                if let address = card.accountAddress {
+                    Self.pinCardAddress(address, of: otherUserId)
+                }
+            } else {
+                Log.error("Contact card from \(otherUserId.prefix(8))… did not decode", category: "MessageRouter")
+            }
+        case .profile:
+            // Applied only if newer than the one held — the version makes a resend or a
+            // reordered queue harmless.
+            if let profile = sharedProfileRead(payload: body) {
+                ProfileSharingManager.shared.apply(profile, from: otherUserId)
+            } else {
+                Log.error("Profile from \(otherUserId.prefix(8))… did not decode", category: "MessageRouter")
+            }
+        case .readSync:
+            // Read markers travel only between our own devices (the SENDER_SYNC path). One from a
+            // contact would clear our unread counts at its word; the rule drops it.
+            if let myUserId = AuthSessionManager.shared.currentUserId {
+                applyReadMarkers(body, myUserId: myUserId, fromOwnAccount: false)
+            }
+            Log.error("SECURITY[read_sync_from_contact]: read markers from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
+        case .accountKey, .accountKeyRequest:
+            // Goes only between our own devices.
+            Log.error("SECURITY[account_key_from_contact]: from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
+        case .chatJoins:
+            // Goes only between our own devices: from a contact it would join our chats at their word.
+            Log.error("SECURITY[chat_joins_from_contact]: from \(otherUserId.prefix(8))… dropped", category: "MessageRouter")
+        case .heartbeat:
+            // A liveness probe: decrypting it exercised the ratchet, which was the point.
+            Log.debug("Heartbeat received from \(otherUserId.prefix(8))… — session healthy", category: "MessageRouter")
+        case .sessionPing, .sessionReady:
+            // Ping / ready from a build before 2026-09-27: they closed a confirm window that
+            // no longer exists.
+            // Receive guard until `RetiredSessionControl.removeAfter`.
+            Log.info("Session control \(control) from \(otherUserId.prefix(8))… discarded — nothing waits for it", category: "MessageRouter")
+        case .unknown(let number):
+            // From a newer version: this one has nothing to do with it.
+            Log.info("Control frame ct=\(number) from \(otherUserId.prefix(8))… unknown to this version — dropped", category: "MessageRouter")
+        }
+    }
+
+    /// A contact's address from their card, pinned by the core's `accountAddressPin`. Only onto a row that
+    /// exists: a sender must not be able to put a contact in our store by sending to us.
+    @MainActor
+    private static func pinCardAddress(_ address: Data, of accountId: String) {
+        AccountAddress.pin(address, contactId: accountId, source: .card)
+    }
+}

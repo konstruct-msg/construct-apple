@@ -9,17 +9,23 @@
 #if os(macOS)
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import Combine
 
 struct DesktopMessageInputView: View {
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
+    @Binding var droppedImages: [DroppedPicture]
     @Binding var droppedFileURLs: [URL]
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
+    /// A tap in the sticker popover sends at once, as the iOS picker's Stickers tab does.
+    /// nil hides the button.
+    var onSendSticker: ((StickerReference) -> Void)? = nil
     let onCancelReply: () -> Void
     let onCancelEdit: () -> Void
 
@@ -27,6 +33,8 @@ struct DesktopMessageInputView: View {
     @State private var showAttachmentMenu = false
     @State private var showPhotoPicker = false
     @State private var showFilePicker = false
+    @State private var showStickers = false
+    @State private var stickers = StickerLibrary()
     @StateObject private var attachments = MessageInputAttachmentStore()
     @StateObject private var audioRecorder = AudioRecorderService.shared
     @State private var showMicPermissionAlert = false
@@ -142,8 +150,14 @@ struct DesktopMessageInputView: View {
             attachments.handlePickedFiles(urls)
             return true
         case .image:
-            guard let image = NSImage(pasteboard: pasteboard) else { return false }
-            attachments.appendDroppedImages([image])
+            // A browser copies an animated picture beside a still rendering of it, and `NSImage`
+            // takes the still.
+            let asSent = DroppedPicture.animatedTypes.lazy
+                .compactMap { pasteboard.data(forType: .init($0.identifier)) }.first
+                .flatMap(DroppedPicture.init(data:))
+            guard let picture = asSent ?? NSImage(pasteboard: pasteboard).map(DroppedPicture.init(image:))
+            else { return false }
+            attachments.appendDroppedImages([picture])
             return true
         case .text:
             return false
@@ -151,16 +165,18 @@ struct DesktopMessageInputView: View {
     }
 
     private var inputRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ChatUIConstants.InputBar.attachFieldGap) {
             attachmentButton
             MessageInputTextBar(
                 text: $text,
                 canSend: canSend,
+                limit: attachments.textLimit,
                 sendOnReturn: sendOnEnter,
                 onSend: sendMessage,
                 onStartVoice: startVoiceRecording,
                 onPasteAttachment: attachFromClipboard,
-                focusOnAppear: true
+                focusOnAppear: true,
+                accessory: stickerButton
             )
         }
         .padding(.horizontal, 16)
@@ -170,16 +186,17 @@ struct DesktopMessageInputView: View {
     private var attachmentButton: some View {
         Button { showAttachmentMenu = true } label: {
             Image(systemName: "plus.circle")
-                .font(CTFont.ui(20))
+                .font(CTIcon.font(CTIcon.nav, weight: .regular))
                 .foregroundColor(Color.CT.textDim)
+                .frame(width: CTLayout.controlHeight, height: CTLayout.controlHeight)
+                // The field's own glass, so the two read as one composer (as on iOS).
+                .glassCapsule()
+                .contentShape(Circle())
         }
-        .buttonStyle(.automatic)
-        .controlSize(.extraLarge)
-        .background(.ultraThinMaterial)
-        .background(Color.CT.bg.opacity(0.7))
-        .clipShape(Circle())
-        .ctNoiseCircleBorder() // thin noise border on top of glass
-        .shadow(color: Color.black.opacity(0.2), radius: 8, y: 2)
+        .buttonStyle(.plain)
+        .help(NSLocalizedString("attach", comment: ""))
+        .accessibilityLabel(Text(LocalizedStringKey("attach")))
+        .accessibilityIdentifier(A11y.Chat.attach)
         .popover(isPresented: $showAttachmentMenu, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 0) {
                 popoverButton(label: "photos", icon: "photo.on.rectangle") {
@@ -202,6 +219,33 @@ struct DesktopMessageInputView: View {
         )
     }
 
+    /// Stickers have their own button on Desktop: a click away, where on iOS they share the
+    /// attachment sheet. Hidden while editing — an edit changes text, it cannot become a sticker.
+    private var stickerButton: AnyView? {
+        guard let onSendSticker, editingMessage == nil else { return nil }
+        return AnyView(
+            Button { showStickers = true } label: {
+                Image(systemName: "face.smiling")
+                    .font(CTIcon.font(CTIcon.nav, weight: .regular))
+                    .foregroundColor(Color.CT.textDim)
+                    .frame(width: ChatUIConstants.InputBar.height, height: ChatUIConstants.InputBar.height)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(NSLocalizedString("media_picker_tab_stickers", comment: ""))
+            .accessibilityLabel(Text(LocalizedStringKey("media_picker_tab_stickers")))
+            .accessibilityIdentifier(A11y.Chat.stickers)
+            .popover(isPresented: $showStickers, arrowEdge: .top) {
+                StickerPickerView(library: stickers) { ref in
+                    showStickers = false
+                    onSendSticker(ref)
+                }
+                .padding(.top, CTLayout.inlinePad)
+                .frame(width: 360, height: 420)
+            }
+        )
+    }
+
     private func recordingRow(duration: TimeInterval) -> some View {
         HStack(spacing: 12) {
             Button { audioRecorder.cancel() } label: {
@@ -209,6 +253,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(18, weight: .light))
                     .foregroundStyle(Color.CT.textDim)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("cancel")))
             .buttonStyle(.plain)
 
             Image(systemName: "waveform")
@@ -226,6 +271,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(20, weight: .regular))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("audio_stop")))
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
@@ -244,6 +290,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(18, weight: .light))
                     .foregroundStyle(Color.CT.danger)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("delete")))
             .buttonStyle(.plain)
 
             Text(String(format: "%d:%02d", Int(duration) / 60, Int(duration) % 60))
@@ -264,6 +311,7 @@ struct DesktopMessageInputView: View {
                     .font(CTFont.ui(20, weight: .regular))
                     .foregroundStyle(Color.CT.accent)
             }
+            .accessibilityLabel(Text(LocalizedStringKey("send_action")))
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
@@ -281,6 +329,7 @@ struct DesktopMessageInputView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -302,7 +351,7 @@ struct DesktopMessageInputView: View {
     }
 
     private func sendMessage() {
-        onSend(attachments.selectedAttachments, attachments.selectedFileURLs)
+        guard onSend(attachments.selectedAttachments, attachments.selectedFileURLs) else { return }
         selectedPhotos.removeAll()
         attachments.clear()
     }
@@ -310,7 +359,7 @@ struct DesktopMessageInputView: View {
 
 #Preview("Desktop Input — idle") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
 
     VStack {
         Spacer()
@@ -321,7 +370,7 @@ struct DesktopMessageInputView: View {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )
@@ -332,7 +381,7 @@ struct DesktopMessageInputView: View {
 
 #Preview("Desktop Input — with text") {
     @Previewable @State var text = "Drafting a message..."
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
 
     VStack {
         Spacer()
@@ -343,7 +392,7 @@ struct DesktopMessageInputView: View {
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

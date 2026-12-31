@@ -16,15 +16,14 @@ final class SealedChannelFailureTests: XCTestCase {
     func testServerAnswersKeepTheConnection() {
         for code in [RPCError.Code.notFound, .invalidArgument, .resourceExhausted, .permissionDenied, .unauthenticated] {
             XCTAssertTrue(
-                GRPCChannelManager.sealedFailureKeepsConnection(RPCError(code: code, message: "")),
+                UnnamedCall.isAnswer(RPCFailureClassifier.classify(RPCError(code: code, message: ""))),
                 "\(code) was answered by the server; the connection worked"
             )
         }
     }
 
     func testTransportFailuresReplaceTheConnection() {
-        XCTAssertFalse(GRPCChannelManager.sealedFailureKeepsConnection(
-            RPCError(code: .unavailable, message: "Write failed.")))
-        XCTAssertFalse(GRPCChannelManager.sealedFailureKeepsConnection(POSIXError(.ECONNRESET)))
+        XCTAssertFalse(UnnamedCall.isAnswer(RPCFailureClassifier.classify(RPCError(code: .unavailable, message: "Write failed."))))
+        XCTAssertFalse(UnnamedCall.isAnswer(RPCFailureClassifier.classify(POSIXError(.ECONNRESET))))
     }
 }

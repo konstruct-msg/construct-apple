@@ -13,6 +13,7 @@ import XCTest
 import CoreData
 @testable import Construct_Messenger
 
+@MainActor
 class ReactionStoreTests: XCTestCase {
 
     /// The store, a way to hold a target message under the id given as given, and the number of
@@ -50,16 +51,16 @@ class ReactionStoreTests: XCTestCase {
     private let t0: Int64 = 1_700_000_000_000
     private let t1: Int64 = 1_700_000_000_500
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         (store, holdMessage, messageCount) = makeStore()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store = nil
         holdMessage = nil
         messageCount = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     @discardableResult
@@ -70,8 +71,8 @@ class ReactionStoreTests: XCTestCase {
         now: Int64? = nil,
         target: String? = nil,
         reactor: String? = nil
-    ) -> ReactionReducer.Decision {
-        Reactions.applyIncoming(
+    ) -> ReactionDecision {
+        try! Reactions.applyIncoming(
             targetMessageId: target ?? self.target,
             reactorUserId: reactor ?? self.reactor,
             actionRawValue: action,
@@ -181,10 +182,54 @@ class ReactionStoreTests: XCTestCase {
         XCTAssertEqual(try store.reactions(on: target).map(\.emoji), ["❤️", "🔥"])
     }
 
-    func testEnvelopeSecondsAreConvertedToMilliseconds() {
-        XCTAssertEqual(Reactions.envelopeTimestampMs(1_700_000_000), 1_700_000_000_000)
-        XCTAssertEqual(Reactions.envelopeTimestampMs(1_700_000_000_000), 1_700_000_000_000)
-        XCTAssertEqual(Reactions.envelopeTimestampMs(0), 0)
+    /// Our tap: on, then the same emoji off, on a row id as a caller may hand it — upper-case (iOS
+    /// ids are upper-case UUIDs) and padded; the rule's are trimmed and lower-case. Mutations: look
+    /// up our current emoji under the id as given, or plan without it — the second tap adds again;
+    /// return no `previous` — this reddens.
+    func testATapPutsItOnAndTheSameTapTakesItOff() throws {
+        let row = " \(target.uppercased()) "
+        let on = try XCTUnwrap(Reactions.tap(targetMessageId: row, reactorUserId: reactor, emoji: "🔥", nowMs: t0, store: store))
+        XCTAssertEqual(on.plan.incoming, .add(emoji: "🔥"))
+        XCTAssertEqual(on.plan.targetMessageId, target)
+        XCTAssertNil(on.previous)
+        XCTAssertEqual(stored()?.emoji, "🔥")
+
+        let off = try XCTUnwrap(Reactions.tap(targetMessageId: row, reactorUserId: reactor, emoji: "🔥", nowMs: t1, store: store))
+        XCTAssertEqual(off.plan.incoming, .remove)
+        XCTAssertEqual(off.previous, ReactionRow(emoji: "🔥", timestampMs: t0))
+        XCTAssertNil(stored())
+    }
+
+    /// A received reaction is kept under the rule's form of its target — trimmed, lower-case — so
+    /// it is found by the message it is on. Mutation: key it by the id as received — reddens.
+    func testAReceivedReactionIsKeptUnderTheRulesFormOfItsTarget() {
+        apply(emoji: "🔥", action: 1, ts: t0, target: " \(target.uppercased()) ")
+        XCTAssertEqual(stored()?.emoji, "🔥")
+    }
+
+    /// A letter is not a reaction: nothing shown, nothing to send. Mutation: plan any tap — reddens.
+    func testALetterIsNeitherShownNorSent() {
+        XCTAssertNil(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "H", nowMs: t0, store: store))
+        XCTAssertNil(stored())
+    }
+
+    /// A send no recipient device took — every device refused, or the send threw — puts the badge
+    /// back to what it was; one device taking it keeps the tap. Android's rule. Mutations: keep on
+    /// an empty list; keep on a throw (nil); undo when a device took it — each reddens.
+    func testASendNoDeviceTookPutsThePreviousReactionBack() throws {
+        _ = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "❤️", nowMs: t0, store: store))
+
+        for nobody in [[String](), nil] {
+            let replaced = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "😂", nowMs: t1, store: store))
+            XCTAssertEqual(stored()?.emoji, "😂")
+            XCTAssertFalse(Reactions.settle(replaced.plan, previous: replaced.previous, reactorUserId: reactor, acceptedBy: nobody, store: store))
+            XCTAssertEqual(stored()?.emoji, "❤️", "a reaction nobody received is not shown as sent")
+            XCTAssertEqual(stored()?.timestampMs, t0)
+        }
+
+        let taken = try XCTUnwrap(Reactions.tap(targetMessageId: target, reactorUserId: reactor, emoji: "🔥", nowMs: t1 + 1, store: store))
+        XCTAssertTrue(Reactions.settle(taken.plan, previous: taken.previous, reactorUserId: reactor, acceptedBy: ["device-1"], store: store))
+        XCTAssertEqual(stored()?.emoji, "🔥")
     }
 
     func testRestoreLocal_IgnoresLWWAndPutsThePreviousRowBack() {
@@ -194,7 +239,7 @@ class ReactionStoreTests: XCTestCase {
         Reactions.restoreLocal(
             targetMessageId: target,
             reactorUserId: reactor,
-            previous: ReactionReducer.Row(emoji: "😂", timestampMs: t0),
+            previous: ReactionRow(emoji: "😂", timestampMs: t0),
             nowMs: t1,
             store: store
         )
@@ -217,6 +262,7 @@ class ReactionStoreTests: XCTestCase {
 
 /// The same cases on the crate. A target is held through the repositories the app will use, which
 /// lowercase a message id on the way in.
+@MainActor
 final class LocalStoreReactionStoreTests: ReactionStoreTests {
     override func makeStore() -> (
         reactions: any ReactionStore, holdMessage: (String) throws -> Void, messageCount: () throws -> Int

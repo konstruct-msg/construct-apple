@@ -209,8 +209,8 @@ enum MediaWireCodec {
         }
     }
 
-    /// Fetch the attachments now, so the seven-day server retention cannot expire underneath a chat
-    /// the user has not opened yet (see MediaAutoDownloadPolicy).
+    /// Fetch the attachments after `MediaAutoDownloadPolicy.prefetchDelay`, so the seven-day server
+    /// retention cannot expire underneath a chat the user has not opened yet. Off by default.
     ///
     /// Deliberately silent and unawaited. This is speculative work on behalf of a message that has
     /// already been delivered and displayed: a failure here must not surface as an error, must not
@@ -218,7 +218,7 @@ enum MediaWireCodec {
     /// downloads on tap exactly as it did before — the only thing lost is the head start.
     ///
     /// Concurrent duplicates are harmless: `downloadAndDecryptMedia` dedupes by media id
-    /// (`inFlightDownloads`) and answers from cache when the bytes are already here, which is the
+    /// (`MediaDownloads`) and answers from cache when the bytes are already here, which is the
     /// usual case for our own sends arriving on a second device.
     @MainActor
     private static func prefetch(_ album: Shared_Proto_Messaging_V1_MediaAlbumMessage) {
@@ -228,6 +228,8 @@ enum MediaWireCodec {
         let reachability = NetworkReachabilityManager.shared
         let isExpensive = reachability.isExpensive
         let isConstrained = reachability.isConstrained
+        // One wait for the album: its items are one message, and spacing them apart hides nothing.
+        let delay = MediaAutoDownloadPolicy.prefetchDelay()
 
         for item in album.items {
             guard !item.mediaID.isEmpty, !item.fileURL.isEmpty, !item.encryptionKey.isEmpty else { continue }
@@ -243,10 +245,15 @@ enum MediaWireCodec {
             let mediaKey = item.encryptionKey
             Task {
                 do {
+                    // Not before the wait: a download at the moment of delivery is the timing
+                    // link `prefetchDelay` exists to blur. A bubble shown meanwhile downloads on
+                    // its own, and this one is then answered from cache.
+                    try await Task.sleep(for: delay)
+                    guard !MediaManager.shared.downloads.wasStopped(mediaId) else { return }
                     _ = try await MediaManager.shared.downloadAndDecryptMedia(
                         mediaId: mediaId, mediaUrl: mediaUrl, mediaKey: mediaKey
                     )
-                    Log.debug("Prefetched \(mediaId.prefix(8))… on arrival", category: "MediaManager")
+                    Log.debug("Prefetched \(mediaId.prefix(8))… on arrival after \(delay)", category: "MediaManager")
                 } catch {
                     // Expected often enough to be uninteresting: offline, VEIL not up yet, blob
                     // already expired. The bubble will try again when it is looked at.
@@ -287,7 +294,10 @@ enum MediaWireCodec {
 
     /// Encode app `VoiceMessageContent` as wire `MessageContent.voice` + CTM1 storage blob.
     /// `codec` carries `mime|mediaId|size` so mediaId survives the proto (no dedicated field).
-    static func voiceMessageContent(from voice: VoiceMessageContent) -> Shared_Proto_Messaging_V1_MessageContent {
+    static func voiceMessageContent(
+        from voice: VoiceMessageContent,
+        quoted: Shared_Proto_Messaging_V1_QuotedMessage? = nil
+    ) -> Shared_Proto_Messaging_V1_MessageContent {
         var v = Shared_Proto_Messaging_V1_VoiceMessage()
         v.fileURL = voice.mediaUrl
         v.encryptionKey = voice.mediaKey
@@ -297,24 +307,32 @@ enum MediaWireCodec {
             UInt32(max(0, min(255, Int((sample * 255).rounded()))))
         }
         v.codec = "\(voice.mediaType)|\(voice.mediaId)|\(voice.size)"
+        if let quoted { v.quoted = quoted }
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.voice = v
         return content
     }
 
-    /// Rehydrate legacy voice JSON for `parseVoiceContent` / bubbles.
-    static func voiceJSON(from voice: Shared_Proto_Messaging_V1_VoiceMessage) -> String? {
+    /// The `mime|mediaId|size` a voice note's `codec` carries (`voiceMessageContent`): what the
+    /// bubble and the media index read, one parse for both.
+    static func voiceMediaRef(from voice: Shared_Proto_Messaging_V1_VoiceMessage) -> (mediaType: String, mediaId: String, size: Int) {
         let parts = voice.codec.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         let mediaType = parts.count > 0 && !parts[0].isEmpty ? parts[0] : "audio/m4a"
         let mediaId = parts.count > 1 ? parts[1] : ""
         let size = parts.count > 2 ? (Int(parts[2]) ?? 0) : 0
+        return (mediaType, mediaId, size)
+    }
+
+    /// Rehydrate legacy voice JSON for `parseVoiceContent` / bubbles.
+    static func voiceJSON(from voice: Shared_Proto_Messaging_V1_VoiceMessage) -> String? {
+        let ref = voiceMediaRef(from: voice)
         let content = VoiceMessageContent(
             type: "voice",
-            mediaId: mediaId,
+            mediaId: ref.mediaId,
             mediaUrl: voice.fileURL,
             mediaKey: voice.encryptionKey,
-            mediaType: mediaType,
-            size: size,
+            mediaType: ref.mediaType,
+            size: ref.size,
             duration: Double(voice.durationMs) / 1000.0,
             waveform: voice.waveform.map { Float($0) / 255.0 },
             hash: dataToHex(voice.fileHash)

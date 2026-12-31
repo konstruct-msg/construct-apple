@@ -131,6 +131,29 @@ struct MessageValidator {
         }
     }
 
+    // MARK: - What the composer holds
+
+    /// Why the whole send would be refused, asked before anything of it leaves the composer; nil
+    /// when it may go. Until 2026-12-24 each part was checked on its way out, after the composer
+    /// had been cleared: a caption a character too long took the photo and the text with it
+    /// (todo 424).
+    ///
+    /// Text alone is cut into messages, and each is checked. Text with pictures is their caption;
+    /// text with files alone is a message's worth.
+    static func refusal(text: String, attachmentCount: Int, fileURLs: [URL]) -> Error? {
+        do {
+            if attachmentCount > 0 { try validateCaption(text) }
+            if !fileURLs.isEmpty {
+                try validateMessage(text: attachmentCount > 0 ? "" : text, fileURLs: fileURLs)
+            } else if attachmentCount == 0 {
+                for chunk in splitIntoChunks(text) { try validateText(chunk) }
+            }
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     // MARK: - File Validation
 
     /// Validates a single file attachment
@@ -138,7 +161,9 @@ struct MessageValidator {
     ///   - fileURL: URL to the file
     ///   - fileName: Optional custom file name
     /// - Throws: MessageValidationError if file is invalid
-    static func validateFile(at fileURL: URL, fileName: String? = nil) throws {
+    /// - Returns: the file's size, so a caller has no reason to read it again.
+    @discardableResult
+    static func validateFile(at fileURL: URL, fileName: String? = nil) throws -> Int64 {
         let name = fileName ?? fileURL.lastPathComponent
         let fileExtension = fileURL.pathExtension
 
@@ -150,17 +175,15 @@ struct MessageValidator {
             )
         }
 
-        // Check file size
-        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-        guard let fileSize = attributes[.size] as? Int64 else {
+        guard let fileSize = try size(of: fileURL) else {
             throw MessageValidationError.fileTooLarge(
                 fileName: name,
                 currentSize: 0,
-                maxSize: MessageSizeLimits.maxFileAttachmentBytes
+                maxSize: MessageSizeLimits.maxUploadBytes
             )
         }
 
-        let maxSize = MessageSizeLimits.maxSizeForFileType(fileExtension)
+        let maxSize = MessageSizeLimits.maxUploadBytes
         guard fileSize <= maxSize else {
             throw MessageValidationError.fileTooLarge(
                 fileName: name,
@@ -168,6 +191,19 @@ struct MessageValidator {
                 maxSize: maxSize
             )
         }
+        return fileSize
+    }
+
+    /// A file's size, read with access to it. A file picked from Files or iCloud Drive is
+    /// security-scoped: read without asking, it answers "you don't have permission" (Cocoa 257).
+    /// Until 2026-10-15 its size was read so in three places — the check at the pick, the check
+    /// at the send, the pending bubble — and a document from iCloud Drive could not be sent. A
+    /// file of the app's own answers false to the ask and reads as before. Read it here only.
+    static func size(of fileURL: URL) throws -> Int64? {
+        let scoped = fileURL.startAccessingSecurityScopedResource()
+        defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
+        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        return (attributes[.size] as? NSNumber)?.int64Value
     }
 
     // MARK: - Combined Validation
@@ -188,13 +224,7 @@ struct MessageValidator {
 
         // Validate each file
         for fileURL in fileURLs {
-            try validateFile(at: fileURL)
-
-            // Add to total size
-            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-            if let fileSize = attributes[.size] as? Int64 {
-                totalSize += fileSize
-            }
+            totalSize += try validateFile(at: fileURL)
         }
 
         // Check if message has content (text or files)
@@ -209,27 +239,5 @@ struct MessageValidator {
                 maxSize: MessageSizeLimits.maxTotalMessageBytes
             )
         }
-    }
-
-    // MARK: - Helper Methods
-
-    /// Returns a user-friendly warning if file size is approaching the limit
-    /// - Parameter fileURL: URL to the file
-    /// - Returns: Warning message if file is > 80% of limit, nil otherwise
-    static func sizeWarning(for fileURL: URL) -> String? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-              let fileSize = attributes[.size] as? Int64 else {
-            return nil
-        }
-
-        let fileExtension = fileURL.pathExtension
-        let maxSize = MessageSizeLimits.maxSizeForFileType(fileExtension)
-        let percentage = Double(fileSize) / Double(maxSize)
-
-        if percentage > 0.8 {
-            return "File size is \(MessageSizeLimits.formatFileSize(fileSize)) (\(Int(percentage * 100))% of \(MessageSizeLimits.formatFileSize(maxSize)) limit)"
-        }
-
-        return nil
     }
 }

@@ -19,17 +19,17 @@ final class SelfAddressedTrafficTests: XCTestCase {
     private let peerAccount = "7574fdec-2c1a-4a0f-9d3e-1b0b6f2c9a41"
     private var context: NSManagedObjectContext!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         context = PersistenceController(inMemory: true).container.viewContext
         SessionAddressing.ownAccountOverrideForTesting = ourAccount
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         SessionAddressing.ownAccountOverrideForTesting = nil
         DeliveryReceiptBatcher.shared.discardForTesting()
         context = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - The shape of an envelope that has no peer
@@ -98,22 +98,25 @@ final class SelfAddressedTrafficTests: XCTestCase {
     ///
     /// Mutation: remove the own-account guard from `sendDeliveryReceipt` — this reddens, while the
     /// peer case keeps passing, which is exactly how the defect looked in production.
-    func testAReceiptToOurOwnAccountIsNeverEnqueued() async {
+    func testAReceiptToOurOwnAccountIsNeverOwed() async {
         let batcher = DeliveryReceiptBatcher.shared
         batcher.discardForTesting()
 
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000001"], to: peerAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000001"], to: peerAccount
         )
-        await settle { batcher.pendingCountForTesting == 1 }
-        XCTAssertEqual(batcher.pendingCountForTesting, 1, "a receipt to a contact must still be sent")
+        await settle { !batcher.owedIdsForTesting(to: peerAccount).isEmpty }
+        XCTAssertEqual(
+            batcher.owedIdsForTesting(to: peerAccount), ["6f1e3c2a-0000-4000-8000-000000000001"],
+            "a receipt to a contact must still be sent"
+        )
 
         OutboundSessionService.sendDeliveryReceipt(
-            for: ["6f1e3c2a-0000-4000-8000-000000000002"], to: ourAccount, in: context
+            for: ["6f1e3c2a-0000-4000-8000-000000000002"], to: ourAccount
         )
-        await settle { batcher.pendingCountForTesting > 1 }
+        await settle { !batcher.owedIdsForTesting(to: ourAccount).isEmpty }
         XCTAssertEqual(
-            batcher.pendingCountForTesting, 1,
+            batcher.owedIdsForTesting(to: ourAccount), [],
             "a receipt addressed to our own account comes back through the fan-out as a "
             + "self-addressed delivery — it must never leave"
         )

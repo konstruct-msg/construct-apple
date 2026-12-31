@@ -1,0 +1,13 @@
+# A voice message that did not go could not be sent again (2026-12-27).
+
+name: the recording is not kept for the retry
+file: ConstructMessenger/Services/Messaging/ChatSendCoordinator.swift
+tests: ConstructMessengerTests/QueuedSendVisibilityTests
+find: voice: .init(url: url, duration: duration, waveform: waveform), replyTo: replyTo), for: placeholderId)
+replace: replyTo: replyTo), for: placeholderId)
+
+name: a deleted message leaves its recording behind
+file: ConstructMessenger/Services/Media/PendingUploads.swift
+tests: ConstructMessengerTests/QueuedSendVisibilityTests
+find: if let voice = payloads.removeValue(forKey: placeholderId)?.voice {
+replace: if let voice = payloads.removeValue(forKey: placeholderId)?.voice, voice.duration < 0 {

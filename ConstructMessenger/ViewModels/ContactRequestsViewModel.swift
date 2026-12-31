@@ -1,5 +1,6 @@
 import Foundation
 import CoreData
+import GRPCCore
 
 @MainActor
 @Observable
@@ -23,6 +24,21 @@ final class ContactRequestsViewModel {
         let createdAt: Date
     }
 
+    /// The remote username search under the Synaps search bar.
+    enum RemoteSearchState {
+        case idle
+        case searching
+        case found(Shared_Proto_Services_V1_UserProfile)
+        case notFound
+        /// The server did not say whether they exist: the hourly limit, or no connection.
+        case failed(UserText)
+    }
+
+    var remoteState: RemoteSearchState = .idle
+    /// Optimistic / session UI for “request sent” — UserDefaults alone does not invalidate the view.
+    private(set) var pendingSentUserIds: Set<String> = []
+    private(set) var sendingRequestToUserId: String?
+
     var incomingRequests: [IncomingRequest] = []
     var sentRequests: [SentRequest] = []
     var isLoading = false
@@ -32,9 +48,17 @@ final class ContactRequestsViewModel {
 
     private let userServiceClient = UserServiceClient.shared
     private let viewContext: NSManagedObjectContext
+    private let lookUp: (String) async throws -> Shared_Proto_Services_V1_UserProfile
 
-    init(viewContext: NSManagedObjectContext) {
+    init(
+        viewContext: NSManagedObjectContext,
+        lookUp: @escaping (String) async throws -> Shared_Proto_Services_V1_UserProfile = { username in
+            let userId = try await UserServiceClient.shared.findUser(username: username)
+            return try await UserServiceClient.shared.getUserProfile(userId: userId)
+        }
+    ) {
         self.viewContext = viewContext
+        self.lookUp = lookUp
     }
 
     // MARK: - Load
@@ -99,6 +123,83 @@ final class ContactRequestsViewModel {
         )
     }
 
+    // MARK: - Remote search
+
+    func resetSearch() {
+        remoteState = .idle
+    }
+
+    /// Looks the typed name up on the server; skipped when a local contact already matches.
+    ///
+    /// Called when the person asks for it, never while they type: the server allows a few lookups
+    /// an hour per account and counts every one, so a name typed with pauses spent them all on its
+    /// first letters, and the refusal read as "not found" (stand, 2026-12-27).
+    func search(username typed: String, localMatchesExist: Bool) async {
+        guard !localMatchesExist else { return }
+        let username = ContactName.handle(typed)
+        // Nobody can have such a name, and the server counts the lookup before it checks.
+        guard username.isValidUsername else {
+            remoteState = .notFound
+            return
+        }
+        remoteState = .searching
+
+        let answer: RemoteSearchState
+        do {
+            answer = .found(try await lookUp(username))
+        } catch {
+            answer = Self.answer(to: error)
+        }
+        // The text has changed since: this answer is about a name no longer on the screen.
+        guard !Task.isCancelled else { return }
+        remoteState = answer
+    }
+
+    /// Only the server's NOT_FOUND says that nobody has this name.
+    private static func answer(to error: Error) -> RemoteSearchState {
+        switch (error as? RPCError)?.code {
+        case .notFound:          return .notFound
+        case .resourceExhausted: return .failed(UserText("synapses_search_limit"))
+        default:
+            Log.error("Username lookup failed: \(error)", category: "ContactRequest")
+            return .failed(AppError.from(error).userText)
+        }
+    }
+
+    func isRequestAlreadySent(toUserId: String) -> Bool {
+        if pendingSentUserIds.contains(toUserId) { return true }
+        return hasPendingSentRequest(toUserId: toUserId)
+    }
+
+    /// Sends a contact request to a discoverable user found via remote search.
+    func sendContactRequest(to profile: Shared_Proto_Services_V1_UserProfile) async {
+        guard !isRequestAlreadySent(toUserId: profile.userID) else { return }
+        sendingRequestToUserId = profile.userID
+        defer { sendingRequestToUserId = nil }
+        do {
+            let requestId = try await sendRequest(toUserId: profile.userID)
+            markSentRequest(toUserId: profile.userID, requestId: requestId)
+            // Drive visible “request sent” state (UserDefaults alone is not @Observable).
+            pendingSentUserIds.insert(profile.userID)
+            remoteState = .found(profile)
+        } catch {
+            // Surface the failure instead of swallowing it — a silent catch here hid the
+            // real reason "Send request" did nothing (RPC rejected / no delivery). Log the
+            // exact error and tell the user so it's retryable and diagnosable.
+            // Transport blips surface as gRPC "Stream unexpectedly closed." — map to a
+            // human-readable connection message (RPC already retried in UserServiceClient).
+            Log.error("sendContactRequest failed for \(profile.userID.prefix(8))…: \(error)", category: "ContactRequest")
+            // A connection failure gets the request's own sentence; anything else, the general one.
+            // Classified by type, not by sniffing the error's words for "stream" or "timeout".
+            let appError = AppError.from(error)
+            if case .network = appError {
+                ErrorRouter.shared.report(.said(UserText("contact_request_send_failed")))
+            } else {
+                ErrorRouter.shared.report(appError)
+            }
+        }
+    }
+
     /// Local current-user identity used for the request-time snapshot (same source as QR/share).
     private func currentSenderIdentity() -> (username: String?, displayName: String?) {
         guard let userId = AuthSessionManager.shared.currentUserId else { return (nil, nil) }
@@ -152,12 +253,6 @@ final class ContactRequestsViewModel {
             displayName: displayName
         )
 
-        // Rebuild the message-stream subscription set and prewarm the session for
-        // the freshly-accepted contact. Without this the stream stays subscribed
-        // to the pre-acceptance contact set, so the server delivers none of this
-        // contact's messages (ChatsViewModel observes this notification and calls
-        // forceReconnect). The sender side gets the same treatment via
-        // ContactRequestService.checkAndCreateContacts.
         NotificationCenter.default.post(name: .contactRequestAccepted, object: nil)
 
         return user

@@ -45,27 +45,29 @@ final class SessionQueueWiringTests: XCTestCase {
             openRequests.append(peer.account)
             openAddresses.append(peer)
         }
-        func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) {
+        func messageRouter(_ router: MessageRouter, receivedDecryptionError peer: PeerAddress, payload: Data, opened: Bool) -> Bool {
             decryptionErrorAddresses.append(peer)
+            return true
         }
-        func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String]) {}
+        func messageRouter(_ router: MessageRouter, didDecryptDeliveryReceipt messageIds: [String], of peerId: String) {}
         func messageRouter(_ router: MessageRouter, needsUsernameUpdate peer: PeerAddress) {}
     }
 
     // MARK: - Fixture
 
-    private var context: NSManagedObjectContext!
     private var router: MessageRouter!
     private var delegate: RecordingDelegate!
     private var savedUserId: String?
+    private var savedCursor: String?
     // ServerUserId space: everything handed to the session layer is a bare 36-char UUID.
     private let me = UUID().uuidString
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         // MessageRouter reads AuthSessionManager.shared.currentUserId at the top of
         // routeIncomingMessage; set a known local id and restore it afterwards.
         savedUserId = AuthSessionManager.shared.currentUserId
+        savedCursor = StreamCursorStore.load()
         AuthSessionManager.shared.updateUserId(me)
 
         // routeIncomingMessage bails out immediately when the crypto core is absent
@@ -84,32 +86,21 @@ final class SessionQueueWiringTests: XCTestCase {
             "Crypto core failed to bootstrap — MessageRouter would defer every incoming message and every assertion below would vacuously read zero"
         )
 
-        let container = PersistenceController(inMemory: true).container
-        LocalRepositories.useProcessedMessagesForTesting(CoreDataProcessedMessageStore(container: container))
-        // The receive path writes the sender's contact, their chat and the message through the
-        // repositories; without these it writes into the test host's own store.
-        LocalRepositories.useContactsForTesting(container)
-        LocalRepositories.useChatsForTesting(container)
-        LocalRepositories.useMessagesForTesting(container)
-        context = container.viewContext
+        // The store this app runs on, the core's too.
+        LocalRepositories.useLocalStoreForTesting(.inMemoryForTesting())
         router = MessageRouter()
-        router.setContext(context)
         delegate = RecordingDelegate()
         router.delegate = delegate
     }
 
-    override func tearDown() {
-        if let savedUserId, !savedUserId.isEmpty {
-            AuthSessionManager.shared.updateUserId(savedUserId)
-        }
-        LocalRepositories.useProcessedMessagesForTesting(nil)
-        LocalRepositories.useContactsForTesting(nil)
-        LocalRepositories.useChatsForTesting(nil)
-        LocalRepositories.useMessagesForTesting(nil)
-        context = nil
+    override func tearDown() async throws {
+        AuthSessionManager.shared.restoreUserIdForTesting(savedUserId)
+        StreamCursorTracker.shared.reset()
+        if let savedCursor { StreamCursorStore.save(savedCursor) } else { StreamCursorStore.clear() }
+        LocalRepositories.useLocalStoreForTesting(nil)
         router = nil
         delegate = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// A device id in the crypto space, as a sender certificate names one.
@@ -157,7 +148,7 @@ final class SessionQueueWiringTests: XCTestCase {
         let peer = UUID().uuidString
         let device = deviceId()
 
-        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 0), in: context)
+        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 0))
 
         XCTAssertEqual(queuedInCore(device), 1, "First message must wait in the core, under the named device")
         XCTAssertEqual(delegate.openAddresses, [PeerAddress(account: peer, device: device)],
@@ -168,9 +159,9 @@ final class SessionQueueWiringTests: XCTestCase {
         let peer = UUID().uuidString
         let device = deviceId()
 
-        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 0), in: context)
-        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 1), in: context)
-        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 2), in: context)
+        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 0))
+        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 1))
+        router.routeIncomingMessage(incoming(from: peer, device: device, msgNum: 2))
 
         XCTAssertEqual(queuedInCore(device), 3, "All three wait behind the one open")
         XCTAssertEqual(delegate.openRequests.count, 1,
@@ -180,7 +171,7 @@ final class SessionQueueWiringTests: XCTestCase {
     /// No session and no handshake header: nothing can open from it, so it is neither queued nor
     /// opened. It goes to the core, which answers it as unread — a decryption error to its writer
     /// when the message is sealed; these fixtures carry no certificate, so none is built — and it
-    /// is recorded, not held. Until 2026-09-27 this app answered it before the core, with an
+    /// the stream goes on past it, not held for a redelivery that reads the same. Until 2026-09-27 this app answered it before the core, with an
     /// END_SESSION (`decisions/sessions-renew-by-sending.md`).
     ///
     /// Mutation: enqueue on "no session" regardless of the header — this reddens.
@@ -190,12 +181,14 @@ final class SessionQueueWiringTests: XCTestCase {
             let device = deviceId()
             let message = incoming(from: peer, device: device, msgNum: msgNum, handshake: false, pqEpoch: epoch)
 
-            router.routeIncomingMessage(message, in: context)
+            StreamCursorTracker.shared.reset()
+            StreamCursorTracker.shared.track(messageId: message.id, cursor: "1-0")
+
+            router.routeIncomingMessage(message)
 
             XCTAssertFalse(delegate.openRequests.contains(peer), "nothing opens from a message with no header")
             XCTAssertEqual(queuedInCore(device), 0, "a message nothing can open is not queued")
-            XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id),
-                          "answered and recorded, not held for a redelivery that reads the same")
+            XCTAssertNil(StreamCursorTracker.shared.headBlocker(), "not held")
         }
     }
 
@@ -204,8 +197,8 @@ final class SessionQueueWiringTests: XCTestCase {
         let device = deviceId()
         let dup = incoming(from: peer, device: device, msgNum: 0)
 
-        router.routeIncomingMessage(dup, in: context)
-        router.routeIncomingMessage(dup, in: context)
+        router.routeIncomingMessage(dup)
+        router.routeIncomingMessage(dup)
 
         XCTAssertEqual(queuedInCore(device), 1, "Same message id must not be queued twice")
         XCTAssertEqual(delegate.openRequests.count, 1, "Duplicate must not re-request the bundle")
@@ -215,9 +208,9 @@ final class SessionQueueWiringTests: XCTestCase {
         let alice = UUID().uuidString, aliceDevice = deviceId()
         let bob = UUID().uuidString, bobDevice = deviceId()
 
-        router.routeIncomingMessage(incoming(from: alice, device: aliceDevice, msgNum: 0), in: context)
-        router.routeIncomingMessage(incoming(from: bob, device: bobDevice, msgNum: 0), in: context)
-        router.routeIncomingMessage(incoming(from: bob, device: bobDevice, msgNum: 1), in: context)
+        router.routeIncomingMessage(incoming(from: alice, device: aliceDevice, msgNum: 0))
+        router.routeIncomingMessage(incoming(from: bob, device: bobDevice, msgNum: 0))
+        router.routeIncomingMessage(incoming(from: bob, device: bobDevice, msgNum: 1))
 
         XCTAssertEqual(queuedInCore(aliceDevice), 1)
         XCTAssertEqual(queuedInCore(bobDevice), 2)
@@ -233,7 +226,7 @@ final class SessionQueueWiringTests: XCTestCase {
         let peer = UUID().uuidString
 
         let message = incoming(from: peer, device: nil, msgNum: 0)
-        router.routeIncomingMessage(message, in: context)
+        router.routeIncomingMessage(message)
 
         XCTAssertTrue(delegate.openRequests.isEmpty, "no open is asked for a device nobody named")
         XCTAssertTrue(PersistentACKStore.shared.isProcessed(message.id), "refused and recorded")
@@ -253,7 +246,7 @@ final class SessionQueueWiringTests: XCTestCase {
     /// `receivedDecryptionError`, is built the same way, from the envelope's account.
     func testEveryAddressHandedToTheDelegateNamesAnAccount() {
         let queued = UUID().uuidString
-        router.routeIncomingMessage(incoming(from: queued, device: deviceId(), msgNum: 0), in: context)
+        router.routeIncomingMessage(incoming(from: queued, device: deviceId(), msgNum: 0))
 
         XCTAssertEqual(delegate.openAddresses.map(\.account), [queued],
                        "the open path did not run — everything below would read an empty list")

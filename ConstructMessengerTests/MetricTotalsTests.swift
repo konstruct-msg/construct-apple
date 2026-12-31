@@ -27,13 +27,13 @@ final class MetricTotalsTests: XCTestCase {
     /// a 200-slot buffer over thirty times — a single `confirm_hold_overflow` in the middle of it
     /// was unreadable by the time the run ended.
     func testRareSignalSurvivesAHighVolumeNeighbour() {
-        for _ in 0..<250 { PerformanceMetrics.shared.record(.duplicateAfterAckCheck) }
+        for _ in 0..<250 { PerformanceMetrics.shared.record(.redeliverySkippedBeforeUnseal) }
         PerformanceMetrics.shared.record(.confirmHoldOverflow)
-        for _ in 0..<250 { PerformanceMetrics.shared.record(.duplicateAfterAckCheck) }
+        for _ in 0..<250 { PerformanceMetrics.shared.record(.redeliverySkippedBeforeUnseal) }
 
         XCTAssertEqual(PerformanceMetrics.shared.count(event: .confirmHoldOverflow), 1,
                        "the rare signal was evicted by its noisy neighbour")
-        XCTAssertEqual(PerformanceMetrics.shared.count(event: .duplicateAfterAckCheck), 500,
+        XCTAssertEqual(PerformanceMetrics.shared.count(event: .redeliverySkippedBeforeUnseal), 500,
                        "counts must not saturate at the ring buffer's capacity")
     }
 
@@ -88,26 +88,26 @@ final class MetricTotalsTests: XCTestCase {
                        "token_wallet_wait=4(served=3,timeout=1)")
     }
 
-    /// The other half of the same rule. `duplicate_after_ack_check` labels with `msgNum=`, so a
+    /// The other half of the same rule. `duplicate_after_ack_check` labelled with `msgNum=`, so a
     /// per-label map would grow for as long as the run does and read as noise at the end of it —
     /// the 2026-08-04 figure was 6296 records. The cardinality decides, not a list kept by hand.
     func testIdentifierLabelsCollapseToThePlainTotal() {
         for msgNum in 0..<40 {
-            PerformanceMetrics.shared.record(.duplicateAfterAckCheck, label: "msgNum=\(msgNum)")
+            PerformanceMetrics.shared.record(.redeliverySkippedBeforeUnseal, label: "msgNum=\(msgNum)")
         }
 
         XCTAssertEqual(PerformanceMetrics.shared.changedSignalsSummary(),
-                       "duplicate_after_ack_check=40")
+                       "redelivery_skipped_before_unseal=40")
     }
 
     /// Volume first, so the denominators lead: a failure count with no traffic count beside it is
     /// how `chunk_reassembly_incomplete` read as eleven losses for a photo that arrived intact.
     func testSummaryLeadsWithTheBusiestEvent() {
         PerformanceMetrics.shared.record(.confirmHoldOverflow)
-        for _ in 0..<3 { PerformanceMetrics.shared.record(.duplicateAfterAckCheck) }
+        for _ in 0..<3 { PerformanceMetrics.shared.record(.redeliverySkippedBeforeUnseal) }
 
         let summary = PerformanceMetrics.shared.changedSignalsSummary()
 
-        XCTAssertEqual(summary, "duplicate_after_ack_check=3 confirm_hold_overflow=1")
+        XCTAssertEqual(summary, "redelivery_skipped_before_unseal=3 confirm_hold_overflow=1")
     }
 }

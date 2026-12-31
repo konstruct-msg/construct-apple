@@ -24,27 +24,31 @@ struct DesktopRootView: View {
     @Environment(AuthViewModel.self) private var authViewModel
     @Environment(ChatsViewModel.self) private var chatsViewModel
     @Environment(DeepLinkHandler.self) private var deepLinkHandler
+    @Environment(AccountRecoveryViewModel.self) private var recoveryViewModel
     @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.commandBridge) private var commandBridge
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    @AppStorage("appTheme") private var appTheme: AppTheme = .dark
     @AppStorage(OrientationStore.completedUserIdsKey) private var orientationCompletedUserIds = ""
 
     @State private var showAddContact = false
-    /// The recovery key, offered once right after the first orientation — same as iOS
-    /// `ContentView`. Contacts wait on it (`RecoveryGated`), so this is where it is asked for
-    /// before anyone reaches for an invite.
+    /// The recovery setup, shown after the first orientation only when the key could not be made
+    /// silently — same as iOS `ContentView`. Everyone else gets the key without a screen and
+    /// copies the phrase later from Security (`RecoveryKeyProvisioner`,
+    /// `decisions/recovery-key-backup-is-deferred-not-skipped.md`). Until 2026-10-21 Desktop
+    /// never made the key, so a new account met the full setup before its first invite.
     @State private var showingRecoveryPrompt = false
     /// Read again when the recovery sheet closes: `AccountAddress` is not observable.
     @State private var hasAccountAddress = AccountAddress.own() != nil
     @State private var callManager = CallManager.shared
-    @State private var showReceiveHistorySync = false
     /// Why the store is not open, or nil (`LocalRepositories.storeFailure`): read at launch, after
     /// a retry, and whenever the store is replaced.
     @State private var storeFailure = LocalRepositories.storeFailure
-    @State private var historySyncPendingDeviceId: String? = nil
+
+    private var root: AppRoot {
+        authViewModel.root(storeFailure: storeFailure, orientationCompleted: orientationCompletedForCurrentUser)
+    }
 
     private var orientationCompletedForCurrentUser: Bool {
         OrientationStore.isCompleted(
@@ -53,33 +57,57 @@ struct DesktopRootView: View {
         )
     }
 
+    private func provisionRecoveryKey(promptIfNeeded: Bool) async {
+        guard let userId = authViewModel.currentUserId ?? AuthSessionManager.shared.currentUserId else {
+            return
+        }
+        let outcome = await RecoveryKeyProvisioner.shared.ensureKey(userId: userId)
+        if outcome == .provisioned { await recoveryViewModel.refreshStatus() }
+        if promptIfNeeded, outcome.opensSetup, AccountAddress.own() == nil { showingRecoveryPrompt = true }
+        hasAccountAddress = AccountAddress.own() != nil
+    }
+
     var body: some View {
         Group {
-            if storeFailure != nil {
-                // Before anything else: no screen of the app runs on a store that is not open.
+            switch root {
+            case .storeUnreadable:
                 NavigationStack {
                     KeysRecoveryView(reason: .storeUnreadable) {
                         storeFailure = LocalRepositories.openAppStoreIfNeeded()
                     }
                 }
                 .environment(authViewModel)
-            } else if authViewModel.hasRegisteredDeviceKeys == nil {
+            case .storeTooNew:
+                StoreTooNewView()
+            case .receiveHistory:
+                // The whole window, not a banner over it: right after a link nothing else here is
+                // usable yet, and until 2026-10-25 the banner sat over the onboarding screen it
+                // had not replaced. Wi-Fi waits here; a file and Skip are the ways out.
+                NavigationStack {
+                    HistoryTransferOfferView(
+                        userId: authViewModel.currentUserId ?? "",
+                        localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
+                        onFinish: {
+                            authViewModel.clearDeviceLinkPhase()
+                            authViewModel.refreshDeviceKeyState()
+                        }
+                    )
+                }
+            case .splash:
                 SplashView()
-            } else if authViewModel.deviceKeysUnavailable {
+            case .keysUnavailable:
                 // A screen of its own, so it brings the stack its title needs.
                 NavigationStack { KeysRecoveryView() }
                     .environment(authViewModel)
-            } else if authViewModel.deviceDeregistered {
+            case .deregistered:
                 // Server rejected this device as unregistered — recover, don't wipe silently.
                 NavigationStack { KeysRecoveryView(reason: .deviceDeregistered) }
                     .environment(authViewModel)
-            } else if authViewModel.isAuthenticated || authViewModel.hasRegisteredDeviceKeys == true {
-                if orientationCompletedForCurrentUser {
-                    mainContent
-                } else {
-                    OrientationView(openSynapsOnFinish: true)
-                }
-            } else {
+            case .main:
+                mainContent
+            case .orientation:
+                OrientationView(openSynapsOnFinish: true)
+            case .onboarding:
                 OnboardingView()
                     .environment(authViewModel)
                     .onDisappear {
@@ -88,16 +116,23 @@ struct DesktopRootView: View {
             }
         }
         .errorToast()
-        .preferredColorScheme(appTheme.colorScheme)
+        .desktopTheme()
         // The People window outlives a sign-out and its @FetchRequest keeps faults into the store
         // that was just replaced; the next redraw raises. Close it with the data it was showing.
         .onReceive(NotificationCenter.default.publisher(for: .localStoreReplaced).receive(on: DispatchQueue.main)) { _ in
             dismissWindow(id: DesktopWindowID.synaps)
             storeFailure = LocalRepositories.storeFailure
         }
-        .onChange(of: orientationCompletedForCurrentUser) { _, completed in
-            if completed, AccountAddress.own() == nil {
-                showingRecoveryPrompt = true
+        .onChange(of: root) { old, new in
+            if AppRoot.mayOfferRecoverySetup(from: old, to: new) {
+                Task { await provisionRecoveryKey(promptIfNeeded: true) }
+            }
+        }
+        // Every launch of a signed-in account: one registered before this got its key here, and
+        // an upload that never got an answer is retried. Never prompts.
+        .task(id: authViewModel.isAuthenticated && orientationCompletedForCurrentUser) {
+            if authViewModel.isAuthenticated && orientationCompletedForCurrentUser {
+                await provisionRecoveryKey(promptIfNeeded: false)
             }
         }
         .onChange(of: showingRecoveryPrompt) { _, showing in
@@ -107,6 +142,7 @@ struct DesktopRootView: View {
             RecoveryGateView(reason: .afterRegistration).sheetNavigation(closes: false)
                 .frame(minWidth: 460, minHeight: 560)
         }
+        .background(ChatWindowMark())
         .onAppear {
             authViewModel.refreshDeviceKeyState()
             chatsViewModel.setContext(viewContext)
@@ -143,7 +179,7 @@ struct DesktopRootView: View {
             handleDeepLink(newDeepLink)
         }
         .onOpenURL { url in
-            Log.info("DesktopRootView: Received URL via onOpenURL: \(url.absoluteString)", category: "DeepLink")
+            Log.info("DesktopRootView: Received URL via onOpenURL: \(Log.link(url))", category: "DeepLink")
             let result = deepLinkHandler.handleURL(url)
             Log.info("DesktopRootView: Deep link handling result: \(result)", category: "DeepLink")
         }
@@ -152,30 +188,6 @@ struct DesktopRootView: View {
         }
         .onChange(of: chatsViewModel.totalUnreadCount) { _, count in
             NSApplication.shared.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
-        }
-        .onChange(of: authViewModel.deviceLinkPhase) { _, phase in
-            Log.info("Desktop deviceLinkPhase → \(phase)", category: "DeviceLink")
-            if case .historySyncReceive(let pendingId) = phase {
-                historySyncPendingDeviceId = pendingId
-                showReceiveHistorySync = true
-            }
-        }
-        .overlay(alignment: .top) {
-            if showReceiveHistorySync {
-                // Banner, not a sheet (desktop-interaction-is-not-ios): the window stays usable
-                // while the person decides. Wi-Fi opens the receive view; file uses the importer.
-                HistoryTransferOfferView(
-                    userId: authViewModel.currentUserId ?? "",
-                    localDeviceId: KeychainManager.shared.loadDeviceID() ?? "",
-                    onFinish: {
-                        authViewModel.clearDeviceLinkPhase()
-                        historySyncPendingDeviceId = nil
-                        showReceiveHistorySync = false
-                    }
-                )
-                .frame(maxHeight: 360)
-                .background(Color.CT.bg)
-            }
         }
     }
 
@@ -187,6 +199,7 @@ struct DesktopRootView: View {
         commandBridge.onFocusSearch     = { focusSidebarSearch() }
         commandBridge.onFind            = { findInCurrentContext() }
         commandBridge.onOpenPeople      = { openWindow(id: DesktopWindowID.synaps) }
+        commandBridge.onOpenCalls       = { openWindow(id: DesktopWindowID.calls) }
         commandBridge.onSelectNext      = {
             NotificationCenter.default.post(name: .desktopSelectNextChat, object: nil)
         }
@@ -239,11 +252,24 @@ struct DesktopRootView: View {
                 .navigationSplitViewColumnWidth(min: 230, ideal: 280, max: 360)
         } detail: {
             detailPane
+                // Under the window toolbar, over whichever chat or empty state is open.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    NowPlayingBanner { source in
+                        if ChatOnScreen.shared.bring(source.message) { chatsViewModel.chatToOpen = source.chatId }
+                    }
+                }
+                // The call, while it holds the microphone — above the media banner.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if CallsFeature.isEnabled {
+                        DesktopCallBar(model: DesktopCallModel.shared) {
+                            openWindow(id: DesktopWindowID.call)
+                        }
+                    }
+                }
         }
         .navigationSplitViewStyle(.balanced)
         .background(Color.CT.bg)
-        .toolbarBackground(Color.CT.bg, for: .windowToolbar)
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        .modifier(DesktopWindowBar())
         .tint(Color.CT.accent)
 
         let decorated = splitView
@@ -251,25 +277,26 @@ struct DesktopRootView: View {
             .onReceive(NotificationCenter.default.publisher(for: .openSynapsTab)) { _ in
                 openWindow(id: DesktopWindowID.synaps)
             }
-            // Incoming call banner — bottom-center
-            .overlay(alignment: .bottom) {
+            // Incoming call panel — top-trailing, over everything
+            .overlay(alignment: .topTrailing) {
                 if CallsFeature.isEnabled, case .incoming(let session) = callManager.state {
-                    DesktopIncomingCallView(session: session)
+                    DesktopIncomingCallPanel(session: session)
                         .zIndex(100)
-                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isIncomingState)
                 }
             }
-            // In-call controls strip — bottom-right
-            .overlay(alignment: .bottomTrailing) {
-                if CallsFeature.isEnabled, isActiveOrConnecting, let session = activeCallSession {
-                    DesktopInCallView(
-                        session: session,
-                        isConnecting: isConnectingState,
-                        endReason: callEndReason
-                    )
-                    .zIndex(100)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isActiveOrConnecting)
-                }
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isIncomingState)
+            .onChange(of: callManager.state, initial: true) { _, state in
+                syncCall(state: state, quality: callManager.callQuality)
+            }
+            .onChange(of: StudioScreenPresenter.shared.renderer != nil) { _, shown in
+                if shown { openWindow(id: DesktopWindowID.studioScreen) }
+            }
+            .onChange(of: callManager.callQuality) { _, quality in
+                syncCall(state: callManager.state, quality: quality)
+            }
+            // Studio on or off changes what opens the microphone (talkback).
+            .onChange(of: callManager.studioIsOn) { _, _ in
+                DesktopCallModel.shared.applyMicrophone()
             }
             // Add Contact sheet (⌘⌥N)
             .sheet(isPresented: $showAddContact) {
@@ -303,7 +330,8 @@ struct DesktopRootView: View {
                 // SwiftUI reuses the node: the model still points at whichever chat was opened
                 // first, and clicking a different row changes nothing on screen. iOS never hit this
                 // because it pushes onto a NavigationStack, where every push is a new identity.
-                .id(chatId)
+                // The account at the other end is part of it (`ChatContinuation`).
+                .id(conversation)
                 .onDrop(of: [.image, .fileURL], isTargeted: nil) { providers in
                     handleDrop(providers: providers)
                 }
@@ -335,8 +363,11 @@ struct DesktopRootView: View {
     private var emptyStateTitle: some View {
         Text(NSLocalizedString("construct_title", comment: ""))
             .font(CTFont.headline)
+            .tracking(1.5)
             .foregroundStyle(Color.CT.text)
             .lineLimit(1)
+            // Off the sidebar's divider: the item has no glass of its own to keep it away.
+            .padding(.leading, CTSpace.m)
     }
 
     private var sidebarPane: some View {
@@ -344,26 +375,36 @@ struct DesktopRootView: View {
             .environment(chatsViewModel)
             .background(Color.CT.bg)
             .navigationTitle(NSLocalizedString("chats", comment: ""))
-            .safeAreaInset(edge: .bottom, spacing: 0) { synapsesBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) { windowsBar }
     }
 
     /// The door to Synapses, under the chats — where iOS keeps its tab, with the tab's symbol
     /// and name. Synapses stays its own window (D2); until 2026-10-13 the door was an unlabeled
     /// `person.2` in the sidebar's title bar, a symbol iOS uses nowhere for it.
-    private var synapsesBar: some View {
+    /// Recent calls beside it, with the iOS tab's symbol and name (2026-10-29).
+    private var windowsBar: some View {
+        HStack(spacing: CTLayout.edgePad) {
+            windowDoor("synapses", symbol: "circle.grid.cross", id: DesktopWindowID.synaps)
+            if CallsFeature.isEnabled {
+                windowDoor("calls_recents", symbol: "phone", id: DesktopWindowID.calls)
+            }
+        }
+        .padding(.horizontal, CTLayout.edgePad)
+        .padding(.vertical, CTLayout.navVPad)
+        .ctBorderTop()
+    }
+
+    private func windowDoor(_ title: String, symbol: String, id: String) -> some View {
         Button {
-            openWindow(id: DesktopWindowID.synaps)
+            openWindow(id: id)
         } label: {
-            Label(NSLocalizedString("synapses", comment: ""), systemImage: "circle.grid.cross")
+            Label(NSLocalizedString(title, comment: ""), systemImage: symbol)
                 .font(CTFont.body)
                 .foregroundStyle(Color.CT.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, CTLayout.edgePad)
-        .padding(.vertical, CTLayout.navVPad)
-        .ctBorderTop()
     }
 
     // MARK: - Call state helpers
@@ -373,31 +414,15 @@ struct DesktopRootView: View {
         return false
     }
 
-    private var isActiveOrConnecting: Bool {
-        switch callManager.state {
-        case .dialing, .active, .connecting, .ringing, .ended: return true
-        default: return false
+    /// Feed the call model and open the call window when a call starts here or is answered.
+    private func syncCall(state: CallState, quality: CallQuality) {
+        guard CallsFeature.isEnabled else { return }
+        let before = DesktopCallModel.shared.phase
+        DesktopCallModel.shared.sync(state: state, quality: quality)
+        let after = DesktopCallModel.shared.phase
+        if before?.isLive != true, after?.isLive == true {
+            openWindow(id: DesktopWindowID.call)
         }
-    }
-
-    private var isConnectingState: Bool {
-        switch callManager.state {
-        case .dialing, .connecting, .ringing: return true
-        default: return false
-        }
-    }
-
-    private var activeCallSession: CallSession? {
-        switch callManager.state {
-        case .dialing(let s), .active(let s), .connecting(let s), .ringing(let s): return s
-        case .ended(let s, _): return s
-        default: return nil
-        }
-    }
-
-    private var callEndReason: CallEndReason? {
-        if case .ended(_, let reason) = callManager.state { return reason }
-        return nil
     }
 
     // MARK: - Drag & Drop into chat
@@ -405,9 +430,9 @@ struct DesktopRootView: View {
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
         var handled = false
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier("public.image") {
-                provider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
-                    guard let data, let image = NSImage(data: data) else { return }
+            if let type = DroppedPicture.preferredType(of: provider) {
+                provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    guard let data, let image = DroppedPicture(data: data) else { return }
                     DispatchQueue.main.async {
                         // Push dropped image to ChatView via ChatsViewModel
                         chatsViewModel.pendingDroppedImage = image
@@ -447,6 +472,50 @@ struct DesktopRootView: View {
             Log.info("DesktopRootView: Opening chat from deep link: \(chatId)", category: "DeepLink")
             chatsViewModel.chatToOpen = chatId
             deepLinkHandler.deepLink = nil
+        }
+    }
+}
+
+// MARK: - Window bar
+
+/// The window toolbar over the chat, and over the cloud in Synapses. On macOS 26 it has no fill of its own: its buttons are glass
+/// and the transcript scrolls under them, out of `DesktopBarFade`. A fill here is what turned the
+/// glass off until 2026-12-22. The system's own scroll edge is not used: on macOS it is a lighter
+/// band with a line under it, with `.soft` too. Before macOS 26 there is no glass, so the bar keeps
+/// the window's ground.
+struct DesktopWindowBar: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
+            content
+                .toolbarBackground(Color.CT.bg, for: .windowToolbar)
+                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        }
+    }
+}
+
+/// The top edge of what scrolls or pans under the toolbar: it fades into the window's ground
+/// before it reaches the toolbar's buttons. Measured from the top of the window, under the call bar and the banners.
+struct DesktopBarFade: View {
+    /// The unified toolbar (52 pt) and the stretch below it where a message starts to fade.
+    private static let height: CGFloat = 72
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            LinearGradient(
+                stops: [
+                    .init(color: Color.CT.bg, location: 0),
+                    .init(color: Color.CT.bg.opacity(0.92), location: 0.55),
+                    .init(color: Color.CT.bg.opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: Self.height)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

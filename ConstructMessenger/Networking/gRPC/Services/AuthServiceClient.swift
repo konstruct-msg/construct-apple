@@ -7,7 +7,7 @@
 
 import Foundation
 import GRPCCore
-import GRPCNIOTransportHTTP2
+import GRPCNIOTransportHTTP2TransportServices
 
 // Defined here as AuthAPI.swift is removed
 struct ChallengeResponse: Codable {
@@ -112,40 +112,16 @@ final class AuthServiceClient: Sendable {
         }
     }
 
-    // MARK: - Refresh Token (replaces AuthAPI.refreshToken)
-
-    func refreshToken(refreshToken: String, deviceId: String = "", allowAuthRetry: Bool = false) async throws -> AuthResponse {
-        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.refreshToken, allowAuthRetry: allowAuthRetry) { grpcClient in
-            let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
-
-            var request = Shared_Proto_Services_V1_RefreshTokenRequest()
-            request.refreshToken = refreshToken
-            if !deviceId.isEmpty {
-                request.deviceID = deviceId
-            }
-
-            let response = try await authClient.refreshToken(
-                request: .init(message: request)
-            )
-
-            return AuthResponse(
-                userId: "",
-                accessToken: response.accessToken,
-                refreshToken: response.hasRefreshToken ? response.refreshToken : refreshToken,
-                expiresAt: response.expiresAt,
-                expiresIn: nil
-            )
-        }
-    }
-
     // MARK: - Logout (replaces AuthAPI.logout)
 
-    func logout(allDevices: Bool = false) async throws {
+    /// Signs this device out. `all_devices` is left unset: other devices are taken out by the
+    /// primary device, one `RevokeDevice` each (vault decisions/access-renews-by-device-signature
+    /// п. 5); the flag never took them out.
+    func logout() async throws {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.logout) { grpcClient in
             let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_LogoutRequest()
-            request.allDevices = allDevices
             // Include the current access token so the server can add its JTI to the
             // Redis blocklist, preventing the token from being used for up to its 24h TTL.
             // Falls back to empty string if the token was already removed from Keychain
@@ -171,14 +147,15 @@ final class AuthServiceClient: Sendable {
         let fingerprint: String
     }
 
-    func setRecoveryKey(publicKey: Data, signature: Data, timestamp: Int64) async throws -> RecoveryKeyResult {
+    /// Sets the hybrid recovery key, or upgrades the account's Ed25519 key to it.
+    func setRecoveryKey(_ signed: RecoveryKey.Signed) async throws -> RecoveryKeyResult {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.recovery) { grpcClient in
             let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_SetRecoveryKeyRequest()
-            request.recoveryPublicKey = publicKey
-            request.setupSignature = signature
-            request.timestamp = timestamp
+            request.recoveryPublicKey = signed.publicKey
+            request.setupSignature = signed.signature
+            request.timestamp = signed.timestamp
 
             let response = try await authClient.setRecoveryKey(
                 request: .init(message: request)
@@ -193,6 +170,9 @@ final class AuthServiceClient: Sendable {
         let isSetup: Bool
         let fingerprint: String?
         let lastUsedAt: Int64?
+        /// The key has its ML-DSA-65 half. An account set up before construct-core 0.59.0 has
+        /// not, until the phrase is entered once on some device (`AccountRecoveryViewModel`).
+        let isHybrid: Bool
     }
 
     func getRecoveryStatus() async throws -> RecoveryStatus {
@@ -205,17 +185,18 @@ final class AuthServiceClient: Sendable {
             return RecoveryStatus(
                 isSetup: response.isSetup,
                 fingerprint: response.hasFingerprint ? response.fingerprint : nil,
-                lastUsedAt: response.hasLastUsedAt ? response.lastUsedAt : nil
+                lastUsedAt: response.hasLastUsedAt ? response.lastUsedAt : nil,
+                isHybrid: response.isHybrid
             )
         }
     }
 
     // MARK: - Recover Account
 
+    /// `claim` must name `deviceId` and `publicKeys`' verifying and identity keys: the server
+    /// checks the signature over exactly these.
     func recoverAccount(
-        identifier: String,
-        challenge: String,
-        recoverySignature: Data,
+        claim: RecoveryKey.Signed,
         deviceId: String,
         deviceName: String,
         publicKeys: Shared_Proto_Services_V1_DevicePublicKeys
@@ -230,9 +211,12 @@ final class AuthServiceClient: Sendable {
             newDevice.publicKeys = publicKeys
 
             var request = Shared_Proto_Services_V1_RecoverAccountRequest()
-            request.identifier = identifier
-            request.challenge = challenge
-            request.recoverySignature = recoverySignature
+            // No identifier: the account is the one this key belongs to (vault decision
+            // `the-phrase-alone-names-the-account`).
+            // The hybrid claim; `challenge` (the legacy one) stays empty.
+            request.recoveryPublicKey = claim.publicKey
+            request.timestamp = claim.timestamp
+            request.recoverySignature = claim.signature
             request.newDevice = newDevice
 
             let response = try await authClient.recoverAccount(
@@ -268,6 +252,68 @@ final class AuthServiceClient: Sendable {
         }
     }
 
+    /// What became of a link token this device issued (Flow A).
+    enum DeviceLinkResult: Equatable, Sendable {
+        case pending
+        /// A device linked with the token; `linkKeyProof` is empty from a client that predates
+        /// device certificates.
+        case confirmed(deviceId: String, linkKeyProof: Data)
+        case expired
+    }
+
+    func getDeviceLinkResult(linkToken: String) async throws -> DeviceLinkResult {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.initiateDeviceLink) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_GetDeviceLinkResultRequest()
+            request.linkToken = linkToken
+            let response = try await deviceClient.getDeviceLinkResult(request: .init(message: request))
+            switch response.status {
+            case .confirmed: return .confirmed(deviceId: response.deviceID, linkKeyProof: response.linkKeyProof)
+            case .pending: return .pending
+            default: return .expired
+            }
+        }
+    }
+
+    /// Publish the certificate by which this device vouches for `subjectDeviceId`, a device of
+    /// the same account. The server stores it beside that device's bundle; peers verify it.
+    func publishDeviceCertificate(subjectDeviceId: String, certificate: Data) async throws {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.revokeDevice) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_PublishDeviceCertificateRequest()
+            request.subjectDeviceID = subjectDeviceId
+            request.certificate = certificate
+            _ = try await deviceClient.publishDeviceCertificate(request: .init(message: request)) {
+                try $0.message
+            }
+        }
+    }
+
+    /// The account's first key, or more of what belongs to the one it has.
+    func publishAccountKey(_ upload: Shared_Proto_Services_V1_AccountKeyUpload) async throws {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.revokeDevice) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_PublishAccountKeyRequest()
+            request.upload = upload
+            _ = try await deviceClient.publishAccountKey(request: .init(message: request)) {
+                try $0.message
+            }
+        }
+    }
+
+    /// The account's next key, signed by its phrase. The server takes off every device it does not
+    /// name; the same one sent again is answered as the first time.
+    func replaceAccountKey(_ upload: Shared_Proto_Services_V1_AccountKeyUpload) async throws {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.revokeDevice) { grpcClient in
+            let deviceClient = Shared_Proto_Services_V1_DeviceService.Client(wrapping: grpcClient)
+            var request = Shared_Proto_Services_V1_ReplaceAccountKeyRequest()
+            request.upload = upload
+            _ = try await deviceClient.replaceAccountKey(request: .init(message: request)) {
+                try $0.message
+            }
+        }
+    }
+
     // MARK: - Device Linking (Device B: new device, no JWT required)
 
     struct ConfirmLinkResult {
@@ -281,7 +327,9 @@ final class AuthServiceClient: Sendable {
     /// Device B calls this after scanning the QR code.
     /// Sends the new device's public keys; receives JWT for the new device.
     /// Does NOT require an existing JWT (`allowAuthRetry: false`).
-    func confirmDeviceLink(linkToken: String, deviceId: String, publicKeys: Shared_Proto_Services_V1_DevicePublicKeys) async throws -> ConfirmLinkResult {
+    /// `linkKeyProof`: the answer to the secret in the old device's QR (`deviceLinkKeyProof`), so
+    /// the old device can vouch for these keys; empty when the QR carried no secret.
+    func confirmDeviceLink(linkToken: String, deviceId: String, publicKeys: Shared_Proto_Services_V1_DevicePublicKeys, linkKeyProof: Data) async throws -> ConfirmLinkResult {
         return try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.confirmDeviceLink, allowAuthRetry: false) { grpcClient in
             let linkClient = Shared_Proto_Services_V1_DeviceLinkService.Client(wrapping: grpcClient)
 
@@ -289,6 +337,7 @@ final class AuthServiceClient: Sendable {
             request.linkToken = linkToken
             request.deviceID = deviceId
             request.publicKeys = publicKeys
+            request.linkKeyProof = linkKeyProof
 
             let response = try await linkClient.confirmDeviceLink(
                 request: .init(message: request)
@@ -402,6 +451,9 @@ final class AuthServiceClient: Sendable {
                 request: .init(message: request)
             )
         }
+        // Our own device set just changed; without this the sender-sync fan-out kept the revoked
+        // device for the rest of the cache's hour.
+        await MultiDeviceSendCoordinator.shared.invalidateOwnDeviceCache()
     }
 
     // MARK: - Device Join Request (Flow B: Desktop submits; phone approves)
@@ -434,58 +486,52 @@ final class AuthServiceClient: Sendable {
         }
     }
 
-    /// Called by the phone when it scans the TUI's "link-to-me" QR and the user confirms.
-    /// Sends `ApproveJoinRequest` to the server; the server issues tokens and stores them
-    /// keyed by `pendingId` for the TUI to poll via `checkDeviceLinkStatus`.
-    func approveDeviceJoinRequest(
-        pendingId: String,
-        newDeviceId: String,
-        newDevicePublicKey: String,
-        newDeviceName: String,
-        newDevicePlatform: String
-    ) async throws {
+    /// Called by the phone when it scanned a new device's "link-to-me" QR and the user confirmed.
+    /// The new device polls `joinRequestStatus` and signs in with its own key. `approverProof`: our
+    /// answer to the secret in its QR, which the server hands on; nil when the QR had none.
+    func approveDeviceJoinRequest(pendingId: String, approverProof: Data?) async throws {
         try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.authenticateDevice) { grpcClient in
             let authClient = Shared_Proto_Services_V1_AuthService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_ApproveJoinRequestRequest()
             request.pendingDeviceID = pendingId
             request.cryptoSuite = "Curve25519+Ed25519"
+            if let approverProof { request.approverProof = approverProof }
 
             _ = try await authClient.approveJoinRequest(request: .init(message: request))
         }
     }
 
-    /// Called by the new device (TUI) to poll for credentials approved by the phone.
-    /// Returns `nil` while still pending; returns `ConfirmLinkResult` when approved.
-    /// Throws on network errors; caller should continue polling on transient failures.
-    func checkDeviceLinkStatus(pendingId: String) async throws -> ConfirmLinkResult? {
-        return try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.confirmDeviceLink, allowAuthRetry: false) { grpcClient in
+    /// Called by the new device while its QR is shown: the number of the request's status, for the
+    /// core's `DeviceJoinWait`, and the approving device's answer to our secret, empty until there is
+    /// one. The tokens come from `signInAsJoinedDevice`.
+    func joinRequestStatus(pendingId: String) async throws -> (status: Int32, approverProof: Data) {
+        try await GRPCChannelManager.shared.performRPC(timeout: GRPCTimeouts.confirmDeviceLink, allowAuthRetry: false) { grpcClient in
             let linkClient = Shared_Proto_Services_V1_DeviceLinkService.Client(wrapping: grpcClient)
 
             var request = Shared_Proto_Services_V1_CheckJoinRequestStatusRequest()
             request.pendingDeviceID = pendingId
 
             let response = try await linkClient.checkJoinRequestStatus(request: .init(message: request))
-
-            switch response.status {
-            case .approved:
-                guard response.hasTokens else { return nil }
-                let t = response.tokens
-                return ConfirmLinkResult(
-                    userId: t.userID,
-                    accessToken: t.accessToken,
-                    refreshToken: t.refreshToken,
-                    expiresAt: t.expiresAt,
-                    veilBridgeCert: t.hasVeilBridgeCert ? t.veilBridgeCert : nil
-                )
-            case .rejected:
-                throw DeviceLinkError.rejected
-            case .expired:
-                throw DeviceLinkError.expired
-            default:
-                return nil // .pending
-            }
+            return (Int32(response.status.rawValue), response.approverProof)
         }
+    }
+
+    /// `AuthenticateDevice` under the key this device asked to join with. Saves nothing.
+    func signInAsJoinedDevice(deviceId: String) async throws -> ConfirmLinkResult {
+        let timestamp = Int64(Date().timeIntervalSince1970)
+        let response = try await authenticateDevice(
+            deviceId: deviceId,
+            timestamp: timestamp,
+            signature: try CryptoManager.shared.signWithDeviceKey(deviceSignInMessage(deviceId: deviceId, timestamp: timestamp))
+        )
+        return ConfirmLinkResult(
+            userId: response.userId,
+            accessToken: response.accessToken,
+            refreshToken: response.refreshToken,
+            expiresAt: response.expiresAt ?? timestamp,
+            veilBridgeCert: response.veilBridgeCert
+        )
     }
 
     func getSenderCertificate() async throws -> Shared_Proto_Services_V1_GetSenderCertificateResponse {
@@ -517,5 +563,14 @@ final class AuthServiceClient: Sendable {
             request.bundleCiphertext = ciphertext
             _ = try await authClient.storeRecoveryBundle(request: .init(message: request))
         }
+    }
+}
+
+extension AuthServiceClient.LinkedDevice {
+    /// Whether this device may take the others out of the account: only the primary may, as the
+    /// server holds it (`RevokeDevice` from a linked device is `PERMISSION_DENIED`; vault
+    /// decisions/access-renews-by-device-signature п. 5). A list without this device in it says no.
+    static func mayRemoveOthers(_ devices: [AuthServiceClient.LinkedDevice]) -> Bool {
+        devices.first(where: \.isCurrent)?.isPrimary == true
     }
 }

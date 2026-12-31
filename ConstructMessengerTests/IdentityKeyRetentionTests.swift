@@ -22,7 +22,6 @@
 
 import XCTest
 import CoreData
-import CryptoKit
 @testable import Construct_Messenger
 
 @MainActor
@@ -35,19 +34,16 @@ final class IdentityKeyRetentionTests: XCTestCase {
     private let fetchedKey = Data(repeating: 0xA1, count: 32)
     private let pinnedKey = Data(repeating: 0xB2, count: 32)
 
-    override func setUpWithError() throws {
-        try super.setUpWithError()
+    override func setUp() async throws {
+        try await super.setUp()
         container = PersistenceController(inMemory: true).container
         LocalRepositories.useContactsForTesting(container)
-        // The certificate verdict is the core's; unit tests do not start CryptoManager's.
-        StealthSenderService.shared.verdictCoreForTesting = try makeTestDevice().core
     }
 
-    override func tearDown() {
-        StealthSenderService.shared.verdictCoreForTesting = nil
+    override func tearDown() async throws {
         LocalRepositories.useContactsForTesting(nil)
         container = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     @discardableResult
@@ -113,8 +109,8 @@ final class IdentityKeyRetentionTests: XCTestCase {
 
     // MARK: - An incoming envelope must not mint a row
 
-    /// The resurrection. Delete a contact, and the server keeps replaying their backlog
-    /// (`since_cursor` is not honoured); every replayed sealed envelope reached this method
+    /// The resurrection. Delete a contact, and their backlog came back on every reconnect (a
+    /// stalled cursor — decisions/stream-cursor-stall-anatomy); every replayed sealed envelope reached this method
     /// through `pinIdentity`, and each one put the row back. `IK_PIN[row_created] …
     /// source=sealed_cert` on device, 2026-08-19 — the user deleted the same contact repeatedly
     /// and it returned every time.
@@ -234,32 +230,24 @@ final class IdentityKeyRetentionTests: XCTestCase {
         makeUser(id: peerId)
         XCTAssertNil(storedKey(for: peerId))
 
-        let signingKey = Curve25519.Signing.PrivateKey()
-        StealthSenderService.shared.extraTrustedBundleKeysForTesting = [signingKey.publicKey.rawRepresentation]
-        defer { StealthSenderService.shared.extraTrustedBundleKeysForTesting = [] }
-
-        var cert = Shared_Proto_Core_V1_SenderCertificate()
-        cert.senderUserID = peerId
-        cert.senderDomain = "construct.example"
-        cert.senderIdentityKey = fetchedKey
-        cert.senderDeviceID = deriveDeviceId(identityPublicKey: cert.senderIdentityKey)
-        let now = Int64(Date().timeIntervalSince1970)
-        // Expired past what the relay holds a message for (7 days), so the core calls it expired
-        // rather than still openable.
-        cert.issuedAt = now - 9 * 86_400
-        cert.expiresAt = now - 8 * 86_400
-        let payload = legacyCertPayload(
-            userID: cert.senderUserID, domain: cert.senderDomain, ik: cert.senderIdentityKey,
-            deviceID: cert.senderDeviceID, issued: cert.issuedAt, expires: cert.expiresAt
+        let cert = SenderCertificate(
+            userId: peerId,
+            domain: "construct.example",
+            identityKey: fetchedKey,
+            deviceId: deriveDeviceId(identityPublicKey: fetchedKey),
+            issuedAt: 0,
+            expiresAt: 0,
+            signature: Data(),
+            serverKid: Data(),
+            serverSignatureHybrid: Data()
         )
-        cert.serverSignature = try! signingKey.signature(for: payload)
 
         XCTAssertEqual(
-            StealthSenderService.shared.attest(cert),
+            StealthSenderService.shared.attest(cert, verdict: .expired),
             .unvouched(.expired),
             "expiry still governs delivery trust — we are only pinning the key"
         )
-        StealthSenderService.shared.rememberIdentityFromCertificate(cert)
+        StealthSenderService.shared.rememberIdentityFromCertificate(cert, verdict: .expired)
 
         XCTAssertEqual(storedKey(for: peerId), fetchedKey)
         XCTAssertNotNil(StealthSenderService.recipientIdentityKey(recipientId: peerId))
@@ -268,11 +256,19 @@ final class IdentityKeyRetentionTests: XCTestCase {
     func testUnsignedCert_DoesNotPin() {
         makeUser(id: peerId)
 
-        var cert = Shared_Proto_Core_V1_SenderCertificate()
-        cert.senderUserID = peerId
-        cert.senderIdentityKey = fetchedKey
+        let cert = SenderCertificate(
+            userId: peerId,
+            domain: "",
+            identityKey: fetchedKey,
+            deviceId: "",
+            issuedAt: 0,
+            expiresAt: 0,
+            signature: Data(),
+            serverKid: Data(),
+            serverSignatureHybrid: Data()
+        )
 
-        StealthSenderService.shared.rememberIdentityFromCertificate(cert)
+        StealthSenderService.shared.rememberIdentityFromCertificate(cert, verdict: .badSignature)
 
         XCTAssertNil(storedKey(for: peerId), "an unvouched identity key is not TOFU")
     }
@@ -285,28 +281,22 @@ final class IdentityKeyRetentionTests: XCTestCase {
         makeUser(id: peerId)
         XCTAssertNil(storedKey(for: peerId))
 
-        let signingKey = Curve25519.Signing.PrivateKey()
-        StealthSenderService.shared.extraTrustedBundleKeysForTesting = [signingKey.publicKey.rawRepresentation]
-        defer { StealthSenderService.shared.extraTrustedBundleKeysForTesting = [] }
-
-        var cert = Shared_Proto_Core_V1_SenderCertificate()
-        cert.senderUserID = peerId
-        cert.senderDomain = "construct.example"
-        cert.senderIdentityKey = fetchedKey
-        cert.senderDeviceID = deriveDeviceId(identityPublicKey: cert.senderIdentityKey)
-        let now = Int64(Date().timeIntervalSince1970)
-        cert.issuedAt = now - 60
-        cert.expiresAt = now + 86_400
-        let payload = legacyCertPayload(
-            userID: cert.senderUserID, domain: cert.senderDomain, ik: cert.senderIdentityKey,
-            deviceID: cert.senderDeviceID, issued: cert.issuedAt, expires: cert.expiresAt
+        let cert = SenderCertificate(
+            userId: peerId,
+            domain: "construct.example",
+            identityKey: fetchedKey,
+            deviceId: deriveDeviceId(identityPublicKey: fetchedKey),
+            issuedAt: 0,
+            expiresAt: 0,
+            signature: Data(),
+            serverKid: Data(),
+            serverSignatureHybrid: Data()
         )
-        cert.serverSignature = try! signingKey.signature(for: payload)
 
-        // The precondition of the shortcut in `resolveSender`.
-        XCTAssertEqual(StealthSenderService.shared.attest(cert), .vouched(.signature))
+        // The precondition of the pin in `resolveSender`.
+        XCTAssertEqual(StealthSenderService.shared.attest(cert, verdict: .vouched), .vouched(.signature))
 
-        StealthSenderService.shared.rememberIdentityFromCertificate(cert)
+        StealthSenderService.shared.rememberIdentityFromCertificate(cert, verdict: .vouched)
 
         XCTAssertEqual(storedKey(for: peerId), fetchedKey)
     }
@@ -318,33 +308,25 @@ final class IdentityKeyRetentionTests: XCTestCase {
     func testASecondCertDoesNotOverwriteAPinnedKey() {
         makeUser(id: peerId)
 
-        let signingKey = Curve25519.Signing.PrivateKey()
-        StealthSenderService.shared.extraTrustedBundleKeysForTesting = [signingKey.publicKey.rawRepresentation]
-        defer { StealthSenderService.shared.extraTrustedBundleKeysForTesting = [] }
-
-        func signedCert(identityKey: Data) -> Shared_Proto_Core_V1_SenderCertificate {
-            var cert = Shared_Proto_Core_V1_SenderCertificate()
-            cert.senderUserID = peerId
-            cert.senderDomain = "construct.example"
-            cert.senderIdentityKey = identityKey
-            cert.senderDeviceID = deriveDeviceId(identityPublicKey: cert.senderIdentityKey)
-            let now = Int64(Date().timeIntervalSince1970)
-            cert.issuedAt = now - 60
-            cert.expiresAt = now + 86_400
-            cert.serverSignature = try! signingKey.signature(
-                for: legacyCertPayload(
-                    userID: cert.senderUserID, domain: cert.senderDomain, ik: cert.senderIdentityKey,
-                    deviceID: cert.senderDeviceID, issued: cert.issuedAt, expires: cert.expiresAt
-                )
+        func cert(identityKey: Data) -> SenderCertificate {
+            SenderCertificate(
+                userId: peerId,
+                domain: "construct.example",
+                identityKey: identityKey,
+                deviceId: deriveDeviceId(identityPublicKey: identityKey),
+                issuedAt: 0,
+                expiresAt: 0,
+                signature: Data(),
+                serverKid: Data(),
+                serverSignatureHybrid: Data()
             )
-            return cert
         }
 
-        StealthSenderService.shared.rememberIdentityFromCertificate(signedCert(identityKey: fetchedKey))
+        StealthSenderService.shared.rememberIdentityFromCertificate(cert(identityKey: fetchedKey), verdict: .vouched)
         XCTAssertEqual(storedKey(for: peerId), fetchedKey)
 
         let impostor = Data(repeating: 0xAB, count: 32)
-        StealthSenderService.shared.rememberIdentityFromCertificate(signedCert(identityKey: impostor))
+        StealthSenderService.shared.rememberIdentityFromCertificate(cert(identityKey: impostor), verdict: .vouched)
 
         XCTAssertEqual(storedKey(for: peerId), fetchedKey, "first key wins — this is TOFU, not TOEU")
     }

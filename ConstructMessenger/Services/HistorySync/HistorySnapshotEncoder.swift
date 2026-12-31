@@ -174,6 +174,15 @@ final class HistorySnapshotEncoder {
 
     // MARK: - Message lift
 
+    /// Every media id this device's messages refer to — the lift the encoder plans media from.
+    /// A media-only transfer is let through against these (`HistoryReceiver.expectMedia`); until
+    /// the import runs in the core (decisions/history-transfer-whole-in-the-core.md §3).
+    func referencedMediaIds() throws -> [String] {
+        let chats = try LocalRepositories.chats.chats()
+        let lifted = try liftMessages(peers: Dictionary(chats.map { ($0.id, $0.peerId) }) { a, _ in a })
+        return Array(Set(lifted.flatMap { $0.media.map(\.id) }))
+    }
+
     private struct Lifted {
         let id: String
         let proto: Data
@@ -195,6 +204,10 @@ final class HistorySnapshotEncoder {
     }
 
     private func lift(_ message: MessageRecord, chatPeer: String?) -> Lifted? {
+        // A call's row is not a message: the call log travels as call records, and the import
+        // writes each call's row from its record (`CallTranscript`).
+        // What this device found out about a contact's key is not another device's finding.
+        if message.contentType == .call || message.contentType == .accountRestored { return nil }
         // iOS rows from before typed control content: a session signal or a control marker
         // stored as text. No other client wrote these.
         let stored = LocalMessagePayload.decode(message.body)
@@ -218,7 +231,8 @@ final class HistorySnapshotEncoder {
     }
 
     /// A row from before CTM1 — legacy UTF-8 or the media JSON the bubbles once read. Only this
-    /// app wrote them; step 4 of the store plan converts them, and this goes with it.
+    /// app wrote them. `LegacyBodyUpgrade` converts old bodies in the store. A row still in the
+    /// old format can be lifted here while that pass is running.
     private func liftLegacy(_ message: MessageRecord, stored: LocalMessagePayload, chatPeer: String?) -> Lifted? {
         guard case .legacyUTF8(let data) = stored, let body = HistoryBodyCodec.liftLegacy(data) else {
             counters.messageLegacyUnconvertible += 1

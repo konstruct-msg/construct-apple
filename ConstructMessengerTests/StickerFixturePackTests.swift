@@ -32,8 +32,15 @@ final class StickerFixturePackTests: XCTestCase {
     }
 
     func testInstallMakesTheFixturePresentAndInstalled() throws {
-        let store = StickerPackStore(root: FileManager.default.temporaryDirectory
-            .appendingPathComponent("sticker-fixture-\(UUID().uuidString)", isDirectory: true))
+        let suite = "sticker-fixture-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        // The suite by name: a closure over `defaults` would be a non-Sendable capture.
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = StickerPackStore(
+            root: FileManager.default.temporaryDirectory
+                .appendingPathComponent("sticker-fixture-\(UUID().uuidString)", isDirectory: true),
+            defaults: defaults
+        )
         defer { try? FileManager.default.removeItem(at: store.root) }
 
         let pack = try StickerFixturePack.install(into: store)

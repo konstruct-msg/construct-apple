@@ -2,8 +2,7 @@
 //  ReactionWire.swift
 //  Construct Messenger
 //
-//  Encode `MessageContent.reaction`, and name the two things a send needs that the proto does not
-//  carry directly.
+//  Encode `MessageContent.reaction` from the core's send plan.
 //
 //  Until 2026-08-21 this file also hand-rolled protobuf varints. `ReactionMessage.timestamp_ms`
 //  (field 4) existed in construct-protos but not in the checked-in Swift bindings, so the field was
@@ -20,7 +19,9 @@ import SwiftProtobuf
 
 enum ReactionWire {
 
-    static func encode(_ plan: ReactionReducer.SendPlan) -> Data? {
+    /// The core's plan (`reactionSendPlan`) written down: the target lower-cased, the action, and the
+    /// last-write-wins clock, which a plan always has.
+    static func encode(_ plan: ReactionSendPlan) -> Data? {
         var reaction = Shared_Proto_Messaging_V1_ReactionMessage()
         reaction.targetMessageID = plan.targetMessageId
         switch plan.incoming {
@@ -31,25 +32,10 @@ enum ReactionWire {
             reaction.emoji = ""
             reaction.action = .remove
         }
-        // 0 stays absent on the wire, and the reducer reads absent as "pre-field peer".
-        if plan.timestampMs > 0 { reaction.timestampMs = plan.timestampMs }
+        reaction.timestampMs = plan.timestampMs
 
         var content = Shared_Proto_Messaging_V1_MessageContent()
         content.reaction = reaction
         return try? content.serializedData()
-    }
-
-    static func actionRawValue(_ incoming: ReactionReducer.Incoming) -> Int {
-        switch incoming {
-        case .add: return 1
-        case .remove: return 2
-        }
-    }
-
-    static func emoji(_ incoming: ReactionReducer.Incoming) -> String {
-        switch incoming {
-        case .add(let emoji): return emoji
-        case .remove: return ""
-        }
     }
 }

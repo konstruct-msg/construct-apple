@@ -116,15 +116,6 @@ final class TokenSpendUnit {
         max(1, chunkCount) * max(1, recipientDeviceCount)
     }
 
-    /// Should the envelope being built attempt to spend a token?
-    ///
-    /// The decision `buildSealedInner` actually runs, lifted out of it: policy asks for a token,
-    /// and the unit has not been paid for yet. `unitPaid` is false for a nil unit, which is what
-    /// makes an un-chunked send behave exactly as before.
-    nonisolated static func shouldAttemptPayment(policyWantsToken: Bool, unitPaid: Bool) -> Bool {
-        policyWantsToken && !unitPaid
-    }
-
     /// The server rejected the unit — its record of our spend is gone or was never written.
     ///
     /// Used by the one-shot enforce recovery in `StealthSendRecovery`: a `privacy_pass` rejection

@@ -11,15 +11,16 @@ import Combine
 
 struct MessageInputView: View {
     @Binding var text: String
-    @Binding var droppedImages: [PlatformImage]
-    #if os(macOS)
+    @Binding var droppedImages: [DroppedPicture]
     @Binding var droppedFileURLs: [URL]
-    #endif
     let replyingTo: TranscriptRow?
     let quoteOverride: String?
     let editingMessage: TranscriptRow?
-    let onSend: ([MediaAttachment], [URL]) -> Void
+    /// Hands over what is attached (the text is a binding, and the host's). True when it went:
+    /// only then does the composer let go of it.
+    let onSend: ([MediaAttachment], [URL]) -> Bool
     var onSendVoice: ((URL, TimeInterval, [Float]) -> Void)? = nil
+    var onSendSticker: ((StickerReference) -> Void)? = nil
     let onCancelReply: () -> Void
     let onCancelEdit: () -> Void
 
@@ -28,11 +29,13 @@ struct MessageInputView: View {
         IOSMessageInputView(
             text: $text,
             droppedImages: $droppedImages,
+            droppedFileURLs: $droppedFileURLs,
             replyingTo: replyingTo,
             quoteOverride: quoteOverride,
             editingMessage: editingMessage,
             onSend: onSend,
             onSendVoice: onSendVoice,
+            onSendSticker: onSendSticker,
             onCancelReply: onCancelReply,
             onCancelEdit: onCancelEdit
         )
@@ -46,6 +49,7 @@ struct MessageInputView: View {
             editingMessage: editingMessage,
             onSend: onSend,
             onSendVoice: onSendVoice,
+            onSendSticker: onSendSticker,
             onCancelReply: onCancelReply,
             onCancelEdit: onCancelEdit
         )
@@ -56,17 +60,19 @@ struct MessageInputView: View {
 #if os(iOS)
 #Preview("Input — idle") {
     @Previewable @State var text = ""
-    @Previewable @State var dropped: [PlatformImage] = []
+    @Previewable @State var dropped: [DroppedPicture] = []
+    @Previewable @State var droppedFiles: [URL] = []
 
     VStack {
         Spacer()
         MessageInputView(
             text: $text,
             droppedImages: $dropped,
+            droppedFileURLs: $droppedFiles,
             replyingTo: nil,
             quoteOverride: nil,
             editingMessage: nil,
-            onSend: { _, _ in },
+            onSend: { _, _ in true },
             onCancelReply: {},
             onCancelEdit: {}
         )

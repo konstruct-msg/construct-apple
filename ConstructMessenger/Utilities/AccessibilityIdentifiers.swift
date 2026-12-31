@@ -27,6 +27,7 @@ enum A11y {
         static let createIdentity   = "onboarding.createIdentity"
         static let existingIdentity = "onboarding.existingIdentity"
         static let cantConnect      = "onboarding.cantConnect"
+        static let legal            = "onboarding.legal"
     }
 
     enum Registration {
@@ -44,7 +45,6 @@ enum A11y {
     enum Tab {
         static let chats    = "tab.chats"
         static let synaps   = "tab.synaps"
-        static let calls    = "tab.calls"
         static let settings = "tab.settings"
     }
 
@@ -52,8 +52,11 @@ enum A11y {
 
     enum Chats {
         static let list           = "chats.list"
+        /// The Notes row among the chats (`ChatsListEntry.notes`).
+        static let notes          = "chats.notes"
         static let search         = "chats.search"
         static let scanQR         = "chats.scanQR"
+        static let connectionDot  = "chats.connectionDot"
         static let empty          = "chats.empty"
         static let emptyScanQR    = "chats.empty.scanQR"
         static let emptyShowQR    = "chats.empty.showQR"
@@ -62,6 +65,8 @@ enum A11y {
         /// Keyed by conversation id so a scenario can open a specific peer rather
         /// than "the first row", which reorders on every incoming message.
         static func row(_ chatId: String) -> String { "chats.row.\(chatId)" }
+        /// A message found by the list's search.
+        static func match(_ messageId: String) -> String { "chats.match.\(messageId)" }
     }
 
     // MARK: - Conversation
@@ -72,8 +77,15 @@ enum A11y {
         static let send        = "chat.send"
         static let voice       = "chat.voice"
         static let title       = "chat.title"
+        static let unreadLine  = "chat.unreadLine"
+        static let accountLine = "chat.accountLine"
+        static let copyLine = "chat.copyLine"
+        static let toNewest    = "chat.toNewest"
+        static let searchOlder = "chat.search.older"
+        static let searchNewer = "chat.search.newer"
 
         static let attach      = "chat.attach"
+        static let stickers    = "chat.stickers"
 
         static func message(_ messageId: String) -> String { "chat.message.\(messageId)" }
 
@@ -93,9 +105,15 @@ enum A11y {
 
     // MARK: - Media picker
 
+    enum StickerPackPreview {
+        static let toggle = "stickerPackPreview.toggle"
+    }
+
     enum MediaPicker {
         static let tabStickers    = "mediaPicker.tab.stickers"
         static let installFixture = "mediaPicker.stickers.installFixture"
+        /// A library asset in the gallery grid, by its Photos identifier — never by position.
+        static func asset(_ localIdentifier: String) -> String { "mediaPicker.asset.\(localIdentifier)" }
 
         static func sticker(_ ref: StickerReference) -> String {
             "mediaPicker.sticker.\(ref.pack.hex.prefix(16)).\(ref.index)"
@@ -104,6 +122,25 @@ enum A11y {
         static let catalogRetry = "mediaPicker.catalog.retry"
         static func catalogPack(_ id: StickerPackID) -> String { "mediaPicker.catalog.\(id.hex.prefix(16))" }
         static func installPack(_ id: StickerPackID) -> String { "mediaPicker.catalog.\(id.hex.prefix(16)).get" }
+        static func removePack(_ id: StickerPackID) -> String { "mediaPicker.catalog.\(id.hex.prefix(16)).remove" }
+        static let addStickers = "mediaPicker.stickers.add"
+    }
+
+    // MARK: - Profile
+
+    enum Profile {
+        /// The row into the chat's media gallery (todo 327).
+        static let chatMedia = "profile.chatMedia"
+        /// The row into the calls with this person (`CallHistoryView(peerUserId:)`).
+        static let calls = "profile.calls"
+        /// The chat goes on with a new account of theirs (`ChatContinuation`), and back.
+        static let continueChat = "profile.continueChat"
+        static func separate(_ pastAccount: String) -> String { "profile.separate.\(pastAccount)" }
+        static func newAccount(_ accountId: String) -> String { "profile.newAccount.\(accountId)" }
+        /// The chat with a past account goes to the new one (`SharedChat`), and comes from a contact.
+        static let shareChat = "profile.shareChat"
+        static let takeChat = "profile.takeChat"
+        static func removeCopy(_ contact: String) -> String { "profile.removeCopy.\(contact)" }
     }
 
     // MARK: - Pairing
@@ -126,6 +163,28 @@ enum A11y {
         /// exercise SENDER_SYNC: two sims are two accounts by default, which is the pairing
         /// scenario and a different thing entirely.
         static let devices = "settings.devices"
+        /// Opens `LegalView`.
+        static let legal = "settings.legal"
+        /// Opens `LicensesView`, from `LegalView`.
+        static let licenses = "settings.licenses"
+        /// Security → whether this device sends delivery receipts.
+        static let deliveryReceiptsToggle = "settings.deliveryReceipts"
+    }
+
+    /// Settings → Notes.
+    enum Notes {
+        static let new = "notes.new"
+        static let editor = "notes.editor"
+        static let save = "notes.save"
+        static let edit = "notes.edit"
+        static let actions = "notes.actions"
+        static func row(_ id: String) -> String { "notes.row.\(id)" }
+    }
+
+    /// The username lookup under the Synapses search field.
+    enum Synaps {
+        static let find   = "synaps.find"
+        static let answer = "synaps.answer"
     }
 
     /// Linking a second device to this account.
@@ -142,6 +201,10 @@ enum A11y {
         /// is accepted here exactly as if it had been scanned (`konstruct://link` is one of the
         /// prefixes `handleScannedCode` allows).
         static let paste = "qrScanner.paste"
+        /// "From photo": a QR read out of a picture (vault todo 376). Not on the device-link scanner.
+        static let photo = "qrScanner.photo"
+        /// Turns the camera on again after it went off by itself.
+        static let resume = "qrScanner.resume"
     }
 
     enum Account {
