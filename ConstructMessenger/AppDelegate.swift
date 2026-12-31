@@ -15,6 +15,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     // Inject DeepLinkHandler for processing Universal Links
     let deepLinkHandler = DeepLinkHandler()
 
+    private var lifecycle: AppLifecycleObserver?
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil
@@ -40,6 +42,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         if PreviewDetector.isRunningInPreview {
             return true
         }
+
+        lifecycle = AppLifecycleObserver(
+            becameActive: { [weak self] in self?.becameActive() },
+            willTerminate: { [weak self] in self?.willTerminate() }
+        )
 
         // What grows or moves at launch, off the main thread.
         DispatchQueue.global(qos: .utility).async {
@@ -400,27 +407,34 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        Log.debug("Application did become active")
-
+    /// From `AppLifecycleObserver`: UIKit does not call `applicationDidBecomeActive` in an app with
+    /// scenes. Until build 841 this work stood there and never ran.
+    private func becameActive() {
         // The badge is the unread count, not zero: opening the app reads nothing yet.
         LocalNotificationManager.shared.syncBadge()
-
-        // Remove all delivered notifications
         LocalNotificationManager.shared.removeAllNotifications()
 
-        // Re-request APNs token on every foreground transition (Apple-recommended).
-        application.registerForRemoteNotifications()
+        // Apple recommends asking for the token on every foreground; it may have rotated.
+        UIApplication.shared.registerForRemoteNotifications()
         Task { await PushNotificationManager.shared.ensureTokenRegistered() }
         Task { await VoIPPushManager.shared.ensureTokenRegistered() }
-
-        // Proactively exercise sessions that have been silent for 12+ hours.
-        Task {
-            await SessionActivityTracker.shared.sendStaleSessionHeartbeats()
-            SessionActivityTracker.shared.logSessionHealthSummary()
-        }
     }
 
+    /// Swiped away from the app switcher. A QUIC connection that is not closed looks alive to the
+    /// server for 30 more seconds: a message in that time goes into the dead stream and no push is
+    /// sent (2026-12-31, build 841). TCP needs nothing here, the system closes its sockets.
+    private func willTerminate() {
+        guard GRPCChannelManager.shared.holdsEngineQuicConnection else { return }
+        GRPCChannelManager.shared.invalidateEngineQuicConnection()
+        // The close frame is sent by the transport's own threads, and the process ends as soon as
+        // this returns.
+        Thread.sleep(forTimeInterval: Self.closeFrameGrace)
+    }
+
+    private static let closeFrameGrace: TimeInterval = 0.3
+
+    /// Not called: the app has scenes (see `becameActive`). Moving it is vault task 482; it would
+    /// switch on background maintenance that has not been running.
     func applicationDidEnterBackground(_ application: UIApplication) {
         Log.debug("Application did enter background")
 

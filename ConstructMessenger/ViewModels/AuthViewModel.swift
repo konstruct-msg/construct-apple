@@ -98,6 +98,13 @@ class AuthViewModel {
     private var restoreInFlight = false
     private var lastRestoreAttemptAt: Date?
 
+    /// Every way into an account ends here: registration, and a session restored, recovered or
+    /// linked. Asks for notifications and gives the server this device's push token.
+    @ObservationIgnored
+    var onSignedIn: @MainActor () -> Void = {
+        Task { await PushNotificationManager.shared.accountSignedIn() }
+    }
+
     init(context: NSManagedObjectContext, startRuntime: Bool? = nil) {
         self.viewContext = context
         let shouldStartRuntime = startRuntime ?? !PreviewDetector.isRunningInPreview
@@ -211,6 +218,7 @@ class AuthViewModel {
         CryptoManager.shared.setLocalUserId(userId)
         loadUserFromCoreData(userId: userId)
         runPostAuthMaintenance(userId: userId, reason: reason)
+        onSignedIn()
         // The link copies the username once. A fetch that failed, or a Desktop that was linked
         // before the name was set, would otherwise show an empty profile forever: nothing else
         // asks the server again. The name and the photo are not on the server; our other device
@@ -451,6 +459,7 @@ class AuthViewModel {
         // no global reset needed — new userId is simply absent from the completed set).
         scheduleTokenRefresh()
         loadUserFromCoreData(userId: userId, username: username)
+        onSignedIn()
         Log.info(
             "Registration finalized userId=\(userId.prefix(8))… orientationPending=\(!OrientationStore.isCompleted(for: userId, rawList: UserDefaults.standard.string(forKey: OrientationStore.completedUserIdsKey) ?? ""))",
             category: "Auth"
@@ -586,81 +595,7 @@ class AuthViewModel {
     }
 
     // MARK: - State Updaters
-    // Using gRPC for all messaging
-    private func handleAuthSuccess(userId: String, username: String, token: String, refreshToken: String, expires: Int64) {
-        Log.info("Saving session tokens (access token length: \(token.count))", category: "Auth")
-        
-        // Calculate expiresIn from expiresAt timestamp
-        let expiresDate = Date(timeIntervalSince1970: TimeInterval(expires))
-        let expiresIn = Int(expiresDate.timeIntervalSinceNow)
-        
-        AuthSessionManager.shared.saveTokens(
-            accessToken: token,
-            refreshToken: refreshToken,
-            expiresIn: max(expiresIn, 0),  // Don't clamp negative (already-expired) TTL to 1 hour
-            userId: userId
-        )
-        // Restore / device-link reach a session the same way registration does, and a
-        // device that got here through a voucher is on a 45-minute B2. The capability
-        // pipeline is JWT-gated, so this is the first moment it can do anything.
-        VeilProxyManager.shared.ensureCapabilitiesForActiveRelay()
 
-        if let savedToken = AuthSessionManager.shared.sessionToken {
-            if savedToken == token {
-                Log.info("Access token saved and verified correctly", category: "Auth")
-            } else {
-                Log.error("Token mismatch! Original length: \(token.count), Saved length: \(savedToken.count)", category: "Auth")
-            }
-        } else {
-            Log.error("Token not found after saving!", category: "Auth")
-        }
-        
-        if AuthSessionManager.shared.refreshToken != nil {
-            Log.info("Refresh token saved successfully", category: "Auth")
-        } else {
-            Log.error("Refresh token not saved!", category: "Auth")
-        }
-        
-        currentUserId = userId
-        isAuthenticated = true
-        scheduleTokenRefresh()
-        CryptoManager.shared.setLocalUserId(userId)
-        // Pass username parameter so it gets saved to Core Data
-        loadUserFromCoreData(userId: userId, username: username)
-        
-        // Request push permission (first login) or ensure the token is on the server
-        // (subsequent logins where permission is already granted). Both paths end with
-        // the device token reliably registered in the backend DB.
-        Task { [weak self] in
-            guard self != nil else { return }
-            #if canImport(UIKit)
-            let granted = await PushNotificationManager.shared.requestPermission()
-            if granted {
-                Log.info("Push notifications enabled for user", category: "Auth")
-            } else {
-                Log.info("Push notifications declined by user", category: "Auth")
-            }
-            await PushNotificationManager.shared.ensureTokenRegistered()
-            #endif
-        }
-        
-        // Long polling will start automatically when sessionToken is published
-    }
-
-    private func handleConnectSuccess(userId: String, username: String) {
-        Log.info("ConnectSuccess received!")
-        Log.info("   User ID: \(userId)")
-        Log.info("   Username: \(Log.presence(username))")
-
-        currentUserId = userId
-        isAuthenticated = true
-        scheduleTokenRefresh()
-
-        // Load User entity and set currentUser
-        loadUserFromCoreData(userId: userId)
-        Log.info("User authenticated successfully")
-    }
-    
     func handleDeleteAccountSuccess() {
         Log.info("Account deletion successful", category: "AuthViewModel")
         Self.endCallBeforeTeardown()
