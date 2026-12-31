@@ -80,14 +80,14 @@ struct ReactionQuickSet: Codable, Equatable {
             .map(\.key)
     }
 
-    /// A row learned when there were five (until 2026-12-31) keeps them and gets a sixth, with the
-    /// lowest score of the row, so the next habit takes its place and not a learned one's.
+    /// A row learned when there were five (until 2026-12-31) keeps them and gets a sixth, scored
+    /// under the weakest of them, so the next habit takes its place and not a learned one's.
     var filledUp: ReactionQuickSet {
         guard slots.count == Self.size - 1, let added = Self.defaults.first(where: { !slots.contains($0) }) else {
             return self
         }
         var scores = scores
-        scores[added] = slots.map { scores[$0, default: 0] }.min() ?? 0
+        scores[added] = (slots.map { scores[$0, default: 0] }.min() ?? 0) * Self.decay
         return ReactionQuickSet(slots: slots + [added], scores: scores)
     }
 
