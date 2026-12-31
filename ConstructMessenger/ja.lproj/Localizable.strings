@@ -551,6 +551,8 @@
 "emoji_group_travel" = "旅行";
 "emoji_group_objects" = "もの";
 "emoji_group_symbols" = "記号";
+"reaction_yours" = "あなたのリアクション";
+"reaction_recent" = "最近使った絵文字";
 "reaction_remove" = "リアクションを消す";
 
 // MARK: - Network Settings — Connection Route

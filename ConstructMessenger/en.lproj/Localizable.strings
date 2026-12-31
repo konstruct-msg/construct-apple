@@ -610,6 +610,8 @@
 "emoji_group_travel" = "Travel";
 "emoji_group_objects" = "Objects";
 "emoji_group_symbols" = "Symbols";
+"reaction_yours" = "Your Reactions";
+"reaction_recent" = "Recent";
 "reaction_remove" = "Remove Reaction";
 
 // MARK: - Network Settings — Connection Route

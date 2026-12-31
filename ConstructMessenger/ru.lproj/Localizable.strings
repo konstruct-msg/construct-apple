@@ -611,6 +611,8 @@
 "emoji_group_travel" = "Путешествия";
 "emoji_group_objects" = "Предметы";
 "emoji_group_symbols" = "Символы";
+"reaction_yours" = "Ваши реакции";
+"reaction_recent" = "Недавние";
 "reaction_remove" = "Убрать реакцию";
 
 // MARK: - Network Settings — Connection Route

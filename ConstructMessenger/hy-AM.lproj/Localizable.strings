@@ -610,6 +610,8 @@
 "emoji_group_travel" = "Ճանապարհորդություն";
 "emoji_group_objects" = "Առարկաներ";
 "emoji_group_symbols" = "Նշաններ";
+"reaction_yours" = "Ձեր արձագանքները";
+"reaction_recent" = "Վերջինները";
 "reaction_remove" = "Հեռացնել արձագանքը";
 
 // MARK: - Network Settings — Connection Route

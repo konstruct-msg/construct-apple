@@ -70,6 +70,14 @@ struct ReactionQuickSet: Codable, Equatable {
         return ReactionQuickSet(slots: slots, scores: scores)
     }
 
+    /// Used lately but not in the row, the most used first. Fades with the counts.
+    var recentBeyondSlots: [String] {
+        scores
+            .filter { !slots.contains($0.key) }
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map(\.key)
+    }
+
     /// A stored row that does not have `size` distinct entries is not one this code wrote.
     var isWellFormed: Bool {
         slots.count == Self.size && Set(slots).count == Self.size
