@@ -129,6 +129,22 @@ enum ChatUIConstants {
         }
     }
 
+    /// The menu of a held message (`MessageMenuOverlay`).
+    enum MessageMenu {
+        static let holdDuration: TimeInterval = 0.35
+        static let closeDuration: TimeInterval = 0.18
+        /// Six reactions and the plus, 52 pt each on a phone 390 pt wide.
+        static let barWidth: CGFloat = 400
+        static let barHeight: CGFloat = 60
+        static let emojiSize: CGFloat = 33
+        static let titleSize: CGFloat = 16
+        static let width: CGFloat = 270
+        /// Over the blurred chat, so the message and the menu stand out.
+        static let groundOpacity = 0.4
+        /// Behind the reaction already set.
+        static let currentOpacity = 0.35
+    }
+
     /// Left to reply, right to edit; only the rightward action shares the direction of Back.
     enum BubbleSwipe {
         /// Leave the leading screen edge available to the interactive pop on iPhone.

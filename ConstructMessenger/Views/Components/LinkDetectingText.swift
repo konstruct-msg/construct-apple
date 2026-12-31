@@ -24,6 +24,9 @@ struct LinkDetectingText: View {
     let deepLinkHandler: DeepLinkHandler?
     
     @Environment(\.openURL) private var openURL
+    /// A disabled text still opens its links. It is disabled while its message is held
+    /// (`messageMenu`), and the link would open as the finger lifts.
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.transcriptHighlight) private var highlight
     @State private var tappedURL: URL?
     
@@ -40,6 +43,7 @@ struct LinkDetectingText: View {
         Text(styled(highlight: highlight))
             .typesetting(asScriptOf: text)
             .environment(\.openURL, OpenURLAction { url in
+                guard isEnabled else { return .discarded }
                 handleLink(url)
                 return .handled
             })
