@@ -579,6 +579,8 @@
 "emoji_group_travel" = "Voyages";
 "emoji_group_objects" = "Objets";
 "emoji_group_symbols" = "Symboles";
+"reaction_yours" = "Vos réactions";
+"reaction_recent" = "Récentes";
 "reaction_remove" = "Retirer la réaction";
 
 // MARK: - Network Settings — Connection Route

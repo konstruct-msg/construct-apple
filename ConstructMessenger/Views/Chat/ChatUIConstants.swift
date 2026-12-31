@@ -116,11 +116,11 @@ enum ChatUIConstants {
         /// "прикольный".
         static let badgeOverlap: CGFloat = 18
 
-        /// Full-picker grid cell. At or above `CTLayout.hitTarget` so a cell is tappable — the
-        /// grid is the whole screen's content, and a cell you have to aim at is worse than the
-        /// keyboard it replaced.
-        static let pickerCell: CGFloat = CTLayout.hitTarget
-        static let pickerEmojiSize: CGFloat = 28
+        /// Full-picker grid cell: the narrowest it gets, six to a row on a phone 390 pt wide or
+        /// more. Sized for a thumb, not for the 44 pt minimum (owner, 2026-12-31): the grid is
+        /// the whole screen's content.
+        static let pickerCell: CGFloat = 52
+        static let pickerEmojiSize: CGFloat = 40
 
         /// Timestamp lives on the author's side (sent = trailing). The like sits
         /// on the other corner so the two do not stack.
