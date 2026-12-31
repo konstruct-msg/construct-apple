@@ -75,4 +75,29 @@ final class MessageMenuLayoutTests: XCTestCase {
         XCTAssertEqual(layout.message.maxX, source.maxX)
         assertAllOnScreen(layout)
     }
+
+    // MARK: - Sliding to an action
+
+    private let frames: [MessageMenuSlide.Target: CGRect] = [
+        .action("reply"): CGRect(x: 0, y: 0, width: 100, height: 44),
+        .action("copy"): CGRect(x: 0, y: 44, width: 100, height: 44)
+    ]
+
+    /// The menu may open under the finger. Mutation: `isUnderway` true from the start.
+    func testAFingerThatDidNotMoveChoosesNothing() {
+        var slide = MessageMenuSlide(start: CGPoint(x: 50, y: 20))
+        slide.move(to: CGPoint(x: 53, y: 25), over: frames)
+        XCTAssertNil(slide.target)
+    }
+
+    /// Mutation: forget that it set off — coming back to where it began chooses nothing.
+    func testASlidingFingerHasWhatItLiesOn() {
+        var slide = MessageMenuSlide(start: CGPoint(x: 50, y: 20))
+        slide.move(to: CGPoint(x: 50, y: 60), over: frames)
+        XCTAssertEqual(slide.target, .action("copy"))
+        slide.move(to: CGPoint(x: 50, y: 22), over: frames)
+        XCTAssertEqual(slide.target, .action("reply"))
+        slide.move(to: CGPoint(x: 50, y: 300), over: frames)
+        XCTAssertNil(slide.target, "off the menu nothing is chosen")
+    }
 }
