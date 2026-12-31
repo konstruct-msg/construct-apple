@@ -2,23 +2,14 @@
 //  ReactionMenuRow.swift
 //  Construct Messenger
 //
-//  Reactions at the head of the message's context menu: the five of `ReactionQuickSetStore` and a
-//  plus for every other emoji. A native palette row of the menu itself, as on Android, where the
-//  quick row heads the long-press menu.
-//
-//  Until 2026-10-04 the menu had a React item that, once the menu closed, inserted a glass capsule
-//  as a row above or below the bubble. The row went in while the menu's dismissal was still
-//  animating, and for a beat the capsule showed as a clipped strip — reported from device twice,
-//  patched with transactions that vetoed the animation twice, and back. Inside the menu there is
-//  no insertion to animate, and it is one tap fewer.
+//  Reactions at the head of the message's context menu on the Mac: the row of
+//  `ReactionQuickSetStore` and a plus for every other emoji, as a palette row of the system menu.
+//  The iPhone and iPad have a menu of our own, with larger ones (`MessageMenuOverlay`).
 //
 
+#if os(macOS)
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#else
 import AppKit
-#endif
 
 /// The menu's reaction row. Put first in a `.contextMenu`.
 struct ReactionMenuRow: View {
@@ -55,11 +46,7 @@ struct ReactionMenuRow: View {
 
 /// An emoji as a menu image. A palette row draws its items as images, and tints a template image
 /// in the menu's text colour — an emoji drawn that way is a grey silhouette. Drawn into a bitmap
-/// and kept in its own colours.
-///
-/// The menu fits the image into its own cell, 38 pt wide with six in the row, and draws it no larger
-/// however large it is handed over (36 and 48 pt came out the same, iOS 27.2). So the emoji fills
-/// the image to its edges: the strip kept under it for the mark made every emoji a quarter smaller.
+/// and kept in its own colours, filling the image: the menu fits it into a cell of its own.
 enum EmojiMenuGlyph {
     static let side: CGFloat = 36
     static let mark: CGFloat = 12
@@ -67,54 +54,31 @@ enum EmojiMenuGlyph {
 
     @MainActor
     static func image(_ emoji: String, marked: Bool) -> Image {
-        #if canImport(UIKit)
         let size = CGSize(width: side, height: side)
-        let rendered = UIGraphicsImageRenderer(size: size).image { _ in
-            draw(emoji, marked: marked, in: size, accent: UIColor(Color.CT.accent), rim: UIColor(Color.CT.bg))
-        }
-        return Image(uiImage: rendered.withRenderingMode(.alwaysOriginal))
-        #else
-        let size = CGSize(width: side, height: side)
+        let accent = NSColor(Color.CT.accent), rim = NSColor(Color.CT.bg)
         let rendered = NSImage(size: size, flipped: true) { _ in
-            draw(emoji, marked: marked, in: size, accent: NSColor(Color.CT.accent), rim: NSColor(Color.CT.bg))
+            draw(emoji, marked: marked, in: size, accent: accent, rim: rim)
             return true
         }
         rendered.isTemplate = false
         return Image(nsImage: rendered)
-        #endif
     }
-
-    #if canImport(UIKit)
-    private typealias PlatformFont = UIFont
-    private typealias PlatformColor = UIColor
-    #else
-    private typealias PlatformFont = NSFont
-    private typealias PlatformColor = NSColor
-    #endif
 
     /// The emoji centred in a square, with a dot at its lower right corner when it is the reaction
     /// already set.
-    private static func draw(
-        _ emoji: String, marked: Bool, in size: CGSize, accent: PlatformColor, rim: PlatformColor
-    ) {
+    private static func draw(_ emoji: String, marked: Bool, in size: CGSize, accent: NSColor, rim: NSColor) {
         let text = NSAttributedString(
             string: emoji,
-            attributes: [.font: PlatformFont.systemFont(ofSize: side * 0.82)]
+            attributes: [.font: NSFont.systemFont(ofSize: side * 0.82)]
         )
         let bounds = text.size()
         text.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2))
         guard marked else { return }
         let outer = CGRect(x: size.width - mark, y: size.height - mark, width: mark, height: mark)
-        fillOval(outer, rim)
-        fillOval(outer.insetBy(dx: markRim, dy: markRim), accent)
-    }
-
-    private static func fillOval(_ rect: CGRect, _ color: PlatformColor) {
-        color.setFill()
-        #if canImport(UIKit)
-        UIBezierPath(ovalIn: rect).fill()
-        #else
-        NSBezierPath(ovalIn: rect).fill()
-        #endif
+        rim.setFill()
+        NSBezierPath(ovalIn: outer).fill()
+        accent.setFill()
+        NSBezierPath(ovalIn: outer.insetBy(dx: markRim, dy: markRim)).fill()
     }
 }
+#endif

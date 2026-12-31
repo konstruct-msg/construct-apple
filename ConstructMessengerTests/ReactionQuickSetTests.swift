@@ -70,6 +70,29 @@ final class ReactionQuickSetTests: XCTestCase {
         XCTAssertLessThanOrEqual(set.scores.count, ReactionQuickSet.size)
     }
 
+    /// The row had five until 2026-12-31. What was learned stays in its place; the sixth is the
+    /// first to give way.
+    ///
+    /// Mutations: refuse a row of five, as the store did — the habit is lost; score the added one
+    /// above the rest — a learned emoji is evicted by the next habit.
+    @MainActor
+    func testALearnedRowOfFiveGetsASixth() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ReactionQuickSetFive"))
+        defaults.removePersistentDomain(forName: "ReactionQuickSetFive")
+        defer { defaults.removePersistentDomain(forName: "ReactionQuickSetFive") }
+        defaults.set(
+            Data(#"{"slots":["❤️","👍","😮","😢","🔥"],"scores":{"❤️":2,"👍":3,"😮":1.5,"😢":1.4,"🔥":1.6}}"#.utf8),
+            forKey: ReactionQuickSetStore.defaultsKey
+        )
+
+        let store = ReactionQuickSetStore(defaults: defaults)
+        XCTAssertEqual(store.slots, ["❤️", "👍", "😮", "😢", "🔥", "😂"])
+        for _ in 0..<3 { store.record("🦄") }
+        XCTAssertTrue(store.slots.contains("🦄"))
+        XCTAssertEqual(Array(store.slots.prefix(3)), ["❤️", "👍", "😮"])
+        XCTAssertEqual(store.slots[4], "🔥")
+    }
+
     @MainActor
     func testTheStoreKeepsTheRowAcrossLaunchesAndRefusesAMalformedOne() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "ReactionQuickSetTests"))

@@ -268,14 +268,17 @@ struct MessageBubbleRegularView: View {
                 }
                 }
                 // The menu belongs to the bubble alone, not to the column with the reaction chips
-                // and the time under it. A reaction picked in the menu adds a chip and the room
-                // below for it while the system's dismissal effect still holds the source view
-                // masked to its frame at lift: with the menu on the column, the column grew under
-                // that mask and showed as a strip cut top and bottom for ~0.8 s (device video,
-                // 2026-10-20). The bubble does not change size when a reaction is added.
+                // and the time under it.
                 #if os(iOS)
-                .contentShape(.contextMenuPreview, CTShape.control())
-                #endif
+                .messageMenu(
+                    isEnabled: !isEditMode,
+                    isSentByMe: message.isSentByMe,
+                    currentEmoji: ownReactionEmoji,
+                    items: { menuItems(editMessage: editMessage, hasActionableText: hasActionableText) },
+                    onReact: onReact.map { react in { react(message, $0) } },
+                    onPickMore: { showFullEmojiPicker = true }
+                )
+                #else
                 .contextMenu {
                     if !isEditMode {
                         if let onReact {
@@ -285,70 +288,15 @@ struct MessageBubbleRegularView: View {
                                 onPickMore: { showFullEmojiPicker = true }
                             )
                         }
-
-                        if let onReply {
-                            Button { onReply(message) } label: {
-                                Label("reply", systemImage: "arrowshape.turn.up.left")
-                            }
-                        }
-
-                        if let onReplyWithQuote, hasActionableText {
-                            Button { onReplyWithQuote(message, message.readableText) } label: {
-                                Label(NSLocalizedString("quote_reply", comment: ""), systemImage: "text.quote")
-                            }
-                        }
-
-                        if let editMessage {
-                            Button { editMessage(message) } label: {
-                                Label(NSLocalizedString("edit_message", comment: ""), systemImage: "pencil")
-                            }
-                        }
-
-                        if hasActionableText {
-                            Button { PlatformClipboard.copy(message.readableText) } label: {
-                                Label("copy", systemImage: "doc.on.doc")
-                            }
-                        }
-
-                        // Any message a person wrote. What goes is the content alone (`ForwardItem`).
-                        if let onForward, ForwardItem.isForwardable(message) {
-                            Button { onForward(message) } label: {
-                                Label("forward", systemImage: "arrowshape.turn.up.right")
-                            }
-                        }
-
-                        // The same content, kept on this device (todo 279).
-                        if let onSaveToNotes, ForwardItem.isForwardable(message) {
-                            Button { onSaveToNotes(message) } label: {
-                                Label("notes_save_message", systemImage: "note.text.badge.plus")
-                            }
-                        }
-
-                        #if os(iOS)
-                        if let onEnterSelectMode {
-                            Button { onEnterSelectMode(message) } label: {
-                                Label("select_messages", systemImage: "checkmark.circle")
-                            }
-                        }
-                        #endif
-
-                        Divider()
-
-                        if let onDelete {
-                            Button(role: .destructive) { onDelete(message) } label: {
-                                Label("delete", systemImage: "trash")
-                            }
-                        }
-
-                        if (message.deliveryStatus == .failed || message.deliveryStatus == .queued),
-                           let onRetry
-                        {
-                            Button { onRetry(message) } label: {
-                                Label("retry", systemImage: "arrow.clockwise")
+                        ForEach(menuItems(editMessage: editMessage, hasActionableText: hasActionableText)) { item in
+                            if item.startsSection { Divider() }
+                            Button(role: item.isDestructive ? .destructive : nil, action: item.action) {
+                                Label(item.title, systemImage: item.symbol)
                             }
                         }
                     }
                 }
+                #endif
                 .overlay(alignment: ChatUIConstants.Reaction.badgeAlignment(isSentByMe: message.isSentByMe)) {
                     reactionBadgeRow(endsInBareText: endsInBareText)
                 }
@@ -467,6 +415,45 @@ struct MessageBubbleRegularView: View {
                 selectionToggle
             }
         }
+    }
+
+    /// What can be done with this message, in the menu's order.
+    private func menuItems(
+        editMessage: ((TranscriptRow) -> Void)?, hasActionableText: Bool
+    ) -> [MessageMenuItem] {
+        var items: [MessageMenuItem] = []
+        if let onReply {
+            items.append(.init(id: "reply", symbol: "arrowshape.turn.up.left") { onReply(message) })
+        }
+        if let onReplyWithQuote, hasActionableText {
+            items.append(.init(id: "quote_reply", symbol: "text.quote") { onReplyWithQuote(message, message.readableText) })
+        }
+        if let editMessage {
+            items.append(.init(id: "edit_message", symbol: "pencil") { editMessage(message) })
+        }
+        if hasActionableText {
+            items.append(.init(id: "copy", symbol: "doc.on.doc") { PlatformClipboard.copy(message.readableText) })
+        }
+        // Any message a person wrote. What goes is the content alone (`ForwardItem`).
+        if let onForward, ForwardItem.isForwardable(message) {
+            items.append(.init(id: "forward", symbol: "arrowshape.turn.up.right") { onForward(message) })
+        }
+        // The same content, kept on this device (todo 279).
+        if let onSaveToNotes, ForwardItem.isForwardable(message) {
+            items.append(.init(id: "notes_save_message", symbol: "note.text.badge.plus") { onSaveToNotes(message) })
+        }
+        #if os(iOS)
+        if let onEnterSelectMode {
+            items.append(.init(id: "select_messages", symbol: "checkmark.circle") { onEnterSelectMode(message) })
+        }
+        #endif
+        if let onDelete {
+            items.append(.init(id: "delete", symbol: "trash", isDestructive: true, startsSection: true) { onDelete(message) })
+        }
+        if message.deliveryStatus == .failed || message.deliveryStatus == .queued, let onRetry {
+            items.append(.init(id: "retry", symbol: "arrow.clockwise") { onRetry(message) })
+        }
+        return items
     }
 
     @ViewBuilder
