@@ -11,11 +11,11 @@ import XCTest
 
 final class AppRootTests: XCTestCase {
     private func root(
-        storeOpen: Bool = true, phase: DeviceLinkPhase = .idle, keys: Bool? = true, unavailable: Bool = false,
+        store: LocalStoreSession.Failure? = nil, phase: DeviceLinkPhase = .idle, keys: Bool? = true, unavailable: Bool = false,
         deregistered: Bool = false, signedIn: Bool = true, orientation: Bool = true
     ) -> AppRoot {
         .of(
-            storeOpen: storeOpen, linkPhase: phase, hasDeviceKeys: keys, keysUnavailable: unavailable,
+            storeFailure: store, linkPhase: phase, hasDeviceKeys: keys, keysUnavailable: unavailable,
             deregistered: deregistered, isAuthenticated: signedIn, orientationCompleted: orientation
         )
     }
@@ -29,7 +29,19 @@ final class AppRootTests: XCTestCase {
 
     /// Mutation: ask for the phase before the store.
     func testNoScreenRunsOnAStoreThatIsNotOpen() {
-        XCTAssertEqual(root(storeOpen: false, phase: .receivingHistory), .storeUnreadable)
+        XCTAssertEqual(root(store: .keyUnavailable, phase: .receivingHistory), .storeUnreadable)
+        XCTAssertEqual(root(store: .schemaTooNew, phase: .receivingHistory), .storeTooNew)
+    }
+
+    /// The other screen offers to erase the chats and says to unlock: wrong for a store that an
+    /// update opens. A build older than the store looked like an ordinary app (481, 2026-12-31).
+    /// Mutation: one answer for every failure.
+    func testAStoreFromANewerBuildAsksForTheUpdateAndNothingElse() {
+        XCTAssertEqual(root(store: .schemaTooNew), .storeTooNew)
+        XCTAssertEqual(root(store: .schemaTooNew, keys: nil, signedIn: false), .storeTooNew)
+        for failure in [LocalStoreSession.Failure.keyUnavailable, .wrongKey, .storage("disk")] {
+            XCTAssertEqual(root(store: failure), .storeUnreadable)
+        }
     }
 
     /// Mutation: swap any two of the checks, or need both the session and the keys.

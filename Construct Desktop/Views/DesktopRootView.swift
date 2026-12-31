@@ -47,7 +47,7 @@ struct DesktopRootView: View {
     @State private var storeFailure = LocalRepositories.storeFailure
 
     private var root: AppRoot {
-        authViewModel.root(storeOpen: storeFailure == nil, orientationCompleted: orientationCompletedForCurrentUser)
+        authViewModel.root(storeFailure: storeFailure, orientationCompleted: orientationCompletedForCurrentUser)
     }
 
     private var orientationCompletedForCurrentUser: Bool {
@@ -77,6 +77,8 @@ struct DesktopRootView: View {
                     }
                 }
                 .environment(authViewModel)
+            case .storeTooNew:
+                StoreTooNewView()
             case .receiveHistory:
                 // The whole window, not a banner over it: right after a link nothing else here is
                 // usable yet, and until 2026-10-25 the banner sat over the onboarding screen it

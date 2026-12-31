@@ -9,6 +9,8 @@
 
 enum AppRoot: Equatable {
     case storeUnreadable
+    /// A newer build wrote the store: only an update opens it, so nothing else is offered.
+    case storeTooNew
     /// Right after this device was linked: waiting for the other one's history.
     case receiveHistory
     /// The Keychain has not been read yet.
@@ -22,7 +24,7 @@ enum AppRoot: Equatable {
     case onboarding
 
     static func of(
-        storeOpen: Bool,
+        storeFailure: LocalStoreSession.Failure?,
         linkPhase: DeviceLinkPhase,
         hasDeviceKeys: Bool?,
         keysUnavailable: Bool,
@@ -31,7 +33,7 @@ enum AppRoot: Equatable {
         orientationCompleted: Bool
     ) -> AppRoot {
         // Before anything else: no screen of the app runs on a store that is not open.
-        if !storeOpen { return .storeUnreadable }
+        if let storeFailure { return storeFailure == .schemaTooNew ? .storeTooNew : .storeUnreadable }
         if linkPhase == .receivingHistory { return .receiveHistory }
         guard let hasDeviceKeys else { return .splash }
         if keysUnavailable { return .keysUnavailable }
@@ -50,9 +52,9 @@ enum AppRoot: Equatable {
 }
 
 extension AuthViewModel {
-    func root(storeOpen: Bool, orientationCompleted: Bool) -> AppRoot {
+    func root(storeFailure: LocalStoreSession.Failure?, orientationCompleted: Bool) -> AppRoot {
         .of(
-            storeOpen: storeOpen,
+            storeFailure: storeFailure,
             linkPhase: deviceLinkPhase,
             hasDeviceKeys: hasRegisteredDeviceKeys,
             keysUnavailable: deviceKeysUnavailable,

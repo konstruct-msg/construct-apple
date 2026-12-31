@@ -312,6 +312,8 @@
 "local_store_unreadable_title" = "IMPOSSIBLE D’OUVRIR LES DISCUSSIONS DE CET APPAREIL";
 "local_store_unreadable_body" = "Les discussions, messages et personnes conservés sur cet appareil n’ont pas pu être ouverts. Rien n’a été supprimé, et rien de nouveau n’est enregistré tant qu’ils ne s’ouvrent pas.\n\nLe plus souvent, le trousseau ne répond pas encore — par exemple avant le déverrouillage de l’appareil.";
 "local_store_unreadable_retry_hint" = "Réessayez de les ouvrir, par exemple après le déverrouillage.";
+"store_too_new_title" = "Mettez Konstruct à jour";
+"store_too_new_body" = "Les discussions de cet appareil ont été enregistrées par une version plus récente de l’app, et celle-ci ne peut pas les lire.\n\nRien n’a été supprimé. Vous ne verrez pas les nouveaux messages avant la mise à jour. Ne supprimez pas l’app : vos discussions seraient supprimées avec elle.";
 "transfer_history_row" = "Transférer l'historique vers un appareil à proximité";
 "transfer_history_hint" = "Envoyez votre historique de messages à un appareil sur le même réseau WiFi.";
 "this_device" = "Cet appareil";

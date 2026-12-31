@@ -1,0 +1,14 @@
+# The local store did not open: which screen says so (todo 481).
+# python3 -I scripts/mutation_battery.py scripts/mutations/store_failure.txt
+
+name: a store from a newer build is offered to be erased
+file: ConstructMessenger/ViewModels/AppRoot.swift
+tests: ConstructMessengerTests/AppRootTests
+find: return storeFailure == .schemaTooNew ? .storeTooNew : .storeUnreadable
+replace: return .storeUnreadable
+
+name: every failure asks for an update
+file: ConstructMessenger/ViewModels/AppRoot.swift
+tests: ConstructMessengerTests/AppRootTests
+find: return storeFailure == .schemaTooNew ? .storeTooNew : .storeUnreadable
+replace: return .storeTooNew

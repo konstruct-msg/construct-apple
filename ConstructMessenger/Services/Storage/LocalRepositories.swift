@@ -82,9 +82,20 @@ enum LocalRepositories {
 
     /// The app's store, or the closed one the repositories stand on when it would not open.
     private(set) nonisolated(unsafe) static var session: LocalStoreSession?
+    /// Read as `storeFailure`; with the lock held, or by the first open.
+    private nonisolated(unsafe) static var openFailure: LocalStoreSession.Failure?
+
     /// Why the app's store is not open; nil when it is. The root view shows this instead of the
     /// app, and nothing is written meanwhile: every call on the closed store throws.
-    private(set) nonisolated(unsafe) static var storeFailure: LocalStoreSession.Failure?
+    ///
+    /// Asking opens the store. When it only read what an earlier open had left, the iOS root view
+    /// asked before anything had opened one, heard "no failure", and showed the app over a closed
+    /// store for as long as it ran (481).
+    static var storeFailure: LocalStoreSession.Failure? {
+        guard LocalStoreImport.hasMoved else { return nil }
+        _ = initial
+        return lock.withLock { openFailure }
+    }
 
     /// Once, and without the lock: the getters below take it, and the first of them to run
     /// evaluates this. An iOS install that has not moved yet stands on Core Data and does not open
@@ -96,7 +107,7 @@ enum LocalRepositories {
     /// Whether the repositories stand on `construct.db` — always on macOS, on iOS once moved.
     static var isOnStore: Bool {
         _ = initial
-        return lock.withLock { session != nil || storeFailure != nil }
+        return lock.withLock { session != nil || openFailure != nil }
     }
 
     /// Called once for `initial`, then with the lock held.
@@ -110,14 +121,14 @@ enum LocalRepositories {
         switch opened {
         case .success(let open):
             session = open
-            storeFailure = nil
+            openFailure = nil
             upgradeLegacyBodies(.localStore(open))
             maintainMessagesInBackground(open)
             return .localStore(open)
         case .failure(let failure):
             Log.error("LocalRepositories: the app's store is not open — \(failure)", category: "Storage")
             session = nil
-            storeFailure = failure
+            openFailure = failure
             return .localStore(.closed())
         }
     }
@@ -129,11 +140,12 @@ enum LocalRepositories {
         guard LocalStoreImport.hasMoved else { return nil }
         _ = initial
         lock.withLock {
-            guard storeFailure != nil else { return }
+            guard openFailure != nil else { return }
             install(openAppStore())
         }
-        if storeFailure == nil { announceReplaced() }
-        return storeFailure
+        let failure = storeFailure
+        if failure == nil { announceReplaced() }
+        return failure
     }
 
     /// The account's store goes, and an empty one under a new key takes its place: the key first
@@ -196,7 +208,7 @@ enum LocalRepositories {
             upgradeLegacyBodies(.localStore(opened))
             LocalStoreImport.markMoved()
             session = opened
-            storeFailure = nil
+            openFailure = nil
             install(.localStore(opened))
             maintainMessagesInBackground(opened)
         }
