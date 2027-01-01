@@ -230,7 +230,7 @@ struct MediaEditorView: View {
             ForEach(CropAspect.allCases) { option in aspectButton(option) }
             #if os(macOS)
             // A Mac sheet has no middle of a bar to put it in.
-            resetButton.disabled(edit.changesNothing).padding(.leading, CTSpace.m)
+            resetButton.fixedSize().disabled(edit.changesNothing).padding(.leading, CTSpace.m)
             #endif
         }
         #if os(macOS)
