@@ -8,10 +8,11 @@
 //  one does: the frame is dragged by its edges and corners, the picture moves and zooms under it,
 //  and the frame fills the screen again when the finger lifts.
 //
+//  One screen for the phone and the Mac. The Mac adds what a pointer has: its shape over the frame,
+//  two fingers to move the picture, the wheel to zoom it.
+//
 
-#if os(iOS)
 import SwiftUI
-import UIKit
 
 struct MediaEditorView: View {
     let attachment: MediaAttachment
@@ -24,9 +25,9 @@ struct MediaEditorView: View {
     /// the picture stands still under the finger then.
     @State private var viewport: CGRect
     /// The photo, upright and small enough to redraw on every move.
-    @State private var small: UIImage?
+    @State private var small: PlatformImage?
     /// `small` as the turns leave it.
-    @State private var turned: UIImage?
+    @State private var turned: PlatformImage?
     @State private var held: Held?
     @State private var pinched: PhotoEdit?
     @State private var isRendering = false
@@ -67,14 +68,11 @@ struct MediaEditorView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(NSLocalizedString("cancel", comment: ""), action: onCancel).barItem()
             }
+            #if os(iOS)
             ToolbarItem(placement: .principal) {
-                if !edit.changesNothing {
-                    Button(NSLocalizedString("editor_reset", comment: "")) {
-                        change { $0 = PhotoEdit(sourceSize: $0.sourceSize) }
-                    }
-                    .barItem()
-                }
+                if !edit.changesNothing { resetButton.barItem() }
             }
+            #endif
             ToolbarItem(placement: .confirmationAction) {
                 ConfirmButton(title: NSLocalizedString("done", comment: ""), action: confirm)
                     .disabled(isRendering || turned == nil)
@@ -98,7 +96,7 @@ struct MediaEditorView: View {
         let frame = map.toStage(edit.crop)
         return ZStack {
             if let turned {
-                Image(uiImage: turned)
+                Image(platformImage: turned)
                     .resizable()
                     .frame(width: picture.width, height: picture.height)
                     .position(x: picture.midX, y: picture.midY)
@@ -117,6 +115,17 @@ struct MediaEditorView: View {
         .contentShape(Rectangle())
         .gesture(drag(map, frame))
         .simultaneousGesture(pinch(size, frame))
+        #if os(macOS)
+        .background(ScrollWheelReader(
+            onScroll: { distance in
+                guard held == nil else { return }
+                edit.move(by: map.toPicture(distance))
+                viewport = edit.crop
+            },
+            onZoom: { factor, point in zoom(edit, by: factor, at: point, frame) }
+        ))
+        .pointerOverFrame(frame, isHolding: held != nil)
+        #endif
     }
 
     /// Room for the frame, with its handles clear of the edges of the screen.
@@ -165,20 +174,24 @@ struct MediaEditorView: View {
                 let start = pinched ?? edit
                 pinched = start
                 let point = CGPoint(x: value.startAnchor.x * size.width, y: value.startAnchor.y * size.height)
-                let anchor = CGPoint(
-                    x: min(max((point.x - frame.minX) / max(frame.width, 1), 0), 1),
-                    y: min(max((point.y - frame.minY) / max(frame.height, 1), 0), 1)
-                )
-                var next = start
-                next.zoom(by: value.magnification, at: anchor)
-                edit = next
-                viewport = next.crop
+                zoom(start, by: value.magnification, at: point, frame)
             }
             .onEnded { _ in
                 pinched = nil
                 held = nil
                 settle()
             }
+    }
+
+    /// - Parameter point: what stays where it is, on the stage.
+    private func zoom(_ start: PhotoEdit, by factor: CGFloat, at point: CGPoint, _ frame: CGRect) {
+        var next = start
+        next.zoom(by: factor, at: CGPoint(
+            x: min(max((point.x - frame.minX) / max(frame.width, 1), 0), 1),
+            y: min(max((point.y - frame.minY) / max(frame.height, 1), 0), 1)
+        ))
+        edit = next
+        viewport = next.crop
     }
 
     private func settle() {
@@ -215,11 +228,24 @@ struct MediaEditorView: View {
                 .frame(width: 1, height: CTSpace.xl)
                 .padding(.horizontal, CTSpace.xs)
             ForEach(CropAspect.allCases) { option in aspectButton(option) }
+            #if os(macOS)
+            // A Mac sheet has no middle of a bar to put it in.
+            resetButton.fixedSize().disabled(edit.changesNothing).padding(.leading, CTSpace.m)
+            #endif
         }
+        #if os(macOS)
+        .frame(maxWidth: ChatUIConstants.PhotoEditor.controlsWidth)
+        #endif
         // Four labels share one line: at the largest sizes only their first letters were left.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, CTSpace.s)
         .padding(.vertical, CTSpace.s)
+    }
+
+    private var resetButton: some View {
+        Button(NSLocalizedString("editor_reset", comment: "")) {
+            change { $0 = PhotoEdit(sourceSize: $0.sourceSize) }
+        }
     }
 
     private func aspectButton(_ option: CropAspect) -> some View {
@@ -251,6 +277,7 @@ struct MediaEditorView: View {
         }
         .buttonStyle(.plain)
         .disabled(turned == nil)
+        .help(NSLocalizedString(label, comment: ""))
         .accessibilityLabel(NSLocalizedString(label, comment: ""))
     }
 
@@ -333,6 +360,47 @@ private struct CropFrame: View {
     }
 }
 
+// MARK: - Pointer
+
+#if os(macOS)
+private extension View {
+    /// The pointer says what a press would take hold of: an edge, a corner, or the picture.
+    func pointerOverFrame(_ frame: CGRect, isHolding: Bool) -> some View {
+        modifier(FramePointer(frame: frame, isHolding: isHolding))
+    }
+}
+
+private struct FramePointer: ViewModifier {
+    let frame: CGRect
+    let isHolding: Bool
+    @State private var handle: CropHandle?
+
+    func body(content: Content) -> some View {
+        content
+            .onContinuousHover { phase in
+                // Dragged fast, the pointer runs ahead of the edge it holds.
+                guard !isHolding, case .active(let point) = phase else { return }
+                handle = CropGeometry.handle(at: point, frame: frame, reach: ChatUIConstants.PhotoEditor.handleReach)
+            }
+            .pointerStyle(handle.flatMap(Self.position).map { .frameResize(position: $0) } ?? (isHolding ? .grabActive : .grabIdle))
+    }
+
+    private static func position(_ handle: CropHandle) -> FrameResizePosition? {
+        switch (handle.x, handle.y) {
+        case (-1, -1): .topLeading
+        case (0, -1):  .top
+        case (1, -1):  .topTrailing
+        case (-1, 0):  .leading
+        case (1, 0):   .trailing
+        case (-1, 1):  .bottomLeading
+        case (0, 1):   .bottom
+        case (1, 1):   .bottomTrailing
+        default:       nil
+        }
+    }
+}
+#endif
+
 // MARK: - The edited attachment
 
 extension MediaAttachment {
@@ -348,90 +416,3 @@ extension MediaAttachment {
         return result
     }
 }
-
-// MARK: - One coordinate space
-
-extension UIImage {
-    /// Redraw so that `cgImage` and `size` describe the same picture.
-    ///
-    /// A `UIImage` carries the picture in two spaces at once: the raw `cgImage` buffer, and an
-    /// `imageOrientation` saying how to turn that buffer for display. `size` is measured in the
-    /// display space; `cgImage` lives in the buffer space; for anything shot on a phone the two
-    /// differ by a quarter turn. Every measurement in this editor — the window, the offsets,
-    /// the crop rect — is in display space, and `CGImage.cropping(to:)` reads buffer space, so
-    /// handing one to the other cut the wrong region out of the wrong picture and then
-    /// `UIImage(cgImage:scale:orientation: .up)` discarded the turn on the way back: a 1:1 crop
-    /// of a camera photo returned rotated and looking uncropped. Rotation was unaffected and
-    /// appeared to work, which is what made the report read as "cropping does not save".
-    ///
-    /// The space is decided once, here, on the way in. `opaque = false` keeps a sticker's
-    /// transparency through the redraw.
-    func normalizedUp() -> UIImage {
-        guard imageOrientation != .up else { return self }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            draw(in: CGRect(origin: .zero, size: size))
-        }
-    }
-
-    /// The size in pixels, as it is seen.
-    var pixelSize: CGSize {
-        CGSize(width: size.width * scale, height: size.height * scale)
-    }
-
-    /// The same picture, upright, its longest side no more than `longestSide` pixels.
-    func uprightCopy(longestSide: CGFloat) -> UIImage {
-        let pixels = pixelSize
-        let factor = min(1, longestSide / max(pixels.width, pixels.height, 1))
-        guard factor < 1 || imageOrientation != .up else { return self }
-        let target = CGSize(width: (pixels.width * factor).rounded(), height: (pixels.height * factor).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: target, format: format).image { _ in
-            draw(in: CGRect(origin: .zero, size: target))
-        }
-    }
-
-    /// Cut `rect` — in display-space pixels — out of the picture.
-    ///
-    /// Normalises first, so the rect and the buffer are measured the same way whoever calls it.
-    func cropped(to rect: CGRect) -> UIImage {
-        let up = normalizedUp()
-        guard let cut = up.cgImage?.cropping(to: rect) else { return up }
-        return UIImage(cgImage: cut, scale: up.scale, orientation: .up)
-    }
-
-    /// Bake accumulated turns and the mirror into pixels.
-    ///
-    /// `opaque = false` is load-bearing: a sticker edited on the way out must still be a
-    /// sticker, and an opaque backing would flatten its transparency to black — the same
-    /// defect the send path carried until 2026-08-19.
-    func applying(_ orientation: CropOrientation) -> UIImage {
-        guard !orientation.isIdentity else { return self }
-        guard let cg = normalizedUp().cgImage else { return self }
-
-        let source = CGSize(width: CGFloat(cg.width), height: CGFloat(cg.height))
-        let target = orientation.apply(to: source)
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
-            let c = ctx.cgContext
-            c.translateBy(x: target.width / 2, y: target.height / 2)
-            c.rotate(by: CGFloat(orientation.quarterTurns) * .pi / 2)
-            if orientation.mirrored { c.scaleBy(x: -1, y: 1) }
-            // UIKit's y axis runs down and CoreGraphics' runs up; without this the drawing
-            // comes out upside down after an odd number of transforms.
-            c.scaleBy(x: 1, y: -1)
-            c.draw(cg, in: CGRect(
-                x: -source.width / 2, y: -source.height / 2,
-                width: source.width, height: source.height
-            ))
-        }
-    }
-}
-#endif

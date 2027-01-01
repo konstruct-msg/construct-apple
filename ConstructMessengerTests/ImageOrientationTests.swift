@@ -158,6 +158,24 @@ final class ImageOrientationTests: XCTestCase {
         XCTAssertEqual(Self.pixel(cropped, at: CGPoint(x: 50, y: 25)), .green)
     }
 
+    /// What the editor draws while it is open. Red is the top of the picture as it is seen.
+    ///
+    /// Mutations: `uprightCopy` that draws the buffer as it lies, or does not make it smaller.
+    func testTheEditorsSmallCopyIsThePictureAsSeen() {
+        let buffer = Self.image(size: CGSize(width: 80, height: 40), opaque: true) { ctx, _ in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 80, height: 40))
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        let small = UIImage(cgImage: buffer.cgImage!, scale: 1, orientation: .right).uprightCopy(longestSide: 40)
+
+        XCTAssertEqual(small.pixelSize, CGSize(width: 20, height: 40))
+        XCTAssertEqual(small.imageOrientation, .up)
+        XCTAssertEqual(Self.pixel(small, at: CGPoint(x: 10, y: 5)), .red)
+        XCTAssertEqual(Self.pixel(small, at: CGPoint(x: 10, y: 35)), .blue)
+    }
+
     // MARK: - Turns
 
     /// Rotation always worked, and must keep working now that it runs through the normalised

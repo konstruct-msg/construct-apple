@@ -6,6 +6,8 @@
 //  that reads wrong.
 //
 
+import PhotosUI
+import SwiftUI
 import XCTest
 @testable import Construct_Messenger
 
@@ -98,6 +100,19 @@ final class AttachmentReorderTests: XCTestCase {
 
         XCTAssertEqual(store.selectedAttachments.map(\.id),
                        [items[1].id, items[2].id, items[0].id])
+    }
+
+    /// The Mac's picker, opened a second time, let go of everything attached before it: what was
+    /// dropped, and what had been through the editor. Mutation: `removeAll` in `appendPicked`.
+    @MainActor
+    func testPickingAgainKeepsWhatIsAttached() async {
+        let store = MessageInputAttachmentStore()
+        let items = Self.attachments(2)
+        store.appendAttachments(items)
+
+        await store.appendPicked([PhotosPickerItem(itemIdentifier: "no such photo")])
+
+        XCTAssertEqual(store.selectedAttachments.map(\.id), items.map(\.id))
     }
 
     // MARK: - Helpers
