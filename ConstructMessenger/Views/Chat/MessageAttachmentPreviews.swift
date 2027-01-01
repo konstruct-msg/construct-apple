@@ -34,10 +34,16 @@ struct MessagePhotoPreviewBar: View {
     var onMove: ((Int, Int) -> Void)? = nil
     /// Tap to inspect a single item full-size.
     var onOpen: ((Int) -> Void)? = nil
+    /// The Mac opens only what the editor takes: it has no review screen for the rest.
+    var opensOnlyEditable = false
 
     @State private var draggingIndex: Int?
 
     private let thumbSize: CGFloat = 80
+
+    private func opens(_ attachment: MediaAttachment) -> Bool {
+        onOpen != nil && (attachment.isEditable || !opensOnlyEditable)
+    }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -58,10 +64,10 @@ struct MessagePhotoPreviewBar: View {
                                     EditMark(isEdited: attachment.editedFrom != nil).padding(CTSpace.xs)
                                 }
                             }
-                            .onTapGesture { onOpen?(index) }
+                            .onTapGesture { if opens(attachment) { onOpen?(index) } }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Text(LocalizedStringKey(attachment.kind == .video ? "video" : "photo")))
-                            .accessibilityAddTraits(onOpen == nil ? [] : .isButton)
+                            .accessibilityAddTraits(opens(attachment) ? .isButton : [])
                             .accessibilityHint(
                                 onOpen != nil && attachment.isEditable ? NSLocalizedString("edit", comment: "") : ""
                             )
@@ -127,7 +133,7 @@ struct EditMark: View {
 
 // MARK: - Reorder gesture
 
-/// Long-press to lift, drag to move, release to drop.
+/// Long-press to lift (on the Mac a drag is enough), drag to move, release to drop.
 ///
 /// `.onDrag`/`.onDrop` was the other option and is wrong here: it routes through
 /// `NSItemProvider` and the system drag session, which on iPhone means a lift delay we do not
@@ -147,6 +153,21 @@ private struct ReorderableThumb: ViewModifier {
 
     func body(content: Content) -> some View {
         guard enabled else { return AnyView(content) }
+        #if os(macOS)
+        return AnyView(
+            content
+                .offset(x: draggingIndex == index ? translation : 0)
+                // The pointer does not scroll the strip, so a drag is a move from the start.
+                .gesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { drag in
+                            draggingIndex = index
+                            translation = drag.translation.width
+                        }
+                        .onEnded { _ in drop() }
+                )
+        )
+        #else
         return AnyView(
             content
                 .offset(x: draggingIndex == index ? translation : 0)
@@ -166,18 +187,21 @@ private struct ReorderableThumb: ViewModifier {
                                 translation = drag.translation.width
                             }
                         }
-                        .onEnded { _ in
-                            defer {
-                                draggingIndex = nil
-                                translation = 0
-                            }
-                            guard draggingIndex == index else { return }
-                            let steps = Int((translation / Self.slot).rounded())
-                            guard steps != 0 else { return }
-                            onMove?(index, index + steps)
-                        }
+                        .onEnded { _ in drop() }
                 )
         )
+        #endif
+    }
+
+    private func drop() {
+        defer {
+            draggingIndex = nil
+            translation = 0
+        }
+        guard draggingIndex == index else { return }
+        let steps = Int((translation / Self.slot).rounded())
+        guard steps != 0 else { return }
+        onMove?(index, index + steps)
     }
 }
 

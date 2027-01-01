@@ -32,6 +32,7 @@ struct DesktopMessageInputView: View {
     @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var showAttachmentMenu = false
     @State private var showPhotoPicker = false
+    @State private var editing: AttachmentTapTarget?
     @State private var showFilePicker = false
     @State private var showStickers = false
     @State private var stickers = StickerLibrary()
@@ -66,9 +67,13 @@ struct DesktopMessageInputView: View {
         } message: {
             Text(NSLocalizedString("mic_denied_message_macos", comment: ""))
         }
-        .onChange(of: selectedPhotos) {
-            Task { await attachments.loadSelectedPhotos(selectedPhotos) }
+        .onChange(of: selectedPhotos) { _, picked in
+            guard !picked.isEmpty else { return }
+            // The next choice is made from nothing, and adds to this one.
+            selectedPhotos = []
+            Task { await attachments.appendPicked(picked) }
         }
+        .sheet(item: $editing) { target in editor(at: target.index) }
         .onChange(of: droppedImages) { _, newImages in
             attachments.appendDroppedImages(newImages)
             droppedImages.removeAll()
@@ -106,12 +111,12 @@ struct DesktopMessageInputView: View {
     @ViewBuilder
     private var attachmentPreviews: some View {
         if !attachments.selectedAttachments.isEmpty {
-            // The bar takes the attachments themselves and renders its own thumbnails; it took a
-            // pre-mapped `[PlatformImage]` until the iOS side gained reordering and full-size
-            // preview, both of which need the attachment, not a picture of it.
             MessagePhotoPreviewBar(
                 attachments: attachments.selectedAttachments,
-                onRemove: attachments.removeAttachment
+                onRemove: attachments.removeAttachment,
+                onMove: attachments.moveAttachment,
+                onOpen: { editing = .edit(index: $0) },
+                opensOnlyEditable: true
             )
         }
         if !attachments.selectedFileURLs.isEmpty {
@@ -119,6 +124,29 @@ struct DesktopMessageInputView: View {
                 fileURLs: attachments.selectedFileURLs,
                 onRemove: attachments.removeFile
             )
+        }
+    }
+
+    @ViewBuilder
+    private func editor(at index: Int) -> some View {
+        if attachments.selectedAttachments.indices.contains(index) {
+            MediaEditorView(
+                attachment: attachments.selectedAttachments[index],
+                onConfirm: { edited in
+                    attachments.replaceImage(at: index, with: edited)
+                    editing = nil
+                },
+                onCancel: { editing = nil }
+            )
+            .sheetNavigation(closes: false)
+            .frame(
+                minWidth: ChatUIConstants.PhotoEditor.sheetMin.width,
+                idealWidth: ChatUIConstants.PhotoEditor.sheetIdeal.width,
+                minHeight: ChatUIConstants.PhotoEditor.sheetMin.height,
+                idealHeight: ChatUIConstants.PhotoEditor.sheetIdeal.height
+            )
+            // Without it a sheet opens at the smallest size it may have.
+            .presentationSizing(.fitted)
         }
     }
 
@@ -352,7 +380,6 @@ struct DesktopMessageInputView: View {
 
     private func sendMessage() {
         guard onSend(attachments.selectedAttachments, attachments.selectedFileURLs) else { return }
-        selectedPhotos.removeAll()
         attachments.clear()
     }
 }

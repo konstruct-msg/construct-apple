@@ -107,9 +107,8 @@ final class MessageInputAttachmentStore: ObservableObject {
             || !selectedFileURLs.isEmpty
     }
 
-    func loadSelectedPhotos(_ items: [PhotosPickerItem]) async {
-        selectedAttachments.removeAll()
-
+    /// Adds to what is attached: a photo already edited, dropped or pasted stays.
+    func appendPicked(_ items: [PhotosPickerItem]) async {
         for item in items {
             let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
             if isVideo {

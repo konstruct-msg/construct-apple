@@ -1,0 +1,26 @@
+# The photo editor's work on the picture, shared by the iPhone and the Mac, and the Mac's picker.
+# python3 -I scripts/mutation_battery.py scripts/mutations/photo_pixels.txt
+
+name: a cut is read from the buffer, not from the picture
+file: ConstructMessenger/Views/Components/PhotoPixels.swift
+tests: ConstructMessengerTests/ImageOrientationTests
+find: let up = normalizedUp()\n        guard let cut
+replace: let up = self\n        guard let cut
+
+name: a turn goes the other way
+file: ConstructMessenger/Views/Components/PhotoPixels.swift
+tests: ConstructMessengerTests/ImageOrientationTests
+find: c.rotate(by: CGFloat(orientation.quarterTurns) * .pi / 2)
+replace: c.rotate(by: -CGFloat(orientation.quarterTurns) * .pi / 2)
+
+name: the small copy is as large as the photo
+file: ConstructMessenger/Views/Components/PhotoPixels.swift
+tests: ConstructMessengerTests/ImageOrientationTests
+find: let factor = min(1, longestSide / max(pixels.width, pixels.height, 1))
+replace: let factor = max(1, longestSide / max(pixels.width, pixels.height, 1))
+
+name: picking again lets go of what is attached
+file: ConstructMessenger/Views/Chat/MessageInputAttachmentStore.swift
+tests: ConstructMessengerTests/AttachmentReorderTests
+find: func appendPicked(_ items: [PhotosPickerItem]) async {
+replace: func appendPicked(_ items: [PhotosPickerItem]) async {\n        selectedAttachments.removeAll()
