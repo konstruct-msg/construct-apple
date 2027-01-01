@@ -214,6 +214,8 @@ scripts/check_core_pin.py libs   # ConstructCore.xcframework: the locked release
 - **A forked dependency is listed in `.github/forks.json`**; moving its pin changes the SPM
   reference, `Package.resolved` and that file in one PR (`scripts/check_forks.py`). After any
   resolve, check that only the pin you meant moved.
+- **An archive is built with the committed `Package.resolved`**: Xcode rewrites it on its own, so Archive
+  stops on any other version (`scripts/check_package_versions.py`).
 - **Xcode Previews** run in the app target with the Debug configuration (scheme
   `ConstructMessenger`). If they break, check WebRTC (`Packages/WebRTC`) and the toolchain first.
   A separate preview package shares the theme file, never copies it
