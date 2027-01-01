@@ -32,6 +32,7 @@ CHECKS=(
   "controls|python3|python3 -I scripts/check_controls.py self-test && python3 -I scripts/check_controls.py"
   "appstore-metadata|-|./scripts/check_appstore_metadata.sh"
   "build-versions|-|./scripts/check_build_versions.sh"
+  "package-versions|python3|python3 -I scripts/check_package_versions.py self-test"
   "forks|python3|python3 -I scripts/check_forks.py self-test && python3 -I scripts/check_forks.py pins"
   "agents-md|-|./scripts/check_agents_md.sh"
   "desktop-sources|python3|python3 -I scripts/check_desktop_sources.py self-test && python3 -I scripts/check_desktop_sources.py"

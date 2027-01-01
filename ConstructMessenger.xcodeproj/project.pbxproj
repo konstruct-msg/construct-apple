@@ -682,7 +682,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 1;
 			shellPath = /bin/sh;
-			shellScript = "# Archive only: Beta takes an even build number, Release an odd one.\n\"${PROJECT_DIR}/scripts/check_build_versions.sh\" archive\n";
+			shellScript = "# Archive only: Beta takes an even build number, Release an odd one; the packages are the committed ones.\nset -e\n\"${PROJECT_DIR}/scripts/check_build_versions.sh\" archive\n/usr/bin/python3 -I \"${PROJECT_DIR}/scripts/check_package_versions.py\" archive\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */

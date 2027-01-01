@@ -147,6 +147,8 @@ thin_app() {
 
 TEAM_ID="$(xcodebuild -project ConstructMessenger.xcodeproj -scheme "$SCHEME" -showBuildSettings 2>/dev/null \
            | awk -F' = ' '/^ *DEVELOPMENT_TEAM =/{print $2; exit}')"
+BUILD_DIR="$(xcodebuild -project ConstructMessenger.xcodeproj -scheme "$SCHEME" -showBuildSettings 2>/dev/null \
+             | awk -F' = ' '/^ *BUILD_DIR =/{print $2; exit}')"
 EXPORT_OPTIONS="$OUT/ExportOptions.plist"
 mkdir -p "$OUT"
 cat > "$EXPORT_OPTIONS" <<PLIST
@@ -170,7 +172,9 @@ for ARCH in "${ARCH_LIST[@]}"; do
         xcodebuild archive -quiet \
             -project ConstructMessenger.xcodeproj -scheme "$SCHEME" -configuration "$CONFIGURATION" \
             -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" -allowProvisioningUpdates \
+            -onlyUsePackageVersionsFromResolvedFile \
             ARCHS="$ARCH" ONLY_ACTIVE_ARCH=NO
+        python3 -I scripts/check_package_versions.py archive "$BUILD_DIR"
         thin_app "$ARCHIVE/Products/Applications/$PRODUCT.app" "$ARCH"
     fi
     [ -d "$ARCHIVE" ] || { echo "no archive at $ARCHIVE — run without --no-build / --existing-dmg" >&2; exit 1; }
