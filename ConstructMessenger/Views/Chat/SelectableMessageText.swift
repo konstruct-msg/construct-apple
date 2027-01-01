@@ -172,19 +172,8 @@ final class MessageTextView: NSTextView {
 
     // MARK: - Menu
 
-    /// Over the selection, the menu of the selection; elsewhere the message's own.
-    override func rightMouseDown(with event: NSEvent) {
-        if isOverSelection(event) { super.rightMouseDown(with: event) } else { nextResponder?.rightMouseDown(with: event) }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.control), !isOverSelection(event) {
-            nextResponder?.rightMouseDown(with: event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
+    /// Over the selection only. Elsewhere the click is the message's (`MessageMenuCatcher`), which
+    /// lies over this view and hands the selection's here.
     override func menu(for event: NSEvent) -> NSMenu? {
         guard isOverSelection(event) else { return nil }
         // Ours, not the text view's: that one offers Cut, Paste and Font on what cannot be edited,
@@ -209,7 +198,7 @@ final class MessageTextView: NSTextView {
         onQuote?(quote)
     }
 
-    private func isOverSelection(_ event: NSEvent) -> Bool {
+    func isOverSelection(_ event: NSEvent) -> Bool {
         let selected = selectedRange()
         guard selected.length > 0, let layoutManager, let textContainer else { return false }
         let point = convert(event.locationInWindow, from: nil)

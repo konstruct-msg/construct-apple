@@ -4,7 +4,7 @@
 //
 //  The rounded input pill: text field, character counter, send button, voice button.
 //  iOS: voice button appears when the field is empty.
-//  macOS: TextEditor + send button only (Enter sends, Shift+Enter = new line).
+//  macOS: Return sends and Shift-Return breaks the line (`ComposerReturnKey`).
 //
 
 import SwiftUI
@@ -37,6 +37,22 @@ enum ComposerTextLimit: Equatable {
         guard remaining < 200 else { return nil }
         if remaining >= 0 { return .remaining(remaining) }
         return self == .splits ? .messages(MessageValidator.splitIntoChunks(text).count) : .over(-remaining)
+    }
+}
+
+/// What Return does in the Mac's composer.
+///
+/// The field's own answer to it is never a line break: on Return and Shift-Return it ends editing and
+/// takes the focus back with everything selected, so the next letter replaced the text (2027-01-01).
+enum ComposerReturnKey: Equatable {
+    case send
+    case breakLine
+    /// The field's: an input method is being told that its word is right.
+    case field
+
+    static func action(sendsOnReturn: Bool, shift: Bool, option: Bool, isComposing: Bool) -> ComposerReturnKey {
+        if isComposing { return .field }
+        return sendsOnReturn && !shift && !option ? .send : .breakLine
     }
 }
 
@@ -182,9 +198,22 @@ struct MessageInputTextBar: View {
             .padding(.vertical, ChatUIConstants.InputBar.textVerticalPad)
             #if os(macOS)
             .onKeyPress(keys: [.return], phases: .down) { press in
-                guard sendOnReturn else { return .ignored }
-                guard !press.modifiers.contains(.shift) else { return .ignored }
-                if canSend { onSend() }
+                let editor = NSApp.keyWindow?.firstResponder as? NSTextView
+                switch ComposerReturnKey.action(
+                    sendsOnReturn: sendOnReturn,
+                    shift: press.modifiers.contains(.shift),
+                    option: press.modifiers.contains(.option),
+                    isComposing: editor?.hasMarkedText() == true
+                ) {
+                case .send:
+                    if canSend { onSend() }
+                case .breakLine:
+                    // Through the editor, so it lands at the cursor and ⌘Z takes it back.
+                    guard let editor else { return .ignored }
+                    editor.insertNewlineIgnoringFieldEditor(nil)
+                case .field:
+                    return .ignored
+                }
                 return .handled
             }
             #endif
