@@ -76,9 +76,26 @@ final class HistoryNearbyChannelTests: XCTestCase {
         )
     }
 
+    /// A snapshot is of every store there is: on the app's own, these tests sent whatever another
+    /// test had left on the simulator.
+    override func setUp() {
+        super.setUp()
+        Self.useStores(PersistenceController(inMemory: true).container)
+    }
+
     override func tearDown() {
         DeviceLinkPendingPin.forget(userId)
+        Self.useStores(nil)
         super.tearDown()
+    }
+
+    nonisolated private static func useStores(_ container: NSPersistentContainer?) {
+        LocalRepositories.useContactsForTesting(container)
+        LocalRepositories.useChatsForTesting(container)
+        LocalRepositories.useMessagesForTesting(container)
+        LocalRepositories.useReactionsForTesting(container)
+        LocalRepositories.useCallsForTesting(container)
+        LocalRepositories.usePeerDevicesForTesting(container.map { CoreDataPeerDeviceStore(container: $0) })
     }
 
     /// TODO 460: whoever skipped the history, or took it once, could never receive it from Settings.

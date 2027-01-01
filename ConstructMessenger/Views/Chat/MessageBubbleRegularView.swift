@@ -269,7 +269,6 @@ struct MessageBubbleRegularView: View {
                 }
                 // The menu belongs to the bubble alone, not to the column with the reaction chips
                 // and the time under it.
-                #if os(iOS)
                 .messageMenu(
                     isEnabled: !isEditMode,
                     isSentByMe: message.isSentByMe,
@@ -278,25 +277,6 @@ struct MessageBubbleRegularView: View {
                     onReact: onReact.map { react in { react(message, $0) } },
                     onPickMore: { showFullEmojiPicker = true }
                 )
-                #else
-                .contextMenu {
-                    if !isEditMode {
-                        if let onReact {
-                            ReactionMenuRow(
-                                currentEmoji: ownReactionEmoji,
-                                onPick: { emoji in onReact(message, emoji) },
-                                onPickMore: { showFullEmojiPicker = true }
-                            )
-                        }
-                        ForEach(menuItems(editMessage: editMessage, hasActionableText: hasActionableText)) { item in
-                            if item.startsSection { Divider() }
-                            Button(role: item.isDestructive ? .destructive : nil, action: item.action) {
-                                Label(item.title, systemImage: item.symbol)
-                            }
-                        }
-                    }
-                }
-                #endif
                 .overlay(alignment: ChatUIConstants.Reaction.badgeAlignment(isSentByMe: message.isSentByMe)) {
                     reactionBadgeRow(endsInBareText: endsInBareText)
                 }

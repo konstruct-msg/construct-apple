@@ -29,6 +29,19 @@ enum NoteSaver {
             && ForwardItem.content(legacyBody: row.legacyBody, plainText: row.plainText, sticker: row.stickerReference) != nil
     }
 
+    /// Saves and says how it went, in the app's toast.
+    @MainActor
+    static func saveAndSay(_ row: TranscriptRow, sourceName: String?) async {
+        let key: String
+        do {
+            key = try await save(row, sourceName: sourceName) == .saved ? "notes_saved" : "notes_saved_without_files"
+        } catch {
+            Log.error("Notes: a message was not saved — \(error)", category: "Notes")
+            key = "notes_not_saved"
+        }
+        ErrorRouter.shared.report(.notice(message: UserText(key).resolved, actionTitle: nil))
+    }
+
     /// The note is written first: what is on this device already is kept whatever the network does.
     @MainActor
     static func save(

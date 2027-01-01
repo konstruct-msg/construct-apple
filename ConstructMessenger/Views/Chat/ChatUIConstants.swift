@@ -156,6 +156,11 @@ enum ChatUIConstants {
         static let slideOpacity = 0.12
         /// The reaction under a sliding finger.
         static let raisedScale: CGFloat = 1.35
+        /// The Mac's row: for a pointer, so smaller than for a thumb.
+        static let pointerCell: CGFloat = 40
+        static let pointerEmojiSize: CGFloat = 26
+        /// The reaction under the pointer.
+        static let pointerRaisedScale: CGFloat = 1.15
     }
 
     /// Left to reply, right to edit; only the rightward action shares the direction of Back.

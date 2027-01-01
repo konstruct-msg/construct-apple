@@ -100,4 +100,20 @@ final class MessageMenuLayoutTests: XCTestCase {
         slide.move(to: CGPoint(x: 50, y: 300), over: frames)
         XCTAssertNil(slide.target, "off the menu nothing is chosen")
     }
+
+    // MARK: - The Mac's row of reactions
+
+    /// Every point of the row belongs to one cell, in order.
+    ///
+    /// Mutation: a gap between the cells, or a fixed cell width.
+    func testTheReactionCellsFillTheRow() {
+        let row = CGRect(x: 8, y: 2, width: 301, height: 44)
+        let cells = MessageReactionCells.frames(count: 7, in: row)
+        XCTAssertEqual(cells.count, 7)
+        XCTAssertEqual(cells[0].minX, row.minX, accuracy: 0.01)
+        XCTAssertEqual(cells[6].maxX, row.maxX, accuracy: 0.01)
+        for (left, right) in zip(cells, cells.dropFirst()) {
+            XCTAssertEqual(left.maxX, right.minX, accuracy: 0.01)
+        }
+    }
 }

@@ -92,7 +92,16 @@ private struct SheetNavigation<Content: View>: View {
             }
         }
         .softTopScrollEdge()
+        #if os(macOS)
+        // A sheet on the Mac is as tall as its content asks, and a scroll view asks for nothing: the
+        // emoji picker opened as its bar of groups, 160 pt tall, with no emoji (2027-01-01).
+        .frame(minWidth: Self.minimum.width, minHeight: Self.minimum.height)
+        #endif
     }
+
+    #if os(macOS)
+    private static var minimum: CGSize { CGSize(width: 400, height: 440) }
+    #endif
 }
 
 /// The platform's close: the system's own button where it has one, else a symbol with a title.

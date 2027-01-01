@@ -2,7 +2,7 @@
 //  ReactionQuickSet.swift
 //  Construct Messenger
 //
-//  The emoji at the head of the message menu, six of them (five on the Mac). They start as a
+//  The emoji at the head of the message menu, six of them. They start as a
 //  popular set and become the user's own: every reaction this device sends is counted, old uses
 //  fade, and an emoji that has been used more lately than the weakest of the row takes its place.
 //
@@ -21,16 +21,11 @@ import Foundation
 import Observation
 
 struct ReactionQuickSet: Codable, Equatable {
-    /// Six, as in Android's row. The Mac's is a palette of the system menu, where a sixth pushed
-    /// the plus out of sight behind a scroll nobody would guess at (seen on iOS, 2026-10-04).
+    /// Six, as in Android's row.
     static let size = defaults.count
 
     /// The row before anything is learned, in display order. The first is the double-tap like.
-    #if os(macOS)
-    static let defaults = ["❤️", "😂", "😮", "😢", "🔥"]
-    #else
     static let defaults = ["❤️", "😂", "😮", "😢", "😠", "🔥"]
-    #endif
 
     /// What every count is multiplied by when another reaction is recorded. At 0.9 a use is worth
     /// about a third of itself ten reactions later.
@@ -80,7 +75,7 @@ struct ReactionQuickSet: Codable, Equatable {
             .map(\.key)
     }
 
-    /// A row learned when there were five (until 2026-12-31) keeps them and gets a sixth, scored
+    /// A row learned when there were five (until 2026-12-31; on the Mac until 2027-01-01) keeps them and gets a sixth, scored
     /// under the weakest of them, so the next habit takes its place and not a learned one's.
     var filledUp: ReactionQuickSet {
         guard slots.count == Self.size - 1, let added = Self.defaults.first(where: { !slots.contains($0) }) else {

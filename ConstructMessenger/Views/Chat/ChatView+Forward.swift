@@ -39,16 +39,7 @@ extension ChatView {
     // MARK: - Notes
 
     func saveToNotes(_ row: TranscriptRow) {
-        Task {
-            do {
-                let outcome = try await NoteSaver.save(row, sourceName: peerName)
-                let key = outcome == .saved ? "notes_saved" : "notes_saved_without_files"
-                ErrorRouter.shared.report(.notice(message: UserText(key).resolved, actionTitle: nil))
-            } catch {
-                Log.error("Notes: a message was not saved — \(error)", category: "Notes")
-                ErrorRouter.shared.report(.notice(message: UserText("notes_not_saved").resolved, actionTitle: nil))
-            }
-        }
+        Task { await NoteSaver.saveAndSay(row, sourceName: peerName) }
     }
 
     func sendForwardedHere() async {

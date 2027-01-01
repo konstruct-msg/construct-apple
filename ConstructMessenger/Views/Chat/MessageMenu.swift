@@ -3,7 +3,8 @@
 //  Construct Messenger
 //
 //  What a held message offers, and where the pieces stand on the screen. The iPhone and iPad draw
-//  it themselves (`MessageMenuOverlay`); the Mac puts the same items in a system context menu.
+//  it themselves (`MessageMenuOverlay`); the Mac puts the same items in a system menu, under a row
+//  of reactions of ours (`MessageMenu+macOS`).
 //
 
 import SwiftUI
@@ -60,6 +61,17 @@ struct MessageMenuLayout: Equatable {
             message: CGRect(origin: CGPoint(x: x(message.width), y: messageY), size: message),
             menu: CGRect(x: x(menuWidth), y: messageY + message.height + gap, width: menuWidth, height: menuHeight)
         )
+    }
+}
+
+/// The cells of the Mac's row of reactions: side by side, the whole width between them, so no click
+/// in the row falls between two.
+enum MessageReactionCells {
+    static func frames(count: Int, in bounds: CGRect) -> [CGRect] {
+        let width = bounds.width / CGFloat(max(count, 1))
+        return (0..<count).map {
+            CGRect(x: bounds.minX + CGFloat($0) * width, y: bounds.minY, width: width, height: bounds.height)
+        }
     }
 }
 

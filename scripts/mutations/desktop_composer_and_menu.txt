@@ -1,0 +1,32 @@
+# Return in the Mac's composer, and the cells of its row of reactions.
+# python3 -I scripts/mutation_battery.py scripts/mutations/desktop_composer_and_menu.txt
+
+name: Shift-Return sends
+file: ConstructMessenger/Views/Chat/MessageInputTextBar.swift
+tests: ConstructMessengerTests/ComposerReturnKeyTests
+find: sendsOnReturn && !shift && !option
+replace: sendsOnReturn && !option
+
+name: Option-Return sends
+file: ConstructMessenger/Views/Chat/MessageInputTextBar.swift
+tests: ConstructMessengerTests/ComposerReturnKeyTests
+find: sendsOnReturn && !shift && !option
+replace: sendsOnReturn && !shift
+
+name: Return sends with the switch off
+file: ConstructMessenger/Views/Chat/MessageInputTextBar.swift
+tests: ConstructMessengerTests/ComposerReturnKeyTests
+find: sendsOnReturn && !shift && !option
+replace: !shift && !option
+
+name: Return sends a word that is still being composed
+file: ConstructMessenger/Views/Chat/MessageInputTextBar.swift
+tests: ConstructMessengerTests/ComposerReturnKeyTests
+find: if isComposing { return .field }
+replace: _ = isComposing
+
+name: a gap between two reactions takes no click
+file: ConstructMessenger/Views/Chat/MessageMenu.swift
+tests: ConstructMessengerTests/MessageMenuLayoutTests
+find: y: bounds.minY, width: width, height: bounds.height)
+replace: y: bounds.minY, width: width - 4, height: bounds.height)

@@ -907,7 +907,10 @@ struct DesktopChatView: View {
                             onReact: { msg, emoji in
                                 viewModel.sendReaction(msg, emoji: emoji)
                             },
-                            onForward: { msg in startForward([msg]) }
+                            onForward: { msg in startForward([msg]) },
+                            onSaveToNotes: { msg in
+                                Task { await NoteSaver.saveAndSay(msg, sourceName: titleName) }
+                            }
                         ) }
                         .id(message.id)
                         .reportsUnseen(message, viewModel.isUnseen(message), to: marks)

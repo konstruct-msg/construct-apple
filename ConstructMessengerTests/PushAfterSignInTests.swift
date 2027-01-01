@@ -21,8 +21,13 @@ final class PushAfterSignInTests: XCTestCase {
         LocalStoreOwnership.claim(user)  // the same owner: the store is kept, nothing is wiped
         defer { if let owner { LocalStoreOwnership.claim(owner) } }
 
-        let auth = AuthViewModel(
-            context: PersistenceController(inMemory: true).container.viewContext, startRuntime: false)
+        // The profile is written through the repository, not the context: without this it stayed in
+        // the app's own store on the simulator, and the history tests failed on it a run later.
+        let container = PersistenceController(inMemory: true).container
+        LocalRepositories.useContactsForTesting(container)
+        defer { LocalRepositories.useContactsForTesting(nil) }
+
+        let auth = AuthViewModel(context: container.viewContext, startRuntime: false)
         defer { auth.cancelTimeouts() }
         var signedIn = 0
         auth.onSignedIn = { signedIn += 1 }
