@@ -213,8 +213,7 @@ struct AccountSettingsView: View {
             MainAvatarView(
                 userId: viewModel.userId,
                 image: viewModel.profileImage,
-                size: CTAvatarSize.hero,
-                isActive: false
+                size: CTAvatarSize.hero
             )
             .onTapGesture {
                 guard !isEditingProfile else { return }

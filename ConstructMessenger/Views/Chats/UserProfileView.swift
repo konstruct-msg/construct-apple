@@ -137,8 +137,7 @@ struct UserProfileView: View {
             MainAvatarView(
                 userId: user.id,
                 image: avatarImage,
-                size: CTAvatarSize.hero,
-                isActive: false
+                size: CTAvatarSize.hero
             )
             // Tap to view the avatar full-screen (only when there is an image).
             .contentShape(Rectangle())

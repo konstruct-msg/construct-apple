@@ -47,8 +47,8 @@ struct IdenticonView: View {
     ///      retune here rather than fighting it with dot radius.
     ///   2. **Distinctiveness across the user base.** ~50% is the sweet spot for telling
     ///      identities apart. If real-world avatars ever read as too uniform/noisy, nudge it.
-    ///   3. **Background contrast changes.** The dots sit straight on whatever is behind the
-    ///      avatar; on a new backdrop density may need a tweak to keep the pattern readable.
+    ///   3. **Background contrast changes.** The dots sit on the app's ground, `Color.CT.bg`;
+    ///      on another one density may need a tweak to keep the pattern readable.
     /// It does *not* clamp the rare near-empty/near-full outcome — that would need a post-build
     /// count check, not a threshold shift.
     var densityThreshold: UInt64 = 8
@@ -108,6 +108,10 @@ struct IdenticonView: View {
                 }
             }
         }
+        // Opaque, and the app's own ground: with nothing here the circle took the grey of a
+        // selected row or of the glass bar and read as another avatar (owner, 2027-01-02). Not the
+        // accent at 12–18 %, which until 2026-12-22 mixed with that same grey.
+        .background(Circle().fill(Color.CT.bg))
         .allowsHitTesting(false)
     }
 }
@@ -122,7 +126,6 @@ struct MainAvatarView: View {
     var image: PlatformImage? = nil
     var size: CGFloat = CTAvatarSize.row
     var isOnline: Bool = false    // presence indicator
-    var strokeWidth: CGFloat = 1.5
 
     // MARK: Derived
 
@@ -155,9 +158,9 @@ struct MainAvatarView: View {
 
             // Stroke ring
             Circle()
-                // At full strength, as `CTHexAvatar` draws it in the chat list: fainter, the circle
-                // went out on the grey glass of the Mac's bar (owner, 2027-01-02).
-                .stroke(accentColor, lineWidth: strokeWidth)
+                // As `CTHexAvatar` draws it in the chat list: a whole point at full strength. Inside
+                // the edge, since the clip below takes away whatever lies over it.
+                .strokeBorder(accentColor, lineWidth: 1)
         }
         .clipShape(Circle())
         .contentShape(Circle())
@@ -185,8 +188,6 @@ struct MainAvatarView: View {
     // MARK: - Identicon layer
 
     private var identiconLayer: some View {
-        // Nothing behind the dots: a filled disc read as a second, muddy colour on the glass of the
-        // Mac's bar and on a selected row (owner, 2026-12-22). The ring holds the shape.
         IdenticonView(seed: userId)
             .frame(width: size, height: size)
     }
@@ -215,18 +216,15 @@ struct ContactMainAvatarView: View {
     let userId: String
     var size: CGFloat = CTAvatarSize.row
     var isOnline: Bool = false
-    var strokeWidth: CGFloat = 1.5
 
     init(
         userId: String,
         size: CGFloat = CTAvatarSize.row,
-        isOnline: Bool = false,
-        strokeWidth: CGFloat = 1.5
+        isOnline: Bool = false
     ) {
         self.userId = userId
         self.size = size
         self.isOnline = isOnline
-        self.strokeWidth = strokeWidth
     }
 
     var body: some View {
@@ -236,8 +234,7 @@ struct ContactMainAvatarView: View {
             userId: userId,
             image: image,
             size: size,
-            isOnline: isOnline,
-            strokeWidth: strokeWidth
+            isOnline: isOnline
         )
     }
 }

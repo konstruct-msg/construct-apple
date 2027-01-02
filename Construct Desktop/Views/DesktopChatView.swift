@@ -567,8 +567,7 @@ struct DesktopChatView: View {
             showingUserProfile.toggle()
         } label: {
             HStack(spacing: CTSpace.s) {
-                ContactMainAvatarView(userId: peerId,
-                                      size: CTAvatarSize.bar, strokeWidth: 1)
+                ContactMainAvatarView(userId: peerId, size: CTAvatarSize.bar)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(titleName)
                         .font(CTFont.headline)

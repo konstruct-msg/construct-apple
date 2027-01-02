@@ -165,8 +165,7 @@ extension UserProfileView {
             MainAvatarView(
                 userId: user.id,
                 image: avatarImage,
-                size: CTAvatarSize.header,
-                isActive: false
+                size: CTAvatarSize.header
             )
             .contentShape(Rectangle())
             .onTapGesture { if avatarImage != nil { showAvatarViewer = true } }
