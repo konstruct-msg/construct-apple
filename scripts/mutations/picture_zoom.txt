@@ -24,3 +24,9 @@ file: ConstructMessenger/Views/Chat/GalleryPlace.swift
 tests: ConstructMessengerTests/GalleryPlaceTests
 find: GalleryPlace(ids: ids.filter { !gone.contains($0) }, current: current)
 replace: GalleryPlace(ids: ids.filter { !gone.contains($0) }, current: ids.first { !gone.contains($0) } ?? current)
+
+name: the title rule lets any screen through, not the photo window alone
+file: ConstructMessenger/Views/Notes/NoteView.swift
+tests: ConstructMessengerTests/ConnectionDotTests
+find: .screenTitle(NSLocalizedString("notes_note", comment: ""))
+replace: /* .navigationSubtitle( */ .screenTitle(NSLocalizedString("notes_note", comment: ""))
