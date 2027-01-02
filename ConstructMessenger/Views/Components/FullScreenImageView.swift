@@ -19,7 +19,7 @@ struct FullScreenImageView: View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
 
-            ZoomablePicture(size: image.size, zoom: $zoom) {
+            PictureZoomView(size: image.size, zoom: $zoom) {
                 Image(platformImage: image).resizable().scaledToFit()
             }
             .offset(y: dismissOffset)

@@ -1,5 +1,5 @@
 //
-//  ZoomablePicture.swift
+//  PictureZoomView.swift
 //  Construct Messenger
 //
 //  A picture fitted into its container, brought nearer and moved by hand (`PictureZoom`): a pinch,
@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-struct ZoomablePicture<Picture: View>: View {
+struct PictureZoomView<Picture: View>: View {
     let size: CGSize
     @Binding var zoom: PictureZoom
     /// Already resizable and fitted; how it is drawn is the caller's (an animation plays).

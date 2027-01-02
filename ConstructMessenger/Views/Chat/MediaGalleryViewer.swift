@@ -449,7 +449,7 @@ struct MediaGalleryPage: View {
                 Color.black
 
                 if let img = image {
-                    ZoomablePicture(size: img.size, zoom: $zoom) {
+                    PictureZoomView(size: img.size, zoom: $zoom) {
                         Image(platformImage: img)
                             .resizable()
                             .scaledToFit()
