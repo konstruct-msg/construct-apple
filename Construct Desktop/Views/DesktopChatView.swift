@@ -40,7 +40,7 @@ struct DesktopChatView: View {
     @State private var forwarding: [TranscriptRow] = []
     @State private var showingForwardPicker = false
     @State private var forwardFailed = false
-    @State private var galleryStartItem: GalleryStartItem?
+    @Environment(\.openWindow) private var openWindow
     /// Whether this chat was on screen at the last window or app change (`markReadWhenSeenAgain`).
     @State private var wasOnScreen = true
     @State private var stickerPackPreview: StickerPackPreviewItem?
@@ -230,17 +230,7 @@ struct DesktopChatView: View {
                 }
                 .frame(width: 400, height: 480)
             }
-            .sheet(item: $galleryStartItem) { item in
-                DesktopMediaViewer(
-                    messages: mediaMessages,
-                    initialMessageId: item.messageId,
-                    initialItemIndex: item.itemIndex,
-                    isPresented: Binding(
-                        get: { galleryStartItem != nil },
-                        set: { if !$0 { galleryStartItem = nil } }
-                    )
-                )
-            }
+            .onChange(of: DesktopMediaModel.shared.reply, initial: true) { _, _ in answerFromMediaWindow() }
             .onChange(of: chatsViewModel.pendingDroppedImage) { _, image in
                 guard let image else { return }
                 chatDropImages.append(image)
@@ -660,6 +650,24 @@ struct DesktopChatView: View {
         }
     }
 
+    private func openMedia(_ start: GalleryStartItem) {
+        let chat = viewModel.conversation.chatId
+        if DesktopMediaModel.shared.show(mediaMessages, at: start, from: .chat(chat)) {
+            openWindow(id: DesktopWindowID.media)
+        }
+    }
+
+    /// Reply, chosen over a photo in its window. Read from the store: a photo far back in the chat
+    /// is not among the rows a chat just opened holds.
+    private func answerFromMediaWindow() {
+        guard let id = DesktopMediaModel.shared.takeReply(in: viewModel.conversation.chatId),
+              let record = try? LocalRepositories.messages.message(id) else { return }
+        replyingTo = TranscriptRow(record, revision: 0)
+        replyQuoteText = nil
+        // Only when its row is here: the focus dims every other one, and with none to keep that is all.
+        if viewModel.messages.contains(where: { $0.id == id }) { setComposeReplyFocus(messageId: id) }
+    }
+
     // MARK: - Soft reply focus
 
     private func replyFocusOpacity(for messageId: String) -> Double {
@@ -890,7 +898,7 @@ struct DesktopChatView: View {
                             onSelect: { msg in toggleMessageSelection(msg) },
                             onEnterSelectMode: nil,
                             onTapMedia: { msg, itemIndex in
-                                galleryStartItem = GalleryStartItem(id: msg.id, itemIndex: itemIndex)
+                                openMedia(GalleryStartItem(id: msg.id, itemIndex: itemIndex))
                             },
                             onTapSticker: { ref in
                                 stickerPackPreview = StickerPackPreviewItem(pack: ref.pack)

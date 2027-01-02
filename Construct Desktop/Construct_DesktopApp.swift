@@ -16,6 +16,7 @@ enum DesktopWindowID {
     static let calls = "calls"
     static let notes = "notes"
     static let call = "call"
+    static let media = "media"
     static let studioScreen = "studio-screen"
     static let studioCheck = "studio-check"
 }
@@ -158,6 +159,22 @@ struct Construct_DesktopApp: App {
         }
         .defaultSize(width: 560, height: 640)
         .windowToolbarStyle(.unified)
+
+        // A photo or a video from a chat or a note. Opened by them and never by itself: it has
+        // nothing to show at launch, so it is neither restored nor in the Window menu.
+        Window(LocalizedStringKey("photo"), id: DesktopWindowID.media) {
+            DesktopMediaViewer()
+                .liveChatTextStyle()
+                .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
+                .environment(chatsViewModel)
+                .frame(minWidth: 480, minHeight: 360)
+                .desktopTheme()
+        }
+        .defaultSize(width: 1100, height: 800)
+        .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
 
         // The call's own window (design: claude.ai/artifact/NjvFrSAuKZxc43tqxRJHdj). Opened by
         // DesktopRootView when a call starts or is answered; closes itself when the call is over.

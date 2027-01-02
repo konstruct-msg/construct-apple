@@ -1152,6 +1152,8 @@
 "send_action" = "送信";
 "media_previous" = "前へ";
 "media_next" = "次へ";
+"media_sent_by_me" = "自分が送信";
+"media_show_in_chat" = "チャットで表示";
 "recovery_word_a11y" = "単語 %d";
 "show_timestamps" = "すべてのメッセージに時刻を表示";
 "session_section" = "セッション";

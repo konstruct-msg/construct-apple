@@ -1222,6 +1222,8 @@
 "send_action" = "Envoyer";
 "media_previous" = "Précédent";
 "media_next" = "Suivant";
+"media_sent_by_me" = "Envoyé par vous";
+"media_show_in_chat" = "Afficher dans la discussion";
 "recovery_word_a11y" = "Mot %d";
 "show_timestamps" = "Afficher l’heure sur chaque message";
 "session_section" = "Session";

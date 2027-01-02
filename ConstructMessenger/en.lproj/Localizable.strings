@@ -1285,6 +1285,8 @@
 "send_action" = "Send";
 "media_previous" = "Previous";
 "media_next" = "Next";
+"media_sent_by_me" = "Sent by You";
+"media_show_in_chat" = "Show in Chat";
 "recovery_word_a11y" = "Word %d";
 "show_timestamps" = "Show Timestamps on Every Message";
 "session_section" = "Session";

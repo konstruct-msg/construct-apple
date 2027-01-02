@@ -1,0 +1,26 @@
+# A picture comes nearer where it is pointed at, and the Mac's viewer among its pictures.
+# python3 -I scripts/mutation_battery.py scripts/mutations/picture_zoom.txt
+
+name: it comes nearer at its middle, as until 2027-01-02
+file: ConstructMessenger/Views/Components/PictureZoom.swift
+tests: ConstructMessengerTests/PictureZoomTests
+find: let fromMiddle = CGSize(width: point.x - container.width / 2, height: point.y - container.height / 2)
+replace: let fromMiddle = CGSize.zero
+
+name: two fingers push it past its edge
+file: ConstructMessenger/Views/Components/PictureZoom.swift
+tests: ConstructMessengerTests/PictureZoomTests
+find: offset = ZoomPanBounds.clamped(sum(offset, distance), limit: limit(picture, in: container))
+replace: offset = sum(offset, distance)
+
+name: what was moved before the second step is forgotten
+file: ConstructMessenger/Views/Components/PictureZoom.swift
+tests: ConstructMessengerTests/PictureZoomTests
+find: fromMiddle.width - (fromMiddle.width - offset.width) * ratio
+replace: fromMiddle.width - fromMiddle.width * ratio
+
+name: the shown picture deleted leaves the viewer on another
+file: ConstructMessenger/Views/Chat/GalleryPlace.swift
+tests: ConstructMessengerTests/GalleryPlaceTests
+find: GalleryPlace(ids: ids.filter { !gone.contains($0) }, current: current)
+replace: GalleryPlace(ids: ids.filter { !gone.contains($0) }, current: ids.first { !gone.contains($0) } ?? current)

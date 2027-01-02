@@ -121,9 +121,12 @@ struct DesktopRootView: View {
         // that was just replaced; the next redraw raises. Close it with the data it was showing.
         .onReceive(NotificationCenter.default.publisher(for: .localStoreReplaced).receive(on: DispatchQueue.main)) { _ in
             dismissWindow(id: DesktopWindowID.synaps)
+            DesktopMediaModel.shared.close()
             storeFailure = LocalRepositories.storeFailure
         }
         .onChange(of: root) { old, new in
+            // Signed out, or the keys went: nothing of the chats stays on screen.
+            if new != .main { DesktopMediaModel.shared.close() }
             if AppRoot.mayOfferRecoverySetup(from: old, to: new) {
                 Task { await provisionRecoveryKey(promptIfNeeded: true) }
             }

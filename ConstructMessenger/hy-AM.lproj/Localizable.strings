@@ -1285,6 +1285,8 @@
 "send_action" = "Ուղարկել";
 "media_previous" = "Նախորդը";
 "media_next" = "Հաջորդը";
+"media_sent_by_me" = "Ուղարկել եք դուք";
+"media_show_in_chat" = "Ցույց տալ զրույցում";
 "recovery_word_a11y" = "Բառ %d";
 "show_timestamps" = "Ցույց տալ ժամանակը յուրաքանչյուր հաղորդագրության վրա";
 "session_section" = "Նիստ";
