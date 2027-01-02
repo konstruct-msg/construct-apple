@@ -610,7 +610,7 @@ struct CTHexAvatar: View {
             }
         }
         .frame(width: size, height: size)
-        // The dots take no taps and nothing is behind them, so the circle says what does.
+        // The dots and their ground take no taps, so the circle says what does.
         .contentShape(Circle())
     }
 }
