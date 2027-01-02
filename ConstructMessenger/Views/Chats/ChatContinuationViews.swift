@@ -227,7 +227,7 @@ private struct NewAccountPicker: View {
             MainAvatarView(
                 userId: contact.id,
                 image: contact.avatar.flatMap { PlatformImage(data: $0) },
-                size: CTAvatarSize.row, isActive: false
+                size: CTAvatarSize.row
             )
             VStack(alignment: .leading, spacing: CTSpace.xs) {
                 Text(contact.resolvedDisplayName)

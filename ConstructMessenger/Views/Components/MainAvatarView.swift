@@ -121,7 +121,6 @@ struct MainAvatarView: View {
     let userId: String
     var image: PlatformImage? = nil
     var size: CGFloat = CTAvatarSize.row
-    var isActive: Bool = false    // currently selected / foreground chat
     var isOnline: Bool = false    // presence indicator
     var strokeWidth: CGFloat = 1.5
 
@@ -156,17 +155,9 @@ struct MainAvatarView: View {
 
             // Stroke ring
             Circle()
-                .stroke(
-                    accentColor.opacity(isActive ? 1.0 : 0.45),
-                    lineWidth: strokeWidth
-                )
-
-            // Active glow — extra outer ring
-            if isActive {
-                Circle()
-                    .stroke(accentColor.opacity(0.25), lineWidth: 3)
-                    .blur(radius: 2)
-            }
+                // At full strength, as `CTHexAvatar` draws it in the chat list: fainter, the circle
+                // went out on the grey glass of the Mac's bar (owner, 2027-01-02).
+                .stroke(accentColor, lineWidth: strokeWidth)
         }
         .clipShape(Circle())
         .contentShape(Circle())
@@ -223,20 +214,17 @@ struct MainAvatarView: View {
 struct ContactMainAvatarView: View {
     let userId: String
     var size: CGFloat = CTAvatarSize.row
-    var isActive: Bool = false
     var isOnline: Bool = false
     var strokeWidth: CGFloat = 1.5
 
     init(
         userId: String,
         size: CGFloat = CTAvatarSize.row,
-        isActive: Bool = false,
         isOnline: Bool = false,
         strokeWidth: CGFloat = 1.5
     ) {
         self.userId = userId
         self.size = size
-        self.isActive = isActive
         self.isOnline = isOnline
         self.strokeWidth = strokeWidth
     }
@@ -248,7 +236,6 @@ struct ContactMainAvatarView: View {
             userId: userId,
             image: image,
             size: size,
-            isActive: isActive,
             isOnline: isOnline,
             strokeWidth: strokeWidth
         )
@@ -264,11 +251,10 @@ struct ContactMainAvatarView: View {
             MainAvatarView(
                 userId: "alice-123",
                 size: 52,
-                isActive: true,
                 isOnline: true
             )
 
-            // Initials, inactive
+            // Initials
             MainAvatarView(
                 userId: "bob-456",
                 size: 52
