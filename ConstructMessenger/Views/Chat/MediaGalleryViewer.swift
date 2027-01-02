@@ -432,6 +432,8 @@ struct MediaGalleryPage: View {
     @Binding var dismissOffset: CGFloat
     /// Called once a downward drag crosses the dismiss threshold.
     let onDismiss: () -> Void
+    /// The whole picture is here: it can be copied and saved.
+    var onLoaded: () -> Void = {}
 
     @State private var image: PlatformImage?
     @State private var loader = MediaLoader<PlatformImage>(
@@ -439,40 +441,27 @@ struct MediaGalleryPage: View {
 
     private var isLoading: Bool { loader.isLoading }
 
-    @State private var scale: CGFloat = 1.0
-    @State private var lastScale: CGFloat = 1.0
-    @State private var offset: CGSize = .zero
-    @State private var lastOffset: CGSize = .zero
+    @State private var zoom = PictureZoom()
 
     var body: some View {
-        return AnyView(GeometryReader { geo in
+        return AnyView(
             ZStack {
                 Color.black
 
                 if let img = image {
-                    Image(platformImage: img)
-                        .resizable()
-                        .scaledToFit()
-                        .playsAnimation(
-                            AnimatedPictureSource(item: mediaItem), fills: false,
-                            maxPixelSize: ChatUIConstants.Media.viewerAnimationPixels, playsWhenAsked: true
-                        )
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .scaleEffect(scale)
-                        .offset(offset)
-                        .gesture(magnificationGesture(image: img.size, in: geo.size))
-                        // Pan only exists while zoomed (mask .none disables it at scale 1),
-                        // so TabView owns horizontal paging when not zoomed and the pan
-                        // beats paging when zoomed.
-                        .highPriorityGesture(panGesture(image: img.size, in: geo.size), including: scale > 1.0 ? .all : .none)
-                        // Vertical drag-to-dismiss (disabled while zoomed). The latched modifier
-                        // avoids the old jitter where TabView reclaimed the drag mid-swipe.
-                        .modifier(DragToDismiss(
-                            dismissOffset: $dismissOffset,
-                            isEnabled: scale <= 1.0,
-                            onDismiss: onDismiss
-                        ))
-                        .onTapGesture(count: 2) { toggleZoom() }
+                    PictureZoomView(size: img.size, zoom: $zoom) {
+                        Image(platformImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .playsAnimation(
+                                AnimatedPictureSource(item: mediaItem), fills: false,
+                                maxPixelSize: ChatUIConstants.Media.viewerAnimationPixels, playsWhenAsked: true
+                            )
+                    }
+                    // Vertical drag-to-dismiss (disabled while zoomed). The latched modifier
+                    // avoids the old jitter where TabView reclaimed the drag mid-swipe.
+                    .modifier(DragToDismiss(
+                        dismissOffset: $dismissOffset, isEnabled: !zoom.isZoomed, onDismiss: onDismiss))
                 } else if isLoading {
                     TransferRing(fraction: loader.hasReceivedBytes ? loader.progress : nil, stop: { loader.stop() })
                 } else if loader.isStopped {
@@ -484,69 +473,9 @@ struct MediaGalleryPage: View {
                         .accessibilityHidden(true)
                 }
             }
-        }
-        .onAppear { loadImage() }
+            .onAppear { loadImage() }
+            .onChange(of: image != nil, initial: true) { _, isHere in if isHere { onLoaded() } }
         ) // AnyView
-    }
-
-    // MARK: Gestures
-
-    private func panLimit(image: CGSize, in container: CGSize) -> CGSize {
-        ZoomPanBounds.limit(
-            fitted: ZoomPanBounds.fittedSize(of: image, in: container), scale: scale, container: container)
-    }
-
-    private func magnificationGesture(image: CGSize, in container: CGSize) -> some Gesture {
-        MagnificationGesture()
-            .onChanged { value in
-                let delta = value / lastScale
-                lastScale = value
-                scale = min(max(scale * delta, 1.0), 5.0)
-                // Zooming out shrinks the room to pan: keep the image's edge at the screen's.
-                offset = ZoomPanBounds.clamped(offset, limit: panLimit(image: image, in: container))
-                lastOffset = offset
-            }
-            .onEnded { _ in
-                lastScale = 1.0
-                if scale < 1.0 { resetTransform() }
-            }
-    }
-
-    /// Pan the zoomed image. Only attached (via gesture mask) while `scale > 1`.
-    private func panGesture(image: CGSize, in container: CGSize) -> some Gesture {
-        DragGesture()
-            .onChanged { value in
-                guard scale > 1.0 else { return }
-                let raw = CGSize(
-                    width: lastOffset.width + value.translation.width,
-                    height: lastOffset.height + value.translation.height
-                )
-                offset = ZoomPanBounds.rubberBanded(
-                    raw, limit: panLimit(image: image, in: container), container: container)
-            }
-            .onEnded { _ in
-                if scale > 1.0 {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        offset = ZoomPanBounds.clamped(offset, limit: panLimit(image: image, in: container))
-                    }
-                    lastOffset = offset
-                } else {
-                    offset = .zero
-                    lastOffset = .zero
-                }
-            }
-    }
-
-    private func toggleZoom() {
-        withAnimation(.spring()) {
-            if scale > 1.0 { resetTransform() } else { scale = 2.5 }
-        }
-    }
-
-    private func resetTransform() {
-        scale = 1.0
-        offset = .zero
-        lastOffset = .zero
     }
 
     // MARK: Loading
@@ -605,7 +534,7 @@ struct MediaGalleryPage: View {
 /// - **`minimumDistance: 20` + directional guard + `.simultaneousGesture`.** Only a clearly
 ///   vertical-downward drag drives dismissal; horizontal drags fall through untouched so the
 ///   TabView still owns paging.
-private struct DragToDismiss: ViewModifier {
+struct DragToDismiss: ViewModifier {
     @Binding var dismissOffset: CGFloat
     let isEnabled: Bool
     let onDismiss: () -> Void
@@ -652,6 +581,8 @@ struct GalleryVideoPage: View {
     }
     @Binding var dismissOffset: CGFloat
     let onDismiss: () -> Void
+    /// The clip's file is here: it can be saved.
+    var onLoaded: () -> Void = {}
 
     @State private var player: AVPlayer?
     @State private var tempURL: URL?
@@ -684,7 +615,14 @@ struct GalleryVideoPage: View {
                 }
             }
             .modifier(DragToDismiss(dismissOffset: $dismissOffset, isEnabled: true, onDismiss: onDismiss))
+            #if os(macOS)
+            .background {
+                // Here and not left to `AVPlayerView`: it takes Space only once it was clicked.
+                Button("") { playOrPause() }.keyboardShortcut(.space, modifiers: []).opacity(0).accessibilityHidden(true)
+            }
+            #endif
             .onAppear { load() }
+            .onChange(of: player != nil, initial: true) { _, isHere in if isHere { onLoaded() } }
             .onChange(of: rate) { _, rate in apply(rate) }
             .onDisappear {
                 player?.pause()
@@ -701,6 +639,13 @@ struct GalleryVideoPage: View {
         player.defaultRate = Float(rate)
         if player.rate != 0 { player.rate = Float(rate) }
     }
+
+    #if os(macOS)
+    private func playOrPause() {
+        guard let player else { return }
+        player.rate == 0 ? player.play() : player.pause()
+    }
+    #endif
 
     private func load(forceRetry: Bool = false) {
         guard player == nil, !loader.isLoading || forceRetry else { return }

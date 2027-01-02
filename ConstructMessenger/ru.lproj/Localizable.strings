@@ -1296,6 +1296,8 @@
 "send_action" = "Отправить";
 "media_previous" = "Предыдущее";
 "media_next" = "Следующее";
+"media_sent_by_me" = "Отправлено вами";
+"media_show_in_chat" = "Показать в чате";
 "recovery_word_a11y" = "Слово %d";
 "show_timestamps" = "Показывать время у каждого сообщения";
 "session_section" = "Сессия";

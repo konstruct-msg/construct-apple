@@ -14,10 +14,12 @@ struct NoteView: View {
 
     @State private var isEditing = false
     @State private var deleting: Note?
-    @State private var viewerStart: GalleryStartItem?
     #if os(iOS)
+    @State private var viewerStart: GalleryStartItem?
     @State private var isPickingChat = false
     @Environment(ChatsViewModel.self) private var chatsViewModel
+    #else
+    @Environment(\.openWindow) private var openWindow
     #endif
     @Environment(\.dismiss) private var dismiss
 
@@ -60,8 +62,6 @@ struct NoteView: View {
             ForwardPickerView(onPick: send(to:)).sheetNavigation()
         }
         .fullScreenCover(item: $viewerStart) { viewer($0) }
-        #else
-        .sheet(item: $viewerStart) { viewer($0) }
         #endif
     }
 
@@ -117,7 +117,7 @@ struct NoteView: View {
             StickerBubbleView(reference: sticker, isSelected: false)
         } else if let media = MessageBubbleContentParsing.parseMediaMessage(row.legacyBody) {
             MediaMessageView(mediaContent: media, message: row, isSelected: false) { item in
-                viewerStart = GalleryStartItem(id: row.id, itemIndex: item)
+                open(GalleryStartItem(id: row.id, itemIndex: item))
             }
         } else if let files = MessageBubbleContentParsing.parseFileMessage(row.legacyBody) {
             FileAttachmentBubbleView(fileContent: files, isSentByMe: true)
@@ -140,6 +140,15 @@ struct NoteView: View {
         }
     }
 
+    private func open(_ start: GalleryStartItem) {
+        #if os(iOS)
+        viewerStart = start
+        #else
+        if DesktopMediaModel.shared.show([row], at: start, from: .note) { openWindow(id: DesktopWindowID.media) }
+        #endif
+    }
+
+    #if os(iOS)
     private func viewer(_ start: GalleryStartItem) -> some View {
         MediaGalleryViewer(
             messages: [row],
@@ -149,7 +158,6 @@ struct NoteView: View {
         )
     }
 
-    #if os(iOS)
     /// The picked chat sends it as its own message, as it sends a forward: nothing of the note —
     /// whose words they were, when — goes with it.
     private func send(to chat: ChatRecord) {

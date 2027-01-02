@@ -23,7 +23,9 @@ final class ConnectionDotTests: XCTestCase {
 
     /// The tab roots' titles have no connection subtitle: it came and went with the connection and
     /// moved the title each time (owner, 2026-10-19).
-    /// Mutation: a `.navigationSubtitle(` on any screen — this reddens.
+    /// The Mac's photo window is let through: its second line is the day the picture was sent, there
+    /// as long as the window is.
+    /// Mutation: a `.navigationSubtitle(` on any other screen — this reddens.
     func testNoTitleHasASubtitleThatComesAndGoes() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var offenders: [String] = []
@@ -32,6 +34,7 @@ final class ConnectionDotTests: XCTestCase {
             guard let walker = FileManager.default.enumerator(at: root.appendingPathComponent(dir), includingPropertiesForKeys: nil) else { continue }
             for case let url as URL in walker where url.pathExtension == "swift" {
                 scanned += 1
+                if url.lastPathComponent == "DesktopMediaViewer.swift" { continue }
                 if try String(contentsOf: url, encoding: .utf8).contains(".navigationSubtitle(") {
                     offenders.append(url.lastPathComponent)
                 }
